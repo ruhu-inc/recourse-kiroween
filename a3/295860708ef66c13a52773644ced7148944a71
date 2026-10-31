@@ -1,0 +1,20 @@
+backend/app/models/__init__.py
+  h_137cc690990511 6-11,18
+backend/app/models/network.py
+  h_137cc690990511 1-96
+backend/app/services/inbox.py
+  h_137cc690990511 1-153
+backend/tests/test_inbox.py
+  h_137cc690990511 1-165
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a3295860708ef66c13a52773644ced7148944a71",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
