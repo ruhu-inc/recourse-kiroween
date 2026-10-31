@@ -23,6 +23,8 @@ class Settings(BaseSettings):
 
     gcp_region: str = "europe-west1"
 
+    # LLM provider: "litellm" (default, model-agnostic) or "mock" (dev/test only)
+    llm_provider: str = "litellm"
     primary_model: str = "vertex_ai/gemini-3.8-flash"
     bulk_model: str = "bedrock/anthropic.claude-haiku-5-5"
     fallback_model: str = "bedrock/anthropic.claude-sonnet-5-5"

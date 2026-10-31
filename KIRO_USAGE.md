@@ -97,6 +97,8 @@ How the hooks improved the process: _TODO_
 
 - 2026-10-31 — React + Vite frontend scaffolded, designed around the Grok Bot philosophy (researched from x.ai's 'Designing Grok Bot for a world of persistent agents'): the UI is organised around the persistent agent and the matter, not disposable chat sessions; agent state shows as PRESENCE (an avatar whose mode maps from our durable-task states idle/thinking/working/waiting/blocked/done); and conversation, system events and review gates share ONE heterogeneous timeline. Typed API client mirrors the backend's dev-auth path so the UI runs without a live Clerk tenant. Typecheck clean, production build succeeds (48KB gzipped). Mobile-first CSS stacks at 360px per the accessibility NFR.
 
+- 2026-10-31 — Model-agnostic LLM layer built (D21, steering: 'all model calls go through LiteLLM, never call provider SDKs directly'). A ModelProvider protocol is the only surface business logic depends on; LiteLLMProvider routes any model via config string (Gemini/Claude/100+ providers), and a deterministic MockProvider enables full offline/test runs. A factory selects by config and REFUSES the mock in production (fail-closed). Callers express intent by role (primary/bulk/fallback), not vendor model names. First consumer: the personal-agent 'explain' service reasons through the provider without fabricating legal authority when no sources are supplied. 5 tests, all via the mock — no credentials needed. 38 tests total.
+
 ## 5. Steering docs
 
 **Status:** done (initial set), evolving
