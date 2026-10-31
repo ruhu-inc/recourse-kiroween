@@ -1,0 +1,29 @@
+.kiro/steering/package-integrity.md
+  s_4d072c9882af65::t_78f17e855ced87 7
+.kiro/steering/product.md
+  s_4d072c9882af65::t_72283bb0c57320 21
+KIRO_START_HERE.md
+  s_4d072c9882af65::t_a15c996c74c506 3,14
+manifest.json
+  s_4d072c9882af65::t_727bf374dde604 56,61
+scripts/check_spec_package.py
+  s_4d072c9882af65::t_f32ee862edb3c2 56,67
+scripts/refresh_spec_manifest.py
+  s_4d072c9882af65::t_abf4a0e841b5f1 23-24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "941c442f9f6b30f941aa0f97a44d97b5e1bf5772",
+  "prompts": {},
+  "sessions": {
+    "s_4d072c9882af65": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f69a3fd8-432f-44ec-86b5-4b8cefd8d0a5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
