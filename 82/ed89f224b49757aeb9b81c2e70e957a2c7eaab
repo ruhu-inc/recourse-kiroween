@@ -1,0 +1,20 @@
+KIRO_USAGE.md
+  h_137cc690990511 114-115
+backend/app/services/network_dispatch.py
+  h_137cc690990511 1-63
+backend/app/services/professional_service.py
+  h_137cc690990511 164-177
+backend/tests/test_network_dispatch.py
+  h_137cc690990511 1-101
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "82ed89f224b49757aeb9b81c2e70e957a2c7eaab",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
