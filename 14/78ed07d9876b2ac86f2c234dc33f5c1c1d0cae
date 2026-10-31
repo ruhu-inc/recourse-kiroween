@@ -1,0 +1,36 @@
+KIRO_USAGE.md
+  h_137cc690990511 119,130
+backend/.env.example
+  h_137cc690990511 4
+backend/app/core/config.py
+  h_137cc690990511 20
+backend/app/models/__init__.py
+  h_137cc690990511 1-12
+backend/app/models/base.py
+  h_137cc690990511 1-40
+backend/app/models/durable.py
+  h_137cc690990511 1-76
+backend/app/models/identity.py
+  h_137cc690990511 1-62
+backend/app/models/inquiry.py
+  h_137cc690990511 1-39
+backend/app/services/durable_step.py
+  h_137cc690990511 1-167
+backend/tests/conftest.py
+  h_137cc690990511 1-44
+backend/tests/test_durable_step.py
+  h_137cc690990511 1-177
+infra/docker-compose.yml
+  h_137cc690990511 11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1478ed07d9876b2ac86f2c234dc33f5c1c1d0cae",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
