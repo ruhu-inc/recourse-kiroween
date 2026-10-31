@@ -1,0 +1,89 @@
+// Typed client for the Recourse backend. In dev, a local token stands in for a
+// Clerk session so the UI is usable without a live Clerk tenant (mirrors the
+// backend's dev-auth path). Production swaps this for a real Clerk JWT.
+
+export interface MyAgent {
+  agent_id: string;
+  agent_type: string;
+  display_name: string;
+  status: string;
+}
+
+export interface Inquiry {
+  id: string;
+  jurisdiction: string | null;
+  topic: string | null;
+  conversation_language: string;
+  desired_outcome: string | null;
+  status: string;
+  revision: number;
+}
+
+export interface FactView {
+  id: string;
+  key: string;
+  value: string;
+  origin: string;
+  confirmation_state: string;
+  version: number;
+}
+
+export interface InquirySummary {
+  inquiry: Inquiry;
+  confirmed_facts: FactView[];
+  open_questions: FactView[];
+}
+
+export interface Coverage {
+  jurisdictions: string[];
+  topics: string[];
+  languages: string[];
+  note: string;
+}
+
+// Dev token: an unsigned-ish HS256 JWT the backend accepts in development.
+// NOTE: for the demo only. Replace with Clerk session token in production.
+function devToken(sub: string): string {
+  const header = btoa(JSON.stringify({ alg: "HS256", typ: "JWT" }));
+  const payload = btoa(JSON.stringify({ sub }));
+  // Signature is not verified in the backend dev path.
+  return `${header}.${payload}.dev`;
+}
+
+const SUBJECT_KEY = "recourse.dev.subject";
+
+export function currentSubject(): string {
+  let sub = localStorage.getItem(SUBJECT_KEY);
+  if (!sub) {
+    sub = "user_" + Math.random().toString(36).slice(2, 12);
+    localStorage.setItem(SUBJECT_KEY, sub);
+  }
+  return sub;
+}
+
+async function req<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const res = await fetch(path, {
+    method,
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${devToken(currentSubject())}`,
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (!res.ok) {
+    const problem = await res.json().catch(() => ({ message: res.statusText }));
+    throw new Error(problem.message ?? `request failed (${res.status})`);
+  }
+  return res.json() as Promise<T>;
+}
+
+export const api = {
+  coverage: () => req<Coverage>("GET", "/v1/coverage"),
+  myAgent: () => req<MyAgent>("GET", "/v1/my-agent"),
+  createInquiry: (body: Partial<Inquiry>) => req<Inquiry>("POST", "/v1/inquiries", body),
+  summary: (id: string) => req<InquirySummary>("GET", `/v1/inquiries/${id}/summary`),
+  addFact: (id: string, key: string, value: string, origin = "user_assertion") =>
+    req<FactView>("POST", `/v1/inquiries/${id}/facts`, { key, value, origin }),
+  correctFact: (factId: string, newValue: string) =>
+    req<FactView>("PATCH", `/v1/facts/${factId}`, { new_value: newValue }),
+};

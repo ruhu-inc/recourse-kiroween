@@ -95,6 +95,8 @@ How the hooks improved the process: _TODO_
 
 - 2026-10-31 — Peer-message send over HTTP completed: POST /v1/agent-network/threads and POST /v1/agent-network/messages. The sender is an agent the authenticated caller owns; mandate bounds are enforced at the HTTP boundary (403 mandate_violation on a disclosure outside scope). An end-to-end test drives the full two-firm exchange entirely over the API - mandate grant, thread open, authenticated sends to both firms, HTTP-level dedup, out-of-mandate refusal, and firm isolation. The M2 network is now fully drivable over HTTP with no live credentials. 33 tests total.
 
+- 2026-10-31 — React + Vite frontend scaffolded, designed around the Grok Bot philosophy (researched from x.ai's 'Designing Grok Bot for a world of persistent agents'): the UI is organised around the persistent agent and the matter, not disposable chat sessions; agent state shows as PRESENCE (an avatar whose mode maps from our durable-task states idle/thinking/working/waiting/blocked/done); and conversation, system events and review gates share ONE heterogeneous timeline. Typed API client mirrors the backend's dev-auth path so the UI runs without a live Clerk tenant. Typecheck clean, production build succeeds (48KB gzipped). Mobile-first CSS stacks at 360px per the accessibility NFR.
+
 ## 5. Steering docs
 
 **Status:** done (initial set), evolving
