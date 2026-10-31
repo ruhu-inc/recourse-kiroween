@@ -91,6 +91,8 @@ How the hooks improved the process: _TODO_
 
 - 2026-10-31 — HTTP API + Clerk auth layer built. FastAPI routes for coverage, inquiry create/summary, fact add, and fact correction (PATCH) sit on top of the proven services. Auth derives the principal server-side from a verified bearer token (Clerk JWKS in production, signed dev token in development so the API is testable without a live Clerk tenant; fails closed in production if JWKS is unset). RFC-9457-style problem responses carry code/message/retryable/correlation_id. 5 API tests exercise the full HTTP stack via an ASGI client against the test DB, including 401 on missing auth, 404 (not 403) on cross-user access to avoid enumeration, and 409 on stale-fact correction. 27 tests total.
 
+- 2026-10-31 — Network + durable-task HTTP endpoints added (docs/08 section 7 routes): GET /v1/my-agent (provisions the personal agent), POST /v1/mandates + revoke, POST/GET /v1/agent-tasks, POST /v1/agent-tasks/{id}/cancel, GET /v1/agent-network/threads/{id}. Authority is owner-scoped end to end: you can only mandate an agent you own, only see/cancel tasks you own, and only view a thread where you own a participant. Cancellation uses owner control authority regardless of mandate state. The proven M2 network is now drivable over HTTP. 5 new API tests; 32 tests total.
+
 ## 5. Steering docs
 
 **Status:** done (initial set), evolving

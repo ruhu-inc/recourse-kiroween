@@ -57,3 +57,66 @@ class AddFactRequest(BaseModel):
 
 class CorrectFactRequest(BaseModel):
     new_value: str
+
+
+# --- Network and durable-task schemas ---------------------------------------
+
+class MyAgentResponse(BaseModel):
+    agent_id: str
+    agent_type: str
+    display_name: str
+    status: str
+
+
+class GrantMandateRequest(BaseModel):
+    grantee_agent_id: str
+    matter_id: str | None = None
+    goal: str
+    allowed_recipient_agent_ids: list[str] = Field(default_factory=list)
+    allowed_message_types: list[str] = Field(default_factory=list)
+    shareable_fact_keys: list[str] = Field(default_factory=list)
+    max_messages: int = 6
+    max_hop_depth: int = 0
+
+
+class MandateResponse(BaseModel):
+    id: str
+    goal: str
+    state: str
+    allowed_recipient_agent_ids: list[str]
+    allowed_message_types: list[str]
+    shareable_fact_keys: list[str]
+    max_messages: int
+
+
+class CreateTaskRequest(BaseModel):
+    agent_id: str
+    matter_id: str | None = None
+    goal: str
+    max_messages: int = 6
+
+
+class TaskResponse(BaseModel):
+    id: str
+    goal: str
+    state: str
+    state_revision: int
+    messages_used: int
+    max_messages: int
+    cancel_requested: bool
+
+
+class MessageView(BaseModel):
+    id: str
+    client_message_id: str
+    sender_agent_id: str
+    recipient_agent_id: str
+    message_type: str
+    purpose: str | None
+    provenance: str | None
+
+
+class ThreadView(BaseModel):
+    thread_id: str
+    participants: list[str]
+    messages: list[MessageView]

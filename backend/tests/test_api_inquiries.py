@@ -17,7 +17,7 @@ pytestmark = requires_pg
 
 
 def _dev_token(sub: str) -> str:
-    return jwt.encode({"sub": sub}, "dev", algorithm="HS256")
+    return jwt.encode({"sub": sub}, "dev-secret-key-for-local-tests-only-32b", algorithm="HS256")
 
 
 def _auth(sub: str) -> dict[str, str]:
