@@ -1,0 +1,20 @@
+.kiro/specs/public-platform/tasks.md
+  h_137cc690990511 147,162
+Alvary-Platform-Foundation.md
+  h_137cc690990511 3200,3573
+KIRO_USAGE.md
+  h_137cc690990511 29,96,152
+manifest.json
+  h_137cc690990511 27-28,62-63
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b1825ed0977c513d7af304a20c182cf92d42e3fd",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
