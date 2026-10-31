@@ -1,0 +1,38 @@
+.gitignore
+  h_137cc690990511 62-64
+KIRO_USAGE.md
+  h_137cc690990511 98-99
+frontend/index.html
+  h_137cc690990511 1-12
+frontend/package-lock.json
+  h_137cc690990511 1-1807
+frontend/package.json
+  h_137cc690990511 1-24
+frontend/src/App.tsx
+  h_137cc690990511 1-152
+frontend/src/components/AgentPresence.tsx
+  h_137cc690990511 1-82
+frontend/src/components/MatterTimeline.tsx
+  h_137cc690990511 1-45
+frontend/src/lib/api.ts
+  h_137cc690990511 1-89
+frontend/src/main.tsx
+  h_137cc690990511 1-10
+frontend/src/styles.css
+  h_137cc690990511 1-109
+frontend/tsconfig.json
+  h_137cc690990511 1-20
+frontend/vite.config.ts
+  h_137cc690990511 1-15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7b334b828b1fd41767166faf81a3e747b964154c",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
