@@ -162,3 +162,29 @@ class AgentReplyResponse(BaseModel):
     model: str
     is_legal_authority: bool
     confirmed_facts: list[FactView]
+
+
+# --- Firm reply and review-gate schemas -------------------------------------
+
+class FirmReplyRequest(BaseModel):
+    thread_id: str
+    firm_agent_id: str
+    client_message_id: str
+    # "service_information" -> automated-under-policy result
+    # "review_request"      -> opens a lawyer-review gate (substantive)
+    kind: str
+    purpose: str
+    substantive_content: str | None = None
+
+
+class ReviewGateView(BaseModel):
+    review_id: str
+    task_id: str | None
+    reviewer_agent_id: str
+    state: str
+    content_hash: str
+
+
+class FirmReplyResponse(BaseModel):
+    message: MessageView | None
+    review_gate: ReviewGateView | None

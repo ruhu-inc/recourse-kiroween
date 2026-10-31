@@ -113,3 +113,7 @@ body {
   border-radius: 10px; padding: 12px 16px; font-weight: 600; cursor: pointer; font-size: 14px;
 }
 .secondary:hover { background: rgba(108,140,255,0.12); }
+
+.msg-peer { align-self: flex-start; background: #1a2436; border: 1px solid #2a3a52; border-bottom-left-radius: 4px; max-width: 72%; padding: 12px 16px; border-radius: 14px; line-height: 1.5; }
+.msg-peer-head { font-size: 12px; font-weight: 600; color: #8fb0ff; margin-bottom: 6px; display: flex; gap: 8px; align-items: center; }
+.provenance-tag { font-size: 10px; font-weight: 500; color: #4caf7d; border: 1px solid #2d5a44; border-radius: 6px; padding: 1px 6px; text-transform: uppercase; letter-spacing: 0.3px; }

@@ -105,8 +105,10 @@ class HumanReview(Base, IdMixin, TimestampMixin):
     """
     __tablename__ = "human_reviews"
 
-    task_id: Mapped[str] = mapped_column(
-        ForeignKey("durable_tasks.id"), index=True, nullable=False
+    # Nullable: a review gate may be opened against a thread/message before a
+    # durable task is attached (full flow binds the task when present).
+    task_id: Mapped[str | None] = mapped_column(
+        ForeignKey("durable_tasks.id"), index=True, nullable=True
     )
     message_id: Mapped[str] = mapped_column(
         ForeignKey("agent_messages.id"), nullable=True

@@ -125,3 +125,34 @@ async def test_demo_firms_seed_two_independent_agents(client):
     ids1 = {f["agent_id"] for f in firms}
     ids2 = {f["agent_id"] for f in r2.json()["firms"]}
     assert ids1 == ids2
+
+
+async def test_demo_firm_reply_service_info_and_review_gate(client):
+    """Firm A -> automated-policy result; Firm B -> lawyer-review gate (R14)."""
+    sub = "u_" + uuid.uuid4().hex
+    me = (await client.get("/v1/my-agent", headers=_auth(sub))).json()["agent_id"]
+    firms = (await client.post("/v1/demo/firms", headers=_auth(sub))).json()["firms"]
+    firm_a, firm_b = firms[0]["agent_id"], firms[1]["agent_id"]
+
+    thread_a = (await client.post("/v1/agent-network/threads", headers=_auth(sub), json={
+        "initiator_agent_id": me, "recipient_agent_id": firm_a})).json()["thread_id"]
+    thread_b = (await client.post("/v1/agent-network/threads", headers=_auth(sub), json={
+        "initiator_agent_id": me, "recipient_agent_id": firm_b})).json()["thread_id"]
+
+    # Firm A: automated-under-policy service information.
+    ra = await client.post("/v1/demo/firm-reply", headers=_auth(sub), json={
+        "thread_id": thread_a, "firm_agent_id": firm_a, "client_message_id": "a_reply",
+        "kind": "service_information", "purpose": "We handle this."})
+    assert ra.status_code == 200
+    assert ra.json()["message"]["provenance"] == "automated_policy"
+    assert ra.json()["review_gate"] is None
+
+    # Firm B: substantive -> lawyer-review gate pending.
+    rb = await client.post("/v1/demo/firm-reply", headers=_auth(sub), json={
+        "thread_id": thread_b, "firm_agent_id": firm_b, "client_message_id": "b_reply",
+        "kind": "review_request", "purpose": "Strategy needs review",
+        "substantive_content": "Detailed strategy advice."})
+    assert rb.status_code == 200
+    assert rb.json()["message"] is None
+    assert rb.json()["review_gate"]["state"] == "pending"
+    assert len(rb.json()["review_gate"]["content_hash"]) == 64

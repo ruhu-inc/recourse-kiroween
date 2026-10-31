@@ -6,7 +6,8 @@ export type TimelineItem =
   | { kind: "user"; text: string }
   | { kind: "agent"; text: string }
   | { kind: "system"; text: string }
-  | { kind: "review"; text: string; reviewer: string };
+  | { kind: "review"; text: string; reviewer: string }
+  | { kind: "peer"; text: string; sender: string; provenance: string | null };
 
 export function MatterTimeline({ items }: { items: TimelineItem[] }) {
   return (
@@ -22,6 +23,18 @@ export function MatterTimeline({ items }: { items: TimelineItem[] }) {
           case "agent":
             return (
               <div key={i} className="msg msg-agent">
+                {item.text}
+              </div>
+            );
+          case "peer":
+            return (
+              <div key={i} className="msg msg-peer">
+                <div className="msg-peer-head">
+                  {item.sender}
+                  {item.provenance === "automated_policy" && (
+                    <span className="provenance-tag">automated under policy</span>
+                  )}
+                </div>
                 {item.text}
               </div>
             );

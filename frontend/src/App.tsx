@@ -108,8 +108,10 @@ export function App() {
 
       // 3. Open a thread to each firm and send an authenticated, mandate-bounded query.
       setPresence("working");
+      const threads = [];
       for (const firm of [firmA, firmB]) {
         const thread = await api.openThread(agent.agent_id, firm.agent_id);
+        threads.push(thread);
         await api.sendMessage(agent.agent_id, {
           thread_id: thread.thread_id,
           client_message_id: `q_${firm.agent_id}`,
@@ -126,12 +128,51 @@ export function App() {
       }
 
       setPresence("waiting");
+
+      // Firm A replies automatically under policy (service information).
+      const replyA = await api.firmReply({
+        thread_id: threads[0].thread_id,
+        firm_agent_id: firmA.agent_id,
+        client_message_id: `reply_${firmA.agent_id}`,
+        kind: "service_information",
+        purpose: "Yes, we handle this in the selected jurisdiction.",
+      });
+      if (replyA.message) {
+        push({
+          kind: "peer",
+          sender: firmA.display_name,
+          provenance: replyA.message.provenance,
+          text: "Yes, we handle this issue. An initial consultation reviews your documents and options.",
+        });
+      }
+
+      // Firm B needs a lawyer to review a substantive strategy response.
+      const replyB = await api.firmReply({
+        thread_id: threads[1].thread_id,
+        firm_agent_id: firmB.agent_id,
+        client_message_id: `reply_${firmB.agent_id}`,
+        kind: "review_request",
+        purpose: "A substantive strategy response requires lawyer review.",
+        substantive_content: "Detailed strategy advice for this matter.",
+      });
+      if (replyB.review_gate) {
+        push({
+          kind: "review",
+          reviewer: firmB.display_name,
+          text:
+            "Prepared a substantive response but it is held for a lawyer to review before " +
+            "it is sent. Status: " + replyB.review_gate.state + ".",
+        });
+      }
+
+      setPresence("idle");
       push({
         kind: "agent",
         text:
-          "I've contacted both firms under your mandate. I'm waiting for their replies. " +
-          "One may return service information directly; another may need a lawyer to review " +
-          "a substantive answer. I'll only share more than topic and jurisdiction if you approve it.",
+          firmA.display_name + " answered directly from approved service information. " +
+          firmB.display_name + " prepared a substantive answer that is waiting for a lawyer " +
+          "to review it — I won't treat it as advice until a professional approves it. " +
+          "You can pick a professional and approve a final package when you're ready.",
       });
       setNetworkDone(true);
     } catch (e) {
