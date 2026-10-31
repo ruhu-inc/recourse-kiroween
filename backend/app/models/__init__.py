@@ -7,6 +7,7 @@ from app.models.network import (
     AgentInboxReceipt,
     AgentMandate,
     AgentMessage,
+    HumanReview,
     NetworkThread,
 )
 
@@ -15,5 +16,5 @@ __all__ = [
     "User", "Organisation", "Membership", "AgentIdentity",
     "Inquiry", "Fact",
     "DurableTask", "ApplicationStepCommit", "OutboxEvent",
-    "AgentMandate", "NetworkThread", "AgentMessage", "AgentInboxReceipt",
+    "AgentMandate", "NetworkThread", "AgentMessage", "AgentInboxReceipt", "HumanReview",
 ]

@@ -94,3 +94,29 @@ class AgentInboxReceipt(Base, IdMixin, TimestampMixin):
         ForeignKey("agent_identities.id"), nullable=False
     )
     status: Mapped[str] = mapped_column(String(32), default="received", nullable=False)
+
+
+class HumanReview(Base, IdMixin, TimestampMixin):
+    """A professional review gate bound to exact content (R14, docs/08 section 9).
+
+    Created when a response requires human judgment. A timeout or arbitrary peer
+    receipt never approves it; only an explicit decision by the assigned reviewer
+    on the exact content hash does.
+    """
+    __tablename__ = "human_reviews"
+
+    task_id: Mapped[str] = mapped_column(
+        ForeignKey("durable_tasks.id"), index=True, nullable=False
+    )
+    message_id: Mapped[str] = mapped_column(
+        ForeignKey("agent_messages.id"), nullable=True
+    )
+    reviewer_agent_id: Mapped[str] = mapped_column(
+        ForeignKey("agent_identities.id"), nullable=False
+    )
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    recipient_agent_id: Mapped[str] = mapped_column(
+        ForeignKey("agent_identities.id"), nullable=False
+    )
+    # pending | approved | rejected | expired
+    state: Mapped[str] = mapped_column(String(32), default="pending", nullable=False)

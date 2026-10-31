@@ -87,6 +87,8 @@ How the hooks improved the process: _TODO_
 
 ---
 
+- 2026-10-31 — M2 end-to-end network proof assembled and passing (`test_m2_network_proof.py`): one personal agent + two independently-owned firm agents (distinct principals/owners), bounded mandate with no payment authority, authenticated purpose-bound requests to both firms, Firm A automated-under-policy reply vs Firm B lawyer-review gate, clarification answered within mandate, worker restart mid-wait with no duplicate outreach, review gate still pending after restart, confirmed facts persist, amount correction supersedes the old value, and Firm A cannot see Firm B's thread. This is the docs/07 §15 acceptance scenario (steps 1-9) in a single test. 22 tests pass.
+
 ## 5. Steering docs
 
 **Status:** done (initial set), evolving
