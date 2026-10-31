@@ -1,0 +1,62 @@
+"""Principal and agent identity.
+
+A principal is the accountable owner (user or organisation). An agent is a
+distinct persistent identity representing exactly one principal, with its own
+credential, memory partition and inbox. Personal and professional agents never
+share a principal (invariant 9, R09/R10).
+"""
+from sqlalchemy import ForeignKey, String, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.models.base import Base, IdMixin, RevisionMixin, TimestampMixin
+
+
+class User(Base, IdMixin, TimestampMixin):
+    __tablename__ = "users"
+
+    # Clerk subject — the external auth identity
+    auth_subject: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)
+    display_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    preferred_language: Mapped[str] = mapped_column(String(16), default="en", nullable=False)
+
+
+class Organisation(Base, IdMixin, TimestampMixin):
+    __tablename__ = "organisations"
+
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    org_type: Mapped[str] = mapped_column(String(32), nullable=False)  # firm | legal_aid
+    jurisdiction: Mapped[str] = mapped_column(String(64), nullable=True)
+    status: Mapped[str] = mapped_column(String(32), default="active", nullable=False)
+
+
+class Membership(Base, IdMixin, TimestampMixin):
+    """Staff authority within an organisation. Explicit assignment only."""
+    __tablename__ = "memberships"
+    __table_args__ = (UniqueConstraint("user_id", "organisation_id", name="uq_user_org"),)
+
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
+    organisation_id: Mapped[str] = mapped_column(ForeignKey("organisations.id"), nullable=False)
+    role: Mapped[str] = mapped_column(String(64), nullable=False)
+    # comma-separated scopes
+    permissions: Mapped[str] = mapped_column(String, default="", nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="active", nullable=False)
+
+
+class AgentIdentity(Base, IdMixin, TimestampMixin, RevisionMixin):
+    """A persistent agent principal, distinct from any chat session or model call.
+
+    agent_type: personal | lawyer | firm. Each has an isolated memory partition
+    and inbox; independence means distinct principal_id, not a shared context.
+    """
+    __tablename__ = "agent_identities"
+
+    agent_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    # The accountable principal: either a user or an organisation (exactly one set)
+    owner_user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=True)
+    owner_org_id: Mapped[str] = mapped_column(
+        ForeignKey("organisations.id"), nullable=True
+    )
+    display_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="active", nullable=False)
+    capability_version: Mapped[str] = mapped_column(String(32), default="1", nullable=False)
+    verification_state: Mapped[str] = mapped_column(String(32), default="demo_only", nullable=False)

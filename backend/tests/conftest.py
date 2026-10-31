@@ -1,0 +1,44 @@
+"""Test fixtures. Integration and property tests run against the local
+Postgres+pgvector container (infra/docker-compose.yml). Tables are created
+from SQLAlchemy metadata into an isolated test database per session.
+"""
+import os
+
+import pytest
+import pytest_asyncio
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+
+from app.models import Base
+
+TEST_DB_URL = os.environ.get(
+    "TEST_DATABASE_URL",
+    "postgresql+psycopg://alvary:alvary@localhost:5433/alvary_test",
+)
+
+
+def _pg_available() -> bool:
+    import socket
+
+    host, port = "localhost", 5433
+    try:
+        with socket.create_connection((host, port), timeout=1):
+            return True
+    except OSError:
+        return False
+
+
+requires_pg = pytest.mark.skipif(not _pg_available(), reason="local Postgres not running")
+
+
+@pytest_asyncio.fixture
+async def session() -> AsyncSession:
+    engine = create_async_engine(TEST_DB_URL)
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.drop_all)
+        await conn.run_sync(Base.metadata.create_all)
+    maker = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
+    async with maker() as s:
+        yield s
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.drop_all)
+    await engine.dispose()

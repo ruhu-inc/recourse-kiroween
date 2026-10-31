@@ -116,7 +116,7 @@ How the hooks improved the process: _TODO_
 
 ## 7. Property-based testing (PBT)
 
-**Status:** planned — specified, not yet implemented
+**Status:** in progress — first property implemented for R22
 
 **Where the spec calls for PBT** (`design.md` Testing Strategy):
 - Consent mutation — a changed payload never reuses an approval
@@ -127,6 +127,7 @@ How the hooks improved the process: _TODO_
 
 **Log:**
 - 2026-10-31 — Identified the invariants that warrant PBT rather than example tests: these are "holds across many sequences" properties where example-based unit tests would miss edge orderings.
+- 2026-10-31 — First property test implemented with Hypothesis for the R22 fenced-commit invariant (`test_property_only_matching_token_commits`): across many generated fencing-token interleavings, only a step whose token and revision match the current task row commits, and the revision advances exactly once per commit. PBT earned its keep immediately — it surfaced a test-isolation bug (reused step_ids across generated examples hitting the idempotent-replay path) that an example-based test would not have caught. Fixed with a per-example unique nonce. 6 example-based tests cover B01-B04 scenarios (stale lease rejection, step conflict, idempotent replay, budget exhaustion, outbox dedup).
 - _TODO_ — As PBT is implemented (Hypothesis for Python), record: which requirement each property maps to, and any bug a generated case found that a hand-written unit test would likely have missed. That "PBT caught X" story is exactly what the judges ask for — capture it when it happens.
 
 ---
