@@ -188,3 +188,56 @@ class ReviewGateView(BaseModel):
 class FirmReplyResponse(BaseModel):
     message: MessageView | None
     review_gate: ReviewGateView | None
+
+
+# --- Professional profile / configuration schemas ---------------------------
+
+class CreateProfileRequest(BaseModel):
+    display_name: str
+    jurisdictions: list[str] = Field(default_factory=list)
+    practice_areas: list[str] = Field(default_factory=list)
+    languages: list[str] = Field(default_factory=lambda: ["en"])
+
+
+class ProfileResponse(BaseModel):
+    id: str
+    display_name: str
+    jurisdictions: list[str]
+    practice_areas: list[str]
+    languages: list[str]
+    publication_state: str
+    verified: bool
+
+
+class SubmitVerificationRequest(BaseModel):
+    check_type: str
+    evidence_reference: str | None = None
+    reviewer: str
+    # In P0 an operator sets the outcome; default pending.
+    state: str = "verified"
+    checked_at: str | None = None
+    expires_at: str | None = None
+
+
+class DraftConfigRequest(BaseModel):
+    agent_id: str
+    display_name: str
+    allowed_jurisdictions: list[str] = Field(default_factory=list)
+    practice_areas: list[str] = Field(default_factory=list)
+    approved_services: str = ""
+    approved_faqs: str = "[]"
+    intake_questions: str = "[]"
+    action_modes: str = "{}"
+    escalation_triggers: str = "[]"
+    availability_message: str = ""
+
+
+class ConfigResponse(BaseModel):
+    id: str
+    profile_id: str
+    agent_id: str
+    version: int
+    status: str
+    display_name: str
+    approved_services: str
+    action_modes: str

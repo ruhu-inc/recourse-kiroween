@@ -109,6 +109,8 @@ How the hooks improved the process: _TODO_
 
 - 2026-10-31 — Real professional side begun (replacing the removed demo scaffolding): LawyerProfile, Verification and immutable versioned AgentConfiguration models + a professional_service enforcing the real R04/R05/R16 rules — config is immutable once published (editing creates a new version), publication requires the authorised owner AND valid verification (fails closed otherwise), and publishing supersedes the prior published version. The delegation policy stores per-capability action modes (automatic/prepare_only/human_required/prohibited). 5 tests; 44 total.
 
+- 2026-10-31 — Real professional-agent operation built (R09/R16), the genuine replacement for the deleted canned demo reply. Professional HTTP endpoints: POST /v1/profiles, /profiles/{id}/verification, /agents/{profile}/versions, /agents/configs/{id}/publish. The professional_agent service consults the agent's PUBLISHED configuration and the delegation policy's action mode per request type: automatic -> generates a scoped reply from approved services/FAQs THROUGH the model provider (attributed automated_under_policy); human_required/prepare_only -> opens an exact-response review gate (R14); prohibited -> declines; out-of-scope jurisdiction escalates; unknown mode fails closed to review. Replies are generated, never scripted. 5 operation tests + endpoints. 49 tests total.
+
 ## 5. Steering docs
 
 **Status:** done (initial set), evolving
