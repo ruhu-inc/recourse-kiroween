@@ -1,0 +1,40 @@
+"""Application configuration.
+
+All settings load from environment variables. Secrets stay server-side and are
+never committed. Model strings and region are config-driven per the stack steering.
+"""
+from functools import lru_cache
+from typing import Literal
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    environment: Literal["development", "demo", "staging", "production"] = "development"
+    log_level: str = "INFO"
+
+    database_url: str = Field(
+        default="postgresql://alvary:alvary@localhost:5432/alvary",
+        description="psycopg3 connection string",
+    )
+
+    gcp_region: str = "europe-west1"
+
+    primary_model: str = "vertex_ai/gemini-3.8-flash"
+    bulk_model: str = "bedrock/anthropic.claude-haiku-5-5"
+    fallback_model: str = "bedrock/anthropic.claude-sonnet-5-5"
+
+    clerk_jwks_url: str = ""
+    clerk_issuer: str = ""
+
+    alvary_handoff_enabled: bool = False
+    live_legal_corpus_enabled: bool = False
+    autonomous_release_enabled: bool = False
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

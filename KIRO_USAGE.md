@@ -78,6 +78,8 @@ How the hooks improved the process: _TODO_
 - 2026-10-31 — Built the full spec iteratively with Kiro. Ran `validate_spec_format` repeatedly; delegated every format fix to the spec sub-agents rather than hand-editing. Used `scripts/check_spec_package.py` as a preflight that validates package integrity, the dependency graph (acyclic, complete, gate-checked), and schema/region consistency.
 - 2026-10-31 — A fresh external review found P1 implementation bugs (wrong `AsyncPostgresSaver` signature, Cloud Run Jobs vs Services confusion, incomplete response schema, missing transaction boundary). Fixed all by delegating to the design sub-agent with the exact reference-library evidence. This is a concrete example of spec review catching errors before any code was written.
 
+- 2026-10-31 — M0 scaffold built from the spec in Kiro (Spec mode + Autopilot): backend (FastAPI + uv, pinned deps incl. LangGraph 1.1, langgraph-checkpoint-postgres, LiteLLM, pgvector), local Postgres+pgvector via Docker Compose, config enforcing the locked decisions (europe-west1, Gemini 3.8 Flash, integrations off). Smoke tests pass; ruff clean; verified real DB round-trip (pgvector enabled, async engine SELECT 1). Two build errors surfaced and fixed during verification: cryptography source-build (pinned to a wheel version) and SQLAlchemy async needing greenlet (sqlalchemy[asyncio]).
+
 **Spec-driven vs vibe coding — what to compare (fill in from experience):**
 - Where the spec caught a design error before code: _partially true already — see the P1 review fixes above; add code-stage examples as they occur_
 - Where vibe coding was faster for a small, local change: _TODO_
