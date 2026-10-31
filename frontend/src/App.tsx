@@ -54,16 +54,22 @@ export function App() {
     setInput("");
     push({ kind: "user", text });
     setPresence("working");
-    // For now, record the message as a confirmed fact (LLM reasoning lands next).
     try {
-      await api.addFact(summary.inquiry.id, "note", text, "user_assertion");
+      // The agent reasons through the model-agnostic provider and records the
+      // message as a confirmed fact in the same call.
+      const reply = await api.ask(summary.inquiry.id, text, "note");
       const s = await api.summary(summary.inquiry.id);
       setSummary(s);
       setPresence("idle");
-      push({
-        kind: "agent",
-        text: "Noted. I've added that to your matter facts.",
-      });
+      push({ kind: "agent", text: reply.text });
+      if (!reply.is_legal_authority) {
+        push({
+          kind: "system",
+          text:
+            "Preparation help, not legal authority — no reviewed legal source is " +
+            "attached. A professional confirms legal conclusions.",
+        });
+      }
     } catch (e) {
       setError(String(e));
       setPresence("idle");

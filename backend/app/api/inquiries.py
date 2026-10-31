@@ -11,6 +11,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.schemas import (
     AddFactRequest,
+    AgentReplyResponse,
+    AskAgentRequest,
     CorrectFactRequest,
     CreateInquiryRequest,
     FactView,
@@ -20,8 +22,11 @@ from app.api.schemas import (
 from app.core.auth import Principal, get_principal
 from app.core.problem import conflict, not_found
 from app.db.session import get_session
+from app.llm.base import ModelProvider
+from app.llm.factory import get_provider
 from app.models.inquiry import Inquiry
 from app.services import inquiry_service as svc
+from app.services.personal_agent import explain
 
 router = APIRouter(prefix="/v1", tags=["inquiries"])
 
@@ -112,3 +117,43 @@ async def correct_fact(
     except svc.StaleRevisionError as exc:
         raise conflict("stale_fact", "fact already superseded") from exc
     return _to_fact_view(new_fact)
+
+
+@router.post("/inquiries/{inquiry_id}/messages", response_model=AgentReplyResponse)
+async def ask_agent(
+    inquiry_id: str,
+    body: AskAgentRequest,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+    provider: ModelProvider = Depends(get_provider),
+) -> AgentReplyResponse:
+    # Ownership check + load current confirmed facts for context.
+    try:
+        facts = await svc.current_facts(
+            session, inquiry_id=inquiry_id, owner_user_id=principal.user_id
+        )
+    except svc.OwnershipError as exc:
+        raise not_found() from exc
+
+    # Optionally record the message as a confirmed fact.
+    if body.remember_as:
+        await svc.add_fact(
+            session, inquiry_id=inquiry_id, owner_user_id=principal.user_id,
+            fact=svc.FactInput(key=body.remember_as, value=body.message,
+                               origin=svc.USER_ASSERTION),
+        )
+        facts = await svc.current_facts(
+            session, inquiry_id=inquiry_id, owner_user_id=principal.user_id
+        )
+
+    confirmed = {f.key: f.value for f in facts if f.confirmation_state == svc.CONFIRMED}
+    # No reviewed legal corpus is wired yet, so has_sources is False: the agent
+    # gives preparation help and does not claim legal authority.
+    reply = await explain(
+        provider, narrative=body.message, confirmed_facts=confirmed, has_sources=False
+    )
+    return AgentReplyResponse(
+        text=reply.text, model=reply.model, is_legal_authority=reply.is_legal_authority,
+        confirmed_facts=[_to_fact_view(f) for f in facts
+                         if f.confirmation_state == svc.CONFIRMED],
+    )

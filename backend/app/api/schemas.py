@@ -147,3 +147,18 @@ class SendMessageRequest(BaseModel):
     task_id: str | None = None
     mandate_id: str | None = None
     disclosed_fact_keys: list[str] = Field(default_factory=list)
+
+
+# --- Agent conversation schemas ---------------------------------------------
+
+class AskAgentRequest(BaseModel):
+    message: str
+    # If true, the client asserts this message as a confirmed fact too.
+    remember_as: str | None = None
+
+
+class AgentReplyResponse(BaseModel):
+    text: str
+    model: str
+    is_legal_authority: bool
+    confirmed_facts: list[FactView]

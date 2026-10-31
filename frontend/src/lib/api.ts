@@ -28,6 +28,13 @@ export interface FactView {
   version: number;
 }
 
+export interface AgentReply {
+  text: string;
+  model: string;
+  is_legal_authority: boolean;
+  confirmed_facts: FactView[];
+}
+
 export interface InquirySummary {
   inquiry: Inquiry;
   confirmed_facts: FactView[];
@@ -86,4 +93,9 @@ export const api = {
     req<FactView>("POST", `/v1/inquiries/${id}/facts`, { key, value, origin }),
   correctFact: (factId: string, newValue: string) =>
     req<FactView>("PATCH", `/v1/facts/${factId}`, { new_value: newValue }),
+  ask: (id: string, message: string, rememberAs?: string) =>
+    req<AgentReply>("POST", `/v1/inquiries/${id}/messages`, {
+      message,
+      remember_as: rememberAs ?? null,
+    }),
 };

@@ -99,6 +99,8 @@ How the hooks improved the process: _TODO_
 
 - 2026-10-31 — Model-agnostic LLM layer built (D21, steering: 'all model calls go through LiteLLM, never call provider SDKs directly'). A ModelProvider protocol is the only surface business logic depends on; LiteLLMProvider routes any model via config string (Gemini/Claude/100+ providers), and a deterministic MockProvider enables full offline/test runs. A factory selects by config and REFUSES the mock in production (fail-closed). Callers express intent by role (primary/bulk/fallback), not vendor model names. First consumer: the personal-agent 'explain' service reasons through the provider without fabricating legal authority when no sources are supplied. 5 tests, all via the mock — no credentials needed. 38 tests total.
 
+- 2026-10-31 — Agent reasoning wired end to end: POST /v1/inquiries/{id}/messages runs the personal agent through the model-agnostic provider (ownership-checked, records the message as a confirmed fact, returns the reasoned reply with is_legal_authority=false pre-corpus). The frontend 'send' now calls it, shows the real agent response in the heterogeneous timeline, and renders an honesty note when the reply is preparation help rather than legal authority. Full chain UI -> API -> agent -> provider -> UI, swappable mock/live by config. 39 backend tests; frontend typechecks and builds.
+
 ## 5. Steering docs
 
 **Status:** done (initial set), evolving
