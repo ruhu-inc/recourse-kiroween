@@ -18,11 +18,14 @@ from app.api.schemas import (
     MandateResponse,
     MessageView,
     MyAgentResponse,
+    OpenThreadRequest,
+    OpenThreadResponse,
+    SendMessageRequest,
     TaskResponse,
     ThreadView,
 )
 from app.core.auth import Principal, get_principal
-from app.core.problem import not_found
+from app.core.problem import Problem, not_found
 from app.db.session import get_session
 from app.models.durable import DurableTask
 from app.models.identity import AgentIdentity
@@ -184,6 +187,61 @@ async def view_thread(
             )
             for m in msgs
         ],
+    )
+
+
+@router.post("/agent-network/threads", response_model=OpenThreadResponse, status_code=201)
+async def open_thread(
+    body: OpenThreadRequest,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> OpenThreadResponse:
+    # The caller must own the initiating agent.
+    await _owned_agent(session, body.initiator_agent_id, principal.user_id)
+    recipient = await session.get(AgentIdentity, body.recipient_agent_id)
+    if recipient is None:
+        raise not_found()
+    thread = NetworkThread(
+        initiator_agent_id=body.initiator_agent_id,
+        recipient_agent_id=body.recipient_agent_id,
+        matter_id=body.matter_id, purpose=body.purpose,
+    )
+    session.add(thread)
+    await session.commit()
+    return OpenThreadResponse(
+        thread_id=thread.id, initiator_agent_id=thread.initiator_agent_id,
+        recipient_agent_id=thread.recipient_agent_id,
+    )
+
+
+@router.post("/agent-network/messages", response_model=MessageView, status_code=201)
+async def send_peer_message(
+    body: SendMessageRequest,
+    acting_agent_id: str,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> MessageView:
+    # The sender is an agent the caller owns (authenticated principal, docs/08).
+    await _owned_agent(session, acting_agent_id, principal.user_id)
+    try:
+        msg = await inbox_svc.send_message(
+            session, authenticated_agent_id=acting_agent_id,
+            msg=inbox_svc.OutboundMessage(
+                thread_id=body.thread_id, client_message_id=body.client_message_id,
+                recipient_agent_id=body.recipient_agent_id, message_type=body.message_type,
+                purpose=body.purpose, payload=body.payload, task_id=body.task_id,
+                mandate_id=body.mandate_id,
+                disclosed_fact_keys=tuple(body.disclosed_fact_keys),
+            ),
+        )
+    except inbox_svc.SenderMismatchError as exc:
+        raise not_found() from exc
+    except inbox_svc.MandateViolationError as exc:
+        raise Problem(403, "mandate_violation", str(exc)) from exc
+    return MessageView(
+        id=msg.id, client_message_id=msg.client_message_id,
+        sender_agent_id=msg.sender_agent_id, recipient_agent_id=msg.recipient_agent_id,
+        message_type=msg.message_type, purpose=msg.purpose, provenance=msg.provenance,
     )
 
 

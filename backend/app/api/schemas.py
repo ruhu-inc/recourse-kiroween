@@ -120,3 +120,30 @@ class ThreadView(BaseModel):
     thread_id: str
     participants: list[str]
     messages: list[MessageView]
+
+
+# --- Peer-message send schemas ----------------------------------------------
+
+class OpenThreadRequest(BaseModel):
+    initiator_agent_id: str
+    recipient_agent_id: str
+    matter_id: str | None = None
+    purpose: str | None = None
+
+
+class OpenThreadResponse(BaseModel):
+    thread_id: str
+    initiator_agent_id: str
+    recipient_agent_id: str
+
+
+class SendMessageRequest(BaseModel):
+    thread_id: str
+    client_message_id: str
+    recipient_agent_id: str
+    message_type: str
+    purpose: str
+    payload: str = "{}"
+    task_id: str | None = None
+    mandate_id: str | None = None
+    disclosed_fact_keys: list[str] = Field(default_factory=list)

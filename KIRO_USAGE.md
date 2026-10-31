@@ -93,6 +93,8 @@ How the hooks improved the process: _TODO_
 
 - 2026-10-31 — Network + durable-task HTTP endpoints added (docs/08 section 7 routes): GET /v1/my-agent (provisions the personal agent), POST /v1/mandates + revoke, POST/GET /v1/agent-tasks, POST /v1/agent-tasks/{id}/cancel, GET /v1/agent-network/threads/{id}. Authority is owner-scoped end to end: you can only mandate an agent you own, only see/cancel tasks you own, and only view a thread where you own a participant. Cancellation uses owner control authority regardless of mandate state. The proven M2 network is now drivable over HTTP. 5 new API tests; 32 tests total.
 
+- 2026-10-31 — Peer-message send over HTTP completed: POST /v1/agent-network/threads and POST /v1/agent-network/messages. The sender is an agent the authenticated caller owns; mandate bounds are enforced at the HTTP boundary (403 mandate_violation on a disclosure outside scope). An end-to-end test drives the full two-firm exchange entirely over the API - mandate grant, thread open, authenticated sends to both firms, HTTP-level dedup, out-of-mandate refusal, and firm isolation. The M2 network is now fully drivable over HTTP with no live credentials. 33 tests total.
+
 ## 5. Steering docs
 
 **Status:** done (initial set), evolving
