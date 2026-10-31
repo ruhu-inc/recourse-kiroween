@@ -1,0 +1,38 @@
+KIRO_USAGE.md
+  h_137cc690990511 81-82
+backend/.env.example
+  h_137cc690990511 1-21
+backend/README.md
+  h_137cc690990511 1-23
+backend/app/__init__.py
+  h_137cc690990511 1
+backend/app/api/health.py
+  h_137cc690990511 1-21
+backend/app/core/config.py
+  h_137cc690990511 1-40
+backend/app/db/session.py
+  h_137cc690990511 1-23
+backend/app/main.py
+  h_137cc690990511 1-23
+backend/pyproject.toml
+  h_137cc690990511 1-63
+backend/tests/test_smoke.py
+  h_137cc690990511 1-23
+backend/uv.lock
+  h_137cc690990511 1-2509
+infra/docker-compose.yml
+  h_137cc690990511 1-22
+infra/init-pgvector.sql
+  h_137cc690990511 1-2
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9c83af6e703a1f4b819fa70e9eb944a83f6d94dc",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
