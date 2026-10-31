@@ -161,3 +161,17 @@ async def published_configuration(
             )
         )
     ).scalar_one_or_none()
+
+
+async def published_config_for_agent(
+    session: AsyncSession, agent_id: str
+) -> AgentConfiguration | None:
+    """The currently-published config whose agent is `agent_id`, if any."""
+    return (
+        await session.execute(
+            select(AgentConfiguration).where(
+                AgentConfiguration.agent_id == agent_id,
+                AgentConfiguration.status == PUBLISHED,
+            )
+        )
+    ).scalar_one_or_none()

@@ -111,6 +111,8 @@ How the hooks improved the process: _TODO_
 
 - 2026-10-31 — Real professional-agent operation built (R09/R16), the genuine replacement for the deleted canned demo reply. Professional HTTP endpoints: POST /v1/profiles, /profiles/{id}/verification, /agents/{profile}/versions, /agents/configs/{id}/publish. The professional_agent service consults the agent's PUBLISHED configuration and the delegation policy's action mode per request type: automatic -> generates a scoped reply from approved services/FAQs THROUGH the model provider (attributed automated_under_policy); human_required/prepare_only -> opens an exact-response review gate (R14); prohibited -> declines; out-of-scope jurisdiction escalates; unknown mode fails closed to review. Replies are generated, never scripted. 5 operation tests + endpoints. 49 tests total.
 
+- 2026-10-31 — Connected the two real agent sides over the network. network_dispatch routes an inbound peer message to the RECIPIENT professional agent, which handles it under its own server-resolved published configuration (not anything in the message). A personal agent's service_query now produces a genuinely generated firm reply (automatic) or a real review gate (human_required) end to end through agent reasoning. Non-professional recipients are rejected. 3 dispatch tests; 52 total.
+
 ## 5. Steering docs
 
 **Status:** done (initial set), evolving
