@@ -1,0 +1,30 @@
+KIRO_USAGE.md
+  h_137cc690990511 100-101
+backend/app/core/config.py
+  h_137cc690990511 26-27
+backend/app/llm/__init__.py
+  h_137cc690990511 1-11
+backend/app/llm/base.py
+  h_137cc690990511 1-64
+backend/app/llm/factory.py
+  h_137cc690990511 1-35
+backend/app/llm/litellm_provider.py
+  h_137cc690990511 1-84
+backend/app/llm/mock_provider.py
+  h_137cc690990511 1-62
+backend/app/services/personal_agent.py
+  h_137cc690990511 1-56
+backend/tests/test_llm_provider.py
+  h_137cc690990511 1-53
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8cb86f34816d349a13fb91b15c26bcafe0d9000a",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
