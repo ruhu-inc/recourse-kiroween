@@ -1,0 +1,22 @@
+KIRO_USAGE.md
+  h_137cc690990511 90-91
+backend/app/models/__init__.py
+  h_137cc690990511 10,19
+backend/app/models/network.py
+  h_137cc690990511 97-122
+backend/app/services/network_setup.py
+  h_137cc690990511 1-53
+backend/tests/test_m2_network_proof.py
+  h_137cc690990511 1-203
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "602d15c5f88ea2325345f2f46ba78b5ebcc82c3c",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
