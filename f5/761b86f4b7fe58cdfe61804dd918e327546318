@@ -1,0 +1,79 @@
+.kiro/hooks/README.md
+  s_0f033b837955fd::t_16bb1314d55bc1 1-12
+.kiro/specs/public-platform/design.md
+  s_0f033b837955fd::t_e46dcc0a6d064d 1-237
+.kiro/specs/public-platform/implementation-plan.json
+  s_0f033b837955fd::t_fc4a250841ef81 1-949
+.kiro/specs/public-platform/requirements.md
+  s_0f033b837955fd::t_142ee0569dce22 1-375
+.kiro/steering/opensrc-references.md
+  s_0f033b837955fd::t_8422e931d08872 1-97
+.kiro/steering/package-integrity.md
+  s_0f033b837955fd::t_2d73941094edfa 1-13
+.kiro/steering/product.md
+  s_0f033b837955fd::t_47028df12821e5 1-23
+.kiro/steering/stack.md
+  s_0f033b837955fd::t_6ce3d292d986eb 1-74
+.kiro/steering/trust-and-implementation.md
+  s_0f033b837955fd::t_6b171fea3c9128 1-35
+Alvary-Platform-Foundation.html
+  s_0f033b837955fd::t_bccc63136f8425 1-5892
+Alvary-Platform-Foundation.md
+  s_0f033b837955fd::t_c784c9212a1a43 1-3572
+KIRO_START_HERE.md
+  s_0f033b837955fd::t_bf43a5546a76cc 1-59
+LICENSE
+  s_d5aed2df69fac2::t_40f3c2df3a4b7e 1-21
+README.md
+  s_0f033b837955fd::t_e79a8bf0ade2a0 1-118
+docs/01-product-specification.md
+  s_0f033b837955fd::t_0140a3eb8906b0 1-297
+docs/02-experience-and-workflows.md
+  s_0f033b837955fd::t_a41b36e8356a0d 1-170
+docs/03-agents-and-trust.md
+  s_0f033b837955fd::t_783c4410959dc4 1-116
+docs/04-architecture-and-data.md
+  s_0f033b837955fd::t_4ad6837dbc4ba9 1-253
+docs/05-delivery-and-validation.md
+  s_0f033b837955fd::t_ef72c63be5baeb 1-146
+docs/06-research-and-decisions.md
+  s_0f033b837955fd::t_fe04abc108203a 1-281
+docs/07-agent-network-memory-and-runtime.md
+  s_0f033b837955fd::t_cc84bc829b71e3 1-158
+docs/08-agent-protocol-and-runtime-contracts.md
+  s_0f033b837955fd::t_18c01501db52ee 1-172
+docs/09-professional-autonomy-and-agent-builder.md
+  s_0f033b837955fd::t_5589637d1229dd 1-233
+docs/10-legal-research-advice-and-documents.md
+  s_0f033b837955fd::t_4f98fe58a9647e 1-228
+docs/11-build-readiness-and-enforcement.md
+  s_0f033b837955fd::t_2791313bc95034 1-195
+manifest.json
+  s_0f033b837955fd::t_b272cbbd511961 1-156
+scripts/sync_implementation_plan.py
+  s_0f033b837955fd::t_fb97dc674311b6 1-126
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f5761b86f4b7fe58cdfe61804dd918e327546318",
+  "prompts": {},
+  "sessions": {
+    "s_0f033b837955fd": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a18f94-70ac-7341-b4f0-a5ecfd181ee4",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    },
+    "s_d5aed2df69fac2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a182ee-0034-74e3-b39d-a21d9d9af76c",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
