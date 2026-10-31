@@ -1,5 +1,5 @@
 [project]
-name = "alvary-platform"
+name = "recourse"
 version = "0.1.0"
 description = "Multi-agent legal network — backend API and durable workers"
 readme = "README.md"

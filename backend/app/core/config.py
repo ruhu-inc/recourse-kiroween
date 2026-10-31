@@ -17,7 +17,7 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
 
     database_url: str = Field(
-        default="postgresql://alvary:alvary@localhost:5433/alvary",
+        default="postgresql://recourse:recourse@localhost:5433/recourse",
         description="psycopg3 connection string",
     )
 

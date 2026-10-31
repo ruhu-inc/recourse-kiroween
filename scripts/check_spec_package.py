@@ -53,7 +53,7 @@ def check():
         text = (ROOT / name).read_text()
         if "europe-west1" not in text or "me-west1" in text:
             errors.append(f"Region mismatch in {name}; expected europe-west1")
-    combined = (ROOT / "Alvary-Platform-Foundation.md").read_text()
+    combined = (ROOT / "Recourse-Platform-Foundation.md").read_text()
     sections = re.split(r"<!-- Source: ([^\n]+) -->\n", combined)
     if sections[1::2] != list(READING_SOURCES):
         errors.append("Combined Markdown source inventory/order is incomplete")
@@ -64,7 +64,7 @@ def check():
         source = re.sub(r"\A---\n.*?\n---\n", "", source, count=1, flags=re.S)
         if body.strip() != source.strip():
             errors.append(f"Stale combined Markdown section: {name}")
-    if f"Version {version}" not in combined or f"Version {version}" not in (ROOT / "Alvary-Platform-Foundation.html").read_text():
+    if f"Version {version}" not in combined or f"Version {version}" not in (ROOT / "Recourse-Platform-Foundation.html").read_text():
         errors.append("Reading edition version does not match the manifest")
     if errors:
         return errors

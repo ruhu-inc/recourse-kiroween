@@ -1,4 +1,4 @@
-# Alvary backend
+# Recourse backend
 
 FastAPI service + durable workers for the multi-agent legal network.
 

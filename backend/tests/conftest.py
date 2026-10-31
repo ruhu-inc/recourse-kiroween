@@ -12,7 +12,7 @@ from app.models import Base
 
 TEST_DB_URL = os.environ.get(
     "TEST_DATABASE_URL",
-    "postgresql+psycopg://alvary:alvary@localhost:5433/alvary_test",
+    "postgresql+psycopg://recourse:recourse@localhost:5433/recourse_test",
 )
 
 

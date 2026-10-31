@@ -20,8 +20,8 @@ READING_SOURCES = (
     + tuple(f".kiro/steering/{name}.md" for name in STEERING)
 )
 PACKAGE_PATHS = (
-    "README.md", "KIRO_START_HERE.md", "LICENSE", "Alvary-Platform-Foundation.md",
-    "Alvary-Platform-Foundation.html", ".kiro/hooks/README.md",
+    "README.md", "KIRO_START_HERE.md", "LICENSE", "Recourse-Platform-Foundation.md",
+    "Recourse-Platform-Foundation.html", ".kiro/hooks/README.md",
     ".kiro/specs/public-platform/implementation-plan.json",
     "scripts/sync_implementation_plan.py", "scripts/check_spec_package.py",
     "scripts/refresh_spec_manifest.py",

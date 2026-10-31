@@ -2,7 +2,7 @@
 
 ## Introduction
 
-This document specifies the requirements for the Alvary public platform — a multi-agent legal network that connects people seeking legal help with verified professional lawyers through persistent, memory-enabled AI agents. The platform supports authenticated peer-to-peer agent coordination, long-term memory with user-controlled fact provenance, and durable task execution that survives session and worker restarts. Professional agents are independently owned, scoped to approved services, and governed by explicit mandates so that no automated action exceeds the authority a user has granted. These requirements cover public entry and coverage, private inquiry management, evidence-backed legal explanation, professional discovery, sharing and consent, operations, and the agent network runtime contracts needed for a production-ready public pilot.
+This document specifies the requirements for the Recourse — a multi-agent legal network that connects people seeking legal help with verified professional lawyers through persistent, memory-enabled AI agents. The platform supports authenticated peer-to-peer agent coordination, long-term memory with user-controlled fact provenance, and durable task execution that survives session and worker restarts. Professional agents are independently owned, scoped to approved services, and governed by explicit mandates so that no automated action exceeds the authority a user has granted. These requirements cover public entry and coverage, private inquiry management, evidence-backed legal explanation, professional discovery, sharing and consent, operations, and the agent network runtime contracts needed for a production-ready public pilot.
 
 ## Glossary
 

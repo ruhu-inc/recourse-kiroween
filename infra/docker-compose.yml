@@ -4,19 +4,19 @@ services:
   postgres:
     image: pgvector/pgvector:pg16
     environment:
-      POSTGRES_USER: alvary
-      POSTGRES_PASSWORD: alvary
-      POSTGRES_DB: alvary
+      POSTGRES_USER: recourse
+      POSTGRES_PASSWORD: recourse
+      POSTGRES_DB: recourse
     ports:
       - "5433:5432"
     volumes:
-      - alvary_pgdata:/var/lib/postgresql/data
+      - recourse_pgdata:/var/lib/postgresql/data
       - ./init-pgvector.sql:/docker-entrypoint-initdb.d/init-pgvector.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U alvary -d alvary"]
+      test: ["CMD-SHELL", "pg_isready -U recourse -d recourse"]
       interval: 5s
       timeout: 3s
       retries: 10
 
 volumes:
-  alvary_pgdata:
+  recourse_pgdata:

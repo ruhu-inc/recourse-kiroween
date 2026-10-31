@@ -12,7 +12,7 @@ from app.core.config import get_settings
 def create_app() -> FastAPI:
     settings = get_settings()
     app = FastAPI(
-        title="Alvary multi-agent legal network",
+        title="Recourse multi-agent legal network",
         version="0.1.0",
         docs_url="/docs" if settings.environment != "production" else None,
     )

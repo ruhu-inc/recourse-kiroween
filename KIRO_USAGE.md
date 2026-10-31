@@ -2,7 +2,7 @@
 
 > **Living document.** This is the running record of how Kiro was used to build this project, maintained from the start of development rather than reconstructed at submission. It is structured around the Kiroween judging questions. Each section has a **Status** (planned / in progress / done), a factual log of what actually happened with dates, and concrete artefacts (file paths, commit refs, screenshots to capture). Do not claim a feature was used until it actually was. Entries marked _TODO_ are not yet true.
 
-**Project:** Alvary public platform — a multi-agent legal network
+**Project:** Recourse — a multi-agent legal network
 **Category:** Frankenstein (conditional — confirm at submission)
 **Last updated:** 2026-10-31
 

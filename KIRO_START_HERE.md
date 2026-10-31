@@ -1,6 +1,6 @@
 # Start implementation from this complete package
 
-**Expected handoff: 0.6.2 · 31 October 2026.** Open this `alvary-foundation` folder as the Kiro project root. It must contain `docs/`, `.kiro/`, `scripts/` and `manifest.json` together. Copying only the three spec files omits required contracts and the dependency model. The combined HTML is a reading edition, not the implementation workspace.
+**Expected handoff: 0.6.2 · 31 October 2026.** Open this `recourse` folder as the Kiro project root. It must contain `docs/`, `.kiro/`, `scripts/` and `manifest.json` together. Copying only the three spec files omits required contracts and the dependency model. The combined HTML is a reading edition, not the implementation workspace.
 
 Run from this folder:
 
@@ -11,7 +11,7 @@ python3 scripts/check_spec_package.py --expected-version 0.6.2
 The script resolves paths relative to its own location, prints the actual root/version and checks the package inventory, SHA-256 hashes, schema/region consistency, and prerequisite/milestone graph. From any working directory in the current workspace, the equivalent command is:
 
 ```sh
-python3 /Users/ijidailassa/projects/recourse/alvary-foundation/scripts/check_spec_package.py --expected-version 0.6.2
+python3 /Users/ijidailassa/projects/recourse/recourse/scripts/check_spec_package.py --expected-version 0.6.2
 ```
 
 For a transferred package, use the script's path in the extracted folder. A failure must report the resolved root and exact missing or changed paths. Recover the complete expected package before starting; do not silently remove features or recreate contracts from guesses. If tools cannot run, report that limitation instead of claiming the files do not exist.

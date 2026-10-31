@@ -1,4 +1,4 @@
-# Alvary Public Platform
+# Recourse
 
 > A multi-agent legal network where persistent personal legal agents and independently owned lawyer or firm agents converse with people and with each other — researching law, explaining findings, providing source-grounded advice and pursuing authorised goals across sessions through durable tasks and controlled long-term memory.
 
@@ -36,7 +36,7 @@ See [`docs/04-architecture-and-data.md`](docs/04-architecture-and-data.md) for t
 
 ## Start implementation in Kiro
 
-Begin with [KIRO_START_HERE.md](KIRO_START_HERE.md) and run `python3 scripts/check_spec_package.py --expected-version 0.6.2`. This verifies the complete versioned handoff, including documents 09–11 and hidden `.kiro` files. Open `alvary-foundation` as the project root. Read the [requirements](.kiro/specs/public-platform/requirements.md), [design](.kiro/specs/public-platform/design.md), [task prerequisites and milestones](.kiro/specs/public-platform/tasks.md), stack steering and documents 09–11. The canonical [implementation plan](.kiro/specs/public-platform/implementation-plan.json) preserves all P0 scope and separates fixture development from live release authority.
+Begin with [KIRO_START_HERE.md](KIRO_START_HERE.md) and run `python3 scripts/check_spec_package.py --expected-version 0.6.2`. This verifies the complete versioned handoff, including documents 09–11 and hidden `.kiro` files. Open `recourse` as the project root. Read the [requirements](.kiro/specs/public-platform/requirements.md), [design](.kiro/specs/public-platform/design.md), [task prerequisites and milestones](.kiro/specs/public-platform/tasks.md), stack steering and documents 09–11. The canonical [implementation plan](.kiro/specs/public-platform/implementation-plan.json) preserves all P0 scope and separates fixture development from live release authority.
 
 From this project root, run `python3 scripts/sync_implementation_plan.py --check`. After a reviewed dependency change, run the script without `--check` to regenerate the tables in tasks.md. It validates task coverage, acyclicity and milestone/release gates; it does not run application or legal-quality tests.
 

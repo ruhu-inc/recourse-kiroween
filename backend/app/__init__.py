@@ -1,1 +1,1 @@
-"""Alvary multi-agent legal network backend."""
+"""Recourse multi-agent legal network backend."""
