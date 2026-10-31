@@ -1,0 +1,24 @@
+.kiro/steering/product.md
+  h_137cc690990511 24-25
+KIRO_USAGE.md
+  h_137cc690990511 108-109
+Recourse-Platform-Foundation.md
+  h_137cc690990511 1353-1365,3724-3725
+backend/app/main.py
+  h_137cc690990511 9
+docs/06-research-and-decisions.md
+  h_137cc690990511 282-294
+manifest.json
+  h_137cc690990511 42-43,77-78,107-108
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "555e8dc14d16accf3d61501a4eb2a2a2bb173d8b",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
