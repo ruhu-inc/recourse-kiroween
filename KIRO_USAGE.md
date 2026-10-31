@@ -89,6 +89,8 @@ How the hooks improved the process: _TODO_
 
 - 2026-10-31 — M2 end-to-end network proof assembled and passing (`test_m2_network_proof.py`): one personal agent + two independently-owned firm agents (distinct principals/owners), bounded mandate with no payment authority, authenticated purpose-bound requests to both firms, Firm A automated-under-policy reply vs Firm B lawyer-review gate, clarification answered within mandate, worker restart mid-wait with no duplicate outreach, review gate still pending after restart, confirmed facts persist, amount correction supersedes the old value, and Firm A cannot see Firm B's thread. This is the docs/07 §15 acceptance scenario (steps 1-9) in a single test. 22 tests pass.
 
+- 2026-10-31 — HTTP API + Clerk auth layer built. FastAPI routes for coverage, inquiry create/summary, fact add, and fact correction (PATCH) sit on top of the proven services. Auth derives the principal server-side from a verified bearer token (Clerk JWKS in production, signed dev token in development so the API is testable without a live Clerk tenant; fails closed in production if JWKS is unset). RFC-9457-style problem responses carry code/message/retryable/correlation_id. 5 API tests exercise the full HTTP stack via an ASGI client against the test DB, including 401 on missing auth, 404 (not 403) on cross-user access to avoid enumeration, and 409 on stale-fact correction. 27 tests total.
+
 ## 5. Steering docs
 
 **Status:** done (initial set), evolving
