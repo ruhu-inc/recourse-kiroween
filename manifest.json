@@ -19,13 +19,13 @@
     },
     {
       "path": ".kiro/specs/public-platform/requirements.md",
-      "bytes": 37599,
-      "sha256": "84ecae2ca2bf42e2d40c1fdb189c04abcbac9b7411b2bb5b14d49df02b2fae0b"
+      "bytes": 37585,
+      "sha256": "edf034b2d5b32834902f0924252841f511f091ab2ead4a2bf4004ec2d1be7cbe"
     },
     {
       "path": ".kiro/specs/public-platform/tasks.md",
-      "bytes": 27820,
-      "sha256": "2ae18957003a3c937309c28427521a94fa0950297656548e2a64646aba84069c"
+      "bytes": 31058,
+      "sha256": "0378c195d802feb63a0921bd59d66703861a31897c40c43983f4dad72cc42bf6"
     },
     {
       "path": ".kiro/steering/opensrc-references.md",
@@ -34,13 +34,13 @@
     },
     {
       "path": ".kiro/steering/package-integrity.md",
-      "bytes": 1619,
-      "sha256": "0980cadb25ef17562fc0542c69b47f25f44a2dffa0f8474f6a5dfad4926df501"
+      "bytes": 1610,
+      "sha256": "88be4cfd98b73c95d57b22e1e0ab874066158099ef0d1f4c2507d58fe9b25cdf"
     },
     {
       "path": ".kiro/steering/product.md",
-      "bytes": 4759,
-      "sha256": "5494db44ba703cbf83b0e158a8c0d5f684d1f0f89792ebbcfef9bcb44a8a86c8"
+      "bytes": 4750,
+      "sha256": "b942b839e6155bf6e5f51c981f2ca88bf8ff23bc980914dc71336d5865839577"
     },
     {
       "path": ".kiro/steering/stack.md",
@@ -53,19 +53,9 @@
       "sha256": "0d119d1a4d2791eba886c2eb06f6867fabc3a5aa3f6cd9c62ff4dcb64fecbcaa"
     },
     {
-      "path": "Recourse-Platform-Foundation.html",
-      "bytes": 543900,
-      "sha256": "12363961242d81c97eb44dc2f134d8f2d61fb8ad9a44c30c1ee9b1ade0233307"
-    },
-    {
-      "path": "Recourse-Platform-Foundation.md",
-      "bytes": 454275,
-      "sha256": "505455cc60eff0b487a71a5b071d41d127903038eb59a55826f1725dee216a44"
-    },
-    {
       "path": "KIRO_START_HERE.md",
-      "bytes": 5510,
-      "sha256": "31b4b3db7be51b872844fdb7fd744c2055a88aabb407d4800c6562a12dbbf82d"
+      "bytes": 5492,
+      "sha256": "4265d3238ba77f681236b44b5b96621783e9827f9d6fa645e68492a0298b6453"
     },
     {
       "path": "LICENSE",
@@ -74,8 +64,18 @@
     },
     {
       "path": "README.md",
-      "bytes": 11349,
-      "sha256": "2939b891e6ffe2bd912678d4c6ebd57cff0fe4e1849149c4558b4f456c83b998"
+      "bytes": 11326,
+      "sha256": "27015fe6b74a738635df0e1288ead59ab956bc4d9dbbbd3a2a7130b81742ac2c"
+    },
+    {
+      "path": "Recourse-Platform-Foundation.html",
+      "bytes": 543743,
+      "sha256": "c4a4b6beddffd6da6461c87ce18cedc67894a488788d728fcae6bb2aad5f8f07"
+    },
+    {
+      "path": "Recourse-Platform-Foundation.md",
+      "bytes": 457469,
+      "sha256": "19f9961c75cec6c9c4429fd7a6fa6d523e164f41b5dea1d021fad7d412b2c1e8"
     },
     {
       "path": "docs/01-product-specification.md",
@@ -139,18 +139,18 @@
     },
     {
       "path": "scripts/check_spec_package.py",
-      "bytes": 4378,
-      "sha256": "3cfa5848c6fb5f5465ce680cd244061f021f83d854b97682e4ae1d8007e0ba9f"
+      "bytes": 4382,
+      "sha256": "38fdea6e8b3a4adb7348c138aa7bb85fca7d5a89ce38805a4f875c31fcd14f7b"
     },
     {
       "path": "scripts/refresh_spec_manifest.py",
-      "bytes": 2101,
-      "sha256": "ea5e4b492ade79a0957e8b059f21a61104e6182597c8c78d6d85f92433c9e6a5"
+      "bytes": 2105,
+      "sha256": "8a4daf2c4922c356d68331877a42037dccd1a48493b11233f59eade61070f22e"
     },
     {
       "path": "scripts/sync_implementation_plan.py",
-      "bytes": 7087,
-      "sha256": "73c355f5e6266f7cf21c853b04db8b5e0356ca5ac06926ff0515cb92703f6e25"
+      "bytes": 8205,
+      "sha256": "c88595124e89248827dbfb30326bdde1a14bdf135e128cf98b457952bc03e49d"
     }
   ]
 }

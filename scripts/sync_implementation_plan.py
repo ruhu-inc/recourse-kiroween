@@ -94,7 +94,33 @@ def main():
     require("M7" in closure(milestone_graph, "M5"), "Recording milestone bypasses authorised release")
     require(not ({"10.4", "10.6"} & closure(graph, "10.15")), "Autonomous release wrongly depends on recording")
 
-    lines = [BEGIN, "## Milestones and exit evidence", "",
+    # Compute waves: topological layers over the prerequisite graph. A task's
+    # wave is 1 + the max wave of its prerequisites (0 if it has none).
+    import json as _json
+    wave_of: dict[str, int] = {}
+
+    def _wave(node: str) -> int:
+        if node in wave_of:
+            return wave_of[node]
+        deps = graph[node]
+        w = 0 if not deps else 1 + max(_wave(d) for d in deps)
+        wave_of[node] = w
+        return w
+
+    for key in tasks:
+        _wave(key)
+    max_wave = max(wave_of.values()) if wave_of else 0
+    waves = [
+        {"id": w, "tasks": sorted(k for k, v in wave_of.items() if v == w)}
+        for w in range(max_wave + 1)
+    ]
+    waves_json = _json.dumps({"waves": waves}, indent=2)
+
+    lines = [BEGIN,
+             "## Task Dependency Graph", "",
+             "The milestone and prerequisite tables below express the task dependency graph: each task lists the tasks that must complete before it, and milestones group exit tasks with their transitive prerequisites. This is the canonical readable view of implementation-plan.json.", "",
+             "```json", waves_json, "```", "",
+             "## Milestones and exit evidence", "",
              "Milestones are evidence checkpoints, not dates or barriers to unrelated ready work. Completion includes each listed exit task and its transitive prerequisites. Milestone IDs are stable identifiers, not execution order: M4 integration → M6 pilot entry → M7 authorised activation → M5 recording/submission. Release never depends on making a video.", "",
              "| Milestone | Milestone prerequisites | Exit tasks | Required evidence |",
              "|---|---|---|---|"]
