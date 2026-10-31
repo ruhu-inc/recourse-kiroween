@@ -107,6 +107,8 @@ How the hooks improved the process: _TODO_
 
 - 2026-10-31 — Course correction (recorded as decision D34): earlier steps introduced demonstration-only shortcuts (a /v1/demo/firms seed and a /v1/demo/firm-reply with hardcoded reply text, plus canned strings in the UI). This contradicted the spec's D33 directive to build one real application with no canned outputs. The demo endpoints, their tests and the canned frontend flow were removed; the decision log, steering and preflight were updated. The mock LLM provider is kept only as a config-gated test double. Recording this honestly rather than hiding it — the submission write-up must reflect how the build actually went.
 
+- 2026-10-31 — Real professional side begun (replacing the removed demo scaffolding): LawyerProfile, Verification and immutable versioned AgentConfiguration models + a professional_service enforcing the real R04/R05/R16 rules — config is immutable once published (editing creates a new version), publication requires the authorised owner AND valid verification (fails closed otherwise), and publishing supersedes the prior published version. The delegation policy stores per-capability action modes (automatic/prepare_only/human_required/prohibited). 5 tests; 44 total.
+
 ## 5. Steering docs
 
 **Status:** done (initial set), evolving

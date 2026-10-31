@@ -1,0 +1,82 @@
+"""Professional profiles, verification and immutable agent configuration.
+
+Implements R04, R05, R16 data contracts (docs/01 FR06/FR08/FR09, docs/04).
+Configuration is versioned and immutable once published: edits create a new
+version. Publication requires an authorised professional and valid verification.
+A delegation policy defines action modes per capability.
+"""
+from sqlalchemy import ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.models.base import Base, IdMixin, RevisionMixin, TimestampMixin
+
+
+class LawyerProfile(Base, IdMixin, TimestampMixin, RevisionMixin):
+    """Public professional identity (R04)."""
+    __tablename__ = "lawyer_profiles"
+
+    owner_user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True, nullable=False)
+    organisation_id: Mapped[str | None] = mapped_column(
+        ForeignKey("organisations.id"), nullable=True
+    )
+    display_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    # Comma-separated controlled lists.
+    jurisdictions: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    practice_areas: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    languages: Mapped[str] = mapped_column(Text, default="en", nullable=False)
+    # draft | published | suspended
+    publication_state: Mapped[str] = mapped_column(String(32), default="draft", nullable=False)
+
+
+class Verification(Base, IdMixin, TimestampMixin):
+    """Auditable verification record (R04). A profile is 'verified' only while an
+    active, unexpired verification exists."""
+    __tablename__ = "verifications"
+
+    profile_id: Mapped[str] = mapped_column(ForeignKey("lawyer_profiles.id"), nullable=False)
+    check_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    evidence_reference: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    reviewer: Mapped[str] = mapped_column(String(255), nullable=False)
+    # pending | verified | expired | revoked
+    state: Mapped[str] = mapped_column(String(32), default="pending", nullable=False)
+    checked_at: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    expires_at: Mapped[str | None] = mapped_column(String(32), nullable=True)
+
+
+class AgentConfiguration(Base, IdMixin, TimestampMixin):
+    """Immutable published agent contract (R05, R16).
+
+    One row per version. Editing a live agent creates a NEW version; existing
+    conversations keep the version they used. `status` tracks the lifecycle:
+    draft | preview | awaiting_verification | published | paused | suspended | revoked.
+    A published row is never mutated.
+    """
+    __tablename__ = "agent_configurations"
+    __table_args__ = (
+        UniqueConstraint("profile_id", "version", name="uq_profile_config_version"),
+    )
+
+    profile_id: Mapped[str] = mapped_column(
+        ForeignKey("lawyer_profiles.id"), index=True, nullable=False
+    )
+    agent_id: Mapped[str] = mapped_column(ForeignKey("agent_identities.id"), nullable=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="draft", nullable=False)
+
+    display_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    # Approved service scope the agent may speak to.
+    allowed_jurisdictions: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    practice_areas: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    approved_services: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    # Approved FAQ knowledge (JSON array of {q,a}); intake questions (JSON array).
+    approved_faqs: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    intake_questions: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    # Delegation policy: per-capability action mode
+    # (automatic | prepare_only | human_required | prohibited). JSON object.
+    action_modes: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
+    escalation_triggers: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    availability_message: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    # The authorised professional who published this exact version (set on publish).
+    published_by_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id"), nullable=True
+    )

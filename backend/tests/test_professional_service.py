@@ -1,0 +1,115 @@
+"""R04/R05/R16: profile, config versioning, publication rules.
+
+Publication is immutable + authorised + verified. Editing creates a new version;
+publishing supersedes the prior published version; unverified or unauthorised
+publication fails closed.
+"""
+import uuid
+
+import pytest
+
+from app.models.identity import AgentIdentity, User
+from app.models.professional import Verification
+from app.services import professional_service as svc
+from tests.conftest import requires_pg
+
+pytestmark = requires_pg
+
+
+async def _pro(session):
+    u = User(auth_subject="auth_" + uuid.uuid4().hex, display_name="Lawyer")
+    session.add(u)
+    await session.flush()
+    a = AgentIdentity(agent_type="lawyer", owner_user_id=u.id, display_name="Firm agent")
+    session.add(a)
+    await session.commit()
+    return u, a
+
+
+def _draft(name="Firm agent") -> svc.ConfigDraft:
+    return svc.ConfigDraft(
+        display_name=name, allowed_jurisdictions=["configured_jurisdiction"],
+        practice_areas=["services_contract"], approved_services="Contract review and consultation",
+        action_modes='{"service_query": "automatic", "review_request": "human_required"}',
+    )
+
+
+async def _verify(session, profile_id):
+    session.add(Verification(
+        profile_id=profile_id, check_type="bar_membership", reviewer="ops",
+        state="verified", checked_at="2026-10-31", expires_at="2027-10-31",
+    ))
+    await session.commit()
+
+
+async def test_create_profile_and_draft_config(session):
+    u, a = await _pro(session)
+    profile = await svc.create_profile(
+        session, owner_user_id=u.id, display_name="Jane Doe Law",
+        jurisdictions=["configured_jurisdiction"], practice_areas=["services_contract"],
+        languages=["en"],
+    )
+    config = await svc.draft_configuration(
+        session, profile_id=profile.id, owner_user_id=u.id, agent_id=a.id, draft=_draft(),
+    )
+    assert config.version == 1
+    assert config.status == svc.DRAFT
+
+
+async def test_editing_creates_new_version(session):
+    u, a = await _pro(session)
+    profile = await svc.create_profile(
+        session, owner_user_id=u.id, display_name="X", jurisdictions=["j"],
+        practice_areas=["p"], languages=["en"],
+    )
+    c1 = await svc.draft_configuration(session, profile_id=profile.id, owner_user_id=u.id,
+                                       agent_id=a.id, draft=_draft("v1"))
+    c2 = await svc.draft_configuration(session, profile_id=profile.id, owner_user_id=u.id,
+                                       agent_id=a.id, draft=_draft("v2"))
+    assert c1.version == 1 and c2.version == 2
+    assert c1.id != c2.id  # new row, old one untouched
+
+
+async def test_publish_requires_verification(session):
+    u, a = await _pro(session)
+    profile = await svc.create_profile(session, owner_user_id=u.id, display_name="X",
+                                       jurisdictions=["j"], practice_areas=["p"], languages=["en"])
+    config = await svc.draft_configuration(session, profile_id=profile.id, owner_user_id=u.id,
+                                           agent_id=a.id, draft=_draft())
+    # Unverified -> fails closed.
+    with pytest.raises(svc.PublicationError, match="not verified"):
+        await svc.publish_configuration(session, config_id=config.id, owner_user_id=u.id)
+    # Verify, then publish succeeds.
+    await _verify(session, profile.id)
+    published = await svc.publish_configuration(session, config_id=config.id, owner_user_id=u.id)
+    assert published.status == svc.PUBLISHED
+    assert published.published_by_user_id == u.id
+
+
+async def test_publishing_supersedes_previous(session):
+    u, a = await _pro(session)
+    profile = await svc.create_profile(session, owner_user_id=u.id, display_name="X",
+                                       jurisdictions=["j"], practice_areas=["p"], languages=["en"])
+    await _verify(session, profile.id)
+    c1 = await svc.draft_configuration(session, profile_id=profile.id, owner_user_id=u.id,
+                                       agent_id=a.id, draft=_draft("v1"))
+    await svc.publish_configuration(session, config_id=c1.id, owner_user_id=u.id)
+    c2 = await svc.draft_configuration(session, profile_id=profile.id, owner_user_id=u.id,
+                                       agent_id=a.id, draft=_draft("v2"))
+    await svc.publish_configuration(session, config_id=c2.id, owner_user_id=u.id)
+    live = await svc.published_configuration(session, profile.id)
+    assert live is not None and live.id == c2.id  # only the latest is published
+    await session.refresh(c1)
+    assert c1.status == svc.REVOKED  # previous superseded
+
+
+async def test_other_pro_cannot_publish(session):
+    u, a = await _pro(session)
+    attacker, _ = await _pro(session)
+    profile = await svc.create_profile(session, owner_user_id=u.id, display_name="X",
+                                       jurisdictions=["j"], practice_areas=["p"], languages=["en"])
+    await _verify(session, profile.id)
+    config = await svc.draft_configuration(session, profile_id=profile.id, owner_user_id=u.id,
+                                           agent_id=a.id, draft=_draft())
+    with pytest.raises(svc.OwnershipError):
+        await svc.publish_configuration(session, config_id=config.id, owner_user_id=attacker.id)

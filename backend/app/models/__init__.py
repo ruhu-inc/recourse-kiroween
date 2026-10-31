@@ -10,6 +10,7 @@ from app.models.network import (
     HumanReview,
     NetworkThread,
 )
+from app.models.professional import AgentConfiguration, LawyerProfile, Verification
 
 __all__ = [
     "Base",
@@ -17,4 +18,5 @@ __all__ = [
     "Inquiry", "Fact",
     "DurableTask", "ApplicationStepCommit", "OutboxEvent",
     "AgentMandate", "NetworkThread", "AgentMessage", "AgentInboxReceipt", "HumanReview",
+    "LawyerProfile", "Verification", "AgentConfiguration",
 ]
