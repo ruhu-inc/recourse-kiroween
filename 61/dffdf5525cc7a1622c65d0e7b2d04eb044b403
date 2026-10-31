@@ -1,0 +1,24 @@
+KIRO_USAGE.md
+  h_137cc690990511 112-113
+backend/app/api/professional.py
+  h_137cc690990511 1-126
+backend/app/api/schemas.py
+  h_137cc690990511 191-243
+backend/app/main.py
+  h_137cc690990511 9,30
+backend/app/services/professional_agent.py
+  h_137cc690990511 1-148
+backend/tests/test_professional_agent.py
+  h_137cc690990511 1-128
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "61dffdf5525cc7a1622c65d0e7b2d04eb044b403",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
