@@ -1,0 +1,96 @@
+"""Authenticated agent-to-agent network: threads, messages, inbox, mandates.
+
+Implements docs/08 sections 2-5. The server resolves the sender from the
+authenticated service identity and rejects any mismatch with a body-supplied
+sender id. Messages are deduplicated by message_id. Mandates bound what a
+personal agent may disclose and to whom.
+"""
+from sqlalchemy import ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.models.base import Base, IdMixin, TimestampMixin
+
+MESSAGE_TYPES = (
+    "capability_query", "service_query", "research_request", "review_request",
+    "clarification_request", "proposal", "task_update", "result",
+    "cancel", "receipt", "error",
+)
+
+
+class AgentMandate(Base, IdMixin, TimestampMixin):
+    """A user-approved bounded coordination grant (R13, docs/08 section 5)."""
+    __tablename__ = "agent_mandates"
+
+    grantor_user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
+    grantee_agent_id: Mapped[str] = mapped_column(
+        ForeignKey("agent_identities.id"), nullable=False
+    )
+    matter_id: Mapped[str] = mapped_column(ForeignKey("inquiries.id"), nullable=True)
+    goal: Mapped[str] = mapped_column(Text, nullable=False)
+    # Comma-separated allowed recipient agent ids and permitted message types.
+    allowed_recipient_agent_ids: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    allowed_message_types: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    # Comma-separated fact keys the agent may disclose; everything else excluded.
+    shareable_fact_keys: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    max_messages: Mapped[int] = mapped_column(Integer, default=6, nullable=False)
+    max_hop_depth: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    # active | revoked | expired
+    state: Mapped[str] = mapped_column(String(32), default="active", nullable=False)
+
+
+class NetworkThread(Base, IdMixin, TimestampMixin):
+    """A correlated conversation between two agent principals."""
+    __tablename__ = "network_threads"
+
+    initiator_agent_id: Mapped[str] = mapped_column(
+        ForeignKey("agent_identities.id"), nullable=False
+    )
+    recipient_agent_id: Mapped[str] = mapped_column(
+        ForeignKey("agent_identities.id"), nullable=False
+    )
+    matter_id: Mapped[str] = mapped_column(ForeignKey("inquiries.id"), nullable=True)
+    purpose: Mapped[str] = mapped_column(Text, nullable=True)
+
+
+class AgentMessage(Base, IdMixin, TimestampMixin):
+    """A typed peer message. Deduplicated by (thread, message_id)."""
+    __tablename__ = "agent_messages"
+    __table_args__ = (
+        UniqueConstraint("thread_id", "client_message_id", name="uq_thread_msgid"),
+    )
+
+    thread_id: Mapped[str] = mapped_column(
+        ForeignKey("network_threads.id"), index=True, nullable=False
+    )
+    # The sender-supplied logical id; combined with thread for dedup.
+    client_message_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    # Resolved server-side from the authenticated principal — never trusted from body.
+    sender_agent_id: Mapped[str] = mapped_column(
+        ForeignKey("agent_identities.id"), nullable=False
+    )
+    recipient_agent_id: Mapped[str] = mapped_column(
+        ForeignKey("agent_identities.id"), nullable=False
+    )
+    task_id: Mapped[str] = mapped_column(ForeignKey("durable_tasks.id"), nullable=True)
+    mandate_id: Mapped[str] = mapped_column(ForeignKey("agent_mandates.id"), nullable=True)
+    message_type: Mapped[str] = mapped_column(String(48), nullable=False)
+    in_reply_to: Mapped[str] = mapped_column(String(128), nullable=True)
+    correlation_id: Mapped[str] = mapped_column(String(128), nullable=True)
+    purpose: Mapped[str] = mapped_column(Text, nullable=True)
+    payload: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    # Response provenance (docs/08 section 4): automated_policy|human_reviewed|human_authored
+    provenance: Mapped[str] = mapped_column(String(32), nullable=True)
+
+
+class AgentInboxReceipt(Base, IdMixin, TimestampMixin):
+    """Transport/processing receipt. Distinguishes delivery from substantive reply."""
+    __tablename__ = "agent_inbox_receipts"
+    __table_args__ = (UniqueConstraint("message_id", name="uq_receipt_message"),)
+
+    message_id: Mapped[str] = mapped_column(
+        ForeignKey("agent_messages.id"), nullable=False
+    )
+    recipient_agent_id: Mapped[str] = mapped_column(
+        ForeignKey("agent_identities.id"), nullable=False
+    )
+    status: Mapped[str] = mapped_column(String(32), default="received", nullable=False)
