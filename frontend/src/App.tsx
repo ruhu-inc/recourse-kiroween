@@ -11,6 +11,7 @@ export function App() {
   const [presence, setPresence] = useState<Presence>("idle");
   const [input, setInput] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [networkDone, setNetworkDone] = useState(false);
 
   // On load: the persistent agent and current coverage (Grok pattern: you come
   // back to the same agent, not a fresh session).
@@ -76,6 +77,69 @@ export function App() {
     }
   }
 
+  async function contactFirms() {
+    if (!summary || !agent) return;
+    setError(null);
+    setPresence("thinking");
+    try {
+      // 1. Two independently-owned demonstration firm agents.
+      const { firms } = await api.seedDemoFirms();
+      const [firmA, firmB] = firms;
+      push({
+        kind: "system",
+        text: `Found two independent professional agents: ${firmA.display_name} and ${firmB.display_name}.`,
+      });
+
+      // 2. The user approves a bounded mandate (named recipients, limited facts).
+      const mandate = await api.grantMandate({
+        grantee_agent_id: agent.agent_id,
+        goal: "Ask two firms whether they handle this and what a consultation involves",
+        allowed_recipient_agent_ids: [firmA.agent_id, firmB.agent_id],
+        allowed_message_types: ["service_query"],
+        shareable_fact_keys: ["topic", "jurisdiction"],
+      });
+      push({
+        kind: "review",
+        reviewer: "You",
+        text:
+          "Mandate approved: contact these two firms with a service query. Share only " +
+          "topic and jurisdiction. No payment authority.",
+      });
+
+      // 3. Open a thread to each firm and send an authenticated, mandate-bounded query.
+      setPresence("working");
+      for (const firm of [firmA, firmB]) {
+        const thread = await api.openThread(agent.agent_id, firm.agent_id);
+        await api.sendMessage(agent.agent_id, {
+          thread_id: thread.thread_id,
+          client_message_id: `q_${firm.agent_id}`,
+          recipient_agent_id: firm.agent_id,
+          message_type: "service_query",
+          purpose: "Do you handle this issue in the selected jurisdiction?",
+          mandate_id: mandate.id,
+          disclosed_fact_keys: ["topic", "jurisdiction"],
+        });
+        push({
+          kind: "system",
+          text: `Authenticated service query sent to ${firm.display_name}.`,
+        });
+      }
+
+      setPresence("waiting");
+      push({
+        kind: "agent",
+        text:
+          "I've contacted both firms under your mandate. I'm waiting for their replies. " +
+          "One may return service information directly; another may need a lawyer to review " +
+          "a substantive answer. I'll only share more than topic and jurisdiction if you approve it.",
+      });
+      setNetworkDone(true);
+    } catch (e) {
+      setError(String(e));
+      setPresence("idle");
+    }
+  }
+
   return (
     <div className="app">
       <aside className="sidebar">
@@ -122,6 +186,11 @@ export function App() {
               <button className="primary" onClick={send}>
                 Send
               </button>
+              {!networkDone && (
+                <button className="secondary" onClick={contactFirms}>
+                  Contact professional agents
+                </button>
+              )}
             </div>
             {error && <p className="error">{error}</p>}
           </>

@@ -101,6 +101,8 @@ How the hooks improved the process: _TODO_
 
 - 2026-10-31 — Agent reasoning wired end to end: POST /v1/inquiries/{id}/messages runs the personal agent through the model-agnostic provider (ownership-checked, records the message as a confirmed fact, returns the reasoned reply with is_legal_authority=false pre-corpus). The frontend 'send' now calls it, shows the real agent response in the heterogeneous timeline, and renders an honesty note when the reply is preparation help rather than legal authority. Full chain UI -> API -> agent -> provider -> UI, swappable mock/live by config. 39 backend tests; frontend typechecks and builds.
 
+- 2026-10-31 — Multi-agent network journey surfaced in the UI. A 'Contact professional agents' action runs the real flow over HTTP: seed two clearly-labelled independent demonstration firm agents (R15, dev/demo-only endpoint), approve a bounded mandate (named recipients, topic+jurisdiction only, no payment authority), open a thread to each firm, and send authenticated mandate-bounded service queries. Each step renders in the one heterogeneous timeline (Grok Bot pattern) as a system event, a 'You approved' review entry, or an agent message, with the agent presence shifting thinking->working->waiting. This makes the demo show the actual multi-agent product, not a single chatbot. 40 backend tests; frontend builds.
+
 ## 5. Steering docs
 
 **Status:** done (initial set), evolving

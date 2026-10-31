@@ -48,6 +48,44 @@ export interface Coverage {
   note: string;
 }
 
+export interface DemoFirm {
+  agent_id: string;
+  display_name: string;
+  verification_state: string;
+}
+
+export interface Mandate {
+  id: string;
+  goal: string;
+  state: string;
+  allowed_recipient_agent_ids: string[];
+  allowed_message_types: string[];
+  shareable_fact_keys: string[];
+  max_messages: number;
+}
+
+export interface Thread {
+  thread_id: string;
+  initiator_agent_id: string;
+  recipient_agent_id: string;
+}
+
+export interface PeerMessage {
+  id: string;
+  client_message_id: string;
+  sender_agent_id: string;
+  recipient_agent_id: string;
+  message_type: string;
+  purpose: string | null;
+  provenance: string | null;
+}
+
+export interface ThreadView {
+  thread_id: string;
+  participants: string[];
+  messages: PeerMessage[];
+}
+
 // Dev token: an unsigned-ish HS256 JWT the backend accepts in development.
 // NOTE: for the demo only. Replace with Clerk session token in production.
 function devToken(sub: string): string {
@@ -98,4 +136,37 @@ export const api = {
       message,
       remember_as: rememberAs ?? null,
     }),
+  grantMandate: (body: {
+    grantee_agent_id: string;
+    goal: string;
+    allowed_recipient_agent_ids: string[];
+    allowed_message_types: string[];
+    shareable_fact_keys: string[];
+  }) => req<Mandate>("POST", "/v1/mandates", body),
+  openThread: (initiatorAgentId: string, recipientAgentId: string) =>
+    req<Thread>("POST", "/v1/agent-network/threads", {
+      initiator_agent_id: initiatorAgentId,
+      recipient_agent_id: recipientAgentId,
+    }),
+  sendMessage: (
+    actingAgentId: string,
+    body: {
+      thread_id: string;
+      client_message_id: string;
+      recipient_agent_id: string;
+      message_type: string;
+      purpose: string;
+      mandate_id: string;
+      disclosed_fact_keys: string[];
+    }
+  ) =>
+    req<PeerMessage>(
+      "POST",
+      `/v1/agent-network/messages?acting_agent_id=${actingAgentId}`,
+      body
+    ),
+  thread: (threadId: string) =>
+    req<ThreadView>("GET", `/v1/agent-network/threads/${threadId}`),
+  seedDemoFirms: () =>
+    req<{ firms: DemoFirm[]; note: string }>("POST", "/v1/demo/firms"),
 };

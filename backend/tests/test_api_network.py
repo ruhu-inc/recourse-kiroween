@@ -107,3 +107,21 @@ async def test_revoke_mandate(client):
     r = await client.post(f"/v1/mandates/{mandate_id}/revoke", headers=_auth(sub))
     assert r.status_code == 200
     assert r.json()["state"] == "revoked"
+
+
+async def test_demo_firms_seed_two_independent_agents(client):
+    """R15: demo seeding creates two clearly-labelled independent firm agents."""
+    sub = "u_" + uuid.uuid4().hex
+    r = await client.post("/v1/demo/firms", headers=_auth(sub))
+    assert r.status_code == 200, r.text
+    firms = r.json()["firms"]
+    assert len(firms) == 2
+    # Distinct principals, both clearly demonstration-labelled.
+    assert firms[0]["agent_id"] != firms[1]["agent_id"]
+    assert all(f["verification_state"] == "demo_only" for f in firms)
+    assert all("demonstration" in f["display_name"].lower() for f in firms)
+    # Idempotent: a second call returns the same two agents.
+    r2 = await client.post("/v1/demo/firms", headers=_auth(sub))
+    ids1 = {f["agent_id"] for f in firms}
+    ids2 = {f["agent_id"] for f in r2.json()["firms"]}
+    assert ids1 == ids2
