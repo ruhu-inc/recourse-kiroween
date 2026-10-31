@@ -1,0 +1,23 @@
+backend/app/api/inquiries.py
+  s_6f98d1e00bbac7::t_a69d066ef2c5cf 14-15,25-26,29,120-159
+backend/app/api/schemas.py
+  s_6f98d1e00bbac7::t_820a310b1d88f4 150-164
+backend/tests/test_api_inquiries.py
+  s_6f98d1e00bbac7::t_e91311fadc093f 109-138
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "496f35f4d9d89562f631689ad4918797355fd081",
+  "prompts": {},
+  "sessions": {
+    "s_6f98d1e00bbac7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "25e9eeba-32b5-41d3-82d6-3a7111728176",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
