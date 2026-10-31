@@ -1,0 +1,161 @@
+# How Kiro was used
+
+> **Living document.** This is the running record of how Kiro was used to build this project, maintained from the start of development rather than reconstructed at submission. It is structured around the Kiroween judging questions. Each section has a **Status** (planned / in progress / done), a factual log of what actually happened with dates, and concrete artefacts (file paths, commit refs, screenshots to capture). Do not claim a feature was used until it actually was. Entries marked _TODO_ are not yet true.
+
+**Project:** Alvary public platform — a multi-agent legal network
+**Category:** Frankenstein (conditional — confirm at submission)
+**Last updated:** 2026-10-31
+
+---
+
+## Summary (fill in near submission)
+
+_A 3–5 sentence plain-language summary of how Kiro shaped the build. Write this last, from the logged evidence below._
+
+---
+
+## 1. Kiro surfaces used (IDE, CLI, Web, Crew)
+
+**Status:** in progress
+
+| Surface | Used? | What for | Notes |
+|---|---|---|---|
+| Kiro IDE | Yes | Spec authoring, steering, codegen, review | Primary surface |
+| Kiro CLI | _TODO_ | | |
+| Kiro Web | _TODO_ | | |
+| Kiro Crew | _TODO_ | | |
+
+**Log:**
+- 2026-10-31 — Used the IDE to author the full spec package (requirements, design, tasks), four steering files and the opensrc reference map. Spec-driven workflow drove document generation and format validation.
+
+_If you try more than one surface, record here how they differed in practice — not in theory._
+
+---
+
+## 2. Custom agents
+
+**Status:** in progress
+
+**Log:**
+- 2026-10-31 — Used Kiro's spec workflow sub-agents (requirements-first workflow) to generate and format-fix the requirements, design and tasks documents. These are built-in workflow agents, not custom-authored agents.
+- _TODO_ — If any custom agents are created (e.g. a legal-citation validator agent, a tenant-isolation review agent), record: which Kiro app, what it did, and the measurable impact on the build.
+
+Which Kiro app did you run them in? _TODO_
+Impact on the build: _TODO_
+
+---
+
+## 3. Agent hooks
+
+**Status:** planned — directory exists, no active hooks yet
+
+**Planned hooks** (see `.kiro/hooks/README.md`):
+- **PostFileSave** on `*.py`/`*.ts` — citation integrity check (no fabricated citation IDs, no implicit default jurisdiction, coverage field can return "unsupported")
+- **PostTaskExec** — run tenant-isolation and consent-mutation tests after a spec task completes
+- **PreToolUse** on write ops — verify no hardcoded credentials and no raw SQL without parameterisation
+- **SessionStart** — remind Kiro to consult `.opensrc/` reference patterns for the current layer
+
+**Log:**
+- 2026-10-31 — Created `.kiro/hooks/` with a planned-hook inventory. No hooks are active yet because no application source exists.
+- _TODO_ — As each hook is created, record: the exact trigger, the workflow it automated, and a concrete example of a problem it caught or time it saved. Capture a screenshot of a hook firing.
+
+Which specific workflows were automated: _TODO_
+How the hooks improved the process: _TODO_
+
+---
+
+## 4. Spec-driven development
+
+**Status:** done (spec), in progress (implementation)
+
+**How the spec is structured:**
+- `requirements.md` — 28 requirements (R01–R28) in EARS format, each traceable to acceptance criteria
+- `design.md` — architecture, 20 critical invariants, concrete implementation patterns (checkpoint contract, memory write contract, structured output contract, worker loop) grounded in real reference-library code
+- `tasks.md` — 92 P0 tasks across 11 groups, with a machine-readable dependency graph and M0–M7 milestone exits
+- `implementation-plan.json` — canonical prerequisite/milestone model, validated by `scripts/sync_implementation_plan.py`
+
+**Log:**
+- 2026-10-31 — Built the full spec iteratively with Kiro. Ran `validate_spec_format` repeatedly; delegated every format fix to the spec sub-agents rather than hand-editing. Used `scripts/check_spec_package.py` as a preflight that validates package integrity, the dependency graph (acyclic, complete, gate-checked), and schema/region consistency.
+- 2026-10-31 — A fresh external review found P1 implementation bugs (wrong `AsyncPostgresSaver` signature, Cloud Run Jobs vs Services confusion, incomplete response schema, missing transaction boundary). Fixed all by delegating to the design sub-agent with the exact reference-library evidence. This is a concrete example of spec review catching errors before any code was written.
+
+**Spec-driven vs vibe coding — what to compare (fill in from experience):**
+- Where the spec caught a design error before code: _partially true already — see the P1 review fixes above; add code-stage examples as they occur_
+- Where vibe coding was faster for a small, local change: _TODO_
+- Net effect on rework: _TODO_
+
+---
+
+## 5. Steering docs
+
+**Status:** done (initial set), evolving
+
+**Active steering files** (all `inclusion: always`):
+- `product.md` — product boundaries, P0 scope, agent-first direction
+- `trust-and-implementation.md` — security, consent, memory and durable-execution invariants
+- `stack.md` — confirmed tech stack, GCP europe-west1, LLM routing via LiteLLM, "not in scope" list
+- `opensrc-references.md` — maps 14 reference repos to specific implementation layers
+- `package-integrity.md` — canonical schema/region/scope facts and preflight instructions
+
+**Log:**
+- 2026-10-31 — Authored five always-on steering files. The highest-leverage one so far is `stack.md`: the explicit "what is not in scope" list (no Supabase, Temporal, Celery, Redis, etc.) stops Kiro from reaching for familiar-but-unwanted dependencies. The `opensrc-references.md` map means Kiro checks real reference code before implementing a pattern instead of guessing an API.
+
+**Biggest-difference strategy (fill in):** _early evidence: the "not in scope" list and the repo-to-layer map. Confirm with code-stage examples._
+
+---
+
+## 6. MCP
+
+**Status:** _TODO_
+
+**Log:**
+- _TODO_ — If any MCP server is configured (e.g. a GCP docs server, a legal-source adapter, a database inspector), record: which server, what capability it added, and a specific feature or workflow it made possible that would otherwise have been hard. If MCP is not used, state that honestly.
+
+---
+
+## 7. Property-based testing (PBT)
+
+**Status:** planned — specified, not yet implemented
+
+**Where the spec calls for PBT** (`design.md` Testing Strategy):
+- Consent mutation — a changed payload never reuses an approval
+- Tenant isolation — cross-tenant reads never succeed
+- Jurisdiction invalidation — changing jurisdiction invalidates prior applicability
+- Duplicate delivery — duplicate action keys never create two deliveries
+- Agent publication — cannot publish without valid verification
+
+**Log:**
+- 2026-10-31 — Identified the invariants that warrant PBT rather than example tests: these are "holds across many sequences" properties where example-based unit tests would miss edge orderings.
+- _TODO_ — As PBT is implemented (Hypothesis for Python), record: which requirement each property maps to, and any bug a generated case found that a hand-written unit test would likely have missed. That "PBT caught X" story is exactly what the judges ask for — capture it when it happens.
+
+---
+
+## 8. Kiro powers
+
+**Status:** _TODO_
+
+**Log:**
+- _TODO_ — If any Kiro power is installed/used for bundled best practices, record which one and what expertise or third-party tooling it brought in that you would not otherwise have used. If none, state that honestly.
+
+---
+
+## Evidence index (for the submission write-up)
+
+Collect concrete artefacts here as you go so the final write-up is grounded, not remembered:
+
+- Spec files: `.kiro/specs/public-platform/` (requirements, design, tasks, implementation-plan.json)
+- Steering files: `.kiro/steering/` (five files)
+- Hook definitions: `.kiro/hooks/` (planned; add JSON as created)
+- Preflight validator run output: `python3 scripts/check_spec_package.py --expected-version 0.6.2`
+- Dependency-graph validator output: `python3 scripts/sync_implementation_plan.py --check`
+- Screenshots to capture: _hook firing, spec task execution, steering influencing a response, a PBT failure_
+- Notable commits where Kiro generated substantial code: _TODO list commit refs_
+- Example of spec review catching a bug before code: the 2026-10-31 P1 fixes (AsyncPostgresSaver signature, Cloud Run Services, schema, transaction boundary)
+
+---
+
+## Honesty guardrails (from the rules)
+
+- Do not fabricate development traces or add empty features for a checklist.
+- Record non-Kiro contributions and pre-existing services honestly (the `.opensrc/` reference library and the existing Alvary/Open Alvary products are pre-existing and must be disclosed).
+- Planning documents prepared outside Kiro are not evidence of Kiro-driven development (this is also encoded in R15.5).
+- Insufficient genuine Kiro use can cause disqualification — this log exists to make the genuine use visible, not to inflate it.

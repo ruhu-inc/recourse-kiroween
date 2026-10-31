@@ -1,0 +1,23 @@
+---
+inclusion: always
+---
+
+# Product steering
+
+We build a persistent multi-agent legal network. Users converse with personal legal agents that research, explain, provide scoped source-grounded advice, remember relevant confirmed context and collaborate with independently owned lawyer and firm agents. Direct user-to-professional-agent chat is also core. The product name is undecided. Preserve the distinction between Open Alvary as legal-data foundation, Alvary as professional workspace and this platform as the public guidance and connection experience.
+
+Read the foundation documents before broad changes. P0 is English, mobile-first web, one verified topic and jurisdiction, one persistent personal agent interacting with two independent professional agents, inspectable and correctable memory, authenticated typed messages, bounded mandates, durable tasks with checkpoint/restart recovery, waiting and timer wakes, pause/cancel, human review, profiles and approved next steps. Additional languages, voice and full professional operations are phased work. Agent-to-agent collaboration, long memory and long-running work are not deferred. Read documents 07 and 08 as mandatory architecture inputs. Do not remove networking or guidance from the long-term vision because the initial slice is small.
+
+Do not invent source coverage, lawyer credentials, available APIs, reviews, prices, appointments or engagement. Separate jurisdiction from language. Keep unknowns visible. Mark demo content and fixture integrations clearly. Prefer complete user journeys to disconnected feature panels.
+
+Professional agents should complete eligible workflows almost autonomously under explicit versioned delegation. Owners create and change agents through ordinary dialogue: describe desired work, answer focused questions, inspect a live draft, simulate, refine and explicitly publish. No code or prompt editing is required. Document 09 is mandatory for professional policies, the conversational builder and the complete enquiry-to-consultation workflow. P0 includes individual/firm ownership, four action modes, independent eligible explanations and human review of exceptions. Preserve client approvals and source gates; do not convert every harmless step into another approval prompt.
+
+These steering files are proposed inputs; preserve honest records of how Kiro actually uses and changes them.
+
+Document 10 is mandatory for legal research and advice. Private PDF/DOCX/page-image ingestion, bounded OCR, clause anchors and source-grounded contract assessments are P0. The app should offer useful fact-specific advice, options, proposed wording and professional-style opinion drafts within approved advisory categories. Do not reduce this to document summaries or require human review solely because personal facts are involved. Exact lawyer attribution, designated judgments and actions outside scope still need the appropriate professional approval. Distinguish document observations, legal rules, application to facts and commercial suggestions; make both document and legal citations inspectable.
+
+Document 11 is mandatory for the build-ready slice: one services-contract notice/options category, selected revision views, conflict-screened professional disclosure, requirement-covered conversational publication and explicitly verified lawyer-added authorities. Preserve useful automatic fact-specific findings when eligible; hold consequential recommendations and unresolved boundaries. Keep the template inactive until the concrete jurisdiction/source set and assisted-pilot gates are approved. These controls complement the broader network vision and do not replace it.
+
+Version 0.6 retains every P0 feature and R01–R28. Early network milestones integrate the real application; test fixtures are not a substitute for implemented functionality or live verification. Start in the alvary-foundation project root with requirements.md, design.md, tasks.md and documents 09–11. Select ready work from the explicit dependency graph; group numbering is not execution order. The builder, contract pipeline, screening, added-source verification and full evaluation remain required before full P0 acceptance.
+
+For the version 0.6.2 handoff, follow KIRO_START_HERE.md and package-integrity steering. Build one real application and record its normal deployed workflows; no separate demo implementation, mock integrations or canned outcomes. Sample client matters are allowed through ordinary tenant/matter isolation. Published professionals must be verified and consenting. M4 requires live integration evidence; M5 recording follows M7 authorised category activation. Fixtures/test doubles remain confined to automated tests and explicit action-free builder simulation.

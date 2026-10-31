@@ -1,0 +1,156 @@
+{
+  "version": "0.6.2",
+  "date": "2026-10-31",
+  "files": [
+    {
+      "path": ".kiro/hooks/README.md",
+      "bytes": 750,
+      "sha256": "13c65b9346de058e75c84729eae8e6d33d23a82799b2f86312229112ff2ed129"
+    },
+    {
+      "path": ".kiro/specs/public-platform/design.md",
+      "bytes": 29571,
+      "sha256": "55192e8ace14bbcec6e600b5735da0594978f443ef96af379b25f3a82fbb8382"
+    },
+    {
+      "path": ".kiro/specs/public-platform/implementation-plan.json",
+      "bytes": 15713,
+      "sha256": "9a86941577d5ed2565cd95696fa0c9d9d3e591b23a4e3e8276a34d6c016bf475"
+    },
+    {
+      "path": ".kiro/specs/public-platform/requirements.md",
+      "bytes": 37599,
+      "sha256": "84ecae2ca2bf42e2d40c1fdb189c04abcbac9b7411b2bb5b14d49df02b2fae0b"
+    },
+    {
+      "path": ".kiro/specs/public-platform/tasks.md",
+      "bytes": 27830,
+      "sha256": "ea4dae9b08b1759eaf2ff70204f1570f66fdcdc42aa9b55f3aad4f587cf2af5a"
+    },
+    {
+      "path": ".kiro/steering/opensrc-references.md",
+      "bytes": 6422,
+      "sha256": "c6d2cd87b5c13d969b6f53d7baa522350124bb99b7ec28eedd87273b4585d2f6"
+    },
+    {
+      "path": ".kiro/steering/package-integrity.md",
+      "bytes": 1619,
+      "sha256": "0980cadb25ef17562fc0542c69b47f25f44a2dffa0f8474f6a5dfad4926df501"
+    },
+    {
+      "path": ".kiro/steering/product.md",
+      "bytes": 4759,
+      "sha256": "5494db44ba703cbf83b0e158a8c0d5f684d1f0f89792ebbcfef9bcb44a8a86c8"
+    },
+    {
+      "path": ".kiro/steering/stack.md",
+      "bytes": 4439,
+      "sha256": "c2a14744186340308e5f04ed98b3c2bc018611b5788ca5f9e242076871527b90"
+    },
+    {
+      "path": ".kiro/steering/trust-and-implementation.md",
+      "bytes": 7131,
+      "sha256": "0d119d1a4d2791eba886c2eb06f6867fabc3a5aa3f6cd9c62ff4dcb64fecbcaa"
+    },
+    {
+      "path": "Alvary-Platform-Foundation.html",
+      "bytes": 543900,
+      "sha256": "12363961242d81c97eb44dc2f134d8f2d61fb8ad9a44c30c1ee9b1ade0233307"
+    },
+    {
+      "path": "Alvary-Platform-Foundation.md",
+      "bytes": 454284,
+      "sha256": "0d6734fdc7a574696239e3fa617388df38466ea715a18745c2a1480dce98df58"
+    },
+    {
+      "path": "KIRO_START_HERE.md",
+      "bytes": 5510,
+      "sha256": "31b4b3db7be51b872844fdb7fd744c2055a88aabb407d4800c6562a12dbbf82d"
+    },
+    {
+      "path": "LICENSE",
+      "bytes": 1069,
+      "sha256": "ac9ced4da0789fe1c77658b38ff5d6fbacd3558575cfb868aa181b8b40821e59"
+    },
+    {
+      "path": "README.md",
+      "bytes": 11349,
+      "sha256": "2939b891e6ffe2bd912678d4c6ebd57cff0fe4e1849149c4558b4f456c83b998"
+    },
+    {
+      "path": "docs/01-product-specification.md",
+      "bytes": 37791,
+      "sha256": "7480300bd300ae13982fe4fe988906677225ad573fbe79651cda366501bdf3c4"
+    },
+    {
+      "path": "docs/02-experience-and-workflows.md",
+      "bytes": 22104,
+      "sha256": "723e100573ca39cdbfe35c24a50de5f7901261d9654886c9e888b94a1b46f3f4"
+    },
+    {
+      "path": "docs/03-agents-and-trust.md",
+      "bytes": 17955,
+      "sha256": "71ce2901a6226c9719629bb26438619e07c811f1be5e64feb5de2fb23ecb4c03"
+    },
+    {
+      "path": "docs/04-architecture-and-data.md",
+      "bytes": 33398,
+      "sha256": "c5431d083fe415c6c05b71c1692475943e6743a313576754b2764c56618d3f01"
+    },
+    {
+      "path": "docs/05-delivery-and-validation.md",
+      "bytes": 21497,
+      "sha256": "7ea838fa059d5208e4872baee3cc437d9c429acbd2245b9037db4638d357e508"
+    },
+    {
+      "path": "docs/06-research-and-decisions.md",
+      "bytes": 31458,
+      "sha256": "8c0fd3765811c4000276e6ca634310368da3013ddf177129e15eb85ee08c9d09"
+    },
+    {
+      "path": "docs/07-agent-network-memory-and-runtime.md",
+      "bytes": 23581,
+      "sha256": "880f12c713e38f70c39546eb7a5a83e9718e4c83f553a74755f0fb2f3d19a27a"
+    },
+    {
+      "path": "docs/08-agent-protocol-and-runtime-contracts.md",
+      "bytes": 14412,
+      "sha256": "572712aeb16f3139174b7833768b3c6b3928aeaabdeb0457cfc4967904ced705"
+    },
+    {
+      "path": "docs/09-professional-autonomy-and-agent-builder.md",
+      "bytes": 29660,
+      "sha256": "0a85bd6102a6b27fa8a92dee77760f9ae1f4c909fc96fc8c9ea7cb13f9b65bfb"
+    },
+    {
+      "path": "docs/10-legal-research-advice-and-documents.md",
+      "bytes": 41036,
+      "sha256": "c2f2df9c7f1a8277f3222e26a28c3469728097c701056f3802f8ada41fb51dfd"
+    },
+    {
+      "path": "docs/11-build-readiness-and-enforcement.md",
+      "bytes": 36169,
+      "sha256": "a8a758835a75363a83822cc09b549afe9fa6e4be0294bafb1afe3027a11893b4"
+    },
+    {
+      "path": "docs/12-industry-lessons-and-model-improvement.md",
+      "bytes": 15796,
+      "sha256": "cb4f3838a5c5ac62ca34fe6133bd761892c463a12e2c507f2b3e3921142957c6"
+    },
+    {
+      "path": "scripts/check_spec_package.py",
+      "bytes": 4378,
+      "sha256": "3cfa5848c6fb5f5465ce680cd244061f021f83d854b97682e4ae1d8007e0ba9f"
+    },
+    {
+      "path": "scripts/refresh_spec_manifest.py",
+      "bytes": 2101,
+      "sha256": "ea5e4b492ade79a0957e8b059f21a61104e6182597c8c78d6d85f92433c9e6a5"
+    },
+    {
+      "path": "scripts/sync_implementation_plan.py",
+      "bytes": 7087,
+      "sha256": "73c355f5e6266f7cf21c853b04db8b5e0356ca5ac06926ff0515cb92703f6e25"
+    }
+  ]
+}

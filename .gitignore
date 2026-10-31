@@ -1,0 +1,61 @@
+# OS
+.DS_Store
+Thumbs.db
+
+# Node
+node_modules/
+.npm
+.yarn/cache
+.pnp.*
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.venv/
+venv/
+env/
+dist/
+build/
+*.egg-info/
+
+# Environment and secrets — never commit real credentials
+.env
+.env.local
+.env.*.local
+
+# Build output
+/dist
+/build
+/.next
+/out
+
+# Logs
+*.log
+logs/
+
+# Editor
+.vscode/settings.json
+.idea/
+
+# Test coverage
+coverage/
+.nyc_output/
+
+# Temporary
+*.tmp
+*.swp
+
+# NOTE: Do NOT add .kiro or .kiro/** here.
+# The .kiro directory must be committed and publicly visible
+# for Kiroween 2026 submission. Excluding it will disqualify the entry.
+
+# Local opensrc reference symlink — machine-specific path, not committed
+.opensrc
+
+# Distribution archive — regenerable from source, not referenced by the package preflight
+Alvary-Platform-Foundation.zip
+
+# Local Kiro CLI settings and locks — machine-specific, not part of the required specs/hooks/steering
+.kiro/settings/
