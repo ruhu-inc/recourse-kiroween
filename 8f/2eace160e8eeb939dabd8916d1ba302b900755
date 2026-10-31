@@ -1,0 +1,20 @@
+backend/app/services/inquiry_service.py
+  h_137cc690990511 1-138
+backend/app/services/lease.py
+  h_137cc690990511 1-69
+backend/tests/test_inquiry_service.py
+  h_137cc690990511 1-113
+backend/tests/test_restart_recovery.py
+  h_137cc690990511 1-104
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8f2eace160e8eeb939dabd8916d1ba302b900755",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
