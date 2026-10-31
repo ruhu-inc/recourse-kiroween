@@ -24,8 +24,8 @@
     },
     {
       "path": ".kiro/specs/public-platform/tasks.md",
-      "bytes": 27830,
-      "sha256": "ea4dae9b08b1759eaf2ff70204f1570f66fdcdc42aa9b55f3aad4f587cf2af5a"
+      "bytes": 27820,
+      "sha256": "2ae18957003a3c937309c28427521a94fa0950297656548e2a64646aba84069c"
     },
     {
       "path": ".kiro/steering/opensrc-references.md",
@@ -59,8 +59,8 @@
     },
     {
       "path": "Alvary-Platform-Foundation.md",
-      "bytes": 454284,
-      "sha256": "0d6734fdc7a574696239e3fa617388df38466ea715a18745c2a1480dce98df58"
+      "bytes": 454275,
+      "sha256": "505455cc60eff0b487a71a5b071d41d127903038eb59a55826f1725dee216a44"
     },
     {
       "path": "KIRO_START_HERE.md",

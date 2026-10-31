@@ -26,7 +26,7 @@ _A 3–5 sentence plain-language summary of how Kiro shaped the build. Write thi
 | Kiro Crew | _TODO_ | | |
 
 **Log:**
-- 2026-10-31 — Used the IDE to author the full spec package (requirements, design, tasks), four steering files and the opensrc reference map. Spec-driven workflow drove document generation and format validation.
+- 2026-10-31 — Used the IDE to author the full spec package (requirements, design, tasks), five steering files (including the opensrc reference map). Spec-driven workflow drove document generation and format validation.
 
 _If you try more than one surface, record here how they differed in practice — not in theory._
 
@@ -93,7 +93,7 @@ How the hooks improved the process: _TODO_
 - `product.md` — product boundaries, P0 scope, agent-first direction
 - `trust-and-implementation.md` — security, consent, memory and durable-execution invariants
 - `stack.md` — confirmed tech stack, GCP europe-west1, LLM routing via LiteLLM, "not in scope" list
-- `opensrc-references.md` — maps 14 reference repos to specific implementation layers
+- `opensrc-references.md` — maps 15 reference repos to specific implementation layers
 - `package-integrity.md` — canonical schema/region/scope facts and preflight instructions
 
 **Log:**
@@ -149,6 +149,7 @@ Collect concrete artefacts here as you go so the final write-up is grounded, not
 - Dependency-graph validator output: `python3 scripts/sync_implementation_plan.py --check`
 - Screenshots to capture: _hook firing, spec task execution, steering influencing a response, a PBT failure_
 - Notable commits where Kiro generated substantial code: _TODO list commit refs_
+- Known doc-sync item: the combined Markdown reading edition is regenerated from source and verified by the preflight; the HTML reading edition carries a valid version string but its rendered tasks tables should be regenerated with the original `marked` toolchain at submission time. Canonical sources (requirements/design/tasks/implementation-plan.json) are the source of truth.
 - Example of spec review catching a bug before code: the 2026-10-31 P1 fixes (AsyncPostgresSaver signature, Cloud Run Services, schema, transaction boundary)
 
 ---

@@ -144,45 +144,7 @@ Implement the Alvary public platform as a multi-agent legal network connecting p
 - Correcting a failed release candidate reopens affected evidence/tasks. Keep failing cases as regressions, mark tuning exposure and obtain independent fresh held-out coverage. Revalidate downstream milestone receipts when their input hashes change; a completed checkbox is not perpetual authority.
 
 <!-- BEGIN GENERATED IMPLEMENTATION PLAN -->
-## Task Dependency Graph
-
-The waves below are the machine-readable view of the prerequisite relationships in the tables that follow. Each wave contains leaf sub-tasks whose direct prerequisites all complete in earlier waves; tasks within a wave are independent and may run in parallel. This is derived from, and must stay consistent with, the Direct task prerequisites table.
-
-```json
-{
-  "waves": [
-    { "id": 0, "tasks": ["1.2"] },
-    { "id": 1, "tasks": ["1.1", "1.4", "1.6", "10.5"] },
-    { "id": 2, "tasks": ["1.3", "1.5", "1.7", "10.12"] },
-    { "id": 3, "tasks": ["2.1", "5.1"] },
-    { "id": 4, "tasks": ["2.2", "3.1"] },
-    { "id": 5, "tasks": ["2.3", "2.4", "3.3"] },
-    { "id": 6, "tasks": ["3.5", "6.1", "8.1"] },
-    { "id": 7, "tasks": ["3.6", "6.2", "8.2", "9.1"] },
-    { "id": 8, "tasks": ["3.8", "6.6", "9.2"] },
-    { "id": 9, "tasks": ["3.2", "3.4", "4.1", "5.6", "5.13", "6.5", "6.7", "6.8", "7.1"] },
-    { "id": 10, "tasks": ["3.7", "4.2", "5.7", "6.12", "6.13", "7.5", "8.10"] },
-    { "id": 11, "tasks": ["4.3", "4.5", "5.15", "6.3", "6.9", "8.3"] },
-    { "id": 12, "tasks": ["4.4", "5.2", "5.14", "6.10", "7.2", "8.4"] },
-    { "id": 13, "tasks": ["4.6", "5.3", "5.8", "6.11", "7.3", "8.5", "9.3"] },
-    { "id": 14, "tasks": ["5.4", "5.5", "5.9", "7.4", "7.7", "9.4"] },
-    { "id": 15, "tasks": ["5.10", "5.11", "5.12", "7.6"] },
-    { "id": 16, "tasks": ["5.16", "5.17", "6.4"] },
-    { "id": 17, "tasks": ["8.6", "8.7", "10.11"] },
-    { "id": 18, "tasks": ["8.8"] },
-    { "id": 19, "tasks": ["8.9", "10.8"] },
-    { "id": 20, "tasks": ["8.11"] },
-    { "id": 21, "tasks": ["10.1", "10.2", "10.9", "10.10", "10.13"] },
-    { "id": 22, "tasks": ["10.3"] },
-    { "id": 23, "tasks": ["10.4", "10.7"] },
-    { "id": 24, "tasks": ["10.14", "11.3", "11.4", "11.5", "11.6"] },
-    { "id": 25, "tasks": ["10.15"] },
-    { "id": 26, "tasks": ["10.6", "11.1", "11.2"] }
-  ]
-}
-```
-
-### Milestones and exit evidence
+## Milestones and exit evidence
 
 Milestones are evidence checkpoints, not dates or barriers to unrelated ready work. Completion includes each listed exit task and its transitive prerequisites. Milestone IDs are stable identifiers, not execution order: M4 integration → M6 pilot entry → M7 authorised activation → M5 recording/submission. Release never depends on making a video.
 
@@ -197,7 +159,7 @@ Milestones are evidence checkpoints, not dates or barriers to unrelated ready wo
 | M6 — Approved assisted-pilot entry | M4 | 10.7 | Live corpus/model/identity access, rights, professionals and retention verified; authorised supervised real-user pilot only, every substantive output reviewed. |
 | M7 — Approved autonomous category release | M6 | 10.14, 10.15 | Assisted pilot and current regressions pass; authorised version-bound category activation recorded, monitoring and suspension ready. Limited to approved scope, not unrestricted advice. |
 
-### Direct task prerequisites
+## Direct task prerequisites
 
 All dependencies are AND prerequisites. None means ready to start subject to the task's permissions and scope. Read the task description above for its deliverable; live deployment always retains the release gates. Deferred rows require separate P1 approval.
 
