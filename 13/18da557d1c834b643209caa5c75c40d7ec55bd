@@ -1,0 +1,22 @@
+KIRO_USAGE.md
+  h_137cc690990511 110-111
+backend/app/models/__init__.py
+  h_137cc690990511 13,21
+backend/app/models/professional.py
+  h_137cc690990511 1-82
+backend/app/services/professional_service.py
+  h_137cc690990511 1-163
+backend/tests/test_professional_service.py
+  h_137cc690990511 1-115
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1318da557d1c834b643209caa5c75c40d7ec55bd",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
