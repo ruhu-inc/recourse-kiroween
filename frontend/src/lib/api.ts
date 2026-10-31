@@ -48,12 +48,6 @@ export interface Coverage {
   note: string;
 }
 
-export interface DemoFirm {
-  agent_id: string;
-  display_name: string;
-  verification_state: string;
-}
-
 export interface Mandate {
   id: string;
   goal: string;
@@ -167,18 +161,4 @@ export const api = {
     ),
   thread: (threadId: string) =>
     req<ThreadView>("GET", `/v1/agent-network/threads/${threadId}`),
-  seedDemoFirms: () =>
-    req<{ firms: DemoFirm[]; note: string }>("POST", "/v1/demo/firms"),
-  firmReply: (body: {
-    thread_id: string;
-    firm_agent_id: string;
-    client_message_id: string;
-    kind: "service_information" | "review_request";
-    purpose: string;
-    substantive_content?: string;
-  }) =>
-    req<{
-      message: PeerMessage | null;
-      review_gate: { review_id: string; state: string; content_hash: string } | null;
-    }>("POST", "/v1/demo/firm-reply", body),
 };

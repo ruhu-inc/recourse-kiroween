@@ -105,6 +105,8 @@ How the hooks improved the process: _TODO_
 
 - 2026-10-31 — Firm-reply + review-gate loop completed (docs/07 §15 steps 4-7). A dev/demo endpoint lets a firm agent reply in-thread: Firm A returns an attributed automated-under-policy result; Firm B opens a HumanReview gate bound to the exact content hash (R14) rather than sending a substantive answer. The UI renders both distinctly in the one timeline - Firm A's reply carries an 'automated under policy' provenance tag, Firm B's shows as a held review gate - and the personal agent summarises that it will not treat the unreviewed answer as advice. This makes the UI show the core distinction the product promises: automated service info vs lawyer-reviewed advice. 41 backend tests; frontend builds.
 
+- 2026-10-31 — Course correction (recorded as decision D34): earlier steps introduced demonstration-only shortcuts (a /v1/demo/firms seed and a /v1/demo/firm-reply with hardcoded reply text, plus canned strings in the UI). This contradicted the spec's D33 directive to build one real application with no canned outputs. The demo endpoints, their tests and the canned frontend flow were removed; the decision log, steering and preflight were updated. The mock LLM provider is kept only as a config-gated test double. Recording this honestly rather than hiding it — the submission write-up must reflect how the build actually went.
+
 ## 5. Steering docs
 
 **Status:** done (initial set), evolving

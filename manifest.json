@@ -39,8 +39,8 @@
     },
     {
       "path": ".kiro/steering/product.md",
-      "bytes": 4750,
-      "sha256": "b942b839e6155bf6e5f51c981f2ca88bf8ff23bc980914dc71336d5865839577"
+      "bytes": 5211,
+      "sha256": "8a8b5adb5cc060717b342e57e915f60dcb53853a6aa07cb2ede0c2350c252e66"
     },
     {
       "path": ".kiro/steering/stack.md",
@@ -74,8 +74,8 @@
     },
     {
       "path": "Recourse-Platform-Foundation.md",
-      "bytes": 457469,
-      "sha256": "19f9961c75cec6c9c4429fd7a6fa6d523e164f41b5dea1d021fad7d412b2c1e8"
+      "bytes": 459559,
+      "sha256": "5a5fdeb987dec37bf3bd32ad02a0a91c63f4582162ba2c99ad95f543ed2fff35"
     },
     {
       "path": "docs/01-product-specification.md",
@@ -104,8 +104,8 @@
     },
     {
       "path": "docs/06-research-and-decisions.md",
-      "bytes": 31458,
-      "sha256": "8c0fd3765811c4000276e6ca634310368da3013ddf177129e15eb85ee08c9d09"
+      "bytes": 33087,
+      "sha256": "7221ef6990b6cbaaf6aaa4f4b39b61769a0675371ee8abdbdfee94c3bed1df93"
     },
     {
       "path": "docs/07-agent-network-memory-and-runtime.md",
