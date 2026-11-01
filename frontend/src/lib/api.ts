@@ -101,6 +101,22 @@ export interface AgentConfig {
   action_modes: string;
 }
 
+export interface RegistryAgent {
+  agent_id: string;
+  display_name: string;
+  profile_id: string;
+  jurisdictions: string[];
+  practice_areas: string[];
+  verified: boolean;
+}
+
+export interface DispatchResult {
+  outcome: string;
+  provenance: string | null;
+  message: PeerMessage | null;
+  review_opened: boolean;
+}
+
 export interface ReviewItem {
   review_id: string;
   reviewer_agent_id: string;
@@ -174,6 +190,7 @@ export const api = {
     }),
   sendMessage: (
     actingAgentId: string,
+    jurisdiction: string,
     body: {
       thread_id: string;
       client_message_id: string;
@@ -184,11 +201,13 @@ export const api = {
       disclosed_fact_keys: string[];
     }
   ) =>
-    req<PeerMessage>(
+    req<DispatchResult>(
       "POST",
-      `/v1/agent-network/messages?acting_agent_id=${actingAgentId}`,
+      `/v1/agent-network/messages?acting_agent_id=${actingAgentId}&jurisdiction=${encodeURIComponent(jurisdiction)}`,
       body
     ),
+  agentRegistry: () =>
+    req<{ agents: RegistryAgent[] }>("GET", "/v1/agent-registry"),
   thread: (threadId: string) =>
     req<ThreadView>("GET", `/v1/agent-network/threads/${threadId}`),
   createProfile: (body: {

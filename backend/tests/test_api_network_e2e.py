@@ -4,6 +4,7 @@ The personal side acts entirely through the authenticated API. Firm agents are
 created via the setup service (they are org-owned, not user-provisioned) and the
 personal agent sends authenticated, mandate-bounded messages to both over HTTP.
 """
+import json
 import uuid
 
 import jwt
@@ -12,8 +13,12 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.db import session as db_session
+from app.llm.factory import get_provider
+from app.llm.mock_provider import MockProvider
 from app.main import create_app
-from app.services.network_setup import create_firm_agent
+from app.models.identity import AgentIdentity, User
+from app.models.professional import Verification
+from app.services import professional_service as prof
 from tests.conftest import TEST_DB_URL, requires_pg
 
 pytestmark = requires_pg
@@ -36,11 +41,44 @@ async def ctx(session):
 
     app = create_app()
     app.dependency_overrides[db_session.get_session] = _override
+    app.dependency_overrides[get_provider] = lambda: MockProvider()
     client = AsyncClient(transport=ASGITransport(app=app), base_url="http://test")
-    # Two independently-owned firm agents created out-of-band (org-owned).
+    # Two independently-owned firm agents, each with a PUBLISHED configuration
+    # (a firm must be published to receive and handle queries — the real path).
+    async def _published_firm(s, name, modes):
+        lawyer = User(auth_subject="auth_" + name + "_" + __import__("uuid").uuid4().hex,
+                      display_name=name)
+        s.add(lawyer)
+        await s.flush()
+        fa = AgentIdentity(agent_type="firm", owner_user_id=lawyer.id, display_name=name)
+        s.add(fa)
+        await s.flush()
+        profile = await prof.create_profile(s, owner_user_id=lawyer.id, display_name=name,
+                                            jurisdictions=["configured_jurisdiction"],
+                                            practice_areas=["services_contract"], languages=["en"])
+        s.add(Verification(profile_id=profile.id, check_type="bar", reviewer="ops",
+                           state="verified"))
+        await s.commit()
+        cfg = await prof.draft_configuration(
+            s, profile_id=profile.id, owner_user_id=lawyer.id, agent_id=fa.id,
+            draft=prof.ConfigDraft(
+                display_name=name,
+                allowed_jurisdictions=["configured_jurisdiction"],
+                practice_areas=["services_contract"],
+                approved_services="Contract review",
+                action_modes=json.dumps(modes),
+            ))
+        await prof.publish_configuration(s, config_id=cfg.id, owner_user_id=lawyer.id)
+        return fa
+
+    class _Wrap:
+        def __init__(self, agent):
+            self.agent = agent
+
     async with maker() as s:
-        firm_a = await create_firm_agent(s, "Demo Firm A")
-        firm_b = await create_firm_agent(s, "Demo Firm B")
+        fa = await _published_firm(s, "Firm A", {"service_query": "automatic"})
+        fb = await _published_firm(s, "Firm B", {"service_query": "automatic"})
+        firm_a, firm_b = _Wrap(fa), _Wrap(fb)
     async with client:
         yield client, firm_a, firm_b
     await engine.dispose()
@@ -79,7 +117,9 @@ async def test_two_firm_exchange_over_http(ctx):
                   "disclosed_fact_keys": ["topic", "jurisdiction"]},
         )
         assert r.status_code == 201, r.text
-        assert r.json()["sender_agent_id"] == me
+        # Automatic mode -> the firm agent answered under policy.
+        assert r.json()["outcome"] == "answered"
+        assert r.json()["provenance"] == "automated_under_policy"
 
     # Duplicate send (same thread + client_message_id) is deduplicated over HTTP.
     dup = await client.post(

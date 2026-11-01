@@ -13,13 +13,16 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.schemas import (
+    AgentRegistryResponse,
     CreateTaskRequest,
+    DispatchResultView,
     GrantMandateRequest,
     MandateResponse,
     MessageView,
     MyAgentResponse,
     OpenThreadRequest,
     OpenThreadResponse,
+    RegistryAgent,
     SendMessageRequest,
     TaskResponse,
     ThreadView,
@@ -27,11 +30,15 @@ from app.api.schemas import (
 from app.core.auth import Principal, get_principal
 from app.core.problem import Problem, not_found
 from app.db.session import get_session
+from app.llm.base import ModelProvider
+from app.llm.factory import get_provider
 from app.models.durable import DurableTask
 from app.models.identity import AgentIdentity
 from app.models.network import AgentMandate, NetworkThread
+from app.models.professional import AgentConfiguration, LawyerProfile
 from app.services import inbox as inbox_svc
 from app.services import lease as lease_svc
+from app.services import network_dispatch as dispatch_svc
 
 router = APIRouter(prefix="/v1", tags=["network"])
 
@@ -68,6 +75,31 @@ async def my_agent(
         agent_id=agent.id, agent_type=agent.agent_type,
         display_name=agent.display_name, status=agent.status,
     )
+
+@router.get("/agent-registry", response_model=AgentRegistryResponse)
+async def agent_registry(
+    _: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> AgentRegistryResponse:
+    # Discover professional agents with a currently-published configuration.
+    rows = (
+        await session.execute(
+            select(AgentConfiguration, LawyerProfile)
+            .join(LawyerProfile, LawyerProfile.id == AgentConfiguration.profile_id)
+            .where(AgentConfiguration.status == "published")
+        )
+    ).all()
+    agents = [
+        RegistryAgent(
+            agent_id=cfg.agent_id, display_name=cfg.display_name, profile_id=cfg.profile_id,
+            jurisdictions=[j for j in cfg.allowed_jurisdictions.split(",") if j],
+            practice_areas=[p for p in cfg.practice_areas.split(",") if p],
+            verified=True,
+        )
+        for cfg, _profile in rows
+    ]
+    return AgentRegistryResponse(agents=agents)
+
 
 
 @router.post("/mandates", response_model=MandateResponse, status_code=201)
@@ -214,13 +246,15 @@ async def open_thread(
     )
 
 
-@router.post("/agent-network/messages", response_model=MessageView, status_code=201)
+@router.post("/agent-network/messages", response_model=DispatchResultView, status_code=201)
 async def send_peer_message(
     body: SendMessageRequest,
     acting_agent_id: str,
+    jurisdiction: str | None = None,
     principal: Principal = Depends(get_principal),
     session: AsyncSession = Depends(get_session),
-) -> MessageView:
+    provider: ModelProvider = Depends(get_provider),
+) -> DispatchResultView:
     # The sender is an agent the caller owns (authenticated principal, docs/08).
     await _owned_agent(session, acting_agent_id, principal.user_id)
     try:
@@ -238,10 +272,36 @@ async def send_peer_message(
         raise not_found() from exc
     except inbox_svc.MandateViolationError as exc:
         raise Problem(403, "mandate_violation", str(exc)) from exc
-    return MessageView(
-        id=msg.id, client_message_id=msg.client_message_id,
-        sender_agent_id=msg.sender_agent_id, recipient_agent_id=msg.recipient_agent_id,
-        message_type=msg.message_type, purpose=msg.purpose, provenance=msg.provenance,
+
+    # If the recipient is a professional agent with a published config, the
+    # receiving agent handles the request under its own policy (real reply or gate).
+    try:
+        result = await dispatch_svc.dispatch_inbound(
+            session, provider, message=msg, jurisdiction=jurisdiction
+        )
+    except dispatch_svc.NotAProfessionalRecipientError:
+        # Peer-to-peer (non-professional) message: just acknowledge delivery.
+        return DispatchResultView(
+            outcome="delivered", provenance=None, message=None, review_opened=False
+        )
+    except Exception as exc:  # no published config, etc. -> surface cleanly
+        raise Problem(409, "dispatch_failed", str(exc)) from exc
+
+    reply_view = None
+    if result.message_id:
+        from app.models.network import AgentMessage
+        reply = await session.get(AgentMessage, result.message_id)
+        if reply is not None:
+            reply_view = MessageView(
+                id=reply.id, client_message_id=reply.client_message_id,
+                sender_agent_id=reply.sender_agent_id,
+                recipient_agent_id=reply.recipient_agent_id,
+                message_type=reply.message_type, purpose=reply.purpose,
+                provenance=reply.provenance,
+            )
+    return DispatchResultView(
+        outcome=result.outcome, provenance=result.provenance,
+        message=reply_view, review_opened=result.review_id is not None,
     )
 
 

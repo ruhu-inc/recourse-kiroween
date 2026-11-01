@@ -13,6 +13,7 @@ export function App() {
   const [input, setInput] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [mode, setMode] = useState<"user" | "professional">("user");
+  const [networkDone, setNetworkDone] = useState(false);
 
   // On load: the persistent agent and current coverage (Grok pattern: you come
   // back to the same agent, not a fresh session).
@@ -72,6 +73,98 @@ export function App() {
             "attached. A professional confirms legal conclusions.",
         });
       }
+    } catch (e) {
+      setError(String(e));
+      setPresence("idle");
+    }
+  }
+
+  async function contactFirms() {
+    if (!summary || !agent) return;
+    setError(null);
+    setPresence("thinking");
+    try {
+      // 1. Discover real published professional agents from the registry.
+      const { agents } = await api.agentRegistry();
+      if (agents.length === 0) {
+        push({
+          kind: "system",
+          text:
+            "No professional agents are published yet. A lawyer can publish one in " +
+            "the professional console (For lawyers).",
+        });
+        setPresence("idle");
+        return;
+      }
+      const chosen = agents.slice(0, 2);
+      push({
+        kind: "system",
+        text:
+          "Found " + chosen.length + " professional agent(s): " +
+          chosen.map((a) => a.display_name).join(", ") + ".",
+      });
+
+      // 2. Approve a bounded mandate naming the chosen agents.
+      const mandate = await api.grantMandate({
+        grantee_agent_id: agent.agent_id,
+        goal: "Ask whether they handle this and what a consultation involves",
+        allowed_recipient_agent_ids: chosen.map((a) => a.agent_id),
+        allowed_message_types: ["service_query"],
+        shareable_fact_keys: ["topic", "jurisdiction"],
+      });
+      push({
+        kind: "review",
+        reviewer: "You",
+        text:
+          "Mandate approved: contact these agents with a service query, sharing only " +
+          "topic and jurisdiction. No payment authority.",
+      });
+
+      // 3. For each agent: open a thread and send a real query (triggers dispatch).
+      setPresence("working");
+      for (const a of chosen) {
+        const thread = await api.openThread(agent.agent_id, a.agent_id);
+        const jurisdiction = a.jurisdictions[0] ?? "configured_jurisdiction";
+        const result = await api.sendMessage(agent.agent_id, jurisdiction, {
+          thread_id: thread.thread_id,
+          client_message_id: `q_${a.agent_id}`,
+          recipient_agent_id: a.agent_id,
+          message_type: "service_query",
+          purpose: "Do you handle this issue in the selected jurisdiction?",
+          mandate_id: mandate.id,
+          disclosed_fact_keys: ["topic", "jurisdiction"],
+        });
+        if (result.outcome === "answered" && result.message) {
+          push({
+            kind: "peer",
+            sender: a.display_name,
+            provenance: result.provenance,
+            text: "Replied with approved service information.",
+          });
+        } else if (result.review_opened) {
+          push({
+            kind: "review",
+            reviewer: a.display_name,
+            text:
+              "Prepared a substantive answer, held for a lawyer to review before it is sent.",
+          });
+        } else {
+          push({
+            kind: "system",
+            text: a.display_name + " could not answer this request (" + result.outcome + ").",
+          });
+        }
+      }
+
+      setPresence("idle");
+      push({
+        kind: "agent",
+        text:
+          "I've contacted the professional agent(s) under your mandate. Answers given " +
+          "directly are automated under each firm's policy; anything substantive is held " +
+          "for a lawyer to review before it reaches you.",
+      });
+      setNetworkDone(true);
     } catch (e) {
       setError(String(e));
       setPresence("idle");
@@ -140,6 +233,11 @@ export function App() {
               <button className="primary" onClick={send}>
                 Send
               </button>
+              {!networkDone && (
+                <button className="secondary" onClick={contactFirms}>
+                  Contact professional agents
+                </button>
+              )}
             </div>
             {error && <p className="error">{error}</p>}
           </>

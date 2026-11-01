@@ -266,3 +266,25 @@ class ReviewDecisionResponse(BaseModel):
     review_id: str
     state: str
     sent_message_id: str | None
+
+
+# --- Agent registry (discovery) + dispatch result ---------------------------
+
+class RegistryAgent(BaseModel):
+    agent_id: str
+    display_name: str
+    profile_id: str
+    jurisdictions: list[str]
+    practice_areas: list[str]
+    verified: bool
+
+
+class AgentRegistryResponse(BaseModel):
+    agents: list[RegistryAgent]
+
+
+class DispatchResultView(BaseModel):
+    outcome: str                 # answered | review_opened | declined
+    provenance: str | None
+    message: MessageView | None
+    review_opened: bool
