@@ -117,8 +117,17 @@ class HumanReview(Base, IdMixin, TimestampMixin):
         ForeignKey("agent_identities.id"), nullable=False
     )
     content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    # The exact draft text under review; sent verbatim on approval.
+    draft_content: Mapped[str] = mapped_column(Text, default="", nullable=False)
     recipient_agent_id: Mapped[str] = mapped_column(
         ForeignKey("agent_identities.id"), nullable=False
     )
-    # pending | approved | rejected | expired
+    # pending | approved | rejected | expired | invalidated
     state: Mapped[str] = mapped_column(String(32), default="pending", nullable=False)
+    # The professional (user) who decided, and the resulting sent message.
+    decided_by_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id"), nullable=True
+    )
+    sent_message_id: Mapped[str | None] = mapped_column(
+        ForeignKey("agent_messages.id"), nullable=True
+    )

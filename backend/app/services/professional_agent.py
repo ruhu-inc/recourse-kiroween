@@ -119,6 +119,7 @@ async def handle_request(
     review = HumanReview(
         task_id=None, reviewer_agent_id=professional_agent_id,
         content_hash=hashlib.sha256(draft.encode()).hexdigest(),
+        draft_content=draft,
         recipient_agent_id=thread.initiator_agent_id, state="pending",
     )
     session.add(review)

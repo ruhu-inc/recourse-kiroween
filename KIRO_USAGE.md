@@ -113,6 +113,8 @@ How the hooks improved the process: _TODO_
 
 - 2026-10-31 — Connected the two real agent sides over the network. network_dispatch routes an inbound peer message to the RECIPIENT professional agent, which handles it under its own server-resolved published configuration (not anything in the message). A personal agent's service_query now produces a genuinely generated firm reply (automatic) or a real review gate (human_required) end to end through agent reasoning. Non-professional recipients are rejected. 3 dispatch tests; 52 total.
 
+- 2026-10-31 — Human review approval flow completed (R14). review_service binds approval to the EXACT reviewed content hash: a lawyer approving the held draft sends it as an attributed 'human_reviewed' message; editing the text changes the hash and invalidates the review (a fresh one is required) - approval never applies to unseen text; only the professional who owns the reviewing agent may decide; rejection sends nothing; double-approval is blocked. The held draft is persisted on the gate so it can be sent verbatim on approval. 5 tests; 57 total.
+
 ## 5. Steering docs
 
 **Status:** done (initial set), evolving
