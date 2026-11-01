@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { AgentPresence, type Presence } from "./components/AgentPresence";
 import { MatterTimeline, type TimelineItem } from "./components/MatterTimeline";
+import { ProfessionalConsole } from "./components/ProfessionalConsole";
 import { api, type Coverage, type InquirySummary, type MyAgent } from "./lib/api";
 
 export function App() {
@@ -11,6 +12,7 @@ export function App() {
   const [presence, setPresence] = useState<Presence>("idle");
   const [input, setInput] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [mode, setMode] = useState<"user" | "professional">("user");
 
   // On load: the persistent agent and current coverage (Grok pattern: you come
   // back to the same agent, not a fresh session).
@@ -76,10 +78,26 @@ export function App() {
     }
   }
 
+  if (mode === "professional") {
+    return (
+      <div className="app app-single">
+        <div className="mode-switch">
+          <button className="link-btn" onClick={() => setMode("user")}>
+            &larr; Back to my agent
+          </button>
+        </div>
+        <ProfessionalConsole />
+      </div>
+    );
+  }
+
   return (
     <div className="app">
       <aside className="sidebar">
         <div className="brand">Recourse</div>
+        <button className="link-btn" onClick={() => setMode("professional")}>
+          For lawyers &rarr;
+        </button>
         {agent && (
           <AgentPresence
             name={agent.display_name}

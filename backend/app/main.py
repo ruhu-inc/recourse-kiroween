@@ -6,7 +6,7 @@ dispatches. Long-running work is delegated to durable workers (app/workers).
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from app.api import coverage, health, inquiries, network, professional
+from app.api import coverage, health, inquiries, network, professional, reviews
 from app.core.config import get_settings
 from app.core.problem import Problem
 
@@ -28,6 +28,7 @@ def create_app() -> FastAPI:
     app.include_router(inquiries.router)
     app.include_router(network.router)
     app.include_router(professional.router)
+    app.include_router(reviews.router)
     return app
 
 

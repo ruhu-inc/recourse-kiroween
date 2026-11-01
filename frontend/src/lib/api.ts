@@ -80,6 +80,36 @@ export interface ThreadView {
   messages: PeerMessage[];
 }
 
+export interface Profile {
+  id: string;
+  display_name: string;
+  jurisdictions: string[];
+  practice_areas: string[];
+  languages: string[];
+  publication_state: string;
+  verified: boolean;
+}
+
+export interface AgentConfig {
+  id: string;
+  profile_id: string;
+  agent_id: string;
+  version: number;
+  status: string;
+  display_name: string;
+  approved_services: string;
+  action_modes: string;
+}
+
+export interface ReviewItem {
+  review_id: string;
+  reviewer_agent_id: string;
+  recipient_agent_id: string;
+  draft_content: string;
+  content_hash: string;
+  state: string;
+}
+
 // Dev token: an unsigned-ish HS256 JWT the backend accepts in development.
 // NOTE: for the demo only. Replace with Clerk session token in production.
 function devToken(sub: string): string {
@@ -161,4 +191,39 @@ export const api = {
     ),
   thread: (threadId: string) =>
     req<ThreadView>("GET", `/v1/agent-network/threads/${threadId}`),
+  createProfile: (body: {
+    display_name: string;
+    jurisdictions: string[];
+    practice_areas: string[];
+    languages: string[];
+  }) => req<Profile>("POST", "/v1/profiles", body),
+  submitVerification: (profileId: string, reviewer: string) =>
+    req<Profile>("POST", `/v1/profiles/${profileId}/verification`, {
+      check_type: "bar_membership",
+      reviewer,
+      state: "verified",
+    }),
+  draftConfig: (
+    profileId: string,
+    body: {
+      agent_id: string;
+      display_name: string;
+      allowed_jurisdictions: string[];
+      practice_areas: string[];
+      approved_services: string;
+      action_modes: string;
+    }
+  ) => req<AgentConfig>("POST", `/v1/agents/${profileId}/versions`, body),
+  publishConfig: (configId: string) =>
+    req<AgentConfig>("POST", `/v1/agents/configs/${configId}/publish`),
+  reviewInbox: () =>
+    req<{ reviews: ReviewItem[] }>("GET", "/v1/reviews/inbox"),
+  approveReview: (reviewId: string, approvedContent: string) =>
+    req<{ review_id: string; state: string; sent_message_id: string | null }>(
+      "POST",
+      `/v1/reviews/${reviewId}/approve`,
+      { approved_content: approvedContent }
+    ),
+  rejectReview: (reviewId: string) =>
+    req<{ review_id: string; state: string }>("POST", `/v1/reviews/${reviewId}/reject`),
 };

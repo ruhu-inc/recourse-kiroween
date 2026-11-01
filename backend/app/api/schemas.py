@@ -241,3 +241,28 @@ class ConfigResponse(BaseModel):
     display_name: str
     approved_services: str
     action_modes: str
+
+
+# --- Review inbox / decision schemas ----------------------------------------
+
+class ReviewItem(BaseModel):
+    review_id: str
+    reviewer_agent_id: str
+    recipient_agent_id: str
+    draft_content: str
+    content_hash: str
+    state: str
+
+
+class ReviewInboxResponse(BaseModel):
+    reviews: list[ReviewItem]
+
+
+class ApproveReviewRequest(BaseModel):
+    approved_content: str
+
+
+class ReviewDecisionResponse(BaseModel):
+    review_id: str
+    state: str
+    sent_message_id: str | None

@@ -115,6 +115,8 @@ How the hooks improved the process: _TODO_
 
 - 2026-10-31 — Human review approval flow completed (R14). review_service binds approval to the EXACT reviewed content hash: a lawyer approving the held draft sends it as an attributed 'human_reviewed' message; editing the text changes the hash and invalidates the review (a fresh one is required) - approval never applies to unseen text; only the professional who owns the reviewing agent may decide; rejection sends nothing; double-approval is blocked. The held draft is persisted on the gate so it can be sent verbatim on approval. 5 tests; 57 total.
 
+- 2026-10-31 — Review inbox/decision HTTP endpoints + the professional console UI. GET /v1/reviews/inbox (owner-scoped pending reviews), POST /v1/reviews/{id}/approve (409 review_state on edited content), /reject. The frontend now has a real professional console: create a verified profile, configure approved services + action modes, publish the agent (the config the firm agent actually reasons over), and work a review inbox approving or rejecting held responses. A mode toggle switches between the user agent and the professional console. No canned behaviour — the published config drives real agent operation. 3 review API tests; 60 total.
+
 ## 5. Steering docs
 
 **Status:** done (initial set), evolving
