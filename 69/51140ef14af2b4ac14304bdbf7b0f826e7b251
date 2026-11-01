@@ -1,0 +1,23 @@
+backend/app/api/reviews.py
+  s_d665c62e07d76f::t_5e209a7611232d 1-97
+backend/app/api/schemas.py
+  s_d665c62e07d76f::t_a192b6c68fc0a5 244-268
+backend/app/main.py
+  s_d665c62e07d76f::t_7c190e1eb9fa74 9,31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6951140ef14af2b4ac14304bdbf7b0f826e7b251",
+  "prompts": {},
+  "sessions": {
+    "s_d665c62e07d76f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2779b40f-8b10-4bf7-ad8d-bcd2b0b52069",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
