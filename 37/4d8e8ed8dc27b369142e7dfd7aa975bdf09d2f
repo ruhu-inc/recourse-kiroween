@@ -1,0 +1,18 @@
+KIRO_USAGE.md
+  h_137cc690990511 122-123
+backend/app/llm/litellm_provider.py
+  h_137cc690990511 3,7-14,27-37,50-56,65,68-70,74,97-128
+backend/tests/test_llm_provider.py
+  h_137cc690990511 54-85
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "374d8e8ed8dc27b369142e7dfd7aa975bdf09d2f",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
