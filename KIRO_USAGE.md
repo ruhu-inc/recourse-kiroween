@@ -119,6 +119,8 @@ How the hooks improved the process: _TODO_
 
 - 2026-10-31 — The two real UI sides are now connected through real dispatch. GET /v1/agent-registry discovers professional agents that have a PUBLISHED configuration. POST /v1/agent-network/messages now triggers network_dispatch on delivery: a query to a published firm agent is handled under that firm's own policy, returning a DispatchResult (answered under policy / review_opened / declined). The user-side 'Contact professional agents' flow discovers real registry agents (no seeded demos), grants a mandate, sends real queries, and shows the automated reply or the held-for-review state. A firm with no published config correctly cannot be contacted. The e2e test was updated to publish firm configs and force the mock provider; it also confirmed the real LiteLLM/Gemini path fires when the mock is not forced. 60 tests; frontend builds.
 
+- 2026-10-31 — Applied current LLM best practices to the provider after the live Gemini path surfaced a real deprecation warning. (1) Gemini 3+ ignores and is deprecating temperature/top_p/top_k (future HTTP 400), so the LiteLLM provider now withholds sampling params for Gemini-3 models and still sends them for models that honour them (Claude/GPT). (2) Structured output uses a bounded retry to the SAME model with the Pydantic validator as arbiter - a second 'repair' model is a recognised anti-pattern and is not used. Both verified by tests with no network call. 62 tests total.
+
 ## 5. Steering docs
 
 **Status:** done (initial set), evolving

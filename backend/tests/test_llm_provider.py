@@ -51,3 +51,35 @@ async def test_personal_agent_explains_without_fabricating_authority():
     assert reply.text  # produced something
     assert reply.is_legal_authority is False  # no sources => not authority
     assert reply.model.startswith("mock/")
+
+
+def test_litellm_withholds_sampling_for_gemini3():
+    """Best practice: Gemini 3+ ignores/deprecates temperature; do not send it."""
+    from app.llm.litellm_provider import _sends_sampling
+    assert _sends_sampling("vertex_ai/gemini-3.8-flash") is False
+    assert _sends_sampling("gemini/gemini-3.5-flash") is False
+    # Non-Gemini-3 models still accept sampling params.
+    assert _sends_sampling("bedrock/anthropic.claude-haiku-5-5") is True
+    assert _sends_sampling("gpt-4o") is True
+
+
+async def test_litellm_provider_sampling_kwargs(monkeypatch):
+    """Verify sampling kwargs are built per-model without any network call."""
+    from app.core.config import Settings
+    from app.llm.base import ModelRole
+    from app.llm.litellm_provider import LiteLLMProvider
+
+    settings = Settings(
+        primary_model="vertex_ai/gemini-3.8-flash",
+        bulk_model="bedrock/anthropic.claude-haiku-5-5",
+        fallback_model="bedrock/anthropic.claude-sonnet-5-5",
+    )
+    provider = LiteLLMProvider(settings)
+    # Gemini 3 primary -> no temperature.
+    assert "temperature" not in provider._base_kwargs(
+        provider._model_for(ModelRole.PRIMARY), 0.2
+    )
+    # Claude bulk -> temperature included.
+    assert provider._base_kwargs(
+        provider._model_for(ModelRole.BULK), 0.2
+    )["temperature"] == 0.2
