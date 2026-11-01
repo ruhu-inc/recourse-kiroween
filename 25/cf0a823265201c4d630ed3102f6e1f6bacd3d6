@@ -1,0 +1,29 @@
+backend/app/models/network.py
+  s_6f98d1e00bbac7::t_d92f0e57c69091 120-121,125,127-133
+backend/tests/test_review_service.py
+  s_d665c62e07d76f::t_1c2a35e54715f6 1-103
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "25cf0a823265201c4d630ed3102f6e1f6bacd3d6",
+  "prompts": {},
+  "sessions": {
+    "s_6f98d1e00bbac7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "25e9eeba-32b5-41d3-82d6-3a7111728176",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    },
+    "s_d665c62e07d76f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2779b40f-8b10-4bf7-ad8d-bcd2b0b52069",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
