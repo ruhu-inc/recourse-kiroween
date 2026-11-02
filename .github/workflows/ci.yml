@@ -1,0 +1,90 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: recourse
+          POSTGRES_PASSWORD: recourse
+          POSTGRES_DB: recourse_test
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U recourse -d recourse_test"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      # Tests connect to the service Postgres; mock LLM provider (no credentials).
+      TEST_DATABASE_URL: postgresql+psycopg://recourse:recourse@localhost:5433/recourse_test
+      ENVIRONMENT: development
+      LLM_PROVIDER: mock
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+      - name: Set up Python
+        run: uv python install 3.11
+      - name: Enable pgvector on test DB
+        run: |
+          PGPASSWORD=recourse psql -h localhost -p 5433 -U recourse -d recourse_test \
+            -c "CREATE EXTENSION IF NOT EXISTS vector;"
+      - name: Install dependencies
+        working-directory: backend
+        run: uv sync --extra dev
+      - name: Lint (ruff)
+        working-directory: backend
+        run: uv run ruff check app tests
+      - name: Verify migration applies cleanly
+        working-directory: backend
+        env:
+          DATABASE_URL: postgresql://recourse:recourse@localhost:5433/recourse_test
+        run: uv run alembic upgrade head
+      - name: Verify no model/migration drift
+        working-directory: backend
+        env:
+          DATABASE_URL: postgresql://recourse:recourse@localhost:5433/recourse_test
+        run: |
+          uv run alembic revision --autogenerate -m "drift check"
+          drift=$(ls app/db/migrations/versions/*drift_check*.py)
+          if grep -q "op.create_table\|op.add_column\|op.drop_" "$drift"; then
+            echo "Model/migration drift detected:" && cat "$drift" && exit 1
+          fi
+          rm "$drift"
+          echo "No drift."
+      - name: Tests (pytest)
+        working-directory: backend
+        run: uv run pytest -q
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm ci
+      - name: Typecheck
+        working-directory: frontend
+        run: npm run typecheck
+      - name: Build
+        working-directory: frontend
+        run: npm run build
+
+  spec:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python
+        run: |
+          python3 --version
+      - name: Validate spec package integrity
+        run: python3 scripts/check_spec_package.py --expected-version 0.6.2
