@@ -14,7 +14,7 @@ from app.models.professional import Verification
 from app.services import network_dispatch as nd
 from app.services import professional_service as prof
 from app.services.inbox import OutboundMessage, send_message
-from tests.conftest import requires_pg
+from tests.conftest import grant_test_mandate, requires_pg
 
 pytestmark = requires_pg
 
@@ -57,10 +57,12 @@ async def _setup(session, action_modes: dict):
 
 async def test_inbound_service_query_answered_automatically(session):
     personal, firm, thread = await _setup(session, {"service_query": "automatic"})
+    _, mandate = await grant_test_mandate(session, personal_agent=personal, recipients=[firm])
     msg = await send_message(session, authenticated_agent_id=personal.id, msg=OutboundMessage(
         thread_id=thread.id, client_message_id="q1", recipient_agent_id=firm.id,
-        message_type="service_query",
-        purpose="Do you handle services contracts in this jurisdiction?",
+        message_type="service_query", purpose="service query",
+        payload="Do you handle services contracts in this jurisdiction?",
+        mandate_id=mandate.id,
     ))
     reply = await nd.dispatch_inbound(session, MockProvider(), message=msg,
                                       jurisdiction="configured_jurisdiction")
@@ -70,9 +72,12 @@ async def test_inbound_service_query_answered_automatically(session):
 
 async def test_inbound_review_request_opens_gate(session):
     personal, firm, thread = await _setup(session, {"review_request": "human_required"})
+    _, mandate = await grant_test_mandate(session, personal_agent=personal, recipients=[firm],
+                                          message_types=("review_request",))
     msg = await send_message(session, authenticated_agent_id=personal.id, msg=OutboundMessage(
         thread_id=thread.id, client_message_id="q2", recipient_agent_id=firm.id,
-        message_type="review_request", purpose="Advise my litigation strategy.",
+        message_type="review_request", purpose="review request",
+        payload="Advise my litigation strategy.", mandate_id=mandate.id,
     ))
     reply = await nd.dispatch_inbound(session, MockProvider(), message=msg,
                                       jurisdiction="configured_jurisdiction")
@@ -92,9 +97,10 @@ async def test_inbound_to_non_professional_rejected(session):
     thread = NetworkThread(initiator_agent_id=p1.id, recipient_agent_id=p2.id)
     session.add(thread)
     await session.commit()
+    _, mandate = await grant_test_mandate(session, personal_agent=p1, recipients=[p2])
     msg = await send_message(session, authenticated_agent_id=p1.id, msg=OutboundMessage(
         thread_id=thread.id, client_message_id="q3", recipient_agent_id=p2.id,
-        message_type="service_query", purpose="hi",
+        message_type="service_query", purpose="hi", mandate_id=mandate.id,
     ))
 
     with pytest.raises(nd.NotAProfessionalRecipientError):

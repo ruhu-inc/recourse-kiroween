@@ -110,6 +110,20 @@ async def grant_mandate(
 ) -> MandateResponse:
     # Only the owner of the grantee agent may grant it a mandate.
     await _owned_agent(session, body.grantee_agent_id, principal.user_id)
+    # Sharing facts requires a matter the grantor owns.
+    if body.shareable_fact_keys and not body.matter_id:
+        raise Problem(422, "matter_required", "a mandate that shares facts must name a matter")
+    if body.matter_id:
+        from app.models.inquiry import Inquiry
+        matter = await session.get(Inquiry, body.matter_id)
+        if matter is None or matter.owner_user_id != principal.user_id:
+            raise not_found()
+    if not body.allowed_recipient_agent_ids or not body.allowed_message_types:
+        raise Problem(422, "mandate_scope_required",
+                      "a mandate must name recipients and permitted message types")
+    for rid in body.allowed_recipient_agent_ids:
+        if await session.get(AgentIdentity, rid) is None:
+            raise Problem(422, "unknown_recipient", f"unknown recipient {rid}")
     mandate = AgentMandate(
         grantor_user_id=principal.user_id,
         grantee_agent_id=body.grantee_agent_id,
@@ -272,6 +286,8 @@ async def send_peer_message(
         raise not_found() from exc
     except inbox_svc.MandateViolationError as exc:
         raise Problem(403, "mandate_violation", str(exc)) from exc
+    except inbox_svc.DuplicateConflictError as exc:
+        raise Problem(409, "duplicate_conflict", str(exc)) from exc
 
     # If the recipient is a professional agent with a published config, the
     # receiving agent handles the request under its own policy (real reply or gate).

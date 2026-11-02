@@ -42,3 +42,39 @@ async def session() -> AsyncSession:
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.drop_all)
     await engine.dispose()
+
+
+async def grant_test_mandate(
+    session,
+    *,
+    personal_agent,
+    recipients,
+    message_types=("service_query",),
+    shareable=("jurisdiction",),
+    facts=None,
+    max_messages=6,
+):
+    """Create a matter (with optional confirmed facts) and an active mandate for
+    `personal_agent`. Tests use this instead of bypassing the mandate check."""
+    from app.models.inquiry import Fact, Inquiry
+    from app.models.network import AgentMandate
+
+    inquiry = Inquiry(owner_user_id=personal_agent.owner_user_id, topic="t")
+    session.add(inquiry)
+    await session.flush()
+    for k, v in (facts or {}).items():
+        session.add(Fact(inquiry_id=inquiry.id, key=k, value=v,
+                         origin="user_assertion", confirmation_state="confirmed"))
+    mandate = AgentMandate(
+        grantor_user_id=personal_agent.owner_user_id,
+        grantee_agent_id=personal_agent.id,
+        matter_id=inquiry.id,
+        goal="test",
+        allowed_recipient_agent_ids=",".join(r.id for r in recipients),
+        allowed_message_types=",".join(message_types),
+        shareable_fact_keys=",".join(shareable),
+        max_messages=max_messages,
+    )
+    session.add(mandate)
+    await session.commit()
+    return inquiry, mandate

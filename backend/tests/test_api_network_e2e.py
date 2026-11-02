@@ -91,9 +91,15 @@ async def test_two_firm_exchange_over_http(ctx):
     # Personal agent via API.
     me = (await client.get("/v1/my-agent", headers=_auth(sub))).json()["agent_id"]
 
-    # Grant a bounded mandate naming both firms; only topic/jurisdiction shareable.
+    # A matter with confirmed facts, then a bounded mandate over it.
+    inq = (await client.post("/v1/inquiries", headers=_auth(sub), json={
+        "topic": "services_contract", "jurisdiction": "configured_jurisdiction"})).json()
+    for k, v in {"topic": "services_contract", "jurisdiction": "configured_jurisdiction",
+                 "amount": "500000"}.items():
+        await client.post(f"/v1/inquiries/{inq['id']}/facts", headers=_auth(sub),
+                          json={"key": k, "value": v, "origin": "user_assertion"})
     mandate = (await client.post("/v1/mandates", headers=_auth(sub), json={
-        "grantee_agent_id": me, "goal": "compare two firms",
+        "grantee_agent_id": me, "goal": "compare two firms", "matter_id": inq["id"],
         "allowed_recipient_agent_ids": [firm_a.agent.id, firm_b.agent.id],
         "allowed_message_types": ["service_query"],
         "shareable_fact_keys": ["topic", "jurisdiction"],
@@ -127,9 +133,18 @@ async def test_two_firm_exchange_over_http(ctx):
         json={"thread_id": thread_a, "client_message_id": "q_a",
               "recipient_agent_id": firm_a.agent.id, "message_type": "service_query",
               "purpose": "Do you handle this?", "mandate_id": mandate,
-              "disclosed_fact_keys": ["topic"]},
+              "disclosed_fact_keys": ["topic", "jurisdiction"]},
     )
     assert dup.status_code == 201
+    # Same client_message_id with different disclosure is a conflict, not a resend.
+    changed = await client.post(
+        f"/v1/agent-network/messages?acting_agent_id={me}", headers=_auth(sub),
+        json={"thread_id": thread_a, "client_message_id": "q_a",
+              "recipient_agent_id": firm_a.agent.id, "message_type": "service_query",
+              "purpose": "Do you handle this?", "mandate_id": mandate,
+              "disclosed_fact_keys": ["topic"]},
+    )
+    assert changed.status_code == 409
     view_a = (await client.get(f"/v1/agent-network/threads/{thread_a}", headers=_auth(sub))).json()
     assert len([m for m in view_a["messages"] if m["client_message_id"] == "q_a"]) == 1
 

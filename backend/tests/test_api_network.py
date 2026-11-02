@@ -63,7 +63,8 @@ async def test_grant_mandate_requires_owned_agent(client):
     # Owner can.
     ok = await client.post("/v1/mandates", headers=_auth(owner), json={
         "grantee_agent_id": agent_id, "goal": "compare two firms",
-        "allowed_message_types": ["service_query"], "shareable_fact_keys": ["topic"],
+        "allowed_recipient_agent_ids": [agent_id],
+        "allowed_message_types": ["service_query"],
     })
     assert ok.status_code == 201
     assert ok.json()["state"] == "active"
@@ -103,6 +104,8 @@ async def test_revoke_mandate(client):
     agent_id = (await client.get("/v1/my-agent", headers=_auth(sub))).json()["agent_id"]
     mandate_id = (await client.post("/v1/mandates", headers=_auth(sub), json={
         "grantee_agent_id": agent_id, "goal": "g",
+        "allowed_recipient_agent_ids": [agent_id],
+        "allowed_message_types": ["service_query"],
     })).json()["id"]
     r = await client.post(f"/v1/mandates/{mandate_id}/revoke", headers=_auth(sub))
     assert r.status_code == 200

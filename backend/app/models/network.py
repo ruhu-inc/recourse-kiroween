@@ -33,7 +33,11 @@ class AgentMandate(Base, IdMixin, TimestampMixin):
     # Comma-separated fact keys the agent may disclose; everything else excluded.
     shareable_fact_keys: Mapped[str] = mapped_column(Text, default="", nullable=False)
     max_messages: Mapped[int] = mapped_column(Integer, default=6, nullable=False)
+    # Reserved atomically on each outbound message (UPDATE ... RETURNING).
+    messages_used: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     max_hop_depth: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    # ISO date; None means no expiry. Expired mandates authorise nothing.
+    expires_at: Mapped[str | None] = mapped_column(String(32), nullable=True)
     # active | revoked | expired
     state: Mapped[str] = mapped_column(String(32), default="active", nullable=False)
 
@@ -78,6 +82,8 @@ class AgentMessage(Base, IdMixin, TimestampMixin):
     correlation_id: Mapped[str] = mapped_column(String(128), nullable=True)
     purpose: Mapped[str] = mapped_column(Text, nullable=True)
     payload: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    # Hash of type+purpose+payload; binds retries and approvals to exact content.
+    payload_hash: Mapped[str] = mapped_column(String(64), default="", nullable=False)
     # Response provenance (docs/08 section 4): automated_policy|human_reviewed|human_authored
     provenance: Mapped[str] = mapped_column(String(32), nullable=True)
 
