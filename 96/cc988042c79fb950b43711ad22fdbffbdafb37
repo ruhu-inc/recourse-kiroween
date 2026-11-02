@@ -1,0 +1,65 @@
+backend/README.md
+  s_49ba057c5af1a1::t_cdce65dbd1aa4b 17-23,26-29
+backend/app/api/network.py
+  s_49ba057c5af1a1::t_ba02b435dc8d3c 11-12,21,28,36,38,42,271,277-283,285-290,292,302-303,305,308,311,313-316,318-336
+backend/app/api/schemas.py
+  s_49ba057c5af1a1::t_f0cf1dab174ad9 300-311
+backend/app/models/__init__.py
+  s_49ba057c5af1a1::t_6a8e2c4c1ce5e3 3,19
+backend/app/models/durable.py
+  s_49ba057c5af1a1::t_98ef216189f91f 11-21,87-113
+backend/app/services/durable_step.py
+  s_49ba057c5af1a1::t_dc4aff983c0f4c 97-99
+backend/app/services/inbox.py
+  s_7d0d6eb05d681b::t_f5b22732310659 161-176,221,245-246
+backend/app/workers/processor.py
+  s_66421366c41b42::t_2ff3f57cf9becd 1-163
+backend/app/workers/run.py
+  s_66421366c41b42::t_a2f74c0affb719 1-36
+backend/tests/test_api_network_e2e.py
+  s_e87a26d5da4fbf::t_62616e1cb7a11e 21,49,105-119
+backend/tests/test_durable_step.py
+  s_49ba057c5af1a1::t_c24c278f23839f 178-191
+backend/tests/test_processor.py
+  s_e87a26d5da4fbf::t_c0bedb169948fc 1-114
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "96cc988042c79fb950b43711ad22fdbffbdafb37",
+  "prompts": {},
+  "sessions": {
+    "s_49ba057c5af1a1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f072ad02-35ad-4a33-a46f-bafdd099ecef",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    },
+    "s_66421366c41b42": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6ab4793e-cb35-472c-bae1-ea7d35bcec23",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    },
+    "s_7d0d6eb05d681b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9a6d2d71-0252-49e5-9086-0e722631d155",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    },
+    "s_e87a26d5da4fbf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "afa456d0-530c-4f27-909e-546b1dc48c6c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
