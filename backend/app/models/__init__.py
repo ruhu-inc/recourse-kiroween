@@ -1,6 +1,6 @@
 """SQLAlchemy models. Importing registers all tables on Base.metadata."""
 from app.models.base import Base
-from app.models.durable import ApplicationStepCommit, DurableTask, OutboxEvent
+from app.models.durable import ApplicationStepCommit, DurableTask, OutboxEvent, ProcessingJob
 from app.models.identity import AgentIdentity, Membership, Organisation, User
 from app.models.inquiry import Fact, Inquiry
 from app.models.network import (
@@ -16,7 +16,7 @@ __all__ = [
     "Base",
     "User", "Organisation", "Membership", "AgentIdentity",
     "Inquiry", "Fact",
-    "DurableTask", "ApplicationStepCommit", "OutboxEvent",
+    "DurableTask", "ApplicationStepCommit", "OutboxEvent", "ProcessingJob",
     "AgentMandate", "NetworkThread", "AgentMessage", "AgentInboxReceipt", "HumanReview",
     "LawyerProfile", "Verification", "AgentConfiguration",
 ]

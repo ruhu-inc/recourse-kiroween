@@ -112,10 +112,17 @@ export interface RegistryAgent {
   verified: boolean;
 }
 
-export interface DispatchResult {
-  outcome: string;
-  provenance: string | null;
-  message: PeerMessage | null;
+export interface SendAccepted {
+  message_id: string;
+  job_id: string | null;
+  state: string;
+}
+
+export interface JobStatus {
+  job_id: string;
+  state: string; // queued | running | done | failed
+  outcome: string | null; // answered | review_opened | declined | failed
+  reply_message_id: string | null;
   review_opened: boolean;
 }
 
@@ -192,7 +199,6 @@ export const api = {
     }),
   sendMessage: (
     actingAgentId: string,
-    jurisdiction: string,
     body: {
       thread_id: string;
       client_message_id: string;
@@ -203,11 +209,13 @@ export const api = {
       disclosed_fact_keys: string[];
     }
   ) =>
-    req<DispatchResult>(
+    req<SendAccepted>(
       "POST",
-      `/v1/agent-network/messages?acting_agent_id=${actingAgentId}&jurisdiction=${encodeURIComponent(jurisdiction)}`,
+      `/v1/agent-network/messages?acting_agent_id=${actingAgentId}`,
       body
     ),
+  jobStatus: (jobId: string) =>
+    req<JobStatus>("GET", `/v1/agent-network/jobs/${jobId}`),
   agentRegistry: () =>
     req<{ agents: RegistryAgent[] }>("GET", "/v1/agent-registry"),
   thread: (threadId: string) =>
@@ -248,3 +256,18 @@ export const api = {
   rejectReview: (reviewId: string) =>
     req<{ review_id: string; state: string }>("POST", `/v1/reviews/${reviewId}/reject`),
 };
+
+// Poll a durable job until it settles. Processing happens in the worker, not
+// in the HTTP request, so the UI waits on job state.
+export async function waitForJob(
+  jobId: string,
+  { timeoutMs = 30000, intervalMs = 750 } = {}
+): Promise<JobStatus> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const s = await api.jobStatus(jobId);
+    if (s.state === "done" || s.state === "failed") return s;
+    if (Date.now() > deadline) return s;
+    await new Promise((r) => setTimeout(r, intervalMs));
+  }
+}

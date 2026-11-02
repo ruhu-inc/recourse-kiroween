@@ -94,6 +94,9 @@ async def commit_step(session: AsyncSession, req: StepRequest) -> None:
             ),
             {"tid": req.task_id, "tok": req.fencing_token, "rev": req.expected_state_revision},
         )
+        # Commit the terminal state BEFORE raising: the caller will roll back its
+        # own transaction on the exception, which must not resurrect the task.
+        await session.commit()
         raise BudgetExhaustedError("message budget exhausted; task expired")
 
     # 1. Guarded UPDATE ... RETURNING. Zero rows => stale lease or moved revision.

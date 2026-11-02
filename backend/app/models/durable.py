@@ -8,7 +8,17 @@ Implements the R12/R22 contracts from docs/08 and docs/11:
   succeed before any budget/memory/outbox mutation in the same transaction.
 - OutboxEvent carries the idempotency key; duplicate delivery is a no-op.
 """
-from sqlalchemy import Boolean, ForeignKey, Integer, String, Text, UniqueConstraint
+from datetime import datetime
+
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, IdMixin, TimestampMixin
@@ -74,3 +84,30 @@ class OutboxEvent(Base, IdMixin, TimestampMixin):
     payload_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     status: Mapped[str] = mapped_column(String(32), default="pending", nullable=False)
     attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+
+
+class ProcessingJob(Base, IdMixin, TimestampMixin):
+    """Durable unit of work: process one inbound peer request.
+
+    Created in the same transaction that stores the request, so a crash after
+    delivery never loses the work. Exactly one job per message (unique). Workers
+    claim with a monotonically increasing lease_token; outputs are committed
+    together with a guarded completion on that token, so a replaced (stale)
+    worker can never commit.
+
+    state: queued | running | done | failed
+    """
+    __tablename__ = "processing_jobs"
+    __table_args__ = (UniqueConstraint("message_id", name="uq_job_message"),)
+
+    message_id: Mapped[str] = mapped_column(ForeignKey("agent_messages.id"), nullable=False)
+    kind: Mapped[str] = mapped_column(String(48), default="inbound_request", nullable=False)
+    state: Mapped[str] = mapped_column(String(16), default="queued", nullable=False, index=True)
+    lease_token: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    lease_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    jurisdiction: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    outcome: Mapped[str | None] = mapped_column(Text, nullable=True)  # JSON
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)

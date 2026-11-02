@@ -2,7 +2,13 @@ import { useEffect, useState } from "react";
 import { AgentPresence, type Presence } from "./components/AgentPresence";
 import { MatterTimeline, type TimelineItem } from "./components/MatterTimeline";
 import { ProfessionalConsole } from "./components/ProfessionalConsole";
-import { api, type Coverage, type InquirySummary, type MyAgent } from "./lib/api";
+import {
+  api,
+  type Coverage,
+  type InquirySummary,
+  type MyAgent,
+  waitForJob,
+} from "./lib/api";
 
 export function App() {
   const [agent, setAgent] = useState<MyAgent | null>(null);
@@ -124,38 +130,30 @@ export function App() {
       setPresence("working");
       for (const a of chosen) {
         const thread = await api.openThread(agent.agent_id, a.agent_id);
-        const jurisdiction = a.jurisdictions[0] ?? "configured_jurisdiction";
-        const result = await api.sendMessage(agent.agent_id, jurisdiction, {
+        const sent = await api.sendMessage(agent.agent_id, {
           thread_id: thread.thread_id,
           client_message_id: `q_${a.agent_id}`,
           recipient_agent_id: a.agent_id,
           message_type: "service_query",
-          purpose: "Do you handle this issue in the selected jurisdiction?",
+          purpose: "service query",
           mandate_id: mandate.id,
           disclosed_fact_keys: ["topic", "jurisdiction"],
         });
-        if (result.outcome === "answered" && result.message) {
-          push({
-            kind: "peer",
-            sender: a.display_name,
-            provenance: result.provenance,
-            text: "Replied with approved service information.",
-          });
-        } else if (result.review_opened) {
+        if (!sent.job_id) continue;
+        const result = await waitForJob(sent.job_id);
+        if (result.outcome === "review_opened") {
           push({
             kind: "review",
             reviewer: a.display_name,
-            text:
-              "Prepared a substantive answer, held for a lawyer to review before it is sent.",
+            text: "Prepared a substantive answer, held for a lawyer to review before it is sent.",
           });
-        } else {
+        } else if (result.outcome !== "answered") {
           push({
             kind: "system",
-            text: a.display_name + " could not answer this request (" + result.outcome + ").",
+            text: `${a.display_name}: ${result.outcome ?? result.state}.`,
           });
         }
       }
-
       setPresence("idle");
       push({
         kind: "agent",

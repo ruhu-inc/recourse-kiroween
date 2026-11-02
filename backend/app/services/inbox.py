@@ -158,6 +158,22 @@ async def send_message(
     authenticated_agent_id: str,
     msg: OutboundMessage,
 ) -> AgentMessage:
+    """Stage and commit a message. See stage_message for the rules."""
+    row, _ = await stage_message(session, authenticated_agent_id=authenticated_agent_id,
+                                 msg=msg)
+    await session.commit()
+    return row
+
+
+async def stage_message(
+    session: AsyncSession,
+    *,
+    authenticated_agent_id: str,
+    msg: OutboundMessage,
+) -> tuple[AgentMessage, bool]:
+    """Validate and stage a message WITHOUT committing, so callers can commit it
+    atomically with related work (a processing job, a job completion). Returns
+    (message, created) — created is False for an idempotent retry."""
     thread = await session.get(NetworkThread, msg.thread_id)
     if thread is None:
         raise MandateViolationError("thread not found")
@@ -202,7 +218,7 @@ async def send_message(
     if existing is not None:
         if existing.payload_hash != payload_hash:
             raise DuplicateConflictError("client_message_id reused with different content")
-        return existing  # idempotent retry: no second row, no budget spend
+        return existing, False  # idempotent retry: no second row, no budget spend
 
     if mandate is not None:
         await _reserve_budget(session, mandate.id)
@@ -226,8 +242,8 @@ async def send_message(
     session.add(AgentInboxReceipt(
         message_id=row.id, recipient_agent_id=msg.recipient_agent_id, status="received",
     ))
-    await session.commit()
-    return row
+    await session.flush()
+    return row, True
 
 
 async def thread_messages(session: AsyncSession, thread_id: str) -> list[AgentMessage]:

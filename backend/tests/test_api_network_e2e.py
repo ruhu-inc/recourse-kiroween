@@ -18,6 +18,7 @@ from app.db import session as db_session
 from app.llm.factory import get_provider
 from app.llm.mock_provider import MockProvider
 from app.main import create_app
+from app.workers import processor
 from tests.conftest import TEST_DB_URL, requires_pg
 
 pytestmark = requires_pg
@@ -45,6 +46,7 @@ async def client(session, monkeypatch):
     app.dependency_overrides[db_session.get_session] = _override
     app.dependency_overrides[get_provider] = lambda: MockProvider()
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+        c.maker = maker  # type: ignore[attr-defined]  # lets tests run the worker
         yield c
     await engine.dispose()
     get_settings.cache_clear()
@@ -100,11 +102,21 @@ async def test_console_published_agents_complete_the_exchange(client):
             "recipient_agent_id": firm["agent_id"], "message_type": "service_query",
             "purpose": "service query", "payload": "Do you handle contract reviews?",
             "mandate_id": mandate, "disclosed_fact_keys": ["topic", "jurisdiction"]})
-        assert r.status_code == 201, r.text
-        outcomes[firm["agent_id"]] = r.json()
+        assert r.status_code == 202, r.text
+        assert r.json()["state"] == "queued"
+        outcomes[firm["agent_id"]] = r.json()["job_id"]
 
-    assert outcomes[firm_a["agent_id"]]["outcome"] == "answered"
-    assert outcomes[firm_b["agent_id"]]["outcome"] == "review_opened"
+    # The durable worker processes the queued jobs (not the HTTP request).
+    async with client.maker() as s:
+        while await processor.run_once(s, MockProvider()) is not None:
+            pass
+    status = {}
+    for agent_id, job_id in outcomes.items():
+        status[agent_id] = (await client.get(f"/v1/agent-network/jobs/{job_id}",
+                                             headers=_auth(user))).json()
+    assert status[firm_a["agent_id"]]["outcome"] == "answered"
+    assert status[firm_a["agent_id"]]["reply_message_id"]
+    assert status[firm_b["agent_id"]]["outcome"] == "review_opened"
 
     # Firm B's lawyer sees and approves the bound review through the console API.
     inbox = (await client.get("/v1/reviews/inbox", headers=_auth(firm_b["sub"]))).json()

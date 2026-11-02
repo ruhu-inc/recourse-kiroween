@@ -8,6 +8,8 @@ All authority is owner-scoped and derived from the authenticated principal:
 """
 from __future__ import annotations
 
+import json
+
 from fastapi import APIRouter, Depends
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -15,14 +17,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.schemas import (
     AgentRegistryResponse,
     CreateTaskRequest,
-    DispatchResultView,
     GrantMandateRequest,
+    JobStatusView,
     MandateResponse,
     MessageView,
     MyAgentResponse,
     OpenThreadRequest,
     OpenThreadResponse,
     RegistryAgent,
+    SendAcceptedView,
     SendMessageRequest,
     TaskResponse,
     ThreadView,
@@ -30,15 +33,13 @@ from app.api.schemas import (
 from app.core.auth import Principal, get_principal
 from app.core.problem import Problem, not_found
 from app.db.session import get_session
-from app.llm.base import ModelProvider
-from app.llm.factory import get_provider
-from app.models.durable import DurableTask
+from app.models.durable import DurableTask, ProcessingJob
 from app.models.identity import AgentIdentity
-from app.models.network import AgentMandate, NetworkThread
+from app.models.network import AgentMandate, AgentMessage, NetworkThread
 from app.models.professional import AgentConfiguration, LawyerProfile
 from app.services import inbox as inbox_svc
 from app.services import lease as lease_svc
-from app.services import network_dispatch as dispatch_svc
+from app.workers import processor
 
 router = APIRouter(prefix="/v1", tags=["network"])
 
@@ -267,19 +268,28 @@ async def open_thread(
     )
 
 
-@router.post("/agent-network/messages", response_model=DispatchResultView, status_code=201)
+@router.post("/agent-network/messages", response_model=SendAcceptedView, status_code=202)
 async def send_peer_message(
     body: SendMessageRequest,
     acting_agent_id: str,
-    jurisdiction: str | None = None,
     principal: Principal = Depends(get_principal),
     session: AsyncSession = Depends(get_session),
-    provider: ModelProvider = Depends(get_provider),
-) -> DispatchResultView:
-    # The sender is an agent the caller owns (authenticated principal, docs/08).
+) -> SendAcceptedView:
+    """Store an authenticated request and queue its processing durably.
+
+    The message and its ProcessingJob commit in one transaction; a worker
+    processes the job under fenced leases. A retry returns the same message and
+    job, so the request is processed at most once.
+    """
     await _owned_agent(session, acting_agent_id, principal.user_id)
+    thread = await session.get(NetworkThread, body.thread_id)
+    jurisdiction = None
+    if thread is not None and thread.matter_id:
+        from app.models.inquiry import Inquiry
+        matter = await session.get(Inquiry, thread.matter_id)
+        jurisdiction = matter.jurisdiction if matter else None
     try:
-        msg = await inbox_svc.send_message(
+        msg, _created = await inbox_svc.stage_message(
             session, authenticated_agent_id=acting_agent_id,
             msg=inbox_svc.OutboundMessage(
                 thread_id=body.thread_id, client_message_id=body.client_message_id,
@@ -289,42 +299,41 @@ async def send_peer_message(
                 disclosed_fact_keys=tuple(body.disclosed_fact_keys),
             ),
         )
+        job = await processor.enqueue_for_message(session, msg, jurisdiction)
+        await session.commit()
     except inbox_svc.SenderMismatchError as exc:
+        await session.rollback()
         raise not_found() from exc
     except inbox_svc.MandateViolationError as exc:
+        await session.rollback()
         raise Problem(403, "mandate_violation", str(exc)) from exc
     except inbox_svc.DuplicateConflictError as exc:
+        await session.rollback()
         raise Problem(409, "duplicate_conflict", str(exc)) from exc
+    return SendAcceptedView(
+        message_id=msg.id, job_id=job.id if job else None,
+        state=job.state if job else "delivered",
+    )
 
-    # If the recipient is a professional agent with a published config, the
-    # receiving agent handles the request under its own policy (real reply or gate).
-    try:
-        result = await dispatch_svc.dispatch_inbound(
-            session, provider, message=msg, jurisdiction=jurisdiction
-        )
-    except dispatch_svc.NotAProfessionalRecipientError:
-        # Peer-to-peer (non-professional) message: just acknowledge delivery.
-        return DispatchResultView(
-            outcome="delivered", provenance=None, message=None, review_opened=False
-        )
-    except Exception as exc:  # no published config, etc. -> surface cleanly
-        raise Problem(409, "dispatch_failed", str(exc)) from exc
 
-    reply_view = None
-    if result.message_id:
-        from app.models.network import AgentMessage
-        reply = await session.get(AgentMessage, result.message_id)
-        if reply is not None:
-            reply_view = MessageView(
-                id=reply.id, client_message_id=reply.client_message_id,
-                sender_agent_id=reply.sender_agent_id,
-                recipient_agent_id=reply.recipient_agent_id,
-                message_type=reply.message_type, purpose=reply.purpose,
-                provenance=reply.provenance,
-            )
-    return DispatchResultView(
-        outcome=result.outcome, provenance=result.provenance,
-        message=reply_view, review_opened=result.review_id is not None,
+@router.get("/agent-network/jobs/{job_id}", response_model=JobStatusView)
+async def job_status(
+    job_id: str,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> JobStatusView:
+    job = await session.get(ProcessingJob, job_id)
+    if job is None:
+        raise not_found()
+    message = await session.get(AgentMessage, job.message_id)
+    sender = await session.get(AgentIdentity, message.sender_agent_id) if message else None
+    if sender is None or sender.owner_user_id != principal.user_id:
+        raise not_found()
+    data = json.loads(job.outcome) if job.outcome else {}
+    return JobStatusView(
+        job_id=job.id, state=job.state, outcome=data.get("outcome"),
+        reply_message_id=data.get("reply_message_id"),
+        review_opened=bool(data.get("review_id")),
     )
 
 

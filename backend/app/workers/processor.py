@@ -1,0 +1,163 @@
+"""Durable processing of inbound peer requests (R12, R22).
+
+The database is the queue (D20: PostgreSQL-backed workers):
+1. The API stages the inbound message AND its ProcessingJob in ONE transaction.
+   A crash after the response is returned cannot lose the work. A retried send
+   returns the existing message and creates no second job (unique per message).
+2. A worker claims a job with SELECT ... FOR UPDATE SKIP LOCKED and bumps a
+   monotonic lease_token (fencing). Expired leases are reclaimable, so a crashed
+   worker's job is resumed by another.
+3. The worker runs the professional agent, which STAGES its outputs (reply
+   message or review gate) without committing, then performs a guarded
+   completion: UPDATE ... WHERE lease_token = :mine AND state = 'running'.
+   If that affects no row the worker was replaced — everything rolls back.
+   Outputs and completion therefore commit atomically, exactly once.
+4. Duplicate outputs are also blocked by unique keys (reply client_message_id,
+   review originating_message_id) as a second line of defence.
+"""
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import select, text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.llm.base import ModelProvider
+from app.models.durable import ProcessingJob
+from app.models.identity import AgentIdentity
+from app.models.network import AgentMessage
+from app.services import professional_agent as pa
+
+LEASE_SECONDS = 120
+MAX_ATTEMPTS = 3
+
+
+class StaleJobLeaseError(RuntimeError):
+    """This worker's lease was superseded; its work was rolled back."""
+
+
+@dataclass(frozen=True)
+class Claim:
+    job_id: str
+    lease_token: int
+
+
+async def enqueue_for_message(
+    session: AsyncSession, message: AgentMessage, jurisdiction: str | None
+) -> ProcessingJob | None:
+    """Stage a job for a professional-recipient request (no commit).
+
+    Returns the existing job on retry; None for non-professional recipients."""
+    recipient = await session.get(AgentIdentity, message.recipient_agent_id)
+    if recipient is None or recipient.agent_type not in ("lawyer", "firm"):
+        return None
+    existing = (
+        await session.execute(select(ProcessingJob).where(ProcessingJob.message_id == message.id))
+    ).scalar_one_or_none()
+    if existing is not None:
+        return existing
+    job = ProcessingJob(message_id=message.id, jurisdiction=jurisdiction)
+    session.add(job)
+    await session.flush()
+    return job
+
+
+async def claim_next(session: AsyncSession, *, now: datetime | None = None) -> Claim | None:
+    """Claim the next runnable job (queued, or running with an expired lease)."""
+    now = now or datetime.now(UTC)
+    row = (
+        await session.execute(
+            text(
+                "SELECT id FROM processing_jobs "
+                "WHERE (state = 'queued' OR (state = 'running' AND lease_expires_at < :now)) "
+                "  AND attempts < :max "
+                "ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED"
+            ),
+            {"now": now, "max": MAX_ATTEMPTS},
+        )
+    ).first()
+    if row is None:
+        await session.rollback()
+        return None
+    return await _take_lease(session, row[0], now)
+
+
+async def claim_job(
+    session: AsyncSession, job_id: str, *, now: datetime | None = None
+) -> Claim | None:
+    """Claim a specific job if runnable (used by tests and targeted wake-ups)."""
+    now = now or datetime.now(UTC)
+    return await _take_lease(session, job_id, now)
+
+
+async def _take_lease(session: AsyncSession, job_id: str, now: datetime) -> Claim | None:
+    row = (
+        await session.execute(
+            text(
+                "UPDATE processing_jobs SET state = 'running', "
+                "  lease_token = lease_token + 1, attempts = attempts + 1, "
+                "  lease_expires_at = :exp, updated_at = :now "
+                "WHERE id = :id AND attempts < :max "
+                "  AND (state = 'queued' OR (state = 'running' AND lease_expires_at < :now)) "
+                "RETURNING lease_token"
+            ),
+            {"id": job_id, "now": now, "exp": now + timedelta(seconds=LEASE_SECONDS),
+             "max": MAX_ATTEMPTS},
+        )
+    ).first()
+    await session.commit()
+    if row is None:
+        return None
+    return Claim(job_id=job_id, lease_token=row[0])
+
+
+async def _complete(
+    session: AsyncSession, claim: Claim, *, state: str, outcome: dict | None, error: str | None
+) -> None:
+    done = (
+        await session.execute(
+            text(
+                "UPDATE processing_jobs SET state = :state, outcome = :outcome, "
+                "  error = :error, lease_expires_at = NULL, updated_at = now() "
+                "WHERE id = :id AND lease_token = :tok AND state = 'running' "
+                "RETURNING id"
+            ),
+            {"state": state, "outcome": json.dumps(outcome) if outcome else None,
+             "error": error, "id": claim.job_id, "tok": claim.lease_token},
+        )
+    ).first()
+    if done is None:
+        await session.rollback()
+        raise StaleJobLeaseError(f"lease {claim.lease_token} on {claim.job_id} superseded")
+    await session.commit()
+
+
+async def process(session: AsyncSession, provider: ModelProvider, claim: Claim) -> dict:
+    """Run one claimed job; outputs and completion commit atomically."""
+    job = await session.get(ProcessingJob, claim.job_id)
+    message = await session.get(AgentMessage, job.message_id)
+    try:
+        reply = await pa.handle_request(
+            session, provider, inbound=message, jurisdiction=job.jurisdiction
+        )
+    except pa.NoPublishedConfigError as exc:
+        await session.rollback()
+        outcome = {"outcome": "failed", "reason": str(exc)}
+        await _complete(session, claim, state="failed", outcome=outcome, error=str(exc))
+        return outcome
+    outcome = {
+        "outcome": reply.outcome, "provenance": reply.provenance,
+        "reply_message_id": reply.message_id, "review_id": reply.review_id,
+    }
+    await _complete(session, claim, state="done", outcome=outcome, error=None)
+    return outcome
+
+
+async def run_once(session: AsyncSession, provider: ModelProvider) -> dict | None:
+    """Claim and process one job. Returns its outcome, or None if idle."""
+    claim = await claim_next(session)
+    if claim is None:
+        return None
+    return await process(session, provider, claim)

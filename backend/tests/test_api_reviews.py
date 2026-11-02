@@ -48,6 +48,7 @@ async def ctx(session):
         _, inbound = await inbound_request(s, personal=me, professional=firm,
                                            message_type="review_request")
         await pa.handle_request(s, MockProvider(), inbound=inbound, jurisdiction="j")
+        await s.commit()
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
         yield c, lawyer_sub

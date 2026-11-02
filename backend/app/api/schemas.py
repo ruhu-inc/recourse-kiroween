@@ -297,8 +297,16 @@ class AgentRegistryResponse(BaseModel):
     agents: list[RegistryAgent]
 
 
-class DispatchResultView(BaseModel):
-    outcome: str                 # answered | review_opened | declined
-    provenance: str | None
-    message: MessageView | None
+class SendAcceptedView(BaseModel):
+    """The request is stored and its processing is queued durably."""
+    message_id: str
+    job_id: str | None           # None when the recipient is not a professional
+    state: str                   # queued | running | done | failed | delivered
+
+
+class JobStatusView(BaseModel):
+    job_id: str
+    state: str
+    outcome: str | None          # answered | review_opened | declined | failed
+    reply_message_id: str | None
     review_opened: bool

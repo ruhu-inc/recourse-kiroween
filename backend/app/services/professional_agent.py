@@ -80,7 +80,9 @@ async def handle_request(
 ) -> ProfessionalReply:
     """Handle one inbound request under the recipient's PUBLISHED configuration.
 
-    Everything produced is bound to `inbound`: an automatic reply is sent
+    Does NOT commit: the caller (the durable worker) commits the outputs together
+    with its fenced job completion. Everything produced is bound to `inbound`:
+    an automatic reply is sent
     in_reply_to it, in the same thread; a review gate records the exact thread,
     originating message, its payload hash and the configuration version.
     """
@@ -106,7 +108,7 @@ async def handle_request(
 
     if mode == AUTOMATIC:
         reply_text = await _generate_scoped_reply(provider, config, question)
-        msg = await inbox_svc.send_message(
+        msg, _ = await inbox_svc.stage_message(
             session, authenticated_agent_id=recipient.id,
             msg=inbox_svc.OutboundMessage(
                 thread_id=thread.id, client_message_id=f"reply_{inbound.id}",
@@ -116,7 +118,7 @@ async def handle_request(
             ),
         )
         msg.provenance = "automated_under_policy"
-        await session.commit()
+        await session.flush()
         return ProfessionalReply(msg.id, None, "answered", "automated_under_policy")
 
     draft = await _generate_scoped_reply(provider, config, question)
@@ -129,7 +131,7 @@ async def handle_request(
         state="pending",
     )
     session.add(review)
-    await session.commit()
+    await session.flush()
     return ProfessionalReply(None, review.id, "review_opened", None)
 
 

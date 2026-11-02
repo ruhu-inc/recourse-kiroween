@@ -175,3 +175,17 @@ async def test_property_only_matching_token_commits(session, tokens):
     )).first()
     # Revision advanced exactly once per committed step.
     assert row[0] == committed
+
+
+async def test_budget_expiry_survives_caller_rollback(session):
+    """Reproduced defect: expiry was written, then the caller's rollback undid it."""
+    task = await _seed_task(session, max_messages=0)
+    with pytest.raises(BudgetExhaustedError):
+        await commit_step(session, StepRequest(
+            task_id=task.id, step_id="over", fencing_token=1, expected_state_revision=0,
+            input_hash="h", next_state="running", message_cost=1,
+        ))
+    await session.rollback()  # what any caller does on an exception
+    row = (await session.execute(
+        text("SELECT state FROM durable_tasks WHERE id=:t"), {"t": task.id})).first()
+    assert row[0] == "expired"
