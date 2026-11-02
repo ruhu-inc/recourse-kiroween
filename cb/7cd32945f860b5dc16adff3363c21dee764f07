@@ -1,0 +1,32 @@
+KIRO_USAGE.md
+  h_137cc690990511 124-125
+backend/app/api/professional.py
+  h_137cc690990511 14,17-18,24,65-67,69,72-110
+backend/app/api/schemas.py
+  h_137cc690990511 212-213,216-222,224-228
+backend/app/core/auth.py
+  h_137cc690990511 29,84-87
+backend/app/core/config.py
+  h_137cc690990511 32-35
+backend/app/services/professional_service.py
+  h_137cc690990511 74-77,84-124
+backend/tests/test_api_professional.py
+  h_137cc690990511 1-104
+backend/tests/test_professional_service.py
+  h_137cc690990511 116-156
+frontend/src/components/ProfessionalConsole.tsx
+  h_137cc690990511 46-49,104-108,128-129,133-138
+frontend/src/lib/api.ts
+  h_137cc690990511 219-224
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cb7cd32945f860b5dc16adff3363c21dee764f07",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
