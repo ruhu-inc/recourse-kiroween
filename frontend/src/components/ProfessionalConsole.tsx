@@ -43,9 +43,10 @@ export function ProfessionalConsole() {
         practice_areas: ["services_contract"],
         languages: ["en"],
       });
-      // Submitting verification returns the updated profile (verified=true).
-      const verified = await api.submitVerification(p.id, "platform_ops");
-      setProfile(verified);
+      // Submit verification EVIDENCE only. A platform operator must approve it
+      // before the agent can be published — owners cannot self-verify.
+      await api.submitVerificationEvidence(p.id, "bar-membership-document");
+      setProfile(p);
     } catch (e) {
       setError(String(e));
     }
@@ -100,8 +101,11 @@ export function ProfessionalConsole() {
           </button>
         ) : (
           <p className="muted">
-            {profile.display_name} — {profile.verified ? "verified" : "unverified"} ·{" "}
-            {profile.publication_state}
+            {profile.display_name} —{" "}
+            {profile.verified
+              ? "verified"
+              : "evidence submitted, awaiting operator verification"}{" "}
+            · {profile.publication_state}
           </p>
         )}
       </section>
@@ -121,10 +125,17 @@ export function ProfessionalConsole() {
         <button
           className="primary"
           onClick={configureAndPublish}
-          disabled={!profile}
+          disabled={!profile || !profile.verified}
+          title={profile && !profile.verified ? "A platform operator must verify your profile before publishing" : undefined}
         >
           Publish agent
         </button>
+        {profile && !profile.verified && (
+          <p className="muted small">
+            Publication is available after a platform operator verifies your
+            profile. Owners cannot self-verify.
+          </p>
+        )}
         {config && (
           <p className="muted">
             Published v{config.version} · status {config.status}

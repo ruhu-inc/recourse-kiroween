@@ -11,15 +11,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.schemas import (
     ConfigResponse,
     CreateProfileRequest,
+    DecideVerificationRequest,
     DraftConfigRequest,
     ProfileResponse,
-    SubmitVerificationRequest,
+    SubmitVerificationEvidenceRequest,
+    VerificationRecordResponse,
 )
 from app.core.auth import Principal, get_principal
 from app.core.problem import Problem, not_found
 from app.db.session import get_session
 from app.models.identity import AgentIdentity
-from app.models.professional import AgentConfiguration, LawyerProfile, Verification
+from app.models.professional import AgentConfiguration, LawyerProfile
 from app.services import professional_service as svc
 
 router = APIRouter(prefix="/v1", tags=["professional"])
@@ -60,23 +62,52 @@ async def create_profile(
     return await _profile_response(session, profile)
 
 
-@router.post("/profiles/{profile_id}/verification", response_model=ProfileResponse)
-async def submit_verification(
+@router.post("/profiles/{profile_id}/verification",
+             response_model=VerificationRecordResponse, status_code=201)
+async def submit_verification_evidence(
     profile_id: str,
-    body: SubmitVerificationRequest,
+    body: SubmitVerificationEvidenceRequest,
     principal: Principal = Depends(get_principal),
     session: AsyncSession = Depends(get_session),
-) -> ProfileResponse:
-    profile = await session.get(LawyerProfile, profile_id)
-    if profile is None or profile.owner_user_id != principal.user_id:
-        raise not_found()
-    session.add(Verification(
-        profile_id=profile_id, check_type=body.check_type,
-        evidence_reference=body.evidence_reference, reviewer=body.reviewer,
-        state=body.state, checked_at=body.checked_at, expires_at=body.expires_at,
-    ))
-    await session.commit()
-    return await _profile_response(session, profile)
+) -> VerificationRecordResponse:
+    """Owner submits verification EVIDENCE. This never verifies the profile — it
+    creates a pending record for a platform operator to decide (R04/FR17)."""
+    try:
+        record = await svc.submit_verification_evidence(
+            session, profile_id=profile_id, owner_user_id=principal.user_id,
+            check_type=body.check_type, evidence_reference=body.evidence_reference,
+        )
+    except svc.OwnershipError as exc:
+        raise not_found() from exc
+    return VerificationRecordResponse(
+        id=record.id, profile_id=record.profile_id, check_type=record.check_type,
+        state=record.state, reviewer=record.reviewer, expires_at=record.expires_at,
+    )
+
+
+@router.post("/verifications/{verification_id}/decide",
+             response_model=VerificationRecordResponse)
+async def decide_verification(
+    verification_id: str,
+    body: DecideVerificationRequest,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> VerificationRecordResponse:
+    """OPERATOR-ONLY: approve or reject a verification. Owners cannot reach this."""
+    if not principal.is_operator:
+        raise not_found()  # 404, not 403 — do not reveal the operator surface
+    try:
+        record = await svc.decide_verification(
+            session, verification_id=verification_id,
+            operator_subject=principal.auth_subject, approve=body.approve,
+            expires_at=body.expires_at,
+        )
+    except svc.OwnershipError as exc:
+        raise not_found() from exc
+    return VerificationRecordResponse(
+        id=record.id, profile_id=record.profile_id, check_type=record.check_type,
+        state=record.state, reviewer=record.reviewer, expires_at=record.expires_at,
+    )
 
 
 @router.post("/agents/{profile_id}/versions", response_model=ConfigResponse, status_code=201)

@@ -113,3 +113,44 @@ async def test_other_pro_cannot_publish(session):
                                            agent_id=a.id, draft=_draft())
     with pytest.raises(svc.OwnershipError):
         await svc.publish_configuration(session, config_id=config.id, owner_user_id=attacker.id)
+
+
+async def test_owner_evidence_is_pending_not_verified(session):
+    """R04/FR17: owner-submitted evidence is pending, never verified."""
+    u, a = await _pro(session)
+    profile = await svc.create_profile(session, owner_user_id=u.id, display_name="X",
+                                       jurisdictions=["j"], practice_areas=["p"], languages=["en"])
+    record = await svc.submit_verification_evidence(
+        session, profile_id=profile.id, owner_user_id=u.id,
+        check_type="bar_membership", evidence_reference="doc1",
+    )
+    assert record.state == "pending"
+    assert await svc.is_verified(session, profile.id) is False  # not verified yet
+
+
+async def test_operator_decision_verifies(session):
+    u, a = await _pro(session)
+    profile = await svc.create_profile(session, owner_user_id=u.id, display_name="X",
+                                       jurisdictions=["j"], practice_areas=["p"], languages=["en"])
+    rec = await svc.submit_verification_evidence(
+        session, profile_id=profile.id, owner_user_id=u.id,
+        check_type="bar", evidence_reference="d",
+    )
+    await svc.decide_verification(session, verification_id=rec.id,
+                                  operator_subject="ops_sub", approve=True,
+                                  expires_at="2027-10-31")
+    assert await svc.is_verified(session, profile.id) is True
+
+
+async def test_expired_verification_does_not_count(session):
+    u, a = await _pro(session)
+    profile = await svc.create_profile(session, owner_user_id=u.id, display_name="X",
+                                       jurisdictions=["j"], practice_areas=["p"], languages=["en"])
+    rec = await svc.submit_verification_evidence(session, profile_id=profile.id,
+                                                 owner_user_id=u.id, check_type="bar",
+                                                 evidence_reference="d")
+    # Operator approves but with an already-past expiry.
+    await svc.decide_verification(session, verification_id=rec.id,
+                                  operator_subject="ops", approve=True,
+                                  expires_at="2020-01-01")
+    assert await svc.is_verified(session, profile.id) is False  # expired

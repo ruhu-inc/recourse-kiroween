@@ -26,6 +26,7 @@ class Principal:
     """The authenticated actor. Resolved server-side; never from the request body."""
     user_id: str
     auth_subject: str
+    is_operator: bool = False
 
 
 async def _verify_token(token: str, settings: Settings) -> str:
@@ -80,4 +81,7 @@ async def get_principal(
         user = User(auth_subject=subject, display_name=subject[:255])
         session.add(user)
         await session.commit()
-    return Principal(user_id=user.id, auth_subject=subject)
+    operators = {s.strip() for s in settings.operator_subjects.split(",") if s.strip()}
+    return Principal(
+        user_id=user.id, auth_subject=subject, is_operator=subject in operators
+    )

@@ -216,12 +216,12 @@ export const api = {
     practice_areas: string[];
     languages: string[];
   }) => req<Profile>("POST", "/v1/profiles", body),
-  submitVerification: (profileId: string, reviewer: string) =>
-    req<Profile>("POST", `/v1/profiles/${profileId}/verification`, {
-      check_type: "bar_membership",
-      reviewer,
-      state: "verified",
-    }),
+  submitVerificationEvidence: (profileId: string, evidenceReference: string) =>
+    req<{ id: string; state: string }>(
+      "POST",
+      `/v1/profiles/${profileId}/verification`,
+      { check_type: "bar_membership", evidence_reference: evidenceReference }
+    ),
   draftConfig: (
     profileId: string,
     body: {

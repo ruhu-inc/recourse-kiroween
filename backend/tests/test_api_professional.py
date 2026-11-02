@@ -1,0 +1,104 @@
+"""HTTP tests for the professional flow, focused on the authority holes the
+review found: an owner cannot self-verify; only an operator can decide; an
+unverified profile cannot publish; expired verification does not count.
+"""
+import uuid
+
+import jwt
+import pytest_asyncio
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from app.core.config import get_settings
+from app.db import session as db_session
+from app.main import create_app
+from tests.conftest import TEST_DB_URL, requires_pg
+
+pytestmark = requires_pg
+
+OPERATOR_SUB = "operator_1"
+
+
+def _auth(sub: str) -> dict[str, str]:
+    token = jwt.encode({"sub": sub}, "dev-secret-key-for-local-tests-only-32b",
+                       algorithm="HS256")
+    return {"Authorization": f"Bearer {token}"}
+
+
+@pytest_asyncio.fixture
+async def client(session, monkeypatch):
+    # Configure one operator subject via settings.
+    monkeypatch.setenv("OPERATOR_SUBJECTS", OPERATOR_SUB)
+    monkeypatch.setenv("ENVIRONMENT", "development")
+    get_settings.cache_clear()
+
+    engine = create_async_engine(TEST_DB_URL)
+    maker = async_sessionmaker(engine, expire_on_commit=False)
+
+    async def _override():
+        async with maker() as s:
+            yield s
+
+    app = create_app()
+    app.dependency_overrides[db_session.get_session] = _override
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+        yield c
+    await engine.dispose()
+    get_settings.cache_clear()
+
+
+async def _make_profile_and_agent(client, sub):
+    profile = (await client.post("/v1/profiles", headers=_auth(sub),
+                                 json={"display_name": "Firm", "jurisdictions": ["j"],
+                                       "practice_areas": ["p"], "languages": ["en"]})).json()
+    agent = (await client.get("/v1/my-agent", headers=_auth(sub))).json()
+    config = (await client.post(f"/v1/agents/{profile['id']}/versions", headers=_auth(sub),
+                                json={"agent_id": agent["agent_id"], "display_name": "A",
+                                      "allowed_jurisdictions": ["j"], "practice_areas": ["p"],
+                                      "approved_services": "x",
+                                      "action_modes": "{}"})).json()
+    return profile, config
+
+
+async def test_owner_cannot_self_verify_and_publish(client):
+    """The exact exploit from the review: owner self-verifies then publishes."""
+    sub = "owner_" + uuid.uuid4().hex
+    profile, config = await _make_profile_and_agent(client, sub)
+
+    # Owner submits evidence -> pending only, NOT verified.
+    ev = await client.post(f"/v1/profiles/{profile['id']}/verification", headers=_auth(sub),
+                           json={"check_type": "bar", "evidence_reference": "self"})
+    assert ev.status_code == 201
+    assert ev.json()["state"] == "pending"
+
+    # Publishing is blocked — the profile is not operator-verified.
+    pub = await client.post(f"/v1/agents/configs/{config['id']}/publish", headers=_auth(sub))
+    assert pub.status_code == 409
+    assert pub.json()["code"] == "publication_blocked"
+
+
+async def test_non_operator_cannot_decide_verification(client):
+    sub = "owner_" + uuid.uuid4().hex
+    profile, _ = await _make_profile_and_agent(client, sub)
+    ev = (await client.post(f"/v1/profiles/{profile['id']}/verification", headers=_auth(sub),
+                            json={"check_type": "bar"})).json()
+    # A non-operator (even the owner) cannot decide.
+    dec = await client.post(f"/v1/verifications/{ev['id']}/decide", headers=_auth(sub),
+                            json={"approve": True})
+    assert dec.status_code == 404
+
+
+async def test_operator_verifies_then_owner_publishes(client):
+    sub = "owner_" + uuid.uuid4().hex
+    profile, config = await _make_profile_and_agent(client, sub)
+    ev = (await client.post(f"/v1/profiles/{profile['id']}/verification", headers=_auth(sub),
+                            json={"check_type": "bar"})).json()
+    # Operator approves with a future expiry.
+    dec = await client.post(f"/v1/verifications/{ev['id']}/decide", headers=_auth(OPERATOR_SUB),
+                            json={"approve": True, "expires_at": "2027-10-31"})
+    assert dec.status_code == 200
+    assert dec.json()["state"] == "verified"
+    # Now the owner can publish.
+    pub = await client.post(f"/v1/agents/configs/{config['id']}/publish", headers=_auth(sub))
+    assert pub.status_code == 200
+    assert pub.json()["status"] == "published"

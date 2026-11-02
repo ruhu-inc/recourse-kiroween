@@ -121,6 +121,8 @@ How the hooks improved the process: _TODO_
 
 - 2026-10-31 — Applied current LLM best practices to the provider after the live Gemini path surfaced a real deprecation warning. (1) Gemini 3+ ignores and is deprecating temperature/top_p/top_k (future HTTP 400), so the LiteLLM provider now withholds sampling params for Gemini-3 models and still sends them for models that honour them (Claude/GPT). (2) Structured output uses a bounded retry to the SAME model with the Pydantic validator as arbiter - a second 'repair' model is a recognised anti-pattern and is not used. Both verified by tests with no network call. 62 tests total.
 
+- 2026-10-31 — Semantic review found 9 P1 trust-control gaps (self-verification, mandate bypass, review mis-routing, wrong professional-agent identity, request path bypassing the durable runtime, fabricated frontend auth, label-driven automatic answers, misleading user exchange, incomplete persistence). The key lesson: the passing test suite set up privileged state directly and never exercised the broken real paths. Fixing in the reviewer's order, authority first. Fix 1 (self-verification): verification is now operator-only — owners submit evidence (pending); a configured platform-operator allowlist decides; is_verified honours expiry; publication is blocked without current operator verification. The exact reproduced exploit (owner self-verifies then publishes) now fails 409. Frontend updated to submit evidence and wait for operator verification. 68 tests.
+
 ## 5. Steering docs
 
 **Status:** done (initial set), evolving

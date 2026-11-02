@@ -29,6 +29,10 @@ class Settings(BaseSettings):
     bulk_model: str = "bedrock/anthropic.claude-haiku-5-5"
     fallback_model: str = "bedrock/anthropic.claude-sonnet-5-5"
 
+    # Platform operators (who verify professionals, suspend agents) — an
+    # explicit allowlist of auth subjects. Operator authority is never
+    # self-grantable; it is configured server-side only.
+    operator_subjects: str = ""  # comma-separated auth subjects
     clerk_jwks_url: str = ""
     clerk_issuer: str = ""
 

@@ -209,13 +209,23 @@ class ProfileResponse(BaseModel):
     verified: bool
 
 
-class SubmitVerificationRequest(BaseModel):
+class SubmitVerificationEvidenceRequest(BaseModel):
+    # Owners submit evidence only. They cannot set the outcome, reviewer or expiry.
     check_type: str
     evidence_reference: str | None = None
+
+
+class VerificationRecordResponse(BaseModel):
+    id: str
+    profile_id: str
+    check_type: str
+    state: str
     reviewer: str
-    # In P0 an operator sets the outcome; default pending.
-    state: str = "verified"
-    checked_at: str | None = None
+    expires_at: str | None
+
+
+class DecideVerificationRequest(BaseModel):
+    approve: bool
     expires_at: str | None = None
 
 

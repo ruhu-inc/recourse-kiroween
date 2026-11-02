@@ -71,15 +71,57 @@ async def _owned_profile(session: AsyncSession, profile_id: str, user_id: str) -
 
 
 async def is_verified(session: AsyncSession, profile_id: str) -> bool:
-    row = (
+    """True only if an active verification exists that has not expired (R04)."""
+    from datetime import date
+
+    rows = (
         await session.execute(
             select(Verification).where(
                 Verification.profile_id == profile_id,
                 Verification.state == "verified",
             )
         )
-    ).first()
-    return row is not None
+    ).scalars().all()
+    today = date.today().isoformat()
+    for v in rows:
+        if v.expires_at is None or v.expires_at >= today:
+            return True
+    return False
+
+
+async def submit_verification_evidence(
+    session: AsyncSession, *, profile_id: str, owner_user_id: str,
+    check_type: str, evidence_reference: str | None,
+) -> Verification:
+    """Owner submits evidence. This NEVER sets 'verified' — it creates a pending
+    record for an operator to decide (R04/FR17)."""
+    await _owned_profile(session, profile_id, owner_user_id)
+    record = Verification(
+        profile_id=profile_id, check_type=check_type,
+        evidence_reference=evidence_reference, reviewer="", state="pending",
+    )
+    session.add(record)
+    await session.commit()
+    return record
+
+
+async def decide_verification(
+    session: AsyncSession, *, verification_id: str, operator_subject: str,
+    approve: bool, expires_at: str | None,
+) -> Verification:
+    """Operator-only decision. The caller must be a platform operator (enforced
+    at the endpoint). Owners cannot reach this path."""
+    record = await session.get(Verification, verification_id)
+    if record is None:
+        raise OwnershipError("verification not found")
+    from datetime import date
+
+    record.state = "verified" if approve else "rejected"
+    record.reviewer = operator_subject
+    record.checked_at = date.today().isoformat()
+    record.expires_at = expires_at
+    await session.commit()
+    return record
 
 
 async def draft_configuration(
