@@ -1,0 +1,26 @@
+.github/workflows/ci.yml
+  h_137cc690990511 1-90
+backend/alembic.ini
+  h_137cc690990511 1-149
+backend/app/db/migrations/README
+  h_137cc690990511 1
+backend/app/db/migrations/env.py
+  h_137cc690990511 1-68
+backend/app/db/migrations/script.py.mako
+  h_137cc690990511 1-28
+backend/app/db/migrations/versions/929c66a46263_initial_schema.py
+  h_137cc690990511 1-354
+backend/pyproject.toml
+  h_137cc690990511 44
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "77f2b6072b14efdb9a246f733e5f08bcca148fb3",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
