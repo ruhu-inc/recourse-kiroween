@@ -1,0 +1,69 @@
+backend/app/api/network.py
+  s_7d0d6eb05d681b::t_fad03acd9c97d9 92-102,107
+backend/app/api/professional.py
+  s_7d0d6eb05d681b::t_0b5f38a520a700 35,37-38,59-66,70-81,137-138,143
+backend/app/api/schemas.py
+  s_7d0d6eb05d681b::t_e050b9d65e8f79 197-199,207-208
+backend/app/models/network.py
+  s_49ba057c5af1a1::t_4d83bfc9e0b7ed 113-115,125-137
+backend/app/models/professional.py
+  s_7d0d6eb05d681b::t_fa305687e3f484 22-26
+backend/app/services/authority.py
+  s_7d0d6eb05d681b::t_ca9642083cdd2c 1-75
+backend/app/services/network_dispatch.py
+  s_a9af3ded92b7ee::t_f5475cb11e14ef 3-4,17,31
+backend/app/services/professional_agent.py
+  s_7d0d6eb05d681b::t_a1a24bfa83b2a2 25-26,78,81-90,93-100,110,112,115,124-126,128-129,136-145
+backend/app/services/professional_service.py
+  s_7d0d6eb05d681b::t_517db94a7c337c 20,22,56,58-96,98,172-178,220-225
+backend/tests/test_api_network_e2e.py
+  s_7d0d6eb05d681b::t_e3e06383a2eca0 1,3-7,16,24,34-36,47-48,50-84,86-88,90-102,104-139
+backend/tests/test_api_reviews.py
+  s_7d0d6eb05d681b::t_558f97418a7cb3 13-19,42,44-50
+backend/tests/test_m2_network_proof.py
+  s_7d0d6eb05d681b::t_6745df2fea850a 1,3-6,8,13,16,28,34-46,49-52,55-61,64-70,76-77,79-90,92,95-99,101-109,111-112,114-117
+backend/tests/test_network_dispatch.py
+  s_7d0d6eb05d681b::t_70a4f824e95204 1,6-11,17-21,26-31,36-37
+backend/tests/test_professional_agent.py
+  s_7d0d6eb05d681b::t_3da87154807bf0 1-2,6,8-13,18-23,25-37,39-42,46-51,55-61,63-64,66-72,74-75
+backend/tests/test_professional_service.py
+  s_7d0d6eb05d681b::t_838ba46b4052e3 48,62,75,91,109,121,133,147,157-209
+backend/tests/test_review_service.py
+  s_7d0d6eb05d681b::t_ce752abbe25c5e 1-3,7,10-15,20-36,38-41,43-53,55-57,59-61,65-69,71-72,76-84,87-90,92
+frontend/src/components/ProfessionalConsole.tsx
+  s_49ba057c5af1a1::t_fd22f31e3379a1 2,14-15,17-20,54
+frontend/src/lib/api.ts
+  s_49ba057c5af1a1::t_939e02c0edcaaf 85-86,227
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "02c93abe8f96318f4926432248e1fc0c76c6863e",
+  "prompts": {},
+  "sessions": {
+    "s_49ba057c5af1a1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f072ad02-35ad-4a33-a46f-bafdd099ecef",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    },
+    "s_7d0d6eb05d681b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9a6d2d71-0252-49e5-9086-0e722631d155",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    },
+    "s_a9af3ded92b7ee": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a194f6-f25e-7bd2-aeff-63cbe26ba789",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
