@@ -32,8 +32,10 @@ def _split(v: str) -> list[str]:
 
 
 async def _profile_response(session: AsyncSession, p: LawyerProfile) -> ProfileResponse:
+    agent = await session.get(AgentIdentity, p.agent_id)
     return ProfileResponse(
-        id=p.id, display_name=p.display_name, jurisdictions=_split(p.jurisdictions),
+        id=p.id, agent_id=p.agent_id, agent_type=agent.agent_type if agent else "",
+        display_name=p.display_name, jurisdictions=_split(p.jurisdictions),
         practice_areas=_split(p.practice_areas), languages=_split(p.languages),
         publication_state=p.publication_state,
         verified=await svc.is_verified(session, p.id),
@@ -54,12 +56,27 @@ async def create_profile(
     principal: Principal = Depends(get_principal),
     session: AsyncSession = Depends(get_session),
 ) -> ProfileResponse:
-    profile = await svc.create_profile(
-        session, owner_user_id=principal.user_id, display_name=body.display_name,
-        jurisdictions=body.jurisdictions, practice_areas=body.practice_areas,
-        languages=body.languages,
-    )
+    try:
+        profile = await svc.create_profile(
+            session, owner_user_id=principal.user_id, display_name=body.display_name,
+            jurisdictions=body.jurisdictions, practice_areas=body.practice_areas,
+            languages=body.languages, organisation_id=body.organisation_id,
+        )
+    except svc.OwnershipError as exc:
+        raise not_found() from exc
     return await _profile_response(session, profile)
+
+
+@router.get("/profiles/mine", response_model=list[ProfileResponse])
+async def my_profiles(
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> list[ProfileResponse]:
+    from sqlalchemy import select
+    rows = (await session.execute(
+        select(LawyerProfile).where(LawyerProfile.owner_user_id == principal.user_id)
+    )).scalars().all()
+    return [await _profile_response(session, p) for p in rows]
 
 
 @router.post("/profiles/{profile_id}/verification",
@@ -117,14 +134,13 @@ async def draft_config(
     principal: Principal = Depends(get_principal),
     session: AsyncSession = Depends(get_session),
 ) -> ConfigResponse:
-    # The agent must be owned by the same professional.
-    agent = await session.get(AgentIdentity, body.agent_id)
-    if agent is None or agent.owner_user_id != principal.user_id:
+    profile = await session.get(LawyerProfile, profile_id)
+    if profile is None or profile.owner_user_id != principal.user_id:
         raise not_found()
     try:
         config = await svc.draft_configuration(
             session, profile_id=profile_id, owner_user_id=principal.user_id,
-            agent_id=body.agent_id,
+            agent_id=profile.agent_id,
             draft=svc.ConfigDraft(
                 display_name=body.display_name,
                 allowed_jurisdictions=body.allowed_jurisdictions,

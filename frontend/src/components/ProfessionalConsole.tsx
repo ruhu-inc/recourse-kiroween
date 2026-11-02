@@ -1,25 +1,23 @@
 import { useEffect, useState } from "react";
-import {
-  api,
-  type AgentConfig,
-  type MyAgent,
-  type Profile,
-  type ReviewItem,
-} from "../lib/api";
+import { api, type AgentConfig, type Profile, type ReviewItem } from "../lib/api";
 
 // The professional side: create a profile, verify, configure and publish an
 // agent, and work a review inbox. Everything drives the real endpoints — a
 // published config is what the firm agent reasons over (no canned behaviour).
 export function ProfessionalConsole() {
-  const [agent, setAgent] = useState<MyAgent | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [config, setConfig] = useState<AgentConfig | null>(null);
   const [reviews, setReviews] = useState<ReviewItem[]>([]);
   const [services, setServices] = useState("Contract review and initial consultation");
   const [error, setError] = useState<string | null>(null);
 
+  // Resume the professional's existing profile. The profile owns a dedicated
+  // professional (lawyer/firm) agent — never the user's personal agent.
   useEffect(() => {
-    api.myAgent().then(setAgent).catch((e) => setError(String(e)));
+    api
+      .myProfiles()
+      .then((ps) => setProfile(ps[0] ?? null))
+      .catch((e) => setError(String(e)));
   }, []);
 
   async function refreshInbox() {
@@ -53,11 +51,10 @@ export function ProfessionalConsole() {
   }
 
   async function configureAndPublish() {
-    if (!profile || !agent) return;
+    if (!profile) return;
     setError(null);
     try {
       const c = await api.draftConfig(profile.id, {
-        agent_id: agent.agent_id,
         display_name: profile.display_name + " Assistant",
         allowed_jurisdictions: ["configured_jurisdiction"],
         practice_areas: ["services_contract"],

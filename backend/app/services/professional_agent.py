@@ -22,7 +22,8 @@ from dataclasses import dataclass
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.llm.base import ChatMessage, ModelProvider, ModelRole
-from app.models.network import HumanReview, NetworkThread
+from app.models.identity import AgentIdentity
+from app.models.network import AgentMessage, HumanReview, NetworkThread
 from app.models.professional import AgentConfiguration
 from app.services import inbox as inbox_svc
 from app.services import professional_service as prof_svc
@@ -74,24 +75,29 @@ async def handle_request(
     session: AsyncSession,
     provider: ModelProvider,
     *,
-    thread_id: str,
-    professional_agent_id: str,
-    profile_id: str,
-    request_type: str,
-    question: str,
+    inbound: AgentMessage,
     jurisdiction: str | None,
-    client_message_id: str,
 ) -> ProfessionalReply:
-    config = await prof_svc.published_configuration(session, profile_id)
+    """Handle one inbound request under the recipient's PUBLISHED configuration.
+
+    Everything produced is bound to `inbound`: an automatic reply is sent
+    in_reply_to it, in the same thread; a review gate records the exact thread,
+    originating message, its payload hash and the configuration version.
+    """
+    recipient = await session.get(AgentIdentity, inbound.recipient_agent_id)
+    if recipient is None or recipient.agent_type not in ("lawyer", "firm"):
+        raise NoPublishedConfigError("recipient is not a professional agent")
+    config = await prof_svc.published_config_for_agent(session, recipient.id)
     if config is None:
         raise NoPublishedConfigError("no published configuration")
+    if not await prof_svc.is_verified(session, config.profile_id):
+        raise NoPublishedConfigError("profile verification is not current")
+    thread = await session.get(NetworkThread, inbound.thread_id)
+    if thread is None or thread.recipient_agent_id != recipient.id:
+        raise NoPublishedConfigError("thread does not belong to this agent")
 
-    thread = await session.get(NetworkThread, thread_id)
-    if thread is None:
-        raise NoPublishedConfigError("thread not found")
-
-    # Out-of-scope jurisdiction -> escalate to review rather than answer.
-    mode = _action_mode(config, request_type)
+    question = _question_from(inbound)
+    mode = _action_mode(config, inbound.message_type)
     if not _in_scope(config, jurisdiction):
         mode = HUMAN_REQUIRED
 
@@ -99,32 +105,42 @@ async def handle_request(
         return ProfessionalReply(None, None, "declined", None)
 
     if mode == AUTOMATIC:
-        # Generate a scoped reply from the approved configuration.
         reply_text = await _generate_scoped_reply(provider, config, question)
         msg = await inbox_svc.send_message(
-            session, authenticated_agent_id=professional_agent_id,
+            session, authenticated_agent_id=recipient.id,
             msg=inbox_svc.OutboundMessage(
-                thread_id=thread_id, client_message_id=client_message_id,
+                thread_id=thread.id, client_message_id=f"reply_{inbound.id}",
                 recipient_agent_id=thread.initiator_agent_id,
                 message_type="result", purpose="service information",
-                payload=json.dumps({"text": reply_text}),
+                payload=json.dumps({"text": reply_text}), in_reply_to=inbound.id,
             ),
         )
         msg.provenance = "automated_under_policy"
         await session.commit()
         return ProfessionalReply(msg.id, None, "answered", "automated_under_policy")
 
-    # prepare_only or human_required -> open an exact-response review gate.
     draft = await _generate_scoped_reply(provider, config, question)
     review = HumanReview(
-        task_id=None, reviewer_agent_id=professional_agent_id,
+        task_id=inbound.task_id, reviewer_agent_id=recipient.id,
+        thread_id=thread.id, originating_message_id=inbound.id,
+        originating_payload_hash=inbound.payload_hash, configuration_id=config.id,
         content_hash=hashlib.sha256(draft.encode()).hexdigest(),
-        draft_content=draft,
-        recipient_agent_id=thread.initiator_agent_id, state="pending",
+        draft_content=draft, recipient_agent_id=thread.initiator_agent_id,
+        state="pending",
     )
     session.add(review)
     await session.commit()
     return ProfessionalReply(None, review.id, "review_opened", None)
+
+
+def _question_from(inbound: AgentMessage) -> str:
+    try:
+        body = json.loads(inbound.payload or "{}")
+    except json.JSONDecodeError:
+        return inbound.purpose or ""
+    if isinstance(body, dict) and isinstance(body.get("question"), str):
+        return body["question"]
+    return inbound.purpose or ""
 
 
 async def _generate_scoped_reply(

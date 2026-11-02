@@ -17,7 +17,9 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.identity import AgentIdentity, Membership
 from app.models.professional import AgentConfiguration, LawyerProfile, Verification
+from app.services.authority import PERM_PUBLISH, PROFESSIONAL_TYPES, can_act_for_agent
 
 DRAFT = "draft"
 PREVIEW = "preview"
@@ -51,10 +53,49 @@ class ConfigDraft:
 async def create_profile(
     session: AsyncSession, *, owner_user_id: str, display_name: str,
     jurisdictions: list[str], practice_areas: list[str], languages: list[str],
-    organisation_id: str | None = None,
+    organisation_id: str | None = None, agent_id: str | None = None,
 ) -> LawyerProfile:
+    """Create a profile bound to a PROFESSIONAL agent identity.
+
+    If `agent_id` is omitted a new agent is provisioned: a 'firm' agent owned by
+    the organisation (caller must be an active member with 'publish'), otherwise
+    a 'lawyer' agent owned by the user. A supplied agent must already be a
+    professional agent controlled by the caller.
+    """
+    if organisation_id is not None:
+        org_member = (
+            await session.execute(
+                select(Membership).where(
+                    Membership.user_id == owner_user_id,
+                    Membership.organisation_id == organisation_id,
+                    Membership.status == "active",
+                )
+            )
+        ).scalar_one_or_none()
+        if org_member is None or "publish" not in {
+            p.strip() for p in org_member.permissions.split(",")
+        }:
+            raise OwnershipError("not permitted to create a profile for this organisation")
+
+    if agent_id is None:
+        agent = AgentIdentity(
+            agent_type="firm" if organisation_id else "lawyer",
+            owner_user_id=None if organisation_id else owner_user_id,
+            owner_org_id=organisation_id,
+            display_name=f"{display_name} assistant",
+            verification_state="unverified",
+        )
+        session.add(agent)
+        await session.flush()
+    else:
+        agent = await session.get(AgentIdentity, agent_id)
+        if agent is None or agent.agent_type not in PROFESSIONAL_TYPES:
+            raise OwnershipError("profile agent must be a lawyer or firm agent")
+        if not await can_act_for_agent(session, owner_user_id, agent, PERM_PUBLISH):
+            raise OwnershipError("not permitted to use this agent")
+
     profile = LawyerProfile(
-        owner_user_id=owner_user_id, organisation_id=organisation_id,
+        owner_user_id=owner_user_id, organisation_id=organisation_id, agent_id=agent.id,
         display_name=display_name, jurisdictions=",".join(jurisdictions),
         practice_areas=",".join(practice_areas), languages=",".join(languages),
     )
@@ -128,8 +169,13 @@ async def draft_configuration(
     session: AsyncSession, *, profile_id: str, owner_user_id: str,
     agent_id: str, draft: ConfigDraft,
 ) -> AgentConfiguration:
-    """Create a new draft configuration version. Never mutates a published one."""
-    await _owned_profile(session, profile_id, owner_user_id)
+    """Create a new draft configuration version. Never mutates a published one.
+
+    The configuration always attaches to the profile's own professional agent.
+    """
+    profile = await _owned_profile(session, profile_id, owner_user_id)
+    if agent_id != profile.agent_id:
+        raise OwnershipError("configuration must use the profile's professional agent")
     # Next version number for this profile.
     existing = (
         await session.execute(
@@ -171,6 +217,12 @@ async def publish_configuration(
         raise PublicationError(f"cannot publish from status {config.status}")
     if not await is_verified(session, profile.id):
         raise PublicationError("profile is not verified")
+    agent = await session.get(AgentIdentity, config.agent_id)
+    if (
+        agent is None or agent.agent_type not in PROFESSIONAL_TYPES
+        or config.agent_id != profile.agent_id
+    ):
+        raise PublicationError("configuration is not bound to the profile's professional agent")
 
     # Supersede the current published version (one live config per profile).
     current = (

@@ -82,6 +82,8 @@ export interface ThreadView {
 
 export interface Profile {
   id: string;
+  agent_id: string;
+  agent_type: string;
   display_name: string;
   jurisdictions: string[];
   practice_areas: string[];
@@ -222,10 +224,10 @@ export const api = {
       `/v1/profiles/${profileId}/verification`,
       { check_type: "bar_membership", evidence_reference: evidenceReference }
     ),
+  myProfiles: () => req<Profile[]>("GET", "/v1/profiles/mine"),
   draftConfig: (
     profileId: string,
     body: {
-      agent_id: string;
       display_name: string;
       allowed_jurisdictions: string[];
       practice_areas: string[];

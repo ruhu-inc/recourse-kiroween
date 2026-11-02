@@ -45,7 +45,7 @@ async def _verify(session, profile_id):
 async def test_create_profile_and_draft_config(session):
     u, a = await _pro(session)
     profile = await svc.create_profile(
-        session, owner_user_id=u.id, display_name="Jane Doe Law",
+        session, owner_user_id=u.id, agent_id=a.id, display_name="Jane Doe Law",
         jurisdictions=["configured_jurisdiction"], practice_areas=["services_contract"],
         languages=["en"],
     )
@@ -59,7 +59,7 @@ async def test_create_profile_and_draft_config(session):
 async def test_editing_creates_new_version(session):
     u, a = await _pro(session)
     profile = await svc.create_profile(
-        session, owner_user_id=u.id, display_name="X", jurisdictions=["j"],
+        session, owner_user_id=u.id, agent_id=a.id, display_name="X", jurisdictions=["j"],
         practice_areas=["p"], languages=["en"],
     )
     c1 = await svc.draft_configuration(session, profile_id=profile.id, owner_user_id=u.id,
@@ -72,7 +72,7 @@ async def test_editing_creates_new_version(session):
 
 async def test_publish_requires_verification(session):
     u, a = await _pro(session)
-    profile = await svc.create_profile(session, owner_user_id=u.id, display_name="X",
+    profile = await svc.create_profile(session, owner_user_id=u.id, agent_id=a.id, display_name="X",
                                        jurisdictions=["j"], practice_areas=["p"], languages=["en"])
     config = await svc.draft_configuration(session, profile_id=profile.id, owner_user_id=u.id,
                                            agent_id=a.id, draft=_draft())
@@ -88,7 +88,7 @@ async def test_publish_requires_verification(session):
 
 async def test_publishing_supersedes_previous(session):
     u, a = await _pro(session)
-    profile = await svc.create_profile(session, owner_user_id=u.id, display_name="X",
+    profile = await svc.create_profile(session, owner_user_id=u.id, agent_id=a.id, display_name="X",
                                        jurisdictions=["j"], practice_areas=["p"], languages=["en"])
     await _verify(session, profile.id)
     c1 = await svc.draft_configuration(session, profile_id=profile.id, owner_user_id=u.id,
@@ -106,7 +106,7 @@ async def test_publishing_supersedes_previous(session):
 async def test_other_pro_cannot_publish(session):
     u, a = await _pro(session)
     attacker, _ = await _pro(session)
-    profile = await svc.create_profile(session, owner_user_id=u.id, display_name="X",
+    profile = await svc.create_profile(session, owner_user_id=u.id, agent_id=a.id, display_name="X",
                                        jurisdictions=["j"], practice_areas=["p"], languages=["en"])
     await _verify(session, profile.id)
     config = await svc.draft_configuration(session, profile_id=profile.id, owner_user_id=u.id,
@@ -118,7 +118,7 @@ async def test_other_pro_cannot_publish(session):
 async def test_owner_evidence_is_pending_not_verified(session):
     """R04/FR17: owner-submitted evidence is pending, never verified."""
     u, a = await _pro(session)
-    profile = await svc.create_profile(session, owner_user_id=u.id, display_name="X",
+    profile = await svc.create_profile(session, owner_user_id=u.id, agent_id=a.id, display_name="X",
                                        jurisdictions=["j"], practice_areas=["p"], languages=["en"])
     record = await svc.submit_verification_evidence(
         session, profile_id=profile.id, owner_user_id=u.id,
@@ -130,7 +130,7 @@ async def test_owner_evidence_is_pending_not_verified(session):
 
 async def test_operator_decision_verifies(session):
     u, a = await _pro(session)
-    profile = await svc.create_profile(session, owner_user_id=u.id, display_name="X",
+    profile = await svc.create_profile(session, owner_user_id=u.id, agent_id=a.id, display_name="X",
                                        jurisdictions=["j"], practice_areas=["p"], languages=["en"])
     rec = await svc.submit_verification_evidence(
         session, profile_id=profile.id, owner_user_id=u.id,
@@ -144,7 +144,7 @@ async def test_operator_decision_verifies(session):
 
 async def test_expired_verification_does_not_count(session):
     u, a = await _pro(session)
-    profile = await svc.create_profile(session, owner_user_id=u.id, display_name="X",
+    profile = await svc.create_profile(session, owner_user_id=u.id, agent_id=a.id, display_name="X",
                                        jurisdictions=["j"], practice_areas=["p"], languages=["en"])
     rec = await svc.submit_verification_evidence(session, profile_id=profile.id,
                                                  owner_user_id=u.id, check_type="bar",
@@ -154,3 +154,56 @@ async def test_expired_verification_does_not_count(session):
                                   operator_subject="ops", approve=True,
                                   expires_at="2020-01-01")
     assert await svc.is_verified(session, profile.id) is False  # expired
+
+
+
+async def test_profile_without_agent_provisions_a_lawyer_agent(session):
+    """Fix 4: a profile is always bound to a professional (not personal) agent."""
+    from app.models.identity import AgentIdentity
+    u, _ = await _pro(session)
+    profile = await svc.create_profile(session, owner_user_id=u.id, display_name="Solo",
+                                       jurisdictions=["j"], practice_areas=["p"],
+                                       languages=["en"])
+    agent = await session.get(AgentIdentity, profile.agent_id)
+    assert agent.agent_type == "lawyer"
+    assert agent.owner_user_id == u.id
+
+
+async def test_personal_agent_cannot_back_a_profile(session):
+    from app.models.identity import AgentIdentity, User
+    u = User(auth_subject="auth_" + uuid.uuid4().hex, display_name="U")
+    session.add(u)
+    await session.flush()
+    personal = AgentIdentity(agent_type="personal", owner_user_id=u.id, display_name="PA")
+    session.add(personal)
+    await session.commit()
+    with pytest.raises(svc.OwnershipError, match="lawyer or firm"):
+        await svc.create_profile(session, owner_user_id=u.id, agent_id=personal.id,
+                                 display_name="X", jurisdictions=["j"],
+                                 practice_areas=["p"], languages=["en"])
+
+
+async def test_config_must_use_profile_agent(session):
+    u, a = await _pro(session)
+    _, other = await _pro(session)
+    profile = await svc.create_profile(session, owner_user_id=u.id, agent_id=a.id,
+                                       display_name="X", jurisdictions=["j"],
+                                       practice_areas=["p"], languages=["en"])
+    with pytest.raises(svc.OwnershipError, match="profile's professional agent"):
+        await svc.draft_configuration(session, profile_id=profile.id, owner_user_id=u.id,
+                                      agent_id=other.id, draft=_draft())
+
+
+async def test_firm_profile_requires_publish_membership(session):
+    from app.models.identity import Membership, Organisation
+    u, _ = await _pro(session)
+    org = Organisation(name="Firm LLP", org_type="firm")
+    session.add(org)
+    await session.flush()
+    session.add(Membership(user_id=u.id, organisation_id=org.id, role="associate",
+                           permissions="review"))
+    await session.commit()
+    with pytest.raises(svc.OwnershipError, match="organisation"):
+        await svc.create_profile(session, owner_user_id=u.id, organisation_id=org.id,
+                                 display_name="Firm", jurisdictions=["j"],
+                                 practice_areas=["p"], languages=["en"])

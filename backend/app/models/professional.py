@@ -19,6 +19,11 @@ class LawyerProfile(Base, IdMixin, TimestampMixin, RevisionMixin):
     organisation_id: Mapped[str | None] = mapped_column(
         ForeignKey("organisations.id"), nullable=True
     )
+    # The professional agent identity this profile publishes (lawyer or firm).
+    # Provisioned with the profile; never a personal agent.
+    agent_id: Mapped[str] = mapped_column(
+        ForeignKey("agent_identities.id"), unique=True, nullable=False
+    )
     display_name: Mapped[str] = mapped_column(String(255), nullable=False)
     # Comma-separated controlled lists.
     jurisdictions: Mapped[str] = mapped_column(Text, default="", nullable=False)

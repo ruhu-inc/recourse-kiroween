@@ -110,6 +110,9 @@ class HumanReview(Base, IdMixin, TimestampMixin):
     on the exact content hash does.
     """
     __tablename__ = "human_reviews"
+    __table_args__ = (
+        UniqueConstraint("originating_message_id", name="uq_review_originating_message"),
+    )
 
     # Nullable: a review gate may be opened against a thread/message before a
     # durable task is attached (full flow binds the task when present).
@@ -118,6 +121,19 @@ class HumanReview(Base, IdMixin, TimestampMixin):
     )
     message_id: Mapped[str] = mapped_column(
         ForeignKey("agent_messages.id"), nullable=True
+    )
+    # Exact routing binding (fix for review mis-routing): the thread and the
+    # originating request this review answers, plus the configuration version
+    # and request content hash it was prepared under.
+    thread_id: Mapped[str] = mapped_column(
+        ForeignKey("network_threads.id"), index=True, nullable=False
+    )
+    originating_message_id: Mapped[str] = mapped_column(
+        ForeignKey("agent_messages.id"), nullable=False
+    )
+    originating_payload_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    configuration_id: Mapped[str] = mapped_column(
+        ForeignKey("agent_configurations.id"), nullable=False
     )
     reviewer_agent_id: Mapped[str] = mapped_column(
         ForeignKey("agent_identities.id"), nullable=False

@@ -1,5 +1,4 @@
 """HTTP tests for the review inbox and decisions (R14)."""
-import json
 import uuid
 
 import jwt
@@ -10,12 +9,14 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from app.db import session as db_session
 from app.llm.mock_provider import MockProvider
 from app.main import create_app
-from app.models.identity import AgentIdentity, User
-from app.models.network import NetworkThread
-from app.models.professional import Verification
 from app.services import professional_agent as pa
-from app.services import professional_service as prof
-from tests.conftest import TEST_DB_URL, requires_pg
+from tests.conftest import (
+    TEST_DB_URL,
+    inbound_request,
+    personal_agent,
+    published_professional,
+    requires_pg,
+)
 
 pytestmark = requires_pg
 
@@ -38,37 +39,15 @@ async def ctx(session):
     app = create_app()
     app.dependency_overrides[db_session.get_session] = _override
 
-    # Build a lawyer with a published firm agent + a pending review gate.
-    lawyer_sub = "lawyer_" + uuid.uuid4().hex
+    # A lawyer with a published firm agent and a real, bound pending review gate.
     async with maker() as s:
-        lawyer = User(auth_subject=lawyer_sub, display_name="Lawyer")
-        s.add(lawyer)
-        await s.flush()
-        personal = AgentIdentity(agent_type="personal", owner_user_id=lawyer.id,
-                                 display_name="PA")
-        firm = AgentIdentity(agent_type="firm", owner_user_id=lawyer.id, display_name="Firm")
-        s.add_all([personal, firm])
-        await s.flush()
-        profile = await prof.create_profile(s, owner_user_id=lawyer.id, display_name="Firm",
-                                            jurisdictions=["j"], practice_areas=["p"],
-                                            languages=["en"])
-        s.add(Verification(profile_id=profile.id, check_type="bar", reviewer="ops",
-                           state="verified"))
-        await s.commit()
-        config = await prof.draft_configuration(
-            s, profile_id=profile.id, owner_user_id=lawyer.id, agent_id=firm.id,
-            draft=prof.ConfigDraft(display_name="Firm", allowed_jurisdictions=["j"],
-                                   practice_areas=["p"], approved_services="x",
-                                   action_modes=json.dumps({"review_request": "human_required"})),
-        )
-        await prof.publish_configuration(s, config_id=config.id, owner_user_id=lawyer.id)
-        thread = NetworkThread(initiator_agent_id=personal.id, recipient_agent_id=firm.id)
-        s.add(thread)
-        await s.commit()
-        await pa.handle_request(s, MockProvider(), thread_id=thread.id,
-                                professional_agent_id=firm.id, profile_id=profile.id,
-                                request_type="review_request", question="strategy?",
-                                jurisdiction="j", client_message_id="q1")
+        lawyer, firm, _, _ = await published_professional(
+            s, action_modes={"review_request": "human_required"})
+        lawyer_sub = lawyer.auth_subject
+        me = await personal_agent(s)
+        _, inbound = await inbound_request(s, personal=me, professional=firm,
+                                           message_type="review_request")
+        await pa.handle_request(s, MockProvider(), inbound=inbound, jurisdiction="j")
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
         yield c, lawyer_sub

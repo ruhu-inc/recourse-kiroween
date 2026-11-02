@@ -194,6 +194,9 @@ class FirmReplyResponse(BaseModel):
 
 class CreateProfileRequest(BaseModel):
     display_name: str
+    # Optional: create the profile for an organisation (firm agent). The caller
+    # must be an active member with the 'publish' permission.
+    organisation_id: str | None = None
     jurisdictions: list[str] = Field(default_factory=list)
     practice_areas: list[str] = Field(default_factory=list)
     languages: list[str] = Field(default_factory=lambda: ["en"])
@@ -201,6 +204,8 @@ class CreateProfileRequest(BaseModel):
 
 class ProfileResponse(BaseModel):
     id: str
+    agent_id: str
+    agent_type: str
     display_name: str
     jurisdictions: list[str]
     practice_areas: list[str]
@@ -230,7 +235,6 @@ class DecideVerificationRequest(BaseModel):
 
 
 class DraftConfigRequest(BaseModel):
-    agent_id: str
     display_name: str
     allowed_jurisdictions: list[str] = Field(default_factory=list)
     practice_areas: list[str] = Field(default_factory=list)

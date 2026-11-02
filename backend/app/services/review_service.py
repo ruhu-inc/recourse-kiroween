@@ -1,24 +1,28 @@
 """Human review and takeover (R14).
 
-A professional reviews a held substantive response. Approval:
-- binds to the EXACT content hash; if the reviewer edits the text, the hash
-  changes and the prior review is invalidated (a new review is required),
-- sends the approved content as a message attributed 'human_reviewed' with the
-  reviewing professional recorded,
-- is authorised only for the professional who owns the reviewing agent.
-
-Silence/timeout never approves. Rejection sends nothing.
+Approval is bound to the exact review record:
+- delivery goes to the review's own thread, in reply to its originating message
+  (never "the first thread between these agents");
+- the originating request must be unchanged (payload hash) and the configuration
+  it was prepared under must still be the published one; otherwise the review is
+  invalidated;
+- the approved text must match the reviewed content hash; edits invalidate;
+- only a user who may act for the reviewing agent with the 'review' permission
+  may decide. Silence or timeout never approves.
 """
 from __future__ import annotations
 
 import hashlib
+import json
 from dataclasses import dataclass
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.identity import AgentIdentity
-from app.models.network import HumanReview, NetworkThread
+from app.models.network import AgentMessage, HumanReview, NetworkThread
+from app.models.professional import AgentConfiguration
 from app.services import inbox as inbox_svc
+from app.services.authority import PERM_REVIEW, can_act_for_agent
 
 APPROVED = "approved"
 REJECTED = "rejected"
@@ -27,7 +31,7 @@ PENDING = "pending"
 
 
 class ReviewAuthorityError(RuntimeError):
-    """Actor is not the professional who owns the reviewing agent."""
+    """Actor may not decide this review."""
 
 
 class ReviewStateError(RuntimeError):
@@ -48,42 +52,55 @@ async def _authorised_review(
     if review is None:
         raise ReviewAuthorityError("review not accessible")
     agent = await session.get(AgentIdentity, review.reviewer_agent_id)
-    if agent is None or agent.owner_user_id != reviewer_user_id:
-        raise ReviewAuthorityError("not the reviewing professional")
+    if agent is None or not await can_act_for_agent(
+        session, reviewer_user_id, agent, PERM_REVIEW
+    ):
+        raise ReviewAuthorityError("not authorised to review for this agent")
     return review
+
+
+async def _invalidate(session: AsyncSession, review: HumanReview, reason: str) -> None:
+    review.state = INVALIDATED
+    await session.commit()
+    raise ReviewStateError(f"review invalidated: {reason}")
 
 
 async def approve(
     session: AsyncSession, *, review_id: str, reviewer_user_id: str,
     approved_content: str,
 ) -> ReviewOutcome:
-    """Approve the exact reviewed content and send it as human_reviewed.
-
-    The caller passes the content they are approving. If it does not match the
-    draft's content hash (i.e. it was edited), the review is invalidated and a
-    new review is required — approval never applies to unseen text (R14).
-    """
     review = await _authorised_review(session, review_id, reviewer_user_id)
     if review.state != PENDING:
         raise ReviewStateError(f"review is {review.state}, not pending")
 
     if hashlib.sha256(approved_content.encode()).hexdigest() != review.content_hash:
-        # Edited text invalidates the review; a fresh review must be created.
-        review.state = INVALIDATED
-        await session.commit()
-        raise ReviewStateError("content edited; review invalidated, create a new review")
+        await _invalidate(session, review, "content edited; create a new review")
 
-    thread = await _thread_for(session, review)
+    thread = await session.get(NetworkThread, review.thread_id)
+    origin = await session.get(AgentMessage, review.originating_message_id)
+    if (
+        thread is None or origin is None or origin.thread_id != thread.id
+        or thread.recipient_agent_id != review.reviewer_agent_id
+        or thread.initiator_agent_id != review.recipient_agent_id
+    ):
+        await _invalidate(session, review, "originating thread or request is missing")
+    if origin.payload_hash != review.originating_payload_hash:
+        await _invalidate(session, review, "originating request changed")
+    config = await session.get(AgentConfiguration, review.configuration_id)
+    if config is None or config.status != "published":
+        await _invalidate(session, review, "configuration is no longer published")
+
     msg = await inbox_svc.send_message(
         session, authenticated_agent_id=review.reviewer_agent_id,
         msg=inbox_svc.OutboundMessage(
             thread_id=thread.id, client_message_id=f"reviewed_{review.id}",
-            recipient_agent_id=review.recipient_agent_id,
+            recipient_agent_id=thread.initiator_agent_id,
             message_type="result", purpose="lawyer-reviewed response",
-            payload=f'{{"text": {_json_str(approved_content)}}}',
+            payload=json.dumps({"text": approved_content}),
+            in_reply_to=origin.id,
         ),
     )
-    msg.provenance = "human_reviewed"  # attributed to the reviewing professional
+    msg.provenance = "human_reviewed"
     review.state = APPROVED
     review.decided_by_user_id = reviewer_user_id
     review.sent_message_id = msg.id
@@ -100,31 +117,4 @@ async def reject(
     review.state = REJECTED
     review.decided_by_user_id = reviewer_user_id
     await session.commit()
-    return ReviewOutcome(review.id, REJECTED, None)  # nothing sent
-
-
-async def _thread_for(session: AsyncSession, review: HumanReview) -> NetworkThread:
-    # Find the thread between the reviewing agent and the recipient.
-    from sqlalchemy import or_, select
-
-    thread = (
-        await session.execute(
-            select(NetworkThread).where(
-                or_(
-                    (NetworkThread.initiator_agent_id == review.recipient_agent_id)
-                    & (NetworkThread.recipient_agent_id == review.reviewer_agent_id),
-                    (NetworkThread.initiator_agent_id == review.reviewer_agent_id)
-                    & (NetworkThread.recipient_agent_id == review.recipient_agent_id),
-                )
-            )
-        )
-    ).scalars().first()
-    if thread is None:
-        raise ReviewStateError("no thread for this review")
-    return thread
-
-
-def _json_str(s: str) -> str:
-    import json
-
-    return json.dumps(s)
+    return ReviewOutcome(review.id, REJECTED, None)

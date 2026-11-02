@@ -18,9 +18,9 @@ from app.api.schemas import (
 from app.core.auth import Principal, get_principal
 from app.core.problem import Problem, not_found
 from app.db.session import get_session
-from app.models.identity import AgentIdentity
 from app.models.network import HumanReview
 from app.services import review_service as rv
+from app.services.authority import PERM_REVIEW, agents_user_can_act_for
 
 router = APIRouter(prefix="/v1", tags=["reviews"])
 
@@ -31,11 +31,7 @@ async def review_inbox(
     session: AsyncSession = Depends(get_session),
 ) -> ReviewInboxResponse:
     # Reviews whose reviewing agent is owned by this professional, still pending.
-    owned_agents = (
-        await session.execute(
-            select(AgentIdentity.id).where(AgentIdentity.owner_user_id == principal.user_id)
-        )
-    ).scalars().all()
+    owned_agents = await agents_user_can_act_for(session, principal.user_id, PERM_REVIEW)
     if not owned_agents:
         return ReviewInboxResponse(reviews=[])
     rows = (

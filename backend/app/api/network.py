@@ -89,15 +89,22 @@ async def agent_registry(
             .where(AgentConfiguration.status == "published")
         )
     ).all()
-    agents = [
-        RegistryAgent(
+    from app.services import professional_service as prof_svc
+
+    agents = []
+    for cfg, profile in rows:
+        agent = await session.get(AgentIdentity, cfg.agent_id)
+        # Discovery lists only professional agents with CURRENT verification.
+        if agent is None or agent.agent_type not in ("lawyer", "firm"):
+            continue
+        if not await prof_svc.is_verified(session, profile.id):
+            continue
+        agents.append(RegistryAgent(
             agent_id=cfg.agent_id, display_name=cfg.display_name, profile_id=cfg.profile_id,
             jurisdictions=[j for j in cfg.allowed_jurisdictions.split(",") if j],
             practice_areas=[p for p in cfg.practice_areas.split(",") if p],
             verified=True,
-        )
-        for cfg, _profile in rows
-    ]
+        ))
     return AgentRegistryResponse(agents=agents)
 
 

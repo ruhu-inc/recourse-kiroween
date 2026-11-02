@@ -78,3 +78,74 @@ async def grant_test_mandate(
     session.add(mandate)
     await session.commit()
     return inquiry, mandate
+
+
+async def published_professional(session, *, action_modes, jurisdictions=("j",),
+                                 agent_type="firm"):
+    """A lawyer user owning a verified profile and a professional agent with a
+    PUBLISHED configuration. Returns (lawyer_user, agent, profile, config)."""
+    import json as _json
+    import uuid as _uuid
+
+    from app.models.identity import AgentIdentity, User
+    from app.models.professional import Verification
+    from app.services import professional_service as prof
+
+    lawyer = User(auth_subject="lawyer_" + _uuid.uuid4().hex, display_name="Lawyer")
+    session.add(lawyer)
+    await session.flush()
+    agent = AgentIdentity(agent_type=agent_type, owner_user_id=lawyer.id, display_name="Firm")
+    session.add(agent)
+    await session.flush()
+    profile = await prof.create_profile(
+        session, owner_user_id=lawyer.id, display_name="Firm",
+        jurisdictions=list(jurisdictions), practice_areas=["p"], languages=["en"],
+        agent_id=agent.id,
+    )
+    session.add(Verification(profile_id=profile.id, check_type="bar", reviewer="ops",
+                             state="verified"))
+    await session.commit()
+    config = await prof.draft_configuration(
+        session, profile_id=profile.id, owner_user_id=lawyer.id, agent_id=agent.id,
+        draft=prof.ConfigDraft(
+            display_name="Firm", allowed_jurisdictions=list(jurisdictions),
+            practice_areas=["p"], approved_services="Contract review",
+            action_modes=_json.dumps(action_modes),
+        ),
+    )
+    await prof.publish_configuration(session, config_id=config.id, owner_user_id=lawyer.id)
+    return lawyer, agent, profile, config
+
+
+async def personal_agent(session):
+    import uuid as _uuid
+
+    from app.models.identity import AgentIdentity, User
+
+    user = User(auth_subject="user_" + _uuid.uuid4().hex, display_name="User")
+    session.add(user)
+    await session.flush()
+    agent = AgentIdentity(agent_type="personal", owner_user_id=user.id, display_name="PA")
+    session.add(agent)
+    await session.commit()
+    return agent
+
+
+async def inbound_request(session, *, personal, professional, message_type="service_query",
+                          question="Do you handle this?", cid="q1"):
+    """Open a thread and send a real mandated request. Returns (thread, message)."""
+    from app.models.network import NetworkThread
+    from app.services.inbox import OutboundMessage, send_message
+
+    _, mandate = await grant_test_mandate(session, personal_agent=personal,
+                                          recipients=[professional],
+                                          message_types=(message_type,))
+    thread = NetworkThread(initiator_agent_id=personal.id, recipient_agent_id=professional.id)
+    session.add(thread)
+    await session.commit()
+    msg = await send_message(session, authenticated_agent_id=personal.id, msg=OutboundMessage(
+        thread_id=thread.id, client_message_id=cid, recipient_agent_id=professional.id,
+        message_type=message_type, purpose=message_type, payload=question,
+        mandate_id=mandate.id,
+    ))
+    return thread, msg
