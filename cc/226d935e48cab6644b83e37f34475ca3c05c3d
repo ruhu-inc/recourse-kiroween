@@ -1,0 +1,99 @@
+KIRO_USAGE.md
+  s_10940851014ee9::t_acdc88e87c52ee 126
+backend/app/api/professional.py
+  s_257fd3892693ea::t_84c603ac33f1fc 8-9,15,20,28-32,58-67,177-195,209-210
+backend/app/api/schemas.py
+  s_95cddd41d030d5::t_7a95d1882e3485 258,314-336
+backend/app/models/__init__.py
+  s_95cddd41d030d5::t_b52679659e2f93 13-18,26
+backend/app/models/professional.py
+  s_95cddd41d030d5::t_148e37b3411b82 16,40,61,84-85,88-91,96-127
+backend/app/services/professional_agent.py
+  s_d665c62e07d76f::t_9904e8ce260f8f 1,4-16,26,33,53-54,58-109,120-123,138,140-142,145-165,172,179,194-197
+backend/app/services/professional_service.py
+  s_8b98d3b3e22c20::t_0872acf357d54d 1,7-10,13-17,21-22,29-35,51-56,72-94,214-217,241,247-413,417,419-421,437-444
+backend/app/services/release_gate.py
+  s_95cddd41d030d5::t_ac0453996a4372 1-275
+backend/tests/conftest.py
+  s_257fd3892693ea::t_30d137d5df4051 94,124,127-129,149-156,165-166,169,175-185
+backend/tests/test_api_network_e2e.py
+  s_257fd3892693ea::t_98edf089d8c67b 33-35,67-71,107-108
+backend/tests/test_api_professional.py
+  s_257fd3892693ea::t_1fd53c58369a17 97-100,105-144
+backend/tests/test_m2_network_proof.py
+  s_d665c62e07d76f::t_83aa9a5c64dcc5 33,68-70
+backend/tests/test_network_dispatch.py
+  s_d665c62e07d76f::t_0884698adaa524 16,20
+backend/tests/test_processor.py
+  s_49ba057c5af1a1::t_7f7f9debf09781 29-30,33,79
+backend/tests/test_professional_agent.py
+  s_d665c62e07d76f::t_11af11380f30ec 1-9,25,29-30,39-48,63,67,73-167,170,182,188-191
+backend/tests/test_professional_service.py
+  s_257fd3892693ea::t_241cbe143a1610 82,84,97,101,117,214-260
+frontend/src/components/ProfessionalConsole.tsx
+  s_380cb9615e2f7d::t_df019e01b52d58 2-8,16,63,75-86,90-91,158-164
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cc226d935e48cab6644b83e37f34475ca3c05c3d",
+  "prompts": {},
+  "sessions": {
+    "s_10940851014ee9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ad87fd54-6367-4b01-962c-8e03a0b3148c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    },
+    "s_257fd3892693ea": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "52cd4db0-c150-4768-93bb-c690d3d69d5c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    },
+    "s_380cb9615e2f7d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c65efee5-177f-4745-a05d-eaa2eaf931a3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    },
+    "s_49ba057c5af1a1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f072ad02-35ad-4a33-a46f-bafdd099ecef",
+        "model": "unknown"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    },
+    "s_8b98d3b3e22c20": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "aa94af6b-69da-49e5-b474-0aca5560f5d8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    },
+    "s_95cddd41d030d5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f2dca1e3-9970-4ade-96df-5504616ffd54",
+        "model": "unknown"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    },
+    "s_d665c62e07d76f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2779b40f-8b10-4bf7-ad8d-bcd2b0b52069",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
