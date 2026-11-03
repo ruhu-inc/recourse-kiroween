@@ -13,11 +13,11 @@ from tests.conftest import (
 pytestmark = requires_pg
 
 
-async def test_inbound_service_query_answered_automatically(session):
+async def test_inbound_service_query_answered_automatically(session, enable_autonomous_release):
     _, firm, _, _ = await published_professional(
         session, action_modes={"service_query": "automatic"})
     me = await personal_agent(session)
-    _, msg = await inbound_request(session, personal=me, professional=firm)
+    _, msg = await inbound_request(session, personal=me, professional=firm, category="p")
     reply = await nd.dispatch_inbound(session, MockProvider(), message=msg, jurisdiction="j")
     assert reply.outcome == "answered"
 

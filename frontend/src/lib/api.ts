@@ -90,6 +90,25 @@ export interface AgentConfig {
   display_name: string;
   approved_services: string;
   action_modes: string;
+  content_hash?: string;
+}
+
+export interface SimulationScenario {
+  name: string;
+  expected: string;
+  observed: string;
+  ok: boolean;
+  failed_checks: string[];
+}
+
+export interface CoverageRecord {
+  id: string;
+  config_id: string;
+  config_hash: string;
+  result: string; // passed | failed
+  scenarios_total: number;
+  scenarios_passed: number;
+  scenarios: SimulationScenario[];
 }
 export interface RegistryAgent {
   agent_id: string;
@@ -231,6 +250,8 @@ export const api = {
       action_modes: string;
     }
   ) => req<AgentConfig>("POST", `/v1/agents/${profileId}/versions`, body),
+  simulateConfig: (configId: string) =>
+    req<CoverageRecord>("POST", `/v1/agents/configs/${configId}/simulate`),
   publishConfig: (configId: string) =>
     req<AgentConfig>("POST", `/v1/agents/configs/${configId}/publish`),
   reviewInbox: () =>

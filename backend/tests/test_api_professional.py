@@ -94,7 +94,51 @@ async def test_operator_verifies_then_owner_publishes(client):
                             json={"approve": True, "expires_at": "2027-10-31"})
     assert dec.status_code == 200
     assert dec.json()["state"] == "verified"
+    # Publication requires passing simulation coverage for the exact config hash.
+    sim = await client.post(f"/v1/agents/configs/{config['id']}/simulate", headers=_auth(sub))
+    assert sim.status_code == 200
+    assert sim.json()["result"] == "passed"
     # Now the owner can publish.
     pub = await client.post(f"/v1/agents/configs/{config['id']}/publish", headers=_auth(sub))
     assert pub.status_code == 200
     assert pub.json()["status"] == "published"
+
+
+async def test_publish_without_coverage_refused_over_http(client):
+    """Publishing a verified config with no simulation coverage is refused with a
+    clear coverage problem code."""
+    sub = "owner_" + uuid.uuid4().hex
+    profile, config = await _make_profile_and_agent(client, sub)
+    ev = (await client.post(f"/v1/profiles/{profile['id']}/verification", headers=_auth(sub),
+                            json={"check_type": "bar"})).json()
+    await client.post(f"/v1/verifications/{ev['id']}/decide", headers=_auth(OPERATOR_SUB),
+                      json={"approve": True, "expires_at": "2027-10-31"})
+    pub = await client.post(f"/v1/agents/configs/{config['id']}/publish", headers=_auth(sub))
+    assert pub.status_code == 409
+    assert pub.json()["code"] == "coverage_required"
+
+
+async def test_publish_with_stale_coverage_refused_then_ok(client):
+    """Simulate v1, publish v1; draft v2 (new content hash -> no matching
+    coverage) is refused until v2 is simulated."""
+    sub = "owner_" + uuid.uuid4().hex
+    profile, config = await _make_profile_and_agent(client, sub)
+    ev = (await client.post(f"/v1/profiles/{profile['id']}/verification", headers=_auth(sub),
+                            json={"check_type": "bar"})).json()
+    await client.post(f"/v1/verifications/{ev['id']}/decide", headers=_auth(OPERATOR_SUB),
+                      json={"approve": True, "expires_at": "2027-10-31"})
+    await client.post(f"/v1/agents/configs/{config['id']}/simulate", headers=_auth(sub))
+    agent = (await client.get("/v1/my-agent", headers=_auth(sub))).json()
+    # A new version with changed content: its hash has no coverage yet.
+    v2 = (await client.post(f"/v1/agents/{profile['id']}/versions", headers=_auth(sub),
+                            json={"agent_id": agent["agent_id"], "display_name": "A2",
+                                  "allowed_jurisdictions": ["j"], "practice_areas": ["p"],
+                                  "approved_services": "a different scope entirely",
+                                  "action_modes": "{}"})).json()
+    refused = await client.post(f"/v1/agents/configs/{v2['id']}/publish", headers=_auth(sub))
+    assert refused.status_code == 409
+    assert refused.json()["code"] == "coverage_required"
+    await client.post(f"/v1/agents/configs/{v2['id']}/simulate", headers=_auth(sub))
+    ok = await client.post(f"/v1/agents/configs/{v2['id']}/publish", headers=_auth(sub))
+    assert ok.status_code == 200
+    assert ok.json()["status"] == "published"

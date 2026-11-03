@@ -255,6 +255,7 @@ class ConfigResponse(BaseModel):
     display_name: str
     approved_services: str
     action_modes: str
+    content_hash: str = ""
 
 
 # --- Review inbox / decision schemas ----------------------------------------
@@ -310,3 +311,26 @@ class JobStatusView(BaseModel):
     outcome: str | None          # answered | review_opened | declined | failed
     reply_message_id: str | None
     review_opened: bool
+
+
+# --- Simulation / coverage schemas ------------------------------------------
+class SimulationScenarioResult(BaseModel):
+    name: str
+    expected: str
+    observed: str
+    ok: bool
+    failed_checks: list[str] = Field(default_factory=list)
+
+
+class CoverageRecordResponse(BaseModel):
+    """Action-free simulation/coverage evidence for a configuration version.
+    Bound to the exact config content hash; publication requires a passing
+    record whose hash matches the version being published."""
+
+    id: str
+    config_id: str
+    config_hash: str
+    result: str
+    scenarios_total: int
+    scenarios_passed: int
+    scenarios: list[SimulationScenarioResult] = Field(default_factory=list)

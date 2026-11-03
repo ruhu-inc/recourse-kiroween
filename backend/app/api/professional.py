@@ -5,15 +5,19 @@ enforces the real rules in professional_service (authorised owner + verification
 """
 from __future__ import annotations
 
+import json as _json
+
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.schemas import (
     ConfigResponse,
+    CoverageRecordResponse,
     CreateProfileRequest,
     DecideVerificationRequest,
     DraftConfigRequest,
     ProfileResponse,
+    SimulationScenarioResult,
     SubmitVerificationEvidenceRequest,
     VerificationRecordResponse,
 )
@@ -21,7 +25,11 @@ from app.core.auth import Principal, get_principal
 from app.core.problem import Problem, not_found
 from app.db.session import get_session
 from app.models.identity import AgentIdentity
-from app.models.professional import AgentConfiguration, LawyerProfile
+from app.models.professional import (
+    AgentConfiguration,
+    AgentCoverageRecord,
+    LawyerProfile,
+)
 from app.services import professional_service as svc
 
 router = APIRouter(prefix="/v1", tags=["professional"])
@@ -47,6 +55,16 @@ def _config_response(c: AgentConfiguration) -> ConfigResponse:
         id=c.id, profile_id=c.profile_id, agent_id=c.agent_id, version=c.version,
         status=c.status, display_name=c.display_name,
         approved_services=c.approved_services, action_modes=c.action_modes,
+        content_hash=c.content_hash,
+    )
+
+
+def _coverage_response(r: AgentCoverageRecord) -> CoverageRecordResponse:
+    detail = _json.loads(r.detail or "[]")
+    return CoverageRecordResponse(
+        id=r.id, config_id=r.config_id, config_hash=r.config_hash, result=r.result,
+        scenarios_total=r.scenarios_total, scenarios_passed=r.scenarios_passed,
+        scenarios=[SimulationScenarioResult(**d) for d in detail],
     )
 
 
@@ -156,6 +174,25 @@ async def draft_config(
     return _config_response(config)
 
 
+@router.post("/agents/configs/{config_id}/simulate", response_model=CoverageRecordResponse)
+async def simulate_config(
+    config_id: str,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> CoverageRecordResponse:
+    """Run an action-free dry-run simulation of the release gate for this config
+    version and persist coverage evidence bound to its content hash (docs/11
+    section 5). No message is sent and no state is touched; this is the evidence
+    publication requires. Any config change moves the hash and invalidates it."""
+    try:
+        record = await svc.simulate_configuration(
+            session, config_id=config_id, owner_user_id=principal.user_id
+        )
+    except svc.OwnershipError as exc:
+        raise not_found() from exc
+    return _coverage_response(record)
+
+
 @router.post("/agents/configs/{config_id}/publish", response_model=ConfigResponse)
 async def publish_config(
     config_id: str,
@@ -169,5 +206,6 @@ async def publish_config(
     except svc.OwnershipError as exc:
         raise not_found() from exc
     except svc.PublicationError as exc:
-        raise Problem(409, "publication_blocked", str(exc)) from exc
+        code = "coverage_required" if "coverage" in str(exc) else "publication_blocked"
+        raise Problem(409, code, str(exc)) from exc
     return _config_response(config)

@@ -13,6 +13,7 @@ from app.models.base import Base, IdMixin, RevisionMixin, TimestampMixin
 
 class LawyerProfile(Base, IdMixin, TimestampMixin, RevisionMixin):
     """Public professional identity (R04)."""
+
     __tablename__ = "lawyer_profiles"
 
     owner_user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True, nullable=False)
@@ -36,6 +37,7 @@ class LawyerProfile(Base, IdMixin, TimestampMixin, RevisionMixin):
 class Verification(Base, IdMixin, TimestampMixin):
     """Auditable verification record (R04). A profile is 'verified' only while an
     active, unexpired verification exists."""
+
     __tablename__ = "verifications"
 
     profile_id: Mapped[str] = mapped_column(ForeignKey("lawyer_profiles.id"), nullable=False)
@@ -56,6 +58,7 @@ class AgentConfiguration(Base, IdMixin, TimestampMixin):
     draft | preview | awaiting_verification | published | paused | suspended | revoked.
     A published row is never mutated.
     """
+
     __tablename__ = "agent_configurations"
     __table_args__ = (
         UniqueConstraint("profile_id", "version", name="uq_profile_config_version"),
@@ -67,7 +70,6 @@ class AgentConfiguration(Base, IdMixin, TimestampMixin):
     agent_id: Mapped[str] = mapped_column(ForeignKey("agent_identities.id"), nullable=False)
     version: Mapped[int] = mapped_column(Integer, nullable=False)
     status: Mapped[str] = mapped_column(String(32), default="draft", nullable=False)
-
     display_name: Mapped[str] = mapped_column(String(255), nullable=False)
     # Approved service scope the agent may speak to.
     allowed_jurisdictions: Mapped[str] = mapped_column(Text, default="", nullable=False)
@@ -79,9 +81,47 @@ class AgentConfiguration(Base, IdMixin, TimestampMixin):
     # Delegation policy: per-capability action mode
     # (automatic | prepare_only | human_required | prohibited). JSON object.
     action_modes: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
+    # Structured escalation triggers (JSON array of {type, ...}); evaluated in
+    # application code, never interpreted free-text by the model.
     escalation_triggers: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
     availability_message: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    # Content hash over the substantive fields (docs/09 section 3: policy hash).
+    # Binds simulation/coverage evidence to the exact configuration content; a
+    # config change produces a new hash and invalidates prior coverage.
+    content_hash: Mapped[str] = mapped_column(String(64), default="", nullable=False)
     # The authorised professional who published this exact version (set on publish).
     published_by_user_id: Mapped[str | None] = mapped_column(
         ForeignKey("users.id"), nullable=True
+    )
+
+
+class AgentCoverageRecord(Base, IdMixin, TimestampMixin):
+    """Builder/simulation coverage evidence (R26, docs/11 section 5).
+
+    Produced by a real, action-free dry-run simulation that runs the SAME
+    release-gate code as runtime. Bound to the exact configuration content hash:
+    any config change produces a new hash, so prior coverage no longer matches
+    and publication is refused until re-simulated. Publishing requires a passing
+    coverage record for the exact `config_hash` of the version being published.
+    """
+
+    __tablename__ = "agent_coverage_records"
+    __table_args__ = (
+        UniqueConstraint("config_id", "config_hash", name="uq_coverage_config_hash"),
+    )
+
+    config_id: Mapped[str] = mapped_column(
+        ForeignKey("agent_configurations.id"), index=True, nullable=False
+    )
+    # The config content hash this evidence attests. Must match the config's
+    # current content_hash at publish time.
+    config_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    # passed | failed
+    result: Mapped[str] = mapped_column(String(16), default="failed", nullable=False)
+    scenarios_total: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    scenarios_passed: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    # JSON: per-scenario expected/observed gate decisions (the coverage matrix).
+    detail: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    simulated_by_user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id"), nullable=False
     )

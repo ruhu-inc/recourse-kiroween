@@ -1,5 +1,11 @@
 import { useEffect, useState } from "react";
-import { api, type AgentConfig, type Profile, type ReviewItem } from "../lib/api";
+import {
+  api,
+  type AgentConfig,
+  type CoverageRecord,
+  type Profile,
+  type ReviewItem,
+} from "../lib/api";
 
 // The professional side: create a profile, verify, configure and publish an
 // agent, and work a review inbox. Everything drives the real endpoints — a
@@ -7,6 +13,7 @@ import { api, type AgentConfig, type Profile, type ReviewItem } from "../lib/api
 export function ProfessionalConsole() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [config, setConfig] = useState<AgentConfig | null>(null);
+  const [coverage, setCoverage] = useState<CoverageRecord | null>(null);
   const [reviews, setReviews] = useState<ReviewItem[]>([]);
   const [services, setServices] = useState("Contract review and initial consultation");
   const [error, setError] = useState<string | null>(null);
@@ -53,6 +60,7 @@ export function ProfessionalConsole() {
   async function configureAndPublish() {
     if (!profile) return;
     setError(null);
+    setCoverage(null);
     try {
       const c = await api.draftConfig(profile.id, {
         display_name: profile.display_name + " Assistant",
@@ -64,9 +72,23 @@ export function ProfessionalConsole() {
           review_request: "human_required",
         }),
       });
+      // Publication requires coverage evidence for this exact configuration.
+      // Run the action-free simulation first (it runs the real release gate in
+      // dry-run), then publish. A config change invalidates prior coverage, so
+      // we always simulate the version we are about to publish.
+      const cov = await api.simulateConfig(c.id);
+      setCoverage(cov);
+      if (cov.result !== "passed") {
+        setError(
+          `Simulation did not pass (${cov.scenarios_passed}/${cov.scenarios_total} scenarios). Resolve the gaps before publishing.`
+        );
+        return;
+      }
       const published = await api.publishConfig(c.id);
       setConfig(published);
     } catch (e) {
+      // The backend refuses publication without matching coverage (code
+      // coverage_required) and surfaces the reason in the problem message.
       setError(String(e));
     }
   }
@@ -131,6 +153,13 @@ export function ProfessionalConsole() {
           <p className="muted small">
             Publication is available after a platform operator verifies your
             profile. Owners cannot self-verify.
+          </p>
+        )}
+        {coverage && (
+          <p className="muted small">
+            Simulation {coverage.result} · {coverage.scenarios_passed}/
+            {coverage.scenarios_total} scenarios · config{" "}
+            {coverage.config_hash.slice(0, 8)}
           </p>
         )}
         {config && (

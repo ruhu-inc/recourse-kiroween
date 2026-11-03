@@ -30,6 +30,9 @@ OPERATOR = "operator_e2e"
 @pytest_asyncio.fixture
 async def client(session, monkeypatch):
     monkeypatch.setenv("OPERATOR_SUBJECTS", OPERATOR)
+    # Automatic release requires the activation flag (default OFF). The e2e path
+    # exercises a real published, flag-on, in-scope automatic answer.
+    monkeypatch.setenv("AUTONOMOUS_RELEASE_ENABLED", "true")
     get_settings.cache_clear()
     engine = create_async_engine(TEST_DB_URL)
     maker = async_sessionmaker(engine, expire_on_commit=False)
@@ -61,6 +64,11 @@ async def _console_publish(client, name: str, modes: str) -> dict:
     cfg = (await client.post(f"/v1/agents/{prof['id']}/versions", headers=_auth(sub), json={
         "display_name": name, "allowed_jurisdictions": ["lagos"], "practice_areas": ["contract"],
         "approved_services": "Contract review", "action_modes": modes})).json()
+    # The console runs an action-free simulation to produce coverage evidence for
+    # the exact configuration before publishing (docs/11 section 5).
+    sim = await client.post(f"/v1/agents/configs/{cfg['id']}/simulate", headers=_auth(sub))
+    assert sim.status_code == 200, sim.text
+    assert sim.json()["result"] == "passed", sim.text
     pub = await client.post(f"/v1/agents/configs/{cfg['id']}/publish", headers=_auth(sub))
     assert pub.status_code == 200, pub.text
     return {"sub": sub, "agent_id": prof["agent_id"]}
@@ -96,7 +104,8 @@ async def test_console_published_agents_complete_the_exchange(client):
                               headers=_auth(user), json={
             "thread_id": thread, "client_message_id": "q1",
             "recipient_agent_id": firm["agent_id"], "message_type": "service_query",
-            "purpose": "service query", "payload": "Do you handle contract reviews?",
+            "purpose": "service query",
+            "payload": '{"question": "Do you handle contract reviews?", "category": "contract"}',
             "mandate_id": mandate, "disclosed_fact_keys": ["topic", "jurisdiction"]})
         assert r.status_code == 202, r.text
         assert r.json()["state"] == "queued"

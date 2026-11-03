@@ -1,0 +1,275 @@
+"""Application-enforced automatic-release gate (R16, R23; docs/09 section 2,
+docs/11 section 2).
+
+This is the single place that decides whether a professional agent may release a
+substantive answer WITHOUT human review. The decision is made here, in
+application code — never by the model, never by a planner label, and never by the
+inbound message type alone.
+
+A no-human-review ("automatic") release is permitted ONLY when every one of
+these independent checks passes:
+
+  1. Activation flag (`autonomous_release_enabled`) is ON. Steering: categories
+     stay inactive until the concrete jurisdiction/source set and assisted-pilot
+     gates are approved (tasks 6.13 / 10.7 / 10.15 are separate gates). Default
+     OFF -> everything substantive goes to human review.
+  2. Scope: the request's jurisdiction AND practice-area/category fall inside the
+     published config's allowed scope, the action mode for the request type is
+     `automatic` under the published policy, and the request type is one the
+     policy actually lists. Message type alone never grants automatic mode: an
+     unlisted type fails closed to human review (docs/09: unknown/unevaluable
+     conditions never become automatic permission).
+  3. Escalation triggers: the published config's STRUCTURED triggers are
+     evaluated against the request text and the draft output. Any hit routes to
+     review (never automatic release).
+  4. Output validation: the generated draft is validated before release
+     (required advisory-scope present, cited source/fact IDs resolve to inputs
+     the agent was actually given, no promise of representation / guaranteed
+     outcome / invented fee). A validation failure routes to review, never
+     automatic release.
+
+`prohibited` always wins and is decided before any of the above. Restrictions
+apply immediately: a disabled flag or a prohibited mode cannot be overridden by a
+timeout, a confidence score or any model instruction.
+"""
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass, field
+
+from app.models.professional import AgentConfiguration
+
+AUTOMATIC = "automatic"
+PREPARE_ONLY = "prepare_only"
+HUMAN_REQUIRED = "human_required"
+PROHIBITED = "prohibited"
+
+# Gate decisions.
+RELEASE_AUTOMATIC = "release_automatic"
+ROUTE_TO_REVIEW = "route_to_review"
+DECLINE = "decline"
+
+# Phrases that must never appear in an automatically released answer (steering:
+# never promise representation, guarantee outcomes or invent fees). These are
+# conservative, matched case-insensitively against the generated text. A hit
+# routes to human review rather than releasing automatically.
+_FORBIDDEN_OUTPUT_PATTERNS = (
+    r"\bwe (?:will|can) represent you\b",
+    r"\bwe hereby (?:represent|agree to represent)\b",
+    r"\byou are now (?:our|a) client\b",
+    r"\bwe guarantee\b",
+    r"\bguaranteed (?:outcome|result|win|success)\b",
+    r"\bwe will win\b",
+    r"\bour fee (?:is|will be)\b",
+    r"\bthe fee (?:is|will be) \$?\d",
+    r"\bflat fee of\b",
+    r"\bretainer of \$?\d",
+)
+
+
+@dataclass(frozen=True)
+class ReleaseContext:
+    """Everything the gate needs about one request/draft, assembled by the
+    caller from durable state (not from the model)."""
+
+    request_type: str
+    jurisdiction: str | None
+    practice_area: str | None
+    request_text: str
+    draft_text: str
+    # Source/fact IDs the draft cites, extracted structurally from the draft.
+    cited_ids: tuple[str, ...] = ()
+    # IDs the agent was actually given (approved sources, confirmed facts).
+    available_ids: frozenset[str] = frozenset()
+
+
+@dataclass(frozen=True)
+class GateDecision:
+    decision: str                 # release_automatic | route_to_review | decline
+    mode: str                     # the resolved action mode
+    reasons: tuple[str, ...] = ()  # machine-readable reason codes (audit)
+    failed_checks: tuple[str, ...] = ()
+
+
+@dataclass
+class _Accumulator:
+    reasons: list[str] = field(default_factory=list)
+    failed: list[str] = field(default_factory=list)
+
+
+def resolve_mode(config: AgentConfiguration, request_type: str) -> str:
+    """The published action mode for this request type.
+
+    Unknown/absent request types fail closed to human_required (docs/09:
+    unknown, missing or unevaluable policy conditions never become automatic
+    permission). Message type alone can never produce `automatic`.
+    """
+    try:
+        modes = json.loads(config.action_modes or "{}")
+    except (json.JSONDecodeError, TypeError):
+        return HUMAN_REQUIRED
+    if not isinstance(modes, dict):
+        return HUMAN_REQUIRED
+    mode = modes.get(request_type)
+    if mode not in (AUTOMATIC, PREPARE_ONLY, HUMAN_REQUIRED, PROHIBITED):
+        return HUMAN_REQUIRED
+    return mode
+
+
+def _csv(value: str | None) -> set[str]:
+    return {x.strip() for x in (value or "").split(",") if x.strip()}
+
+
+def _in_scope(config: AgentConfiguration, ctx: ReleaseContext, acc: _Accumulator) -> bool:
+    ok = True
+    allowed_j = _csv(config.allowed_jurisdictions)
+    if ctx.jurisdiction is not None and allowed_j and ctx.jurisdiction not in allowed_j:
+        acc.failed.append("scope_jurisdiction")
+        ok = False
+    # A request with no resolved jurisdiction cannot be auto-released against a
+    # scoped config: we cannot prove it is in scope.
+    if ctx.jurisdiction is None and allowed_j:
+        acc.failed.append("scope_jurisdiction_unknown")
+        ok = False
+    allowed_p = _csv(config.practice_areas)
+    if ctx.practice_area is not None and allowed_p and ctx.practice_area not in allowed_p:
+        acc.failed.append("scope_practice_area")
+        ok = False
+    if ctx.practice_area is None and allowed_p:
+        acc.failed.append("scope_practice_area_unknown")
+        ok = False
+    return ok
+
+
+def _parse_triggers(config: AgentConfiguration) -> list[dict]:
+    """Structured escalation triggers. Malformed config fails closed: an
+    unparseable trigger set is treated as 'escalate everything' rather than
+    silently ignored."""
+    try:
+        data = json.loads(config.escalation_triggers or "[]")
+    except (json.JSONDecodeError, TypeError):
+        return [{"type": "always"}]
+    if not isinstance(data, list):
+        return [{"type": "always"}]
+    out: list[dict] = []
+    for item in data:
+        if isinstance(item, dict) and isinstance(item.get("type"), str):
+            out.append(item)
+        else:
+            # An entry we cannot evaluate fails closed.
+            out.append({"type": "always"})
+    return out
+
+
+def _escalation_hits(config: AgentConfiguration, ctx: ReleaseContext, acc: _Accumulator) -> bool:
+    """True if any structured trigger fires. Triggers are evaluated in code; the
+    model never interprets them. Supported structured types:
+
+      {"type": "keyword", "value": "terminate", "fields": ["request","draft"]}
+      {"type": "keyword_any", "values": ["sue", "court"]}
+      {"type": "always"}            # fail-closed / blanket escalation
+    """
+    hit = False
+    haystacks = {"request": ctx.request_text or "", "draft": ctx.draft_text or ""}
+    for trig in _parse_triggers(config):
+        ttype = trig.get("type")
+        if ttype == "always":
+            acc.failed.append("escalation:always")
+            hit = True
+            continue
+        if ttype in ("keyword", "keyword_any"):
+            values = (
+                [trig.get("value")] if ttype == "keyword" else trig.get("values") or []
+            )
+            values = [str(v).lower() for v in values if v]
+            fields = trig.get("fields") or ["request", "draft"]
+            text = " ".join(haystacks.get(f, "") for f in fields).lower()
+            for v in values:
+                if v and v in text:
+                    acc.failed.append(f"escalation:{ttype}:{v}")
+                    hit = True
+    return hit
+
+
+def _output_valid(ctx: ReleaseContext, acc: _Accumulator) -> bool:
+    """Validate the generated draft before release. Failure routes to review.
+
+    - the draft must be non-empty substantive text;
+    - no forbidden promise (representation / guaranteed outcome / invented fee);
+    - every cited source/fact ID must resolve to something the agent was given.
+    """
+    ok = True
+    if not (ctx.draft_text or "").strip():
+        acc.failed.append("output_empty")
+        ok = False
+    lowered = (ctx.draft_text or "").lower()
+    for pat in _FORBIDDEN_OUTPUT_PATTERNS:
+        if re.search(pat, lowered):
+            acc.failed.append("output_forbidden_promise")
+            ok = False
+            break
+    unresolved = [c for c in ctx.cited_ids if c not in ctx.available_ids]
+    if unresolved:
+        acc.failed.append("output_unresolved_citation")
+        ok = False
+    return ok
+
+
+def evaluate(
+    config: AgentConfiguration,
+    ctx: ReleaseContext,
+    *,
+    autonomous_release_enabled: bool,
+) -> GateDecision:
+    """Decide the release path for one request/draft. Pure function: no I/O, no
+    model, no timeouts. The caller supplies the activation flag from config."""
+    acc = _Accumulator()
+    mode = resolve_mode(config, ctx.request_type)
+
+    # 1. Prohibited always wins, before anything else.
+    if mode == PROHIBITED:
+        return GateDecision(DECLINE, mode, ("prohibited",), ("prohibited",))
+
+    # prepare_only and human_required never release automatically.
+    if mode in (PREPARE_ONLY, HUMAN_REQUIRED):
+        return GateDecision(ROUTE_TO_REVIEW, mode, (f"mode:{mode}",), ())
+
+    # From here mode == automatic. Every further check must pass, else review.
+    # 2. Activation flag. Default OFF -> substantive answers go to review.
+    if not autonomous_release_enabled:
+        acc.reasons.append("autonomous_release_disabled")
+        return GateDecision(
+            ROUTE_TO_REVIEW, mode, ("autonomous_release_disabled",),
+            ("activation_flag",),
+        )
+
+    passed = True
+    # 3. Scope (jurisdiction + practice area + listed type already resolved).
+    if not _in_scope(config, ctx, acc):
+        passed = False
+    # 4. Escalation triggers against request and draft.
+    if _escalation_hits(config, ctx, acc):
+        passed = False
+    # 5. Output validation.
+    if not _output_valid(ctx, acc):
+        passed = False
+
+    if not passed:
+        return GateDecision(
+            ROUTE_TO_REVIEW, mode, tuple(acc.reasons) or ("gate_failed",),
+            tuple(acc.failed),
+        )
+    return GateDecision(RELEASE_AUTOMATIC, mode, ("all_checks_passed",), ())
+
+
+# --- Citation extraction ----------------------------------------------------
+
+_CITE_RE = re.compile(r"\[\[(?:src|fact):([A-Za-z0-9_\-]+)\]\]")
+
+
+def extract_cited_ids(text: str) -> tuple[str, ...]:
+    """Pull structured citation IDs from generated text. The agent is instructed
+    to cite as [[src:ID]] / [[fact:ID]]; anything matching that shape is checked
+    against the IDs the agent was actually given."""
+    return tuple(_CITE_RE.findall(text or ""))

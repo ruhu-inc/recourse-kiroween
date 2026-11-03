@@ -26,9 +26,11 @@ pytestmark = requires_pg
 
 
 async def _send(session, me, firm, thread, mandate, cid="q1"):
+    import json as _json
+    payload = _json.dumps({"question": "Strategy?", "category": "p"})
     msg, created = await stage_message(session, authenticated_agent_id=me.id, msg=OutboundMessage(
         thread_id=thread.id, client_message_id=cid, recipient_agent_id=firm.id,
-        message_type="review_request", purpose="review request", payload="Strategy?",
+        message_type="review_request", purpose="review request", payload=payload,
         mandate_id=mandate.id,
     ))
     job = await processor.enqueue_for_message(session, msg, "j")
@@ -74,7 +76,7 @@ async def test_duplicate_send_processes_once(session):
     assert await _count(session, HumanReview) == 1
 
 
-async def test_worker_crash_then_takeover_without_duplicate(session):
+async def test_worker_crash_then_takeover_without_duplicate(session, enable_autonomous_release):
     me, firm, thread, mandate = await _setup(session, {"review_request": "automatic"})
     _, job, _ = await _send(session, me, firm, thread, mandate)
     crashed = await processor.claim_job(session, job.id)  # worker A claims, then dies

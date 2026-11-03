@@ -30,7 +30,7 @@ from tests.conftest import personal_agent, published_professional, requires_pg
 pytestmark = requires_pg
 
 
-async def test_m2_full_network_proof(session):
+async def test_m2_full_network_proof(session, enable_autonomous_release):
     me = await personal_agent(session)
     lawyer_a, firm_a, _, _ = await published_professional(
         session, action_modes={"service_query": "automatic"})
@@ -65,7 +65,9 @@ async def test_m2_full_network_proof(session):
         return await send_message(session, authenticated_agent_id=me.id, msg=OutboundMessage(
             thread_id=thread.id, client_message_id=cid, recipient_agent_id=firm.id,
             message_type="service_query", purpose="service query",
-            payload="Do you handle this issue here?", task_id=task.id,
+            payload=json.dumps({"question": "Do you handle this issue here?",
+                                "category": "p"}),
+            task_id=task.id,
             mandate_id=mandate.id, disclosed_fact_keys=("topic", "jurisdiction"),
         ))
 

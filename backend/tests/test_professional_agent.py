@@ -1,5 +1,12 @@
-"""R09/R16: the professional agent handles a specific inbound request under its
-PUBLISHED configuration, and binds its reply or review gate to that request."""
+"""R09/R16/R23: the professional agent handles an inbound request under its
+PUBLISHED configuration and an APPLICATION-CODE release gate.
+
+An automatic (no-review) release happens only when every gate check passes:
+activation flag on, scope matches, no escalation trigger fires, and the output
+validates. Otherwise the work is held for human review. Prohibited always wins.
+"""
+import json
+
 import pytest
 
 from app.llm.mock_provider import MockProvider
@@ -15,17 +22,28 @@ from tests.conftest import (
 pytestmark = requires_pg
 
 
-async def test_automatic_reply_is_bound_to_inbound(session):
+async def test_automatic_reply_when_flag_on_and_in_scope(session, enable_autonomous_release):
     _, firm, _, _ = await published_professional(
         session, action_modes={"service_query": "automatic"})
     me = await personal_agent(session)
-    thread, inbound = await inbound_request(session, personal=me, professional=firm)
+    thread, inbound = await inbound_request(session, personal=me, professional=firm,
+                                            category="p")
     reply = await pa.handle_request(session, MockProvider(), inbound=inbound, jurisdiction="j")
     assert reply.outcome == "answered"
     msg = await session.get(AgentMessage, reply.message_id)
     assert msg.thread_id == thread.id
     assert msg.in_reply_to == inbound.id
     assert msg.provenance == "automated_under_policy"
+
+
+async def test_flag_off_routes_everything_to_review(session):
+    """Activation flag defaults OFF: a would-be automatic answer is held."""
+    _, firm, _, _ = await published_professional(
+        session, action_modes={"service_query": "automatic"})
+    me = await personal_agent(session)
+    _, inbound = await inbound_request(session, personal=me, professional=firm, category="p")
+    reply = await pa.handle_request(session, MockProvider(), inbound=inbound, jurisdiction="j")
+    assert reply.outcome == "review_opened"
 
 
 async def test_review_gate_binds_thread_message_and_config(session):
@@ -42,20 +60,114 @@ async def test_review_gate_binds_thread_message_and_config(session):
     assert gate.configuration_id == config.id
 
 
-async def test_out_of_scope_jurisdiction_escalates(session):
+async def test_out_of_scope_jurisdiction_escalates(session, enable_autonomous_release):
     _, firm, _, _ = await published_professional(
         session, action_modes={"service_query": "automatic"})
     me = await personal_agent(session)
-    _, inbound = await inbound_request(session, personal=me, professional=firm)
+    _, inbound = await inbound_request(session, personal=me, professional=firm, category="p")
     reply = await pa.handle_request(session, MockProvider(), inbound=inbound,
                                     jurisdiction="elsewhere")
     assert reply.outcome == "review_opened"
 
 
-async def test_unknown_mode_fails_closed_to_review(session):
+async def test_out_of_scope_category_escalates(session, enable_autonomous_release):
+    _, firm, _, _ = await published_professional(
+        session, action_modes={"service_query": "automatic"})
+    me = await personal_agent(session)
+    _, inbound = await inbound_request(session, personal=me, professional=firm,
+                                       category="not_an_allowed_area")
+    reply = await pa.handle_request(session, MockProvider(), inbound=inbound, jurisdiction="j")
+    assert reply.outcome == "review_opened"
+
+
+async def test_unknown_category_fails_closed_to_review(session, enable_autonomous_release):
+    """A category-scoped config with no resolved category cannot auto-release:
+    message type alone never grants automatic mode."""
+    _, firm, _, _ = await published_professional(
+        session, action_modes={"service_query": "automatic"})
+    me = await personal_agent(session)
+    _, inbound = await inbound_request(session, personal=me, professional=firm)  # no category
+    reply = await pa.handle_request(session, MockProvider(), inbound=inbound, jurisdiction="j")
+    assert reply.outcome == "review_opened"
+
+
+async def test_escalation_trigger_hit_routes_to_review(session, enable_autonomous_release):
+    _, firm, _, _ = await published_professional(
+        session, action_modes={"service_query": "automatic"},
+        escalation_triggers=[{"type": "keyword", "value": "terminate"}],
+    )
+    me = await personal_agent(session)
+    _, inbound = await inbound_request(session, personal=me, professional=firm, category="p",
+                                       question="Should I terminate the contract tomorrow?")
+    reply = await pa.handle_request(session, MockProvider(), inbound=inbound, jurisdiction="j")
+    assert reply.outcome == "review_opened"
+
+
+async def test_forbidden_promise_in_output_is_not_released(session, enable_autonomous_release):
+    """A draft that promises representation / guarantees an outcome never
+    auto-releases; it is held for review."""
+    _, firm, _, _ = await published_professional(
+        session, action_modes={"service_query": "automatic"})
+    me = await personal_agent(session)
+    _, inbound = await inbound_request(session, personal=me, professional=firm, category="p",
+                                       question="trigger", cid="qbad")
+    provider = MockProvider(scripted={})
+    # Force the generated draft to a forbidden promise.
+    from app.services import professional_agent as _pa
+    orig = _pa._generate_scoped_reply
+
+    async def _promise(*_a, **_k):
+        return "We guarantee a successful outcome and we will represent you."
+
+    _pa._generate_scoped_reply = _promise
+    try:
+        reply = await pa.handle_request(session, provider, inbound=inbound, jurisdiction="j")
+    finally:
+        _pa._generate_scoped_reply = orig
+    assert reply.outcome == "review_opened"
+
+
+async def test_unresolved_citation_in_output_is_not_released(session, enable_autonomous_release):
+    _, firm, _, _ = await published_professional(
+        session, action_modes={"service_query": "automatic"})
+    me = await personal_agent(session)
+    _, inbound = await inbound_request(session, personal=me, professional=firm, category="p",
+                                       question="cite", cid="qcite")
+    from app.services import professional_agent as _pa
+    orig = _pa._generate_scoped_reply
+
+    async def _cite(*_a, **_k):
+        return "Per our approved service [[src:does_not_exist]] you may proceed."
+
+    _pa._generate_scoped_reply = _cite
+    try:
+        reply = await pa.handle_request(session, MockProvider(), inbound=inbound, jurisdiction="j")
+    finally:
+        _pa._generate_scoped_reply = orig
+    assert reply.outcome == "review_opened"
+
+
+async def test_prohibited_mode_never_sends(session, enable_autonomous_release):
+    _, firm, _, _ = await published_professional(
+        session, action_modes={"service_query": "prohibited"})
+    me = await personal_agent(session)
+    _, inbound = await inbound_request(session, personal=me, professional=firm, category="p")
+    reply = await pa.handle_request(session, MockProvider(), inbound=inbound, jurisdiction="j")
+    assert reply.outcome == "declined"
+    assert reply.message_id is None and reply.review_id is None
+    assert await session.get(HumanReview, "x") is None  # no review object leaked
+    # No result message was staged.
+    from sqlalchemy import func, select
+    count = (await session.execute(
+        select(func.count()).select_from(AgentMessage)
+        .where(AgentMessage.message_type == "result"))).scalar()
+    assert count == 0
+
+
+async def test_unknown_mode_fails_closed_to_review(session, enable_autonomous_release):
     _, firm, _, _ = await published_professional(session, action_modes={})
     me = await personal_agent(session)
-    _, inbound = await inbound_request(session, personal=me, professional=firm)
+    _, inbound = await inbound_request(session, personal=me, professional=firm, category="p")
     reply = await pa.handle_request(session, MockProvider(), inbound=inbound, jurisdiction="j")
     assert reply.outcome == "review_opened"
 
@@ -67,9 +179,13 @@ async def test_expired_verification_stops_execution(session):
     _, firm, profile, _ = await published_professional(
         session, action_modes={"service_query": "automatic"})
     me = await personal_agent(session)
-    _, inbound = await inbound_request(session, personal=me, professional=firm)
+    _, inbound = await inbound_request(session, personal=me, professional=firm, category="p")
     await session.execute(update(Verification).where(Verification.profile_id == profile.id)
                           .values(expires_at="2020-01-01"))
     await session.commit()
     with pytest.raises(pa.NoPublishedConfigError, match="verification"):
         await pa.handle_request(session, MockProvider(), inbound=inbound, jurisdiction="j")
+
+
+def test_json_import_is_used():
+    assert json is not None

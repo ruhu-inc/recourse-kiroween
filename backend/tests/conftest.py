@@ -91,7 +91,7 @@ async def grant_test_mandate(
 
 
 async def published_professional(session, *, action_modes, jurisdictions=("j",),
-                                 agent_type="firm"):
+                                 agent_type="firm", escalation_triggers=None):
     """A lawyer user owning a verified profile and a professional agent with a
     PUBLISHED configuration. Returns (lawyer_user, agent, profile, config)."""
     import json as _json
@@ -121,8 +121,12 @@ async def published_professional(session, *, action_modes, jurisdictions=("j",),
             display_name="Firm", allowed_jurisdictions=list(jurisdictions),
             practice_areas=["p"], approved_services="Contract review",
             action_modes=_json.dumps(action_modes),
+            escalation_triggers=_json.dumps(escalation_triggers or []),
         ),
     )
+    # Publication requires passing simulation/coverage evidence for the exact
+    # config content hash (docs/11 section 5). Produce it via the real dry-run.
+    await prof.simulate_configuration(session, config_id=config.id, owner_user_id=lawyer.id)
     await prof.publish_configuration(session, config_id=config.id, owner_user_id=lawyer.id)
     return lawyer, agent, profile, config
 
@@ -142,23 +146,41 @@ async def personal_agent(session):
 
 
 async def inbound_request(session, *, personal, professional, message_type="service_query",
-                          question="Do you handle this?", cid="q1"):
-    """Open a thread and send a real mandated request. Returns (thread, message)."""
+                          question="Do you handle this?", cid="q1", category=None):
+    """Open a thread and send a real mandated request. Returns (thread, message).
+
+    When `category` is given the payload is a JSON object carrying the question
+    and a practice-area/category hint (the gate uses the hint for scope; it never
+    infers eligibility from the message type alone)."""
+    import json as _json
+
     from app.models.network import NetworkThread
     from app.services.inbox import OutboundMessage, send_message
-
     _, mandate = await grant_test_mandate(session, personal_agent=personal,
                                           recipients=[professional],
                                           message_types=(message_type,))
     thread = NetworkThread(initiator_agent_id=personal.id, recipient_agent_id=professional.id)
     session.add(thread)
     await session.commit()
+    payload = (_json.dumps({"question": question, "category": category})
+               if category is not None else question)
     msg = await send_message(session, authenticated_agent_id=personal.id, msg=OutboundMessage(
         thread_id=thread.id, client_message_id=cid, recipient_agent_id=professional.id,
-        message_type=message_type, purpose=message_type, payload=question,
+        message_type=message_type, purpose=message_type, payload=payload,
         mandate_id=mandate.id,
     ))
     return thread, msg
+
+
+@pytest.fixture
+def enable_autonomous_release(monkeypatch):
+    """Turn the activation flag ON for one test (config/flag-driven, default OFF).
+    Never enabled globally or in production paths."""
+    from app.core.config import get_settings
+    monkeypatch.setenv("AUTONOMOUS_RELEASE_ENABLED", "true")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
 
 
 def auth_headers(sub: str, *, ttl_seconds: int = 600) -> dict[str, str]:
