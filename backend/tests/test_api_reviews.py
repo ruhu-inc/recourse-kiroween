@@ -1,7 +1,6 @@
 """HTTP tests for the review inbox and decisions (R14)."""
 import uuid
 
-import jwt
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -17,14 +16,13 @@ from tests.conftest import (
     published_professional,
     requires_pg,
 )
+from tests.conftest import (
+    auth_headers as _auth,
+)
 
 pytestmark = requires_pg
 
 
-def _auth(sub: str) -> dict[str, str]:
-    token = jwt.encode({"sub": sub}, "dev-secret-key-for-local-tests-only-32b",
-                       algorithm="HS256")
-    return {"Authorization": f"Bearer {token}"}
 
 
 @pytest_asyncio.fixture

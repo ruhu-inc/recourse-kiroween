@@ -33,8 +33,14 @@ class Settings(BaseSettings):
     # explicit allowlist of auth subjects. Operator authority is never
     # self-grantable; it is configured server-side only.
     operator_subjects: str = ""  # comma-separated auth subjects
+    # Clerk session-token verification (required for any deployed environment).
     clerk_jwks_url: str = ""
     clerk_issuer: str = ""
+    # Comma-separated allowed `azp` origins, e.g. https://app.example.com
+    clerk_authorized_parties: str = ""
+    # Automated tests ONLY: HS256 secret for signed test tokens. Refused in
+    # production; leave empty everywhere else so missing Clerk fails closed.
+    test_auth_secret: str = ""
 
     alvary_handoff_enabled: bool = False
     live_legal_corpus_enabled: bool = False

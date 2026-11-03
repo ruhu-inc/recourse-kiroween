@@ -8,7 +8,6 @@ published agents handle. This is the path the semantic review found untested.
 """
 import uuid
 
-import jwt
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -20,15 +19,12 @@ from app.llm.mock_provider import MockProvider
 from app.main import create_app
 from app.workers import processor
 from tests.conftest import TEST_DB_URL, requires_pg
+from tests.conftest import auth_headers as _auth
 
 pytestmark = requires_pg
 OPERATOR = "operator_e2e"
 
 
-def _auth(sub: str) -> dict[str, str]:
-    token = jwt.encode({"sub": sub}, "dev-secret-key-for-local-tests-only-32b",
-                       algorithm="HS256")
-    return {"Authorization": f"Bearer {token}"}
 
 
 @pytest_asyncio.fixture

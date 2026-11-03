@@ -4,23 +4,19 @@ Owner-scoped authority throughout; cancellation is owner control authority.
 """
 import uuid
 
-import jwt
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 
 from app.db import session as db_session
 from app.main import create_app
 from tests.conftest import TEST_DB_URL, requires_pg
+from tests.conftest import auth_headers as _auth
 
 pytestmark = requires_pg
 
 
-def _dev_token(sub: str) -> str:
-    return jwt.encode({"sub": sub}, "dev-secret-key-for-local-tests-only-32b", algorithm="HS256")
 
 
-def _auth(sub: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {_dev_token(sub)}"}
 
 
 @pytest_asyncio.fixture

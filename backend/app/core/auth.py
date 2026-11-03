@@ -1,14 +1,23 @@
-"""Authentication: derive the principal from a verified Clerk JWT, server-side.
+"""Authentication: derive the principal from a VERIFIED bearer token, server-side.
 
-The API never trusts a client-supplied user id. The authenticated subject comes
-from a verified bearer token. In production the token is a Clerk JWT validated
-against Clerk's JWKS; in development a signed local token is accepted so the API
-is testable without a live Clerk tenant. Which mode is active is config-driven
-and fails closed in production if JWKS is not configured.
+The API never trusts a client-supplied user id. Every token's signature is
+verified; there is no unsigned or "development" token path.
+
+- Production and any deployed environment: Clerk session tokens (RS256),
+  verified against Clerk's JWKS with issuer, expiry, not-before and (when
+  configured) authorised-party checks.
+- Automated tests only: HS256 tokens signed with TEST_AUTH_SECRET. This path is
+  refused in production even if the secret is set, and is disabled whenever the
+  secret is empty — so a running dev server without Clerk fails closed.
+
+If neither verifier is configured, every request is rejected with an explicit
+"authentication is not configured" error.
 """
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass
+from functools import lru_cache
 
 import jwt
 from fastapi import Depends, Header
@@ -20,6 +29,8 @@ from app.core.problem import unauthorized
 from app.db.session import get_session
 from app.models.identity import User
 
+_LEEWAY_SECONDS = 5
+
 
 @dataclass(frozen=True)
 class Principal:
@@ -29,38 +40,63 @@ class Principal:
     is_operator: bool = False
 
 
-async def _verify_token(token: str, settings: Settings) -> str:
-    """Return the verified subject (sub) claim, or raise unauthorized."""
-    if settings.clerk_jwks_url and settings.clerk_issuer:
-        # Production path: verify against Clerk's JWKS.
-        try:
-            jwks_client = jwt.PyJWKClient(settings.clerk_jwks_url)
-            signing_key = jwks_client.get_signing_key_from_jwt(token)
-            claims = jwt.decode(
-                token,
-                signing_key.key,
-                algorithms=["RS256"],
-                issuer=settings.clerk_issuer,
-                options={"require": ["sub", "exp", "iss"]},
-            )
-        except jwt.PyJWTError as exc:
-            raise unauthorized(f"invalid token: {exc.__class__.__name__}") from exc
-        return str(claims["sub"])
+@lru_cache(maxsize=4)
+def _jwks_client(url: str) -> jwt.PyJWKClient:
+    # One client per JWKS URL so signing keys are cached across requests.
+    return jwt.PyJWKClient(url, cache_keys=True, lifespan=3600)
 
-    if settings.environment in ("development", "demo"):
-        # Dev path: accept an unsigned/HS256 local token so the API is testable
-        # without a live Clerk tenant. NEVER reachable in production (fails below).
-        try:
-            claims = jwt.decode(token, options={"verify_signature": False})
-        except jwt.PyJWTError as exc:
-            raise unauthorized("invalid dev token") from exc
-        sub = claims.get("sub")
-        if not sub:
-            raise unauthorized("dev token missing sub")
-        return str(sub)
 
-    # Production without JWKS configured must fail closed.
-    raise unauthorized("authentication is not configured")
+def clerk_configured(settings: Settings) -> bool:
+    return bool(settings.clerk_jwks_url and settings.clerk_issuer)
+
+
+def test_auth_enabled(settings: Settings) -> bool:
+    return bool(settings.test_auth_secret) and settings.environment != "production"
+
+
+async def _verify_clerk(token: str, settings: Settings) -> str:
+    try:
+        client = _jwks_client(settings.clerk_jwks_url)
+        # PyJWKClient fetches over the network; keep it off the event loop.
+        signing_key = await asyncio.to_thread(client.get_signing_key_from_jwt, token)
+        claims = jwt.decode(
+            token, signing_key.key, algorithms=["RS256"], issuer=settings.clerk_issuer,
+            leeway=_LEEWAY_SECONDS, options={"require": ["sub", "exp", "iat", "iss"]},
+        )
+    except jwt.PyJWTError as exc:
+        raise unauthorized(f"invalid token: {exc.__class__.__name__}") from exc
+    parties = {p.strip() for p in settings.clerk_authorized_parties.split(",") if p.strip()}
+    if parties and claims.get("azp") not in parties:
+        raise unauthorized("token was issued for an unauthorised party")
+    return str(claims["sub"])
+
+
+def _verify_test_token(token: str, settings: Settings) -> str:
+    try:
+        claims = jwt.decode(
+            token, settings.test_auth_secret, algorithms=["HS256"],
+            options={"require": ["sub", "exp"]},
+        )
+    except jwt.PyJWTError as exc:
+        raise unauthorized(f"invalid token: {exc.__class__.__name__}") from exc
+    return str(claims["sub"])
+
+
+async def verify_token(token: str, settings: Settings) -> str:
+    """Return the verified subject (sub), or raise unauthorized."""
+    header_alg = ""
+    try:
+        header_alg = jwt.get_unverified_header(token).get("alg", "")
+    except jwt.PyJWTError as exc:
+        raise unauthorized("malformed token") from exc
+
+    if header_alg == "RS256" and clerk_configured(settings):
+        return await _verify_clerk(token, settings)
+    if header_alg == "HS256" and test_auth_enabled(settings):
+        return _verify_test_token(token, settings)
+    if not clerk_configured(settings) and not test_auth_enabled(settings):
+        raise unauthorized("authentication is not configured")
+    raise unauthorized("unsupported token")
 
 
 async def get_principal(
@@ -71,9 +107,8 @@ async def get_principal(
     if not authorization or not authorization.lower().startswith("bearer "):
         raise unauthorized("missing bearer token")
     token = authorization.split(" ", 1)[1].strip()
-    subject = await _verify_token(token, settings)
+    subject = await verify_token(token, settings)
 
-    # Resolve (or provision) the local User for this subject.
     user = (
         await session.execute(select(User).where(User.auth_subject == subject))
     ).scalar_one_or_none()
@@ -82,6 +117,4 @@ async def get_principal(
         session.add(user)
         await session.commit()
     operators = {s.strip() for s in settings.operator_subjects.split(",") if s.strip()}
-    return Principal(
-        user_id=user.id, auth_subject=subject, is_operator=subject in operators
-    )
+    return Principal(user_id=user.id, auth_subject=subject, is_operator=subject in operators)

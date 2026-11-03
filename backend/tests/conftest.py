@@ -2,7 +2,17 @@
 Postgres+pgvector container (infra/docker-compose.yml). Tables are created
 from SQLAlchemy metadata into an isolated test database per session.
 """
+# E402: the test auth environment must be set before app modules load settings.
+# S105: TEST_AUTH_SECRET is a test-only signing secret, never used by deployments.
+# ruff: noqa: E402, S105
 import os
+
+# Automated tests authenticate with HS256 tokens signed by this secret. The app
+# accepts them only when TEST_AUTH_SECRET is set and the environment is not
+# production. Set before any app module reads settings.
+TEST_AUTH_SECRET = "test-only-signing-secret-not-for-deployment-0001"
+os.environ.setdefault("TEST_AUTH_SECRET", TEST_AUTH_SECRET)
+os.environ.setdefault("ENVIRONMENT", "development")
 
 import pytest
 import pytest_asyncio
@@ -149,3 +159,15 @@ async def inbound_request(session, *, personal, professional, message_type="serv
         mandate_id=mandate.id,
     ))
     return thread, msg
+
+
+def auth_headers(sub: str, *, ttl_seconds: int = 600) -> dict[str, str]:
+    """Bearer header with a SIGNED, expiring test token for `sub`."""
+    import time
+
+    import jwt
+
+    now = int(time.time())
+    token = jwt.encode({"sub": sub, "iat": now, "exp": now + ttl_seconds},
+                       os.environ["TEST_AUTH_SECRET"], algorithm="HS256")
+    return {"Authorization": f"Bearer {token}"}

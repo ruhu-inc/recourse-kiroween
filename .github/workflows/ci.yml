@@ -1,10 +1,8 @@
 name: CI
-
 on:
   push:
     branches: [main]
   pull_request:
-
 jobs:
   backend:
     runs-on: ubuntu-latest
@@ -25,6 +23,10 @@ jobs:
       TEST_DATABASE_URL: postgresql+psycopg://recourse:recourse@localhost:5433/recourse_test
       ENVIRONMENT: development
       LLM_PROVIDER: mock
+      # Test-only HS256 signing secret for the automated auth tests. Never a real
+      # credential and never set in any deployed environment (ENVIRONMENT is
+      # development here, and the app refuses this path in production regardless).
+      TEST_AUTH_SECRET: ci-test-only-signing-secret-not-for-deployment
     steps:
       - uses: actions/checkout@v4
       - name: Install uv
@@ -61,7 +63,6 @@ jobs:
       - name: Tests (pytest)
         working-directory: backend
         run: uv run pytest -q
-
   frontend:
     runs-on: ubuntu-latest
     steps:
@@ -78,7 +79,6 @@ jobs:
       - name: Build
         working-directory: frontend
         run: npm run build
-
   spec:
     runs-on: ubuntu-latest
     steps:

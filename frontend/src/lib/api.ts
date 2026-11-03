@@ -1,14 +1,13 @@
-// Typed client for the Recourse backend. In dev, a local token stands in for a
-// Clerk session so the UI is usable without a live Clerk tenant (mirrors the
-// backend's dev-auth path). Production swaps this for a real Clerk JWT.
-
+// Typed client for the Recourse backend. Every request carries a real Clerk
+// session token (RS256), fetched via the registered token provider. There is no
+// development or fake-token path: if no token is available the request is
+// refused client-side rather than sent unauthenticated.
 export interface MyAgent {
   agent_id: string;
   agent_type: string;
   display_name: string;
   status: string;
 }
-
 export interface Inquiry {
   id: string;
   jurisdiction: string | null;
@@ -18,7 +17,6 @@ export interface Inquiry {
   status: string;
   revision: number;
 }
-
 export interface FactView {
   id: string;
   key: string;
@@ -27,27 +25,23 @@ export interface FactView {
   confirmation_state: string;
   version: number;
 }
-
 export interface AgentReply {
   text: string;
   model: string;
   is_legal_authority: boolean;
   confirmed_facts: FactView[];
 }
-
 export interface InquirySummary {
   inquiry: Inquiry;
   confirmed_facts: FactView[];
   open_questions: FactView[];
 }
-
 export interface Coverage {
   jurisdictions: string[];
   topics: string[];
   languages: string[];
   note: string;
 }
-
 export interface Mandate {
   id: string;
   goal: string;
@@ -57,13 +51,11 @@ export interface Mandate {
   shareable_fact_keys: string[];
   max_messages: number;
 }
-
 export interface Thread {
   thread_id: string;
   initiator_agent_id: string;
   recipient_agent_id: string;
 }
-
 export interface PeerMessage {
   id: string;
   client_message_id: string;
@@ -73,13 +65,11 @@ export interface PeerMessage {
   purpose: string | null;
   provenance: string | null;
 }
-
 export interface ThreadView {
   thread_id: string;
   participants: string[];
   messages: PeerMessage[];
 }
-
 export interface Profile {
   id: string;
   agent_id: string;
@@ -91,7 +81,6 @@ export interface Profile {
   publication_state: string;
   verified: boolean;
 }
-
 export interface AgentConfig {
   id: string;
   profile_id: string;
@@ -102,7 +91,6 @@ export interface AgentConfig {
   approved_services: string;
   action_modes: string;
 }
-
 export interface RegistryAgent {
   agent_id: string;
   display_name: string;
@@ -111,13 +99,11 @@ export interface RegistryAgent {
   practice_areas: string[];
   verified: boolean;
 }
-
 export interface SendAccepted {
   message_id: string;
   job_id: string | null;
   state: string;
 }
-
 export interface JobStatus {
   job_id: string;
   state: string; // queued | running | done | failed
@@ -125,7 +111,6 @@ export interface JobStatus {
   reply_message_id: string | null;
   review_opened: boolean;
 }
-
 export interface ReviewItem {
   review_id: string;
   reviewer_agent_id: string;
@@ -135,32 +120,36 @@ export interface ReviewItem {
   state: string;
 }
 
-// Dev token: an unsigned-ish HS256 JWT the backend accepts in development.
-// NOTE: for the demo only. Replace with Clerk session token in production.
-function devToken(sub: string): string {
-  const header = btoa(JSON.stringify({ alg: "HS256", typ: "JWT" }));
-  const payload = btoa(JSON.stringify({ sub }));
-  // Signature is not verified in the backend dev path.
-  return `${header}.${payload}.dev`;
+// Token provider: a component inside ClerkProvider registers a function that
+// returns the current Clerk session token (or null when signed out). The API
+// client never mints or reads tokens itself — there is no dev/fake token path.
+type TokenProvider = () => Promise<string | null>;
+let tokenProvider: TokenProvider | null = null;
+
+export function setTokenProvider(provider: TokenProvider | null): void {
+  tokenProvider = provider;
 }
 
-const SUBJECT_KEY = "recourse.dev.subject";
-
-export function currentSubject(): string {
-  let sub = localStorage.getItem(SUBJECT_KEY);
-  if (!sub) {
-    sub = "user_" + Math.random().toString(36).slice(2, 12);
-    localStorage.setItem(SUBJECT_KEY, sub);
+async function authToken(): Promise<string> {
+  if (!tokenProvider) {
+    throw new Error(
+      "Authentication is not configured: no token provider registered."
+    );
   }
-  return sub;
+  const token = await tokenProvider();
+  if (!token) {
+    throw new Error("Not signed in: no session token available.");
+  }
+  return token;
 }
 
 async function req<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const token = await authToken();
   const res = await fetch(path, {
     method,
     headers: {
       "Content-Type": "application/json",
-      Authorization: `Bearer ${devToken(currentSubject())}`,
+      Authorization: `Bearer ${token}`,
     },
     body: body ? JSON.stringify(body) : undefined,
   });
@@ -170,7 +159,6 @@ async function req<T>(method: string, path: string, body?: unknown): Promise<T> 
   }
   return res.json() as Promise<T>;
 }
-
 export const api = {
   coverage: () => req<Coverage>("GET", "/v1/coverage"),
   myAgent: () => req<MyAgent>("GET", "/v1/my-agent"),
@@ -256,7 +244,6 @@ export const api = {
   rejectReview: (reviewId: string) =>
     req<{ review_id: string; state: string }>("POST", `/v1/reviews/${reviewId}/reject`),
 };
-
 // Poll a durable job until it settles. Processing happens in the worker, not
 // in the HTTP request, so the UI waits on job state.
 export async function waitForJob(
