@@ -93,15 +93,17 @@ async def test_fact_correction_via_patch(client):
     f = await client.post(f"/v1/inquiries/{inq_id}/facts", headers=_auth(sub),
                           json={"key": "amount", "value": "500000", "origin": "user_assertion"})
     fact_id = f.json()["id"]
-    corrected = await client.patch(f"/v1/facts/{fact_id}", headers=_auth(sub),
+    corrected = await client.patch(f"/v1/facts/{fact_id}",
+                                   headers={**_auth(sub), "If-Match": "1"},
                                    json={"new_value": "750000"})
     assert corrected.status_code == 200
     assert corrected.json()["value"] == "750000"
     # Correcting the superseded original again returns 409.
-    again = await client.patch(f"/v1/facts/{fact_id}", headers=_auth(sub),
+    again = await client.patch(f"/v1/facts/{fact_id}",
+                               headers={**_auth(sub), "If-Match": "1"},
                                json={"new_value": "900000"})
-    assert again.status_code == 409
-    assert again.json()["code"] == "stale_fact"
+    assert again.status_code == 412
+    assert again.json()["code"] == "precondition_failed"
 
 
 async def test_ask_agent_returns_reasoned_reply(client, monkeypatch):
@@ -121,14 +123,14 @@ async def test_ask_agent_returns_reasoned_reply(client, monkeypatch):
     inq = (await client.post("/v1/inquiries", headers=_auth(sub),
                              json={"topic": "services_contract"})).json()
     r = await client.post(f"/v1/inquiries/{inq['id']}/messages", headers=_auth(sub),
-                          json={"message": "My landlord kept my deposit.",
-                                "remember_as": "complaint"})
+                          json={"message": "My landlord kept my deposit."})
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["text"]
     assert body["is_legal_authority"] is False  # no corpus wired
     assert body["model"].startswith("mock/")
-    assert any(f["key"] == "complaint" for f in body["confirmed_facts"])
+    # Not collapsed into a confirmed "note"/"complaint" fact any more.
+    assert body["confirmed_facts"] == []
 
     get_settings.cache_clear()
     factory.get_provider.cache_clear()

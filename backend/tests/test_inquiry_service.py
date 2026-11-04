@@ -73,6 +73,7 @@ async def test_correction_supersedes_old_and_excludes_it(session):
     rev_before = inq.revision
     corrected = await correct_fact(
         session, fact_id=original.id, owner_user_id=u.id, new_value="750000",
+        if_match=str(original.version),
     )
     # New version links to old; old is superseded; inquiry revision bumped.
     assert corrected.supersedes_id == original.id
@@ -93,9 +94,11 @@ async def test_cannot_correct_already_superseded(session):
     inq = await create_inquiry(session, owner_user_id=u.id)
     f = await add_fact(session, inquiry_id=inq.id, owner_user_id=u.id,
                        fact=FactInput(key="k", value="v1", origin=USER_ASSERTION))
-    await correct_fact(session, fact_id=f.id, owner_user_id=u.id, new_value="v2")
+    await correct_fact(session, fact_id=f.id, owner_user_id=u.id, new_value="v2",
+                       if_match="1")
     with pytest.raises(StaleRevisionError):
-        await correct_fact(session, fact_id=f.id, owner_user_id=u.id, new_value="v3")
+        await correct_fact(session, fact_id=f.id, owner_user_id=u.id, new_value="v3",
+                           if_match="1")
 
 
 async def test_other_user_cannot_access_inquiry(session):
@@ -108,6 +111,7 @@ async def test_other_user_cannot_access_inquiry(session):
     with pytest.raises(OwnershipError):
         await current_facts(session, inquiry_id=inq.id, owner_user_id=attacker.id)
     with pytest.raises(OwnershipError):
-        await correct_fact(session, fact_id=f.id, owner_user_id=attacker.id, new_value="y")
+        await correct_fact(session, fact_id=f.id, owner_user_id=attacker.id, new_value="y",
+                           if_match="1")
     with pytest.raises(OwnershipError):
         await confirm_fact(session, fact_id=f.id, owner_user_id=attacker.id)

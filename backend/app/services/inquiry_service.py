@@ -1,23 +1,32 @@
-"""Inquiry and fact lifecycle (R02, R11).
+"""Inquiry, timeline and fact lifecycle (R02, R11).
 
 Facts are append-only with supersession. A correction never mutates the prior
 row: it inserts a new version, marks the old one superseded, and increments the
 inquiry revision. Current retrieval returns only non-superseded facts. Candidate
-facts (extracted/inferred, unconfirmed) are excluded from the confirmed view.
+facts (extracted/inferred, unconfirmed) are excluded from the confirmed view and
+are never shareable until the user confirms them.
+
+A correction is a single transaction that also invalidates EVERYTHING that
+depended on the old value (open previews, granted-but-unused mandates, pending
+review drafts that disclosed it, and the derived summary). If any invalidation
+step fails, the whole correction rolls back — a failed update leaves no partial
+state (trust-and-implementation: a failed update must roll back every mutation).
 """
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.conversation import ConversationTurn, MatterSummary
 from app.models.inquiry import Fact, Inquiry
+from app.models.network import AgentMandate, AgentMessage, HumanReview, MandatePreview
 
 CONFIRMED = "confirmed"
 CANDIDATE = "candidate"
 SUPERSEDED = "superseded"
-
 USER_ASSERTION = "user_assertion"
 EXTRACTED = "extracted"
 INFERRED = "inferred"
@@ -29,7 +38,15 @@ class OwnershipError(RuntimeError):
 
 
 class StaleRevisionError(RuntimeError):
-    """An If-Match revision did not match the current inquiry revision."""
+    """An If-Match revision did not match the current inquiry/fact revision."""
+
+
+class MissingIfMatchError(RuntimeError):
+    """A correction was attempted without the required If-Match header (428)."""
+
+
+class InvalidationError(RuntimeError):
+    """A dependent invalidation step failed; the whole correction is rolled back."""
 
 
 @dataclass(frozen=True)
@@ -39,6 +56,9 @@ class FactInput:
     origin: str
     # Extracted/inferred facts default to candidate; user assertions are confirmed.
     confirmed: bool = False
+    source_turn_id: str | None = None
+    source_quote: str | None = None
+    controlled_key: bool = True
 
 
 def _initial_state(origin: str, confirmed: bool) -> str:
@@ -54,6 +74,18 @@ async def create_inquiry(session: AsyncSession, *, owner_user_id: str, **kwargs)
     return inquiry
 
 
+async def list_inquiries(session: AsyncSession, *, owner_user_id: str) -> list[Inquiry]:
+    """All matters owned by the caller, newest first (discovery/resume)."""
+    rows = (
+        await session.execute(
+            select(Inquiry)
+            .where(Inquiry.owner_user_id == owner_user_id)
+            .order_by(Inquiry.created_at.desc())
+        )
+    ).scalars().all()
+    return list(rows)
+
+
 async def _load_owned(session: AsyncSession, inquiry_id: str, owner_user_id: str) -> Inquiry:
     inquiry = await session.get(Inquiry, inquiry_id)
     if inquiry is None or inquiry.owner_user_id != owner_user_id:
@@ -62,8 +94,63 @@ async def _load_owned(session: AsyncSession, inquiry_id: str, owner_user_id: str
     return inquiry
 
 
+# --- Timeline ---------------------------------------------------------------
+async def _next_seq(session: AsyncSession, inquiry_id: str) -> int:
+    current = (
+        await session.execute(
+            select(func.coalesce(func.max(ConversationTurn.seq), 0)).where(
+                ConversationTurn.inquiry_id == inquiry_id
+            )
+        )
+    ).scalar_one()
+    return int(current) + 1
+
+
+async def add_turn(
+    session: AsyncSession,
+    *,
+    inquiry_id: str,
+    owner_user_id: str,
+    role: str,
+    text: str = "",
+    kind: str = "",
+    data: dict | None = None,
+    commit: bool = True,
+) -> ConversationTurn:
+    """Append a turn to the matter timeline (owner derived server-side)."""
+    await _load_owned(session, inquiry_id, owner_user_id)
+    turn = ConversationTurn(
+        inquiry_id=inquiry_id, owner_user_id=owner_user_id, role=role,
+        text=text, kind=kind, data=json.dumps(data or {}),
+        seq=await _next_seq(session, inquiry_id),
+    )
+    session.add(turn)
+    if commit:
+        await session.commit()
+    else:
+        await session.flush()
+    return turn
+
+
+async def timeline(
+    session: AsyncSession, *, inquiry_id: str, owner_user_id: str
+) -> list[ConversationTurn]:
+    """The persisted timeline for a matter, oldest first. Owner-scoped."""
+    await _load_owned(session, inquiry_id, owner_user_id)
+    rows = (
+        await session.execute(
+            select(ConversationTurn)
+            .where(ConversationTurn.inquiry_id == inquiry_id)
+            .order_by(ConversationTurn.created_at, ConversationTurn.seq)
+        )
+    ).scalars().all()
+    return list(rows)
+
+
+# --- Facts ------------------------------------------------------------------
 async def add_fact(
-    session: AsyncSession, *, inquiry_id: str, owner_user_id: str, fact: FactInput
+    session: AsyncSession, *, inquiry_id: str, owner_user_id: str, fact: FactInput,
+    commit: bool = True,
 ) -> Fact:
     await _load_owned(session, inquiry_id, owner_user_id)
     row = Fact(
@@ -72,41 +159,155 @@ async def add_fact(
         value=fact.value,
         origin=fact.origin,
         confirmation_state=_initial_state(fact.origin, fact.confirmed),
+        source_turn_id=fact.source_turn_id,
+        source_quote=fact.source_quote,
+        controlled_key=fact.controlled_key,
         version=1,
     )
     session.add(row)
-    await session.commit()
+    if commit:
+        await session.commit()
+    else:
+        await session.flush()
     return row
 
 
 async def confirm_fact(
     session: AsyncSession, *, fact_id: str, owner_user_id: str
 ) -> Fact:
+    """Confirm a candidate fact (user approval). Only then is it shareable."""
     fact = await session.get(Fact, fact_id)
     if fact is None:
         raise OwnershipError("fact not accessible")
     await _load_owned(session, fact.inquiry_id, owner_user_id)
+    if fact.confirmation_state == SUPERSEDED:
+        raise StaleRevisionError("cannot confirm a superseded fact")
     fact.confirmation_state = CONFIRMED
     await session.commit()
     return fact
 
 
-async def correct_fact(
-    session: AsyncSession, *, fact_id: str, owner_user_id: str, new_value: str
+async def reject_fact(
+    session: AsyncSession, *, fact_id: str, owner_user_id: str
 ) -> Fact:
-    """Supersede a fact with a corrected version (R11.3).
+    """Reject a candidate fact. It is superseded (removed from retrieval) and
+    can never be shared. A confirmed fact cannot be rejected (correct it)."""
+    fact = await session.get(Fact, fact_id)
+    if fact is None:
+        raise OwnershipError("fact not accessible")
+    await _load_owned(session, fact.inquiry_id, owner_user_id)
+    if fact.confirmation_state != CANDIDATE:
+        raise StaleRevisionError("only a candidate fact can be rejected")
+    fact.confirmation_state = SUPERSEDED
+    await session.commit()
+    return fact
 
-    Returns the new fact. The old row is marked superseded and retained for audit.
-    The caller is responsible for invalidating dependent artifacts (drafts,
-    summaries, pending approvals) that referenced the old revision.
+
+async def _invalidate_dependents(
+    session: AsyncSession, *, inquiry_id: str, key: str
+) -> None:
+    """Invalidate every artefact that depended on the corrected fact VALUE, in
+    the SAME transaction as the correction (no commit here). Raises
+    InvalidationError on any failure so the caller rolls the whole thing back.
+
+      - open mandate previews for this matter whose shareable keys include the
+        key -> marked stale (a stale preview can never be granted);
+      - granted, active, UNUSED mandates for this matter whose shareable keys
+        include the key -> marked needing re-consent (stricter: blocked until
+        the user re-previews the new value);
+      - pending HumanReview drafts whose originating request DISCLOSED this key
+        -> invalidated (cannot be approved and sent);
+      - the derived matter summary -> marked stale.
     """
+    try:
+        # 1. Open previews containing the key.
+        previews = (
+            await session.execute(
+                select(MandatePreview).where(
+                    MandatePreview.matter_id == inquiry_id,
+                    MandatePreview.state == "open",
+                )
+            )
+        ).scalars().all()
+        for pv in previews:
+            if key in {k for k in pv.shareable_fact_keys.split(",") if k}:
+                pv.state = "stale"
+
+        # 2. Granted, active, unused mandates containing the key.
+        mandates = (
+            await session.execute(
+                select(AgentMandate).where(
+                    AgentMandate.matter_id == inquiry_id,
+                    AgentMandate.state == "active",
+                )
+            )
+        ).scalars().all()
+        for m in mandates:
+            if m.messages_used == 0 and key in {
+                k for k in m.shareable_fact_keys.split(",") if k
+            }:
+                m.needs_reconsent = True
+
+        # 3. Pending reviews whose originating request disclosed the key.
+        pending = (
+            await session.execute(
+                select(HumanReview).where(HumanReview.state == "pending")
+            )
+        ).scalars().all()
+        for review in pending:
+            origin = await session.get(AgentMessage, review.originating_message_id)
+            if origin is None:
+                continue
+            try:
+                body = json.loads(origin.payload or "{}")
+            except (json.JSONDecodeError, TypeError):
+                body = {}
+            disclosed = body.get("facts") if isinstance(body, dict) else None
+            if isinstance(disclosed, dict) and key in disclosed:
+                review.state = "invalidated"
+
+        # 4. Derived summary.
+        summary = (
+            await session.execute(
+                select(MatterSummary).where(MatterSummary.inquiry_id == inquiry_id)
+            )
+        ).scalar_one_or_none()
+        if summary is not None:
+            summary.stale = True
+    except Exception as exc:  # noqa: BLE001 — any failure rolls back the whole correction
+        raise InvalidationError(str(exc)) from exc
+
+
+async def correct_fact(
+    session: AsyncSession,
+    *,
+    fact_id: str,
+    owner_user_id: str,
+    new_value: str,
+    if_match: str | None,
+) -> Fact:
+    """Supersede a fact with a corrected version (R11.3), guarded by If-Match.
+
+    If-Match MUST carry the fact's current version: a missing header -> 428, a
+    mismatch -> 412 (the UI refetches and shows the conflict). The old row is
+    marked superseded and retained for audit; the new row links back via
+    supersedes_id. In the SAME transaction every dependent artefact is
+    invalidated; if any step fails the whole correction rolls back.
+    """
+    if if_match is None or str(if_match).strip() == "":
+        raise MissingIfMatchError("If-Match header carrying the fact version is required")
     old = await session.get(Fact, fact_id)
     if old is None:
         raise OwnershipError("fact not accessible")
     inquiry = await _load_owned(session, old.inquiry_id, owner_user_id)
     if old.confirmation_state == SUPERSEDED:
         raise StaleRevisionError("cannot correct an already-superseded fact")
-
+    try:
+        expected = int(str(if_match).strip())
+    except ValueError as exc:
+        raise StaleRevisionError("If-Match is not a valid version") from exc
+    if expected != old.version:
+        raise StaleRevisionError("If-Match version does not match the current fact")
     new = Fact(
         inquiry_id=old.inquiry_id,
         key=old.key,
@@ -119,6 +320,13 @@ async def correct_fact(
     old.confirmation_state = SUPERSEDED
     inquiry.revision += 1
     session.add(new)
+    await session.flush()
+    # Invalidate dependents in the SAME transaction; rollback everything on error.
+    try:
+        await _invalidate_dependents(session, inquiry_id=old.inquiry_id, key=old.key)
+    except InvalidationError:
+        await session.rollback()
+        raise
     await session.commit()
     return new
 

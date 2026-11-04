@@ -24,12 +24,36 @@ export interface FactView {
   origin: string;
   confirmation_state: string;
   version: number;
+  // Provenance of an extracted candidate: the turn and exact quote it came from.
+  source_turn_id: string | null;
+  source_quote: string | null;
+  controlled_key: boolean;
 }
 export interface AgentReply {
   text: string;
   model: string;
   is_legal_authority: boolean;
   confirmed_facts: FactView[];
+  candidate_facts: FactView[];
+}
+
+export interface MatterItem {
+  id: string;
+  topic: string | null;
+  jurisdiction: string | null;
+  status: string;
+  created_at: string;
+}
+
+// One persisted timeline entry. Network events carry server-resolved detail in
+// `data` (names, owner, real reply text, provenance).
+export interface TimelineTurn {
+  id: string;
+  role: "user" | "agent" | "system" | "event";
+  text: string;
+  kind: string | null;
+  data: Record<string, unknown>;
+  seq: number;
 }
 export interface InquirySummary {
   inquiry: Inquiry;
@@ -201,19 +225,37 @@ async function authToken(): Promise<string> {
   return token;
 }
 
-async function req<T>(method: string, path: string, body?: unknown): Promise<T> {
+// Carries the HTTP status so callers can react to 412 (stale If-Match) etc.
+export class ApiError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function req<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  extraHeaders?: Record<string, string>
+): Promise<T> {
   const token = await authToken();
   const res = await fetch(path, {
     method,
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${token}`,
+      ...extraHeaders,
     },
     body: body ? JSON.stringify(body) : undefined,
   });
   if (!res.ok) {
     const problem = await res.json().catch(() => ({ message: res.statusText }));
-    throw new Error(problem.message ?? `request failed (${res.status})`);
+    throw new ApiError(
+      res.status,
+      problem.message ?? `request failed (${res.status})`
+    );
   }
   return res.json() as Promise<T>;
 }
@@ -224,15 +266,26 @@ export const api = {
   summary: (id: string) => req<InquirySummary>("GET", `/v1/inquiries/${id}/summary`),
   addFact: (id: string, key: string, value: string, origin = "user_assertion") =>
     req<FactView>("POST", `/v1/inquiries/${id}/facts`, { key, value, origin }),
-  correctFact: (factId: string, newValue: string) =>
-    req<FactView>("PATCH", `/v1/facts/${factId}`, { new_value: newValue }),
+  listMatters: () => req<{ matters: MatterItem[] }>("GET", "/v1/inquiries"),
+  timeline: (id: string) =>
+    req<{ turns: TimelineTurn[] }>("GET", `/v1/inquiries/${id}/timeline`),
+  confirmFact: (factId: string) =>
+    req<FactView>("POST", `/v1/facts/${factId}/confirm`),
+  rejectFact: (factId: string) =>
+    req<FactView>("POST", `/v1/facts/${factId}/reject`),
+  // A correction must carry the fact version it was based on (If-Match); the
+  // server answers 412 when the fact changed since, 428 when it is missing.
+  correctFact: (factId: string, newValue: string, version: number) =>
+    req<FactView>(
+      "PATCH",
+      `/v1/facts/${factId}`,
+      { new_value: newValue },
+      { "If-Match": String(version) }
+    ),
   setInquiryJurisdiction: (id: string, jurisdiction: string) =>
     req<Inquiry>("PATCH", `/v1/inquiries/${id}`, { jurisdiction }),
-  ask: (id: string, message: string, rememberAs?: string) =>
-    req<AgentReply>("POST", `/v1/inquiries/${id}/messages`, {
-      message,
-      remember_as: rememberAs ?? null,
-    }),
+  ask: (id: string, message: string) =>
+    req<AgentReply>("POST", `/v1/inquiries/${id}/messages`, { message }),
   previewMandate: (body: {
     grantee_agent_id: string;
     matter_id: string;
@@ -246,10 +299,17 @@ export const api = {
   }) => req<MandatePreview>("POST", "/v1/mandates/preview", body),
   grantMandate: (previewHash: string) =>
     req<Mandate>("POST", "/v1/mandates", { preview_hash: previewHash }),
-  openThread: (initiatorAgentId: string, recipientAgentId: string) =>
+  // The thread carries the matter so the server derives jurisdiction/category
+  // from it and records network events on that matter timeline.
+  openThread: (
+    initiatorAgentId: string,
+    recipientAgentId: string,
+    matterId: string
+  ) =>
     req<Thread>("POST", "/v1/agent-network/threads", {
       initiator_agent_id: initiatorAgentId,
       recipient_agent_id: recipientAgentId,
+      matter_id: matterId,
     }),
   sendMessage: (
     actingAgentId: string,

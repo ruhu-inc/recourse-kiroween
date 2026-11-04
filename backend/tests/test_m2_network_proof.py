@@ -111,7 +111,7 @@ async def test_m2_full_network_proof(session, enable_autonomous_release):
     facts = await current_facts(session, inquiry_id=inquiry.id, owner_user_id=me.owner_user_id)
     amount = next(f for f in facts if f.key == "amount")
     await correct_fact(session, fact_id=amount.id, owner_user_id=me.owner_user_id,
-                       new_value="750000")
+                       new_value="750000", if_match=str(amount.version))
     after = await current_facts(session, inquiry_id=inquiry.id, owner_user_id=me.owner_user_id)
     assert {f.value for f in after if f.key == "amount"} == {"750000"}
 

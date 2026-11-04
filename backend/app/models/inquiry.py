@@ -2,6 +2,8 @@
 
 Facts are append-only with supersession: a correction creates a new row and
 marks the prior one superseded. Current retrieval excludes superseded rows.
+Extracted facts carry provenance to the exact conversation turn and quote they
+were derived from, and start as candidates until the user confirms them.
 """
 from sqlalchemy import ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
@@ -11,7 +13,6 @@ from app.models.base import Base, IdMixin, RevisionMixin, TimestampMixin
 
 class Inquiry(Base, IdMixin, TimestampMixin, RevisionMixin):
     __tablename__ = "inquiries"
-
     owner_user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True, nullable=False)
     jurisdiction: Mapped[str] = mapped_column(String(64), nullable=True)
     topic: Mapped[str] = mapped_column(String(128), nullable=True)
@@ -25,9 +26,11 @@ class Fact(Base, IdMixin, TimestampMixin):
 
     origin: user_assertion | extracted | inferred | peer_claim
     confirmation_state: candidate | confirmed | superseded
+    Extracted facts record the conversation turn they came from and the exact
+    quote, so the user can see WHY a candidate fact was proposed before
+    confirming it. A candidate fact is never shareable until confirmed.
     """
     __tablename__ = "facts"
-
     inquiry_id: Mapped[str] = mapped_column(ForeignKey("inquiries.id"), index=True, nullable=False)
     key: Mapped[str] = mapped_column(String(128), nullable=False)
     value: Mapped[str] = mapped_column(Text, nullable=False)
@@ -35,5 +38,16 @@ class Fact(Base, IdMixin, TimestampMixin):
     confirmation_state: Mapped[str] = mapped_column(String(32), default="candidate", nullable=False)
     # Links the superseding fact back to the one it replaces (same key).
     supersedes_id: Mapped[str] = mapped_column(ForeignKey("facts.id"), nullable=True)
+    # Provenance for extracted/inferred facts: the originating turn and the exact
+    # quote the model proposed the fact from.
+    source_turn_id: Mapped[str | None] = mapped_column(
+        ForeignKey("conversation_turns.id"), nullable=True
+    )
+    source_quote: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Whether a controlled (domain) key was used. Unknown keys are allowed as
+    # candidates but recorded as uncontrolled for the UI to flag.
+    controlled_key: Mapped[bool] = mapped_column(
+        default=True, nullable=False, server_default="true"
+    )
     source_pointer: Mapped[str] = mapped_column(String(255), nullable=True)
     version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)

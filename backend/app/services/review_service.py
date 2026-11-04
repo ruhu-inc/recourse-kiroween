@@ -104,6 +104,21 @@ async def approve(
     review.state = APPROVED
     review.decided_by_user_id = reviewer_user_id
     review.sent_message_id = msg.id
+    # Persist the reply on the requester's matter timeline (same transaction).
+    if thread.matter_id:
+        from app.services import inquiry_service as inquiry_svc
+        initiator = await session.get(AgentIdentity, thread.initiator_agent_id)
+        if initiator is not None and initiator.owner_user_id:
+            await inquiry_svc.add_turn(
+                session, inquiry_id=thread.matter_id,
+                owner_user_id=initiator.owner_user_id, role="event", kind="reply",
+                data={
+                    "outcome": "answered", "provenance": "human_reviewed",
+                    "recipient_agent_id": review.reviewer_agent_id,
+                    "reply_message_id": msg.id,
+                },
+                commit=False,
+            )
     await session.commit()
     return ReviewOutcome(review.id, APPROVED, msg.id)
 

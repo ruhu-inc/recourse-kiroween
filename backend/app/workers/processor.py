@@ -27,7 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.llm.base import ModelProvider
 from app.models.durable import ProcessingJob
 from app.models.identity import AgentIdentity
-from app.models.network import AgentMessage
+from app.models.network import AgentMessage, NetworkThread
 from app.services import professional_agent as pa
 
 LEASE_SECONDS = 120
@@ -137,6 +137,41 @@ async def _complete(
     await session.commit()
 
 
+async def _record_outcome_turn(
+    session: AsyncSession, *, inbound: AgentMessage, reply: pa.ProfessionalReply
+) -> None:
+    """Stage a timeline event turn (no commit) for the request outcome, so a
+    reload shows reply/waiting/declined on the matter. Committed atomically with
+    the fenced job completion; rolled back if the worker was fenced out.
+    Owner-scoped to the matter owner (the initiator agent's owner)."""
+    from app.services import inquiry_service as inquiry_svc
+
+    thread = await session.get(NetworkThread, inbound.thread_id)
+    if thread is None or not thread.matter_id:
+        return
+    initiator = await session.get(AgentIdentity, thread.initiator_agent_id)
+    if initiator is None or not initiator.owner_user_id:
+        return
+    recipient = await session.get(AgentIdentity, inbound.recipient_agent_id)
+    kind = {
+        "answered": "reply",
+        "review_opened": "waiting",
+        "declined": "declined",
+    }.get(reply.outcome, reply.outcome)
+    data = {
+        "outcome": reply.outcome,
+        "provenance": reply.provenance,
+        "recipient_agent_id": inbound.recipient_agent_id,
+        "recipient_agent_type": recipient.agent_type if recipient else None,
+        "reply_message_id": reply.message_id,
+        "review_id": reply.review_id,
+    }
+    await inquiry_svc.add_turn(
+        session, inquiry_id=thread.matter_id, owner_user_id=initiator.owner_user_id,
+        role="event", kind=kind, text="", data=data, commit=False,
+    )
+
+
 async def process(session: AsyncSession, provider: ModelProvider, claim: Claim) -> dict:
     """Run one claimed job; outputs and completion commit atomically."""
     job = await session.get(ProcessingJob, claim.job_id)
@@ -155,6 +190,7 @@ async def process(session: AsyncSession, provider: ModelProvider, claim: Claim) 
         "outcome": reply.outcome, "provenance": reply.provenance,
         "reply_message_id": reply.message_id, "review_id": reply.review_id,
     }
+    await _record_outcome_turn(session, inbound=message, reply=reply)
     await _complete(session, claim, state="done", outcome=outcome, error=None)
     return outcome
 

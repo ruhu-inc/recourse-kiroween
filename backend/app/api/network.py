@@ -46,6 +46,7 @@ from app.models.identity import AgentIdentity, Organisation, User
 from app.models.network import AgentMandate, AgentMessage, HumanReview, NetworkThread
 from app.models.professional import AgentConfiguration, LawyerProfile
 from app.services import inbox as inbox_svc
+from app.services import inquiry_service as inquiry_svc
 from app.services import lease as lease_svc
 from app.services import mandate_service as mandate_svc
 from app.workers import processor
@@ -191,6 +192,21 @@ async def grant_mandate(
         )
     except mandate_svc.StalePreviewError as exc:
         raise Problem(409, "stale_preview", str(exc)) from exc
+    # Persist a timeline event on the matter so a reload shows the grant.
+    if mandate.matter_id:
+        recipients = [r for r in mandate.allowed_recipient_agent_ids.split(",") if r]
+        await inquiry_svc.add_turn(
+            session, inquiry_id=mandate.matter_id, owner_user_id=principal.user_id,
+            role="event", kind="mandate_granted",
+            text=mandate.goal,
+            data={
+                "recipient_agent_ids": recipients,
+                "shareable_fact_keys": [
+                    k for k in mandate.shareable_fact_keys.split(",") if k
+                ],
+                "question": mandate.question,
+            },
+        )
     return _mandate_response(mandate)
 
 
@@ -301,6 +317,13 @@ async def open_thread(
     recipient = await session.get(AgentIdentity, body.recipient_agent_id)
     if recipient is None:
         raise not_found()
+    if body.matter_id:
+        # The thread's matter drives server-side jurisdiction/category and the
+        # persisted timeline, so it must belong to the caller (404 otherwise).
+        from app.models.inquiry import Inquiry
+        matter = await session.get(Inquiry, body.matter_id)
+        if matter is None or matter.owner_user_id != principal.user_id:
+            raise not_found()
     thread = NetworkThread(
         initiator_agent_id=body.initiator_agent_id,
         recipient_agent_id=body.recipient_agent_id,
@@ -364,6 +387,30 @@ async def send_peer_message(
             ),
         )
         job = await processor.enqueue_for_message(session, msg, jurisdiction, category)
+        # Persist a timeline event on the matter for a newly-sent professional
+        # request (not an idempotent retry), so a reload shows the outreach.
+        if _created and thread is not None and thread.matter_id and is_professional:
+            rname = None
+            config = (
+                await session.execute(
+                    select(AgentConfiguration).where(
+                        AgentConfiguration.agent_id == recipient.id,
+                        AgentConfiguration.status == "published",
+                    )
+                )
+            ).scalar_one_or_none()
+            rname = config.display_name if config else recipient.display_name
+            await inquiry_svc.add_turn(
+                session, inquiry_id=thread.matter_id, owner_user_id=principal.user_id,
+                role="event", kind="request_sent", text=body.purpose,
+                data={
+                    "recipient_agent_id": recipient.id,
+                    "recipient_display_name": rname,
+                    "message_type": body.message_type,
+                    "job_id": job.id if job else None,
+                },
+                commit=False,
+            )
         await session.commit()
     except inbox_svc.SenderMismatchError as exc:
         await session.rollback()

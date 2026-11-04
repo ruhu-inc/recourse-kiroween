@@ -105,6 +105,10 @@ async def _authorise_personal_request(
     mandate = await session.get(AgentMandate, msg.mandate_id)
     if mandate is None or mandate.state != "active":
         raise MandateViolationError("mandate not active")
+    if mandate.needs_reconsent:
+        # A shareable fact was corrected after the grant but before use; the
+        # stricter option requires the user to re-preview and re-consent.
+        raise MandateViolationError("mandate needs re-consent after a fact correction")
     if mandate.expires_at and mandate.expires_at < date.today().isoformat():
         raise MandateViolationError("mandate expired")
     if mandate.grantee_agent_id != sender_id:

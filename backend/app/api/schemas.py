@@ -28,6 +28,11 @@ class FactView(BaseModel):
     origin: str
     confirmation_state: str
     version: int
+    # Provenance for extracted candidate facts: the turn and exact quote they
+    # were proposed from, and whether a controlled domain key was used.
+    source_turn_id: str | None = None
+    source_quote: str | None = None
+    controlled_key: bool = True
 
 
 class InquiryResponse(BaseModel):
@@ -46,6 +51,31 @@ class InquirySummaryResponse(BaseModel):
     open_questions: list[FactView] = Field(
         default_factory=list, description="candidate facts awaiting confirmation"
     )
+
+
+class TimelineTurnView(BaseModel):
+    id: str
+    role: str                    # user | agent | system | event
+    text: str
+    kind: str | None = None      # event subtype for role == event
+    data: dict = Field(default_factory=dict)
+    seq: int
+
+
+class TimelineResponse(BaseModel):
+    turns: list[TimelineTurnView]
+
+
+class MatterSummaryItem(BaseModel):
+    id: str
+    topic: str | None
+    jurisdiction: str | None
+    status: str
+    created_at: str
+
+
+class MatterListResponse(BaseModel):
+    matters: list[MatterSummaryItem]
 
 
 class AddFactRequest(BaseModel):
@@ -204,7 +234,9 @@ class SendMessageRequest(BaseModel):
 # --- Agent conversation schemas ---------------------------------------------
 class AskAgentRequest(BaseModel):
     message: str
-    # If true, the client asserts this message as a confirmed fact too.
+    # Deprecated: facts are now extracted as discrete candidates with provenance
+    # and confirmed explicitly by the user. Kept optional for compatibility; it
+    # no longer collapses the message into a single confirmed "note".
     remember_as: str | None = None
 
 
@@ -213,6 +245,9 @@ class AgentReplyResponse(BaseModel):
     model: str
     is_legal_authority: bool
     confirmed_facts: list[FactView]
+    # Discrete candidate facts the model proposed from this message, awaiting the
+    # user's confirm/reject. Never shared until confirmed.
+    candidate_facts: list[FactView] = Field(default_factory=list)
 
 
 # --- Firm reply and review-gate schemas -------------------------------------

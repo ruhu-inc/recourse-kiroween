@@ -133,7 +133,7 @@ async def test_grant_refused_when_fact_corrected_after_preview(client):
         "recipient_agent_ids": [firm["agent_id"]], "message_types": ["service_query"],
         "requested_fact_keys": ["amount"]})).json()
     # The user corrects the amount AFTER previewing. The grant must refuse.
-    await client.patch(f"/v1/facts/{fact['id']}", headers=_auth(owner),
+    await client.patch(f"/v1/facts/{fact['id']}", headers={**_auth(owner), "If-Match": "1"},
                        json={"new_value": "900000"})
     r = await client.post("/v1/mandates", headers=_auth(owner), json={
         "preview_hash": preview["preview_hash"]})

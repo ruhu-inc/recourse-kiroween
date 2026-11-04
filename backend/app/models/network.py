@@ -42,6 +42,13 @@ class AgentMandate(Base, IdMixin, TimestampMixin):
     expires_at: Mapped[str | None] = mapped_column(String(32), nullable=True)
     # active | revoked | expired
     state: Mapped[str] = mapped_column(String(32), default="active", nullable=False)
+    # Set when a confirmed fact this mandate may disclose is corrected AFTER the
+    # grant but BEFORE it was used (messages_used == 0). The stricter option: the
+    # mandate is blocked until the user re-previews and re-consents to the new
+    # value. The send path refuses a mandate needing re-consent.
+    needs_reconsent: Mapped[bool] = mapped_column(
+        default=False, nullable=False, server_default="false"
+    )
 
 
 class MandatePreview(Base, IdMixin, TimestampMixin):
