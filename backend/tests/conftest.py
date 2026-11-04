@@ -63,7 +63,7 @@ async def grant_test_mandate(
     shareable=("jurisdiction",),
     facts=None,
     max_messages=6,
-    question="",
+    question="Do you handle this?",
 ):
     """Create a matter (with optional confirmed facts) and an active mandate for
     `personal_agent`. Tests use this instead of bypassing the mandate check."""
@@ -158,14 +158,16 @@ async def inbound_request(session, *, personal, professional, message_type="serv
 
     from app.models.network import NetworkThread
     from app.services.inbox import OutboundMessage, send_message
+    payload = (_json.dumps({"question": question, "category": category})
+               if category is not None else question)
+    # The mandate binds the exact payload (a mandate with no question cannot send).
     _, mandate = await grant_test_mandate(session, personal_agent=personal,
                                           recipients=[professional],
-                                          message_types=(message_type,))
+                                          message_types=(message_type,),
+                                          question=payload)
     thread = NetworkThread(initiator_agent_id=personal.id, recipient_agent_id=professional.id)
     session.add(thread)
     await session.commit()
-    payload = (_json.dumps({"question": question, "category": category})
-               if category is not None else question)
     msg = await send_message(session, authenticated_agent_id=personal.id, msg=OutboundMessage(
         thread_id=thread.id, client_message_id=cid, recipient_agent_id=professional.id,
         message_type=message_type, purpose=message_type, payload=payload,

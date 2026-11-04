@@ -51,6 +51,7 @@ async def test_m2_full_network_proof(session, enable_autonomous_release):
         allowed_recipient_agent_ids=f"{firm_a.id},{firm_b.id}",
         allowed_message_types="service_query", shareable_fact_keys="topic,jurisdiction",
         max_messages=6,
+        question=json.dumps({"question": "Do you handle this issue here?", "category": "p"}),
     )
     task = DurableTask(owner_user_id=me.owner_user_id, agent_id=me.id, matter_id=inquiry.id,
                        goal=mandate.goal, max_messages=6)

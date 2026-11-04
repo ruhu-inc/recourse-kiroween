@@ -5,7 +5,7 @@ marks the prior one superseded. Current retrieval excludes superseded rows.
 Extracted facts carry provenance to the exact conversation turn and quote they
 were derived from, and start as candidates until the user confirms them.
 """
-from sqlalchemy import ForeignKey, Integer, String, Text
+from sqlalchemy import ForeignKey, Index, Integer, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, IdMixin, RevisionMixin, TimestampMixin
@@ -31,6 +31,16 @@ class Fact(Base, IdMixin, TimestampMixin):
     confirming it. A candidate fact is never shareable until confirmed.
     """
     __tablename__ = "facts"
+    __table_args__ = (
+        # A fact can be superseded at most once: concurrent corrections with the
+        # same If-Match cannot both create a "current" successor.
+        Index(
+            "uq_facts_supersedes_id",
+            "supersedes_id",
+            unique=True,
+            postgresql_where=text("supersedes_id IS NOT NULL"),
+        ),
+    )
     inquiry_id: Mapped[str] = mapped_column(ForeignKey("inquiries.id"), index=True, nullable=False)
     key: Mapped[str] = mapped_column(String(128), nullable=False)
     value: Mapped[str] = mapped_column(Text, nullable=False)

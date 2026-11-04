@@ -78,6 +78,13 @@ jobs:
         run: npm run typecheck
       - name: Build
         working-directory: frontend
+        # Without a publishable key Vite tree-shakes the whole App out of the
+        # bundle, so the build would never compile the real UI. This value is a
+        # fake placeholder, NOT a credential (it is base64 of
+        # "placeholder.clerk.invalid$" in Clerk's pk_test_ format). The build
+        # makes no network call; it is only inlined into the bundle.
+        env:
+          VITE_CLERK_PUBLISHABLE_KEY: pk_test_cGxhY2Vob2xkZXIuY2xlcmsuaW52YWxpZCQ=
         run: npm run build
   spec:
     runs-on: ubuntu-latest

@@ -18,11 +18,18 @@ import json
 from dataclasses import dataclass
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.conversation import ConversationTurn, MatterSummary
 from app.models.inquiry import Fact, Inquiry
-from app.models.network import AgentMandate, AgentMessage, HumanReview, MandatePreview
+from app.models.network import (
+    AgentMandate,
+    AgentMessage,
+    HumanReview,
+    MandatePreview,
+    NetworkThread,
+)
 
 CONFIRMED = "confirmed"
 CANDIDATE = "candidate"
@@ -212,11 +219,14 @@ async def _invalidate_dependents(
 
       - open mandate previews for this matter whose shareable keys include the
         key -> marked stale (a stale preview can never be granted);
-      - granted, active, UNUSED mandates for this matter whose shareable keys
-        include the key -> marked needing re-consent (stricter: blocked until
-        the user re-previews the new value);
-      - pending HumanReview drafts whose originating request DISCLOSED this key
-        -> invalidated (cannot be approved and sent);
+      - granted, active mandates for this matter whose shareable keys include
+        the key and that still have message budget (messages_used <
+        max_messages) -> marked needing re-consent: later sends would disclose
+        a value the user never previewed. Fully used mandates cannot send again
+        so they are left alone;
+      - pending HumanReview drafts IN THIS MATTER (review -> thread -> matter)
+        whose originating request DISCLOSED this key -> invalidated (cannot be
+        approved and sent). Other matters' reviews are never touched;
       - the derived matter summary -> marked stale.
     """
     try:
@@ -243,7 +253,7 @@ async def _invalidate_dependents(
             )
         ).scalars().all()
         for m in mandates:
-            if m.messages_used == 0 and key in {
+            if m.messages_used < m.max_messages and key in {
                 k for k in m.shareable_fact_keys.split(",") if k
             }:
                 m.needs_reconsent = True
@@ -251,13 +261,16 @@ async def _invalidate_dependents(
         # 3. Pending reviews whose originating request disclosed the key.
         pending = (
             await session.execute(
-                select(HumanReview).where(HumanReview.state == "pending")
+                select(HumanReview, AgentMessage)
+                .join(NetworkThread, NetworkThread.id == HumanReview.thread_id)
+                .join(AgentMessage, AgentMessage.id == HumanReview.originating_message_id)
+                .where(
+                    HumanReview.state == "pending",
+                    NetworkThread.matter_id == inquiry_id,
+                )
             )
-        ).scalars().all()
-        for review in pending:
-            origin = await session.get(AgentMessage, review.originating_message_id)
-            if origin is None:
-                continue
+        ).all()
+        for review, origin in pending:
             try:
                 body = json.loads(origin.payload or "{}")
             except (json.JSONDecodeError, TypeError):
@@ -296,7 +309,13 @@ async def correct_fact(
     """
     if if_match is None or str(if_match).strip() == "":
         raise MissingIfMatchError("If-Match header carrying the fact version is required")
-    old = await session.get(Fact, fact_id)
+    # Row lock: concurrent corrections of the same fact serialise here, so the
+    # second sees the first's supersession and gets a 412, not a second "current".
+    old = (
+        await session.execute(
+            select(Fact).where(Fact.id == fact_id).with_for_update()
+        )
+    ).scalar_one_or_none()
     if old is None:
         raise OwnershipError("fact not accessible")
     inquiry = await _load_owned(session, old.inquiry_id, owner_user_id)
@@ -320,7 +339,12 @@ async def correct_fact(
     old.confirmation_state = SUPERSEDED
     inquiry.revision += 1
     session.add(new)
-    await session.flush()
+    try:
+        await session.flush()
+    except IntegrityError as exc:
+        # Unique guard on facts.supersedes_id: a competing correction won.
+        await session.rollback()
+        raise StaleRevisionError("fact was corrected concurrently") from exc
     # Invalidate dependents in the SAME transaction; rollback everything on error.
     try:
         await _invalidate_dependents(session, inquiry_id=old.inquiry_id, key=old.key)

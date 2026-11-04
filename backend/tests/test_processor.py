@@ -5,6 +5,7 @@ Reproduces the review's defects and confirms they are closed:
 - peer delivery ran the model inside the HTTP request with no durable job.
 Also covers worker crash/takeover with fenced completion.
 """
+import json
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -44,7 +45,9 @@ async def _setup(session, modes=None):
         session, action_modes=modes or {"review_request": "human_required"})
     me = await personal_agent(session)
     _, mandate = await grant_test_mandate(session, personal_agent=me, recipients=[firm],
-                                          message_types=("review_request",))
+                                          message_types=("review_request",),
+                                          question=json.dumps(
+                                              {"question": "Strategy?", "category": "p"}))
     thread = NetworkThread(initiator_agent_id=me.id, recipient_agent_id=firm.id)
     session.add(thread)
     await session.commit()

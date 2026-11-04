@@ -2,6 +2,7 @@
 correction. Everything runs through the real HTTP API (+ the durable worker where
 relevant); the only test double is the LLM provider (mock, tests only).
 """
+import asyncio
 import uuid
 
 import pytest_asyncio
@@ -329,8 +330,11 @@ async def test_correction_invalidates_every_dependent(client):
         # Granted-but-unused mandate needs re-consent (stricter option).
         unused = await s.get(AgentMandate, d["unused"])
         assert unused.needs_reconsent is True and unused.state == "active"
-        # The already-used mandate is not retroactively re-flagged.
-        assert (await s.get(AgentMandate, d["used"])).needs_reconsent is False
+        # A PARTLY used mandate (1 of max_messages sent) still has budget, so a
+        # later send would disclose the corrected, never-previewed value: flagged.
+        used = await s.get(AgentMandate, d["used"])
+        assert 0 < used.messages_used < used.max_messages
+        assert used.needs_reconsent is True
     # The unused mandate cannot be used to send until the user re-consents.
     thread = d["thread"]
     sent = await client.post(f"/v1/agent-network/messages?acting_agent_id={d['me']}",
@@ -340,6 +344,70 @@ async def test_correction_invalidates_every_dependent(client):
         "purpose": "p", "payload": "Second question?", "mandate_id": d["unused"],
         "disclosed_fact_keys": ["amount"]})
     assert sent.status_code == 403 and "re-consent" in sent.json()["message"]
+
+
+async def test_fully_used_mandate_is_not_flagged(client):
+    d = await _dependents(client)
+    async with client.maker() as s:
+        m = await s.get(AgentMandate, d["used"])
+        m.messages_used = m.max_messages          # budget exhausted: cannot send again
+        await s.commit()
+    assert (await _correct(d)).status_code == 200
+    async with client.maker() as s:
+        assert (await s.get(AgentMandate, d["used"])).needs_reconsent is False
+        assert (await s.get(AgentMandate, d["unused"])).needs_reconsent is True
+
+
+async def test_correction_does_not_touch_other_matters_reviews(client):
+    a = await _dependents(client)
+    b = await _dependents(client)               # another user, another matter
+    assert a["inq"]["id"] != b["inq"]["id"]
+    assert (await _correct(a)).status_code == 200
+    async with client.maker() as s:
+        assert (await s.get(HumanReview, a["review"]["review_id"])).state == "invalidated"
+        assert (await s.get(HumanReview, b["review"]["review_id"])).state == "pending"
+        assert (await s.get(AgentMandate, b["used"])).needs_reconsent is False
+        assert (await s.get(AgentMandate, b["unused"])).needs_reconsent is False
+    approve = await client.post(f"/v1/reviews/{b['review']['review_id']}/approve",
+                                headers=_auth(b["firm"]["sub"]),
+                                json={"approved_content": b["review"]["draft_content"]})
+    assert approve.status_code == 200, approve.text
+
+
+async def test_concurrent_corrections_with_same_if_match_one_wins(client):
+    user = "user_" + uuid.uuid4().hex
+    inq = await _matter(client, user)
+    amount = next(f for f in (await _ask(client, user, inq["id"]))["candidate_facts"]
+                  if f["key"] == "amount")
+    await _confirm(client, user, amount["id"])
+    headers = {**_auth(user), "If-Match": str(amount["version"])}
+
+    async def _patch(value):
+        return await client.patch(f"/v1/facts/{amount['id']}", headers=headers,
+                                  json={"new_value": value})
+    results = await asyncio.gather(_patch("111"), _patch("222"))
+    assert sorted(r.status_code for r in results) == [200, 412], [r.text for r in results]
+    async with client.maker() as s:
+        facts = (await s.execute(select(Fact).where(
+            Fact.inquiry_id == inq["id"], Fact.key == "amount"))).scalars().all()
+        current = [f for f in facts if f.confirmation_state != "superseded"]
+        assert len(current) == 1 and current[0].version == 2
+        assert len(facts) == 2
+
+
+async def test_legacy_mandate_without_question_cannot_send(client):
+    d = await _dependents(client)
+    async with client.maker() as s:
+        m = await s.get(AgentMandate, d["unused"])
+        m.question = ""                          # legacy row from before question binding
+        await s.commit()
+    sent = await client.post(f"/v1/agent-network/messages?acting_agent_id={d['me']}",
+                             headers=_auth(d["user"]), json={
+        "thread_id": d["thread"], "client_message_id": "a_" + uuid.uuid4().hex,
+        "recipient_agent_id": d["firm"]["agent_id"], "message_type": "service_query",
+        "purpose": "p", "payload": "Any question at all?", "mandate_id": d["unused"],
+        "disclosed_fact_keys": ["amount"]})
+    assert sent.status_code == 403 and "re-consent required" in sent.json()["message"]
 
 
 async def test_failed_invalidation_rolls_back_the_whole_correction(client, monkeypatch):

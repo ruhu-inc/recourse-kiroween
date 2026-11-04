@@ -119,6 +119,10 @@ async def test_retry_with_different_content_conflicts(session):
     thread = await _thread(session, me, firm)
     await send_message(session, authenticated_agent_id=me.id,
                        msg=_q(thread, firm, mandate=mandate))
+    # Re-bind the mandate so the question gate passes and the idempotency check
+    # (same client_message_id, different content) is what is under test.
+    mandate.question = "different"
+    await session.commit()
     with pytest.raises(DuplicateConflictError):
         await send_message(session, authenticated_agent_id=me.id,
                            msg=_q(thread, firm, mandate=mandate, payload="different"))
@@ -130,6 +134,7 @@ async def test_undeclared_private_content_is_refused(session):
     _, mandate = await grant_test_mandate(
         session, personal_agent=me, recipients=[firm],
         facts={"jurisdiction": "lagos", "amount": "500000"},
+        question="My claim is 500000, can you help?",
     )
     thread = await _thread(session, me, firm)
     with pytest.raises(MandateViolationError, match="undisclosed fact 'amount'"):
