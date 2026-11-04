@@ -1,0 +1,45 @@
+backend/app/db/migrations/versions/57388f741def_unique_successor_per_superseded_fact.py
+  s_49ba057c5af1a1::t_409adb95c9e07b 1-32
+backend/app/models/inquiry.py
+  s_49ba057c5af1a1::t_202fe01c7ceeb9 8,34-43
+backend/app/services/inbox.py
+  s_a9af3ded92b7ee::t_7db5f78e665877 125-134
+backend/app/services/inquiry_service.py
+  s_a9af3ded92b7ee::t_0749fe76900546 21,26-32,222-229,256,264-270,272-273,312-318,342-347
+backend/tests/test_m2_network_proof.py
+  s_49ba057c5af1a1::t_e8624dc877a270 54
+backend/tests/test_matter_memory.py
+  s_8b630f173c157e::t_eb35bcbab46596 5,333-337,349-412
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "80f3b930bec30d5c2e1b5903463a22fd6c7ca187",
+  "prompts": {},
+  "sessions": {
+    "s_49ba057c5af1a1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f072ad02-35ad-4a33-a46f-bafdd099ecef",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    },
+    "s_8b630f173c157e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dd01488b-9cc9-40d8-b248-a09cb23172a9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    },
+    "s_a9af3ded92b7ee": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a194f6-f25e-7bd2-aeff-63cbe26ba789",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
