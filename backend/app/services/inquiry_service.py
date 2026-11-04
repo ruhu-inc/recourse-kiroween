@@ -136,3 +136,28 @@ async def current_facts(
         stmt = stmt.where(Fact.confirmation_state == CONFIRMED)
     result = await session.execute(stmt)
     return list(result.scalars().all())
+
+
+async def update_inquiry(
+    session: AsyncSession, *, inquiry_id: str, owner_user_id: str,
+    jurisdiction: str | None = None, topic: str | None = None,
+    desired_outcome: str | None = None, expected_revision: int | None = None,
+) -> Inquiry:
+    """Update first-class inquiry fields (jurisdiction/topic/outcome).
+
+    Jurisdiction is a matter-level field the contact flow depends on: the server
+    takes the request jurisdiction from here, never from the client at send time.
+    If expected_revision is given it must match (optimistic concurrency).
+    """
+    inquiry = await _load_owned(session, inquiry_id, owner_user_id)
+    if expected_revision is not None and inquiry.revision != expected_revision:
+        raise StaleRevisionError("inquiry revision does not match If-Match")
+    if jurisdiction is not None:
+        inquiry.jurisdiction = jurisdiction.strip() or None
+    if topic is not None:
+        inquiry.topic = topic
+    if desired_outcome is not None:
+        inquiry.desired_outcome = desired_outcome
+    inquiry.revision += 1
+    await session.commit()
+    return inquiry

@@ -1,12 +1,15 @@
 import { useEffect, useState } from "react";
 import { AgentPresence, type Presence } from "./components/AgentPresence";
+import { DisclosurePreview } from "./components/DisclosurePreview";
 import { MatterTimeline, type TimelineItem } from "./components/MatterTimeline";
 import { ProfessionalConsole } from "./components/ProfessionalConsole";
 import {
   api,
   type Coverage,
   type InquirySummary,
+  type MandatePreview,
   type MyAgent,
+  type RegistryAgent,
   waitForJob,
 } from "./lib/api";
 
@@ -20,6 +23,14 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [mode, setMode] = useState<"user" | "professional">("user");
   const [networkDone, setNetworkDone] = useState(false);
+
+  // Contact flow state: the user picks recipients from the real registry, then
+  // reviews an exact disclosure preview before anything is granted or sent.
+  const [registry, setRegistry] = useState<RegistryAgent[] | null>(null);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [preview, setPreview] = useState<MandatePreview | null>(null);
+  const [sharedKeys, setSharedKeys] = useState<Set<string>>(new Set());
+  const [jurisdictionInput, setJurisdictionInput] = useState("");
 
   // On load: the persistent agent and current coverage (Grok pattern: you come
   // back to the same agent, not a fresh session).
@@ -85,13 +96,35 @@ export function App() {
     }
   }
 
-  async function contactFirms() {
+  // Step 1: set the matter jurisdiction if it is missing. The backend takes the
+  // request jurisdiction from the matter (never a client-supplied value at send
+  // time); sending is blocked until the matter has one.
+  async function setMatterJurisdiction() {
+    if (!summary || !jurisdictionInput.trim()) return;
+    setError(null);
+    try {
+      await api.setInquiryJurisdiction(summary.inquiry.id, jurisdictionInput.trim());
+      const s = await api.summary(summary.inquiry.id);
+      setSummary(s);
+      setJurisdictionInput("");
+      push({
+        kind: "system",
+        text: `Matter jurisdiction set to ${s.inquiry.jurisdiction}.`,
+      });
+    } catch (e) {
+      setError(String(e));
+    }
+  }
+
+  // Step 2: discover real published professionals and let the user choose.
+  async function openRecipientPicker() {
     if (!summary || !agent) return;
     setError(null);
     setPresence("thinking");
     try {
-      // 1. Discover real published professional agents from the registry.
       const { agents } = await api.agentRegistry();
+      setRegistry(agents);
+      setPresence("idle");
       if (agents.length === 0) {
         push({
           kind: "system",
@@ -99,73 +132,155 @@ export function App() {
             "No professional agents are published yet. A lawyer can publish one in " +
             "the professional console (For lawyers).",
         });
-        setPresence("idle");
-        return;
       }
-      const chosen = agents.slice(0, 2);
-      push({
-        kind: "system",
-        text:
-          "Found " + chosen.length + " professional agent(s): " +
-          chosen.map((a) => a.display_name).join(", ") + ".",
-      });
+    } catch (e) {
+      setError(String(e));
+      setPresence("idle");
+    }
+  }
 
-      // 2. Approve a bounded mandate naming the chosen agents.
-      const mandate = await api.grantMandate({
+  function toggleRecipient(agentId: string) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(agentId)) next.delete(agentId);
+      else next.add(agentId);
+      return next;
+    });
+  }
+
+  // Step 3: build the disclosure preview for the chosen recipients. Requests all
+  // confirmed fact keys so the user can choose which to include; the server
+  // resolves their current confirmed values and binds a preview hash.
+  async function buildPreview() {
+    if (!summary || !agent || selected.size === 0) return;
+    setError(null);
+    setPresence("thinking");
+    try {
+      const allConfirmed = summary.confirmed_facts.map((f) => f.key);
+      const pv = await api.previewMandate({
         grantee_agent_id: agent.agent_id,
+        matter_id: summary.inquiry.id,
         goal: "Ask whether they handle this and what a consultation involves",
-        allowed_recipient_agent_ids: chosen.map((a) => a.agent_id),
-        allowed_message_types: ["service_query"],
-        shareable_fact_keys: ["topic", "jurisdiction"],
+        recipient_agent_ids: Array.from(selected),
+        message_types: ["service_query"],
+        requested_fact_keys: allConfirmed,
       });
+      setPreview(pv);
+      setSharedKeys(new Set()); // nothing pre-ticked (minimal by default)
+      setPresence("idle");
+    } catch (e) {
+      setError(String(e));
+      setPresence("idle");
+    }
+  }
+
+  function toggleFact(key: string) {
+    setSharedKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
+
+  // Step 4: on explicit confirmation, re-preview with exactly the chosen facts
+  // (so the hash binds the user's selection), grant the mandate from that hash,
+  // then open a thread and send the real request to each recipient.
+  async function confirmAndSend() {
+    if (!summary || !agent || !preview) return;
+    setError(null);
+    setPresence("working");
+    try {
+      const chosenKeys = Array.from(sharedKeys);
+      // Re-preview with the user's exact selection: the grant binds to this hash.
+      const confirmed = await api.previewMandate({
+        grantee_agent_id: agent.agent_id,
+        matter_id: summary.inquiry.id,
+        goal: preview.goal,
+        recipient_agent_ids: preview.recipients.map((r) => r.agent_id),
+        message_types: preview.message_types,
+        requested_fact_keys: chosenKeys,
+      });
+      const mandate = await api.grantMandate(confirmed.preview_hash);
       push({
         kind: "review",
         reviewer: "You",
         text:
-          "Mandate approved: contact these agents with a service query, sharing only " +
-          "topic and jurisdiction. No payment authority.",
+          "Mandate approved: contact " +
+          confirmed.recipients.map((r) => r.display_name).join(", ") +
+          " with a service query, sharing " +
+          (chosenKeys.length ? chosenKeys.join(", ") : "no facts") +
+          ". Jurisdiction " +
+          confirmed.jurisdiction +
+          ". No payment authority.",
       });
 
-      // 3. For each agent: open a thread and send a real query (triggers dispatch).
-      setPresence("working");
-      for (const a of chosen) {
-        const thread = await api.openThread(agent.agent_id, a.agent_id);
+      for (const r of confirmed.recipients) {
+        const thread = await api.openThread(agent.agent_id, r.agent_id);
         const sent = await api.sendMessage(agent.agent_id, {
           thread_id: thread.thread_id,
-          client_message_id: `q_${a.agent_id}`,
-          recipient_agent_id: a.agent_id,
+          client_message_id: `q_${r.agent_id}`,
+          recipient_agent_id: r.agent_id,
           message_type: "service_query",
           purpose: "service query",
           mandate_id: mandate.id,
-          disclosed_fact_keys: ["topic", "jurisdiction"],
+          disclosed_fact_keys: chosenKeys,
         });
         if (!sent.job_id) continue;
         const result = await waitForJob(sent.job_id);
-        if (result.outcome === "review_opened") {
-          push({
-            kind: "review",
-            reviewer: a.display_name,
-            text: "Prepared a substantive answer, held for a lawyer to review before it is sent.",
-          });
-        } else if (result.outcome !== "answered") {
-          push({
-            kind: "system",
-            text: `${a.display_name}: ${result.outcome ?? result.state}.`,
-          });
-        }
+        renderJobResult(r, result);
       }
-      setPresence("idle");
-      push({
-        kind: "agent",
-        text:
-          "I've contacted the professional agent(s) under your mandate. Answers given " +
-          "directly are automated under each firm's policy; anything substantive is held " +
-          "for a lawyer to review before it reaches you.",
-      });
+
+      setPreview(null);
+      setRegistry(null);
+      setSelected(new Set());
       setNetworkDone(true);
+      setPresence("idle");
     } catch (e) {
       setError(String(e));
       setPresence("idle");
+    }
+  }
+
+  function renderJobResult(
+    recipient: { agent_id: string; display_name: string; owner_display_name: string },
+    result: Awaited<ReturnType<typeof waitForJob>>
+  ) {
+    const name = result.responding_agent_display_name ?? recipient.display_name;
+    const owner =
+      result.responding_owner_display_name ?? recipient.owner_display_name;
+    if (result.outcome === "answered" && result.reply_text) {
+      // Show the REAL reply text with its real attribution — no canned stand-in.
+      push({
+        kind: "peer",
+        sender: name,
+        ownerDisplayName: owner,
+        agentType: result.responding_agent_type,
+        provenance: result.provenance,
+        text: result.reply_text,
+      });
+    } else if (result.waiting_for_review) {
+      push({
+        kind: "system",
+        text: `${name} (AI agent for ${owner}) prepared an answer that is now waiting for a lawyer to review before it is sent to you.`,
+      });
+    } else if (result.outcome === "declined") {
+      push({
+        kind: "system",
+        text: `${name} declined to answer automatically${result.reason ? `: ${result.reason}` : "."
+          }`,
+      });
+    } else if (result.state === "failed" || result.outcome === "failed") {
+      push({
+        kind: "system",
+        text: `${name} could not process the request${result.reason ? `: ${result.reason}` : "."
+          }`,
+      });
+    } else {
+      push({
+        kind: "system",
+        text: `${name}: ${result.outcome ?? result.state}.`,
+      });
     }
   }
 
@@ -181,6 +296,8 @@ export function App() {
       </div>
     );
   }
+
+  const needsJurisdiction = summary != null && !summary.inquiry.jurisdiction;
 
   return (
     <div className="app">
@@ -203,7 +320,6 @@ export function App() {
           </div>
         )}
       </aside>
-
       <main className="matter">
         {!summary ? (
           <div className="empty-state">
@@ -221,27 +337,100 @@ export function App() {
         ) : (
           <>
             <MatterTimeline items={timeline} />
-            <div className="composer">
-              <input
-                value={input}
-                placeholder="Tell your agent what happened…"
-                onChange={(e) => setInput(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && send()}
+
+            {preview ? (
+              <DisclosurePreview
+                preview={preview}
+                sharedKeys={sharedKeys}
+                onToggleFact={toggleFact}
+                onConfirm={confirmAndSend}
+                onCancel={() => {
+                  setPreview(null);
+                  setPresence("idle");
+                }}
+                busy={presence === "working"}
               />
-              <button className="primary" onClick={send}>
-                Send
-              </button>
-              {!networkDone && (
-                <button className="secondary" onClick={contactFirms}>
-                  Contact professional agents
+            ) : registry ? (
+              <div className="recipient-picker">
+                <h2>Choose who to contact</h2>
+                <p className="muted">
+                  Only verified, published professional agents are listed.
+                </p>
+                {registry.map((r) => (
+                  <label key={r.agent_id} className="recipient-option">
+                    <input
+                      type="checkbox"
+                      checked={selected.has(r.agent_id)}
+                      onChange={() => toggleRecipient(r.agent_id)}
+                    />
+                    <span className="recipient-name">{r.display_name}</span>
+                    <span className="muted">
+                      AI agent for {r.owner_display_name} ·{" "}
+                      {r.jurisdictions.join(", ") || "—"}
+                    </span>
+                  </label>
+                ))}
+                <div className="disclosure-actions">
+                  <button
+                    className="secondary"
+                    onClick={() => {
+                      setRegistry(null);
+                      setSelected(new Set());
+                    }}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    className="primary"
+                    onClick={buildPreview}
+                    disabled={selected.size === 0}
+                  >
+                    Review what you'll share
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="composer">
+                <input
+                  value={input}
+                  placeholder="Tell your agent what happened…"
+                  onChange={(e) => setInput(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && send()}
+                />
+                <button className="primary" onClick={send}>
+                  Send
                 </button>
-              )}
-            </div>
+                {!networkDone &&
+                  (needsJurisdiction ? (
+                    <div className="jurisdiction-gate">
+                      <span className="muted">
+                        Set the matter jurisdiction to contact a professional:
+                      </span>
+                      <input
+                        value={jurisdictionInput}
+                        placeholder="e.g. lagos"
+                        onChange={(e) => setJurisdictionInput(e.target.value)}
+                      />
+                      <button
+                        className="secondary"
+                        onClick={setMatterJurisdiction}
+                        disabled={!jurisdictionInput.trim()}
+                      >
+                        Set jurisdiction
+                      </button>
+                    </div>
+                  ) : (
+                    <button className="secondary" onClick={openRecipientPicker}>
+                      Contact professional agents
+                    </button>
+                  ))}
+              </div>
+            )}
+
             {error && <p className="error">{error}</p>}
           </>
         )}
       </main>
-
       {summary && (
         <aside className="facts-panel">
           <div className="panel-title">Matter facts</div>

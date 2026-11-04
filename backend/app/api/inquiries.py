@@ -18,6 +18,7 @@ from app.api.schemas import (
     FactView,
     InquiryResponse,
     InquirySummaryResponse,
+    UpdateInquiryRequest,
 )
 from app.core.auth import Principal, get_principal
 from app.core.problem import conflict, not_found
@@ -80,6 +81,30 @@ async def inquiry_summary(
         inquiry=_to_inquiry_response(inq),
         confirmed_facts=confirmed, open_questions=candidates,
     )
+
+
+@router.patch("/inquiries/{inquiry_id}", response_model=InquiryResponse)
+async def update_inquiry(
+    inquiry_id: str,
+    body: UpdateInquiryRequest,
+    principal: Principal = Depends(get_principal),
+    if_match: str | None = Header(default=None, alias="If-Match"),
+    session: AsyncSession = Depends(get_session),
+) -> InquiryResponse:
+    """Update matter-level fields. The contact flow needs the matter jurisdiction
+    set server-side; this is where the user supplies it before sending."""
+    try:
+        inq = await svc.update_inquiry(
+            session, inquiry_id=inquiry_id, owner_user_id=principal.user_id,
+            jurisdiction=body.jurisdiction, topic=body.topic,
+            desired_outcome=body.desired_outcome,
+            expected_revision=int(if_match) if if_match is not None else None,
+        )
+    except svc.OwnershipError as exc:
+        raise not_found() from exc
+    except svc.StaleRevisionError as exc:
+        raise conflict("stale_inquiry", "inquiry already updated") from exc
+    return _to_inquiry_response(inq)
 
 
 @router.post("/inquiries/{inquiry_id}/facts", response_model=FactView, status_code=201)

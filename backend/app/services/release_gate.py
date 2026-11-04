@@ -22,11 +22,13 @@ these independent checks passes:
   3. Escalation triggers: the published config's STRUCTURED triggers are
      evaluated against the request text and the draft output. Any hit routes to
      review (never automatic release).
-  4. Output validation: the generated draft is validated before release
-     (required advisory-scope present, cited source/fact IDs resolve to inputs
-     the agent was actually given, no promise of representation / guaranteed
-     outcome / invented fee). A validation failure routes to review, never
-     automatic release.
+  4. Output validation: the generated draft is validated before release. The
+     checks actually enforced are: the draft is non-empty substantive text, it
+     carries no forbidden promise (representation / guaranteed outcome / invented
+     fee), and every cited source/fact ID resolves to an input the agent was
+     actually given. A validation failure routes to review, never automatic
+     release. (The configuration contract has no separate advisory-scope field,
+     so no advisory-scope presence check is performed here.)
 
 `prohibited` always wins and is decided before any of the above. Restrictions
 apply immediately: a disabled flag or a prohibited mode cannot be overridden by a

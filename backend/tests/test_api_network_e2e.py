@@ -3,8 +3,9 @@
 Professionals are provisioned exactly as the console does: create a profile
 (which provisions a lawyer agent), submit evidence, an operator verifies,
 draft and publish a configuration. The user discovers them through the
-registry, grants a mandate over a real matter, and sends requests that the
-published agents handle. This is the path the semantic review found untested.
+registry, previews the exact disclosure, grants a mandate bound to that preview
+over a real matter, and sends requests that the published agents handle. This is
+the path the semantic review found untested.
 """
 import uuid
 
@@ -22,9 +23,8 @@ from tests.conftest import TEST_DB_URL, requires_pg
 from tests.conftest import auth_headers as _auth
 
 pytestmark = requires_pg
+
 OPERATOR = "operator_e2e"
-
-
 
 
 @pytest_asyncio.fixture
@@ -74,6 +74,18 @@ async def _console_publish(client, name: str, modes: str) -> dict:
     return {"sub": sub, "agent_id": prof["agent_id"]}
 
 
+async def _preview_and_grant(client, user, me, firms, inq_id, fact_keys):
+    preview = (await client.post("/v1/mandates/preview", headers=_auth(user), json={
+        "grantee_agent_id": me, "goal": "compare", "matter_id": inq_id,
+        "recipient_agent_ids": [f["agent_id"] for f in firms],
+        "message_types": ["service_query"],
+        "requested_fact_keys": fact_keys})).json()
+    grant = await client.post("/v1/mandates", headers=_auth(user),
+                              json={"preview_hash": preview["preview_hash"]})
+    assert grant.status_code == 201, grant.text
+    return grant.json()["id"]
+
+
 async def test_console_published_agents_complete_the_exchange(client):
     firm_a = await _console_publish(client, "Firm A", '{"service_query": "automatic"}')
     firm_b = await _console_publish(client, "Firm B", '{"service_query": "human_required"}')
@@ -83,17 +95,17 @@ async def test_console_published_agents_complete_the_exchange(client):
     registry = (await client.get("/v1/agent-registry", headers=_auth(user))).json()["agents"]
     ids = {a["agent_id"] for a in registry}
     assert {firm_a["agent_id"], firm_b["agent_id"]} <= ids
+    # The registry names the owner behind each professional (identify + own).
+    assert all(a["owner_display_name"] for a in registry)
 
     inq = (await client.post("/v1/inquiries", headers=_auth(user), json={
         "topic": "contract", "jurisdiction": "lagos"})).json()
     for k, v in {"topic": "contract", "jurisdiction": "lagos", "amount": "500000"}.items():
         await client.post(f"/v1/inquiries/{inq['id']}/facts", headers=_auth(user),
                           json={"key": k, "value": v, "origin": "user_assertion"})
-    mandate = (await client.post("/v1/mandates", headers=_auth(user), json={
-        "grantee_agent_id": me, "goal": "compare", "matter_id": inq["id"],
-        "allowed_recipient_agent_ids": [firm_a["agent_id"], firm_b["agent_id"]],
-        "allowed_message_types": ["service_query"],
-        "shareable_fact_keys": ["topic", "jurisdiction"]})).json()["id"]
+
+    mandate = await _preview_and_grant(
+        client, user, me, [firm_a, firm_b], inq["id"], ["topic", "jurisdiction"])
 
     outcomes = {}
     for firm in (firm_a, firm_b):
@@ -115,13 +127,26 @@ async def test_console_published_agents_complete_the_exchange(client):
     async with client.maker() as s:
         while await processor.run_once(s, MockProvider()) is not None:
             pass
+
     status = {}
     for agent_id, job_id in outcomes.items():
         status[agent_id] = (await client.get(f"/v1/agent-network/jobs/{job_id}",
                                              headers=_auth(user))).json()
-    assert status[firm_a["agent_id"]]["outcome"] == "answered"
-    assert status[firm_a["agent_id"]]["reply_message_id"]
-    assert status[firm_b["agent_id"]]["outcome"] == "review_opened"
+    # Firm A answered automatically: the REAL reply text + attribution is returned.
+    a = status[firm_a["agent_id"]]
+    assert a["outcome"] == "answered"
+    assert a["reply_message_id"]
+    assert a["reply_text"]
+    assert a["provenance"] == "automated_under_policy"
+    assert a["responding_agent_display_name"] == "Firm A"
+    assert a["responding_owner_display_name"]
+    assert a["waiting_for_review"] is False
+
+    # Firm B held its answer for a lawyer: honest waiting state, no text yet.
+    b = status[firm_b["agent_id"]]
+    assert b["outcome"] == "review_opened"
+    assert b["waiting_for_review"] is True
+    assert b["reply_text"] is None
 
     # Firm B's lawyer sees and approves the bound review through the console API.
     inbox = (await client.get("/v1/reviews/inbox", headers=_auth(firm_b["sub"]))).json()
@@ -132,25 +157,77 @@ async def test_console_published_agents_complete_the_exchange(client):
                            json={"approved_content": review["draft_content"]})
     assert ok.status_code == 200, ok.text
 
+    # After approval the job view now returns the approved text with reviewer
+    # attribution — no longer "waiting".
+    b2 = (await client.get(f"/v1/agent-network/jobs/{outcomes[firm_b['agent_id']]}",
+                           headers=_auth(user))).json()
+    assert b2["waiting_for_review"] is False
+    assert b2["reply_text"] == review["draft_content"]
+    assert b2["provenance"] == "human_reviewed"
+    assert b2["reviewer_display_name"]
+
     # Unrelated lawyer sees nothing.
     other = (await client.get("/v1/reviews/inbox", headers=_auth(firm_a["sub"]))).json()
     assert other["reviews"] == []
+
+
+async def test_another_user_cannot_read_reply(client):
+    firm = await _console_publish(client, "Firm Z", '{"service_query": "automatic"}')
+    user = "user_" + uuid.uuid4().hex
+    me = (await client.get("/v1/my-agent", headers=_auth(user))).json()["agent_id"]
+    inq = (await client.post("/v1/inquiries", headers=_auth(user), json={
+        "topic": "contract", "jurisdiction": "lagos"})).json()
+    mandate = await _preview_and_grant(client, user, me, [firm], inq["id"], [])
+    thread = (await client.post("/v1/agent-network/threads", headers=_auth(user), json={
+        "initiator_agent_id": me, "recipient_agent_id": firm["agent_id"],
+        "matter_id": inq["id"]})).json()["thread_id"]
+    sent = (await client.post(f"/v1/agent-network/messages?acting_agent_id={me}",
+                              headers=_auth(user), json={
+        "thread_id": thread, "client_message_id": "q1",
+        "recipient_agent_id": firm["agent_id"], "message_type": "service_query",
+        "purpose": "service query",
+        "payload": '{"question": "Do you review contracts?", "category": "contract"}',
+        "mandate_id": mandate, "disclosed_fact_keys": []})).json()
+    async with client.maker() as s:
+        while await processor.run_once(s, MockProvider()) is not None:
+            pass
+    # The requesting principal reads the real reply...
+    mine = await client.get(f"/v1/agent-network/jobs/{sent['job_id']}", headers=_auth(user))
+    assert mine.status_code == 200
+    assert mine.json()["reply_text"]
+    # ...another user cannot even see the job exists.
+    attacker = "user_" + uuid.uuid4().hex
+    await client.get("/v1/my-agent", headers=_auth(attacker))
+    r = await client.get(f"/v1/agent-network/jobs/{sent['job_id']}", headers=_auth(attacker))
+    assert r.status_code == 404
+
+
+async def test_jurisdiction_taken_from_matter_missing_refused(client):
+    firm = await _console_publish(client, "Firm J", '{"service_query": "automatic"}')
+    user = "user_" + uuid.uuid4().hex
+    me = (await client.get("/v1/my-agent", headers=_auth(user))).json()["agent_id"]
+    # A matter WITHOUT a jurisdiction cannot be previewed for contact.
+    inq = (await client.post("/v1/inquiries", headers=_auth(user),
+                             json={"topic": "contract"})).json()
+    pv = await client.post("/v1/mandates/preview", headers=_auth(user), json={
+        "grantee_agent_id": me, "goal": "g", "matter_id": inq["id"],
+        "recipient_agent_ids": [firm["agent_id"]], "message_types": ["service_query"]})
+    assert pv.status_code == 422
 
 
 async def test_out_of_mandate_disclosure_refused_over_http(client):
     firm = await _console_publish(client, "Firm C", '{"service_query": "automatic"}')
     user = "user_" + uuid.uuid4().hex
     me = (await client.get("/v1/my-agent", headers=_auth(user))).json()["agent_id"]
-    inq = (await client.post("/v1/inquiries", headers=_auth(user), json={"topic": "t"})).json()
-    mandate = (await client.post("/v1/mandates", headers=_auth(user), json={
-        "grantee_agent_id": me, "goal": "g", "matter_id": inq["id"],
-        "allowed_recipient_agent_ids": [firm["agent_id"]],
-        "allowed_message_types": ["service_query"], "shareable_fact_keys": ["topic"]})).json()
+    inq = (await client.post("/v1/inquiries", headers=_auth(user), json={
+        "topic": "t", "jurisdiction": "lagos"})).json()
+    mandate = await _preview_and_grant(client, user, me, [firm], inq["id"], [])
     thread = (await client.post("/v1/agent-network/threads", headers=_auth(user), json={
-        "initiator_agent_id": me, "recipient_agent_id": firm["agent_id"]})).json()["thread_id"]
+        "initiator_agent_id": me, "recipient_agent_id": firm["agent_id"],
+        "matter_id": inq["id"]})).json()["thread_id"]
     r = await client.post(f"/v1/agent-network/messages?acting_agent_id={me}",
                           headers=_auth(user), json={
         "thread_id": thread, "client_message_id": "leak",
         "recipient_agent_id": firm["agent_id"], "message_type": "service_query",
-        "purpose": "x", "mandate_id": mandate["id"], "disclosed_fact_keys": ["amount"]})
+        "purpose": "x", "mandate_id": mandate, "disclosed_fact_keys": ["amount"]})
     assert r.status_code == 403

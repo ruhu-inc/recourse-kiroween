@@ -19,6 +19,7 @@ MESSAGE_TYPES = (
 
 class AgentMandate(Base, IdMixin, TimestampMixin):
     """A user-approved bounded coordination grant (R13, docs/08 section 5)."""
+
     __tablename__ = "agent_mandates"
 
     grantor_user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
@@ -42,8 +43,44 @@ class AgentMandate(Base, IdMixin, TimestampMixin):
     state: Mapped[str] = mapped_column(String(32), default="active", nullable=False)
 
 
+class MandatePreview(Base, IdMixin, TimestampMixin):
+    """A pre-grant disclosure package the user previews before any mandate is
+    granted or message sent (docs/08 section 5; trust-and-implementation:
+    "preview returns the disclosure package + hash; grant requires that hash and
+    refuses if facts/recipient changed since preview -> 409 stale").
+
+    The preview binds EXACTLY what the user saw: the recipients, the message
+    type, the shareable fact keys AND the confirmed values resolved at preview
+    time, and the matter jurisdiction. The grant endpoint recomputes the package
+    from live state and compares its hash; any drift (a corrected fact value, a
+    recipient that lost verification) invalidates the preview and the grant is
+    refused. Only confirmed facts ever enter a preview.
+    """
+
+    __tablename__ = "mandate_previews"
+
+    grantor_user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
+    grantee_agent_id: Mapped[str] = mapped_column(
+        ForeignKey("agent_identities.id"), nullable=False
+    )
+    matter_id: Mapped[str] = mapped_column(ForeignKey("inquiries.id"), nullable=False)
+    goal: Mapped[str] = mapped_column(Text, nullable=False)
+    # The exact scope the user confirmed, stored comma-separated / scalar.
+    allowed_recipient_agent_ids: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    allowed_message_types: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    shareable_fact_keys: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    max_messages: Mapped[int] = mapped_column(Integer, default=6, nullable=False)
+    max_hop_depth: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    jurisdiction: Mapped[str] = mapped_column(String(64), nullable=False)
+    # The canonical hash over the disclosure package; the grant must present it.
+    preview_hash: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
+    # consumed once a mandate is granted from it (single use).
+    state: Mapped[str] = mapped_column(String(16), default="open", nullable=False)
+
+
 class NetworkThread(Base, IdMixin, TimestampMixin):
     """A correlated conversation between two agent principals."""
+
     __tablename__ = "network_threads"
 
     initiator_agent_id: Mapped[str] = mapped_column(
@@ -58,6 +95,7 @@ class NetworkThread(Base, IdMixin, TimestampMixin):
 
 class AgentMessage(Base, IdMixin, TimestampMixin):
     """A typed peer message. Deduplicated by (thread, message_id)."""
+
     __tablename__ = "agent_messages"
     __table_args__ = (
         UniqueConstraint("thread_id", "client_message_id", name="uq_thread_msgid"),
@@ -84,12 +122,13 @@ class AgentMessage(Base, IdMixin, TimestampMixin):
     payload: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
     # Hash of type+purpose+payload; binds retries and approvals to exact content.
     payload_hash: Mapped[str] = mapped_column(String(64), default="", nullable=False)
-    # Response provenance (docs/08 section 4): automated_policy|human_reviewed|human_authored
+    # Response provenance (docs/08 section 4): automated_under_policy|human_reviewed|human_authored
     provenance: Mapped[str] = mapped_column(String(32), nullable=True)
 
 
 class AgentInboxReceipt(Base, IdMixin, TimestampMixin):
     """Transport/processing receipt. Distinguishes delivery from substantive reply."""
+
     __tablename__ = "agent_inbox_receipts"
     __table_args__ = (UniqueConstraint("message_id", name="uq_receipt_message"),)
 
@@ -109,6 +148,7 @@ class HumanReview(Base, IdMixin, TimestampMixin):
     receipt never approves it; only an explicit decision by the assigned reviewer
     on the exact content hash does.
     """
+
     __tablename__ = "human_reviews"
     __table_args__ = (
         UniqueConstraint("originating_message_id", name="uq_review_originating_message"),

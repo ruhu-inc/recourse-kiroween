@@ -2,9 +2,13 @@
 
 All authority is owner-scoped and derived from the authenticated principal:
 - A user may only grant a mandate for an agent they own.
+- A mandate is granted only from a confirmed disclosure preview (the user saw
+  exactly what would be shared); the grant refuses if live state drifted.
 - A user may only create/inspect/cancel tasks they own.
 - Cancellation is owner control authority — it works regardless of mandate state.
 - Thread views require the caller to own one of the participant agents.
+- A job's reply content and attribution are readable only by the requesting
+  principal (the owner of the sending agent); 404 otherwise.
 """
 from __future__ import annotations
 
@@ -17,13 +21,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.schemas import (
     AgentRegistryResponse,
     CreateTaskRequest,
+    DisclosureFactView,
+    DisclosureRecipientView,
     GrantMandateRequest,
     JobStatusView,
+    MandatePreviewResponse,
     MandateResponse,
     MessageView,
     MyAgentResponse,
     OpenThreadRequest,
     OpenThreadResponse,
+    PreviewMandateRequest,
     RegistryAgent,
     SendAcceptedView,
     SendMessageRequest,
@@ -34,11 +42,12 @@ from app.core.auth import Principal, get_principal
 from app.core.problem import Problem, not_found
 from app.db.session import get_session
 from app.models.durable import DurableTask, ProcessingJob
-from app.models.identity import AgentIdentity
-from app.models.network import AgentMandate, AgentMessage, NetworkThread
+from app.models.identity import AgentIdentity, Organisation, User
+from app.models.network import AgentMandate, AgentMessage, HumanReview, NetworkThread
 from app.models.professional import AgentConfiguration, LawyerProfile
 from app.services import inbox as inbox_svc
 from app.services import lease as lease_svc
+from app.services import mandate_service as mandate_svc
 from app.workers import processor
 
 router = APIRouter(prefix="/v1", tags=["network"])
@@ -49,6 +58,16 @@ async def _owned_agent(session: AsyncSession, agent_id: str, user_id: str) -> Ag
     if agent is None or agent.owner_user_id != user_id:
         raise not_found()
     return agent
+
+
+async def _owner_display_name(session: AsyncSession, agent: AgentIdentity) -> str:
+    if agent.owner_org_id:
+        org = await session.get(Organisation, agent.owner_org_id)
+        return org.name if org else "Unknown organisation"
+    if agent.owner_user_id:
+        user = await session.get(User, agent.owner_user_id)
+        return user.display_name if user else "Unknown owner"
+    return "Unknown owner"
 
 
 @router.get("/my-agent", response_model=MyAgentResponse)
@@ -77,6 +96,7 @@ async def my_agent(
         display_name=agent.display_name, status=agent.status,
     )
 
+
 @router.get("/agent-registry", response_model=AgentRegistryResponse)
 async def agent_registry(
     _: Principal = Depends(get_principal),
@@ -91,7 +111,6 @@ async def agent_registry(
         )
     ).all()
     from app.services import professional_service as prof_svc
-
     agents = []
     for cfg, profile in rows:
         agent = await session.get(AgentIdentity, cfg.agent_id)
@@ -102,12 +121,58 @@ async def agent_registry(
             continue
         agents.append(RegistryAgent(
             agent_id=cfg.agent_id, display_name=cfg.display_name, profile_id=cfg.profile_id,
+            owner_display_name=await _owner_display_name(session, agent),
             jurisdictions=[j for j in cfg.allowed_jurisdictions.split(",") if j],
             practice_areas=[p for p in cfg.practice_areas.split(",") if p],
             verified=True,
         ))
     return AgentRegistryResponse(agents=agents)
 
+
+def _package_response(pkg: mandate_svc.DisclosurePackage) -> MandatePreviewResponse:
+    return MandatePreviewResponse(
+        preview_hash=pkg.preview_hash, grantee_agent_id=pkg.grantee_agent_id,
+        matter_id=pkg.matter_id, goal=pkg.goal, message_types=list(pkg.message_types),
+        recipients=[
+            DisclosureRecipientView(
+                agent_id=r.agent_id, display_name=r.display_name, agent_type=r.agent_type,
+                owner_display_name=r.owner_display_name, verified=r.verified,
+                jurisdictions=list(r.jurisdictions), practice_areas=list(r.practice_areas),
+            )
+            for r in pkg.recipients
+        ],
+        jurisdiction=pkg.jurisdiction,
+        shared_facts=[
+            DisclosureFactView(key=f.key, value=f.value, confirmation_state=f.confirmation_state)
+            for f in pkg.shared_facts
+        ],
+        max_messages=pkg.max_messages, max_hop_depth=pkg.max_hop_depth,
+    )
+
+
+@router.post("/mandates/preview", response_model=MandatePreviewResponse)
+async def preview_mandate(
+    body: PreviewMandateRequest,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> MandatePreviewResponse:
+    """Build the exact disclosure package the user must confirm before any
+    mandate is granted or message sent. Returns the package + a preview hash the
+    grant binds to. Refuses an unverified recipient, a non-confirmed fact, or a
+    matter with no jurisdiction."""
+    try:
+        pkg = await mandate_svc.create_preview(
+            session, user_id=principal.user_id, grantee_agent_id=body.grantee_agent_id,
+            matter_id=body.matter_id, goal=body.goal,
+            recipient_agent_ids=body.recipient_agent_ids, message_types=body.message_types,
+            requested_fact_keys=body.requested_fact_keys, max_messages=body.max_messages,
+            max_hop_depth=body.max_hop_depth,
+        )
+    except mandate_svc.OwnershipError as exc:
+        raise not_found() from exc
+    except mandate_svc.PreviewError as exc:
+        raise Problem(422, "disclosure_invalid", str(exc)) from exc
+    return _package_response(pkg)
 
 
 @router.post("/mandates", response_model=MandateResponse, status_code=201)
@@ -116,35 +181,15 @@ async def grant_mandate(
     principal: Principal = Depends(get_principal),
     session: AsyncSession = Depends(get_session),
 ) -> MandateResponse:
-    # Only the owner of the grantee agent may grant it a mandate.
-    await _owned_agent(session, body.grantee_agent_id, principal.user_id)
-    # Sharing facts requires a matter the grantor owns.
-    if body.shareable_fact_keys and not body.matter_id:
-        raise Problem(422, "matter_required", "a mandate that shares facts must name a matter")
-    if body.matter_id:
-        from app.models.inquiry import Inquiry
-        matter = await session.get(Inquiry, body.matter_id)
-        if matter is None or matter.owner_user_id != principal.user_id:
-            raise not_found()
-    if not body.allowed_recipient_agent_ids or not body.allowed_message_types:
-        raise Problem(422, "mandate_scope_required",
-                      "a mandate must name recipients and permitted message types")
-    for rid in body.allowed_recipient_agent_ids:
-        if await session.get(AgentIdentity, rid) is None:
-            raise Problem(422, "unknown_recipient", f"unknown recipient {rid}")
-    mandate = AgentMandate(
-        grantor_user_id=principal.user_id,
-        grantee_agent_id=body.grantee_agent_id,
-        matter_id=body.matter_id,
-        goal=body.goal,
-        allowed_recipient_agent_ids=",".join(body.allowed_recipient_agent_ids),
-        allowed_message_types=",".join(body.allowed_message_types),
-        shareable_fact_keys=",".join(body.shareable_fact_keys),
-        max_messages=body.max_messages,
-        max_hop_depth=body.max_hop_depth,
-    )
-    session.add(mandate)
-    await session.commit()
+    """Grant a mandate from a confirmed preview. The scope equals exactly what
+    was previewed; a stale preview (fact corrected, recipient changed/unverified)
+    is refused with 409."""
+    try:
+        mandate = await mandate_svc.grant_from_preview(
+            session, user_id=principal.user_id, preview_hash=body.preview_hash,
+        )
+    except mandate_svc.StalePreviewError as exc:
+        raise Problem(409, "stale_preview", str(exc)) from exc
     return _mandate_response(mandate)
 
 
@@ -277,6 +322,10 @@ async def send_peer_message(
 ) -> SendAcceptedView:
     """Store an authenticated request and queue its processing durably.
 
+    The jurisdiction used for the request is resolved SERVER-SIDE from the
+    thread's matter record — never from the client. A thread whose matter has no
+    jurisdiction is refused: we cannot scope the request.
+
     The message and its ProcessingJob commit in one transaction; a worker
     processes the job under fenced leases. A retry returns the same message and
     job, so the request is processed at most once.
@@ -287,7 +336,16 @@ async def send_peer_message(
     if thread is not None and thread.matter_id:
         from app.models.inquiry import Inquiry
         matter = await session.get(Inquiry, thread.matter_id)
-        jurisdiction = matter.jurisdiction if matter else None
+        jurisdiction = (matter.jurisdiction if matter else None) or None
+    # A professional request must carry a matter-derived jurisdiction. Control
+    # messages (cancel) and non-professional recipients are exempt.
+    recipient = await session.get(AgentIdentity, body.recipient_agent_id)
+    is_professional = recipient is not None and recipient.agent_type in ("lawyer", "firm")
+    if is_professional and body.message_type not in inbox_svc.CONTROL_TYPES and not jurisdiction:
+        raise Problem(
+            422, "jurisdiction_required",
+            "the matter has no jurisdiction; set it before contacting a professional",
+        )
     try:
         msg, _created = await inbox_svc.stage_message(
             session, authenticated_agent_id=acting_agent_id,
@@ -327,14 +385,81 @@ async def job_status(
         raise not_found()
     message = await session.get(AgentMessage, job.message_id)
     sender = await session.get(AgentIdentity, message.sender_agent_id) if message else None
+    # Only the requesting principal (owner of the sending agent) may read the
+    # reply content. Anyone else gets 404 (private across users).
     if sender is None or sender.owner_user_id != principal.user_id:
         raise not_found()
+
     data = json.loads(job.outcome) if job.outcome else {}
+    outcome = data.get("outcome")
+    review_opened = bool(data.get("review_id"))
+
+    responding_name = responding_type = responding_owner = None
+    if message is not None:
+        recipient = await session.get(AgentIdentity, message.recipient_agent_id)
+        if recipient is not None:
+            responding_type = recipient.agent_type
+            responding_owner = await _owner_display_name(session, recipient)
+            config = (
+                await session.execute(
+                    select(AgentConfiguration).where(
+                        AgentConfiguration.agent_id == recipient.id,
+                        AgentConfiguration.status == "published",
+                    )
+                )
+            ).scalar_one_or_none()
+            responding_name = config.display_name if config else recipient.display_name
+
+    reply_text: str | None = None
+    provenance: str | None = data.get("provenance")
+    reviewer_display_name: str | None = None
+    waiting_for_review = False
+
+    reply_id = data.get("reply_message_id")
+    if reply_id:
+        # An answer was actually sent: return its real text (never canned).
+        reply = await session.get(AgentMessage, reply_id)
+        if reply is not None:
+            reply_text = _reply_text(reply.payload)
+            provenance = reply.provenance or provenance
+    elif review_opened:
+        # Substantive answer held for a lawyer. Honest waiting state unless the
+        # review has since been approved and its reply sent.
+        review = await session.get(HumanReview, data.get("review_id"))
+        if review is not None and review.state == "approved" and review.sent_message_id:
+            sent = await session.get(AgentMessage, review.sent_message_id)
+            if sent is not None:
+                reply_text = _reply_text(sent.payload)
+                provenance = sent.provenance or "human_reviewed"
+                if review.decided_by_user_id:
+                    reviewer = await session.get(User, review.decided_by_user_id)
+                    reviewer_display_name = reviewer.display_name if reviewer else None
+        else:
+            waiting_for_review = True
+
     return JobStatusView(
-        job_id=job.id, state=job.state, outcome=data.get("outcome"),
-        reply_message_id=data.get("reply_message_id"),
-        review_opened=bool(data.get("review_id")),
+        job_id=job.id, state=job.state, outcome=outcome,
+        reply_message_id=reply_id, review_opened=review_opened,
+        waiting_for_review=waiting_for_review, reply_text=reply_text,
+        provenance=provenance,
+        responding_agent_display_name=responding_name,
+        responding_agent_type=responding_type,
+        responding_owner_display_name=responding_owner,
+        reviewer_display_name=reviewer_display_name,
+        reason=data.get("reason"),
     )
+
+
+def _reply_text(payload: str) -> str:
+    """Extract the human-readable reply text from a stored reply payload. The
+    reply payload is JSON like {"text": "..."}; fall back to the raw payload."""
+    try:
+        data = json.loads(payload or "{}")
+    except (json.JSONDecodeError, TypeError):
+        return payload or ""
+    if isinstance(data, dict) and isinstance(data.get("text"), str):
+        return data["text"]
+    return payload or ""
 
 
 def _mandate_response(m: AgentMandate) -> MandateResponse:

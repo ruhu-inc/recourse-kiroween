@@ -8,6 +8,7 @@ from app.models.network import (
     AgentMandate,
     AgentMessage,
     HumanReview,
+    MandatePreview,
     NetworkThread,
 )
 from app.models.professional import (
@@ -22,6 +23,7 @@ __all__ = [
     "User", "Organisation", "Membership", "AgentIdentity",
     "Inquiry", "Fact",
     "DurableTask", "ApplicationStepCommit", "OutboxEvent", "ProcessingJob",
-    "AgentMandate", "NetworkThread", "AgentMessage", "AgentInboxReceipt", "HumanReview",
+    "AgentMandate", "MandatePreview", "NetworkThread", "AgentMessage",
+    "AgentInboxReceipt", "HumanReview",
     "LawyerProfile", "Verification", "AgentConfiguration", "AgentCoverageRecord",
 ]

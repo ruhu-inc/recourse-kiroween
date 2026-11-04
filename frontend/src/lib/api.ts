@@ -114,9 +114,39 @@ export interface RegistryAgent {
   agent_id: string;
   display_name: string;
   profile_id: string;
+  owner_display_name: string;
   jurisdictions: string[];
   practice_areas: string[];
   verified: boolean;
+}
+
+export interface DisclosureRecipient {
+  agent_id: string;
+  display_name: string;
+  agent_type: string;
+  owner_display_name: string;
+  verified: boolean;
+  jurisdictions: string[];
+  practice_areas: string[];
+}
+
+export interface DisclosureFact {
+  key: string;
+  value: string;
+  confirmation_state: string;
+}
+
+export interface MandatePreview {
+  preview_hash: string;
+  grantee_agent_id: string;
+  matter_id: string;
+  goal: string;
+  message_types: string[];
+  recipients: DisclosureRecipient[];
+  jurisdiction: string;
+  shared_facts: DisclosureFact[];
+  max_messages: number;
+  max_hop_depth: number;
 }
 export interface SendAccepted {
   message_id: string;
@@ -129,6 +159,14 @@ export interface JobStatus {
   outcome: string | null; // answered | review_opened | declined | failed
   reply_message_id: string | null;
   review_opened: boolean;
+  waiting_for_review: boolean;
+  reply_text: string | null;
+  provenance: string | null; // automated_under_policy | human_reviewed | human_authored
+  responding_agent_display_name: string | null;
+  responding_agent_type: string | null;
+  responding_owner_display_name: string | null;
+  reviewer_display_name: string | null;
+  reason: string | null;
 }
 export interface ReviewItem {
   review_id: string;
@@ -187,18 +225,23 @@ export const api = {
     req<FactView>("POST", `/v1/inquiries/${id}/facts`, { key, value, origin }),
   correctFact: (factId: string, newValue: string) =>
     req<FactView>("PATCH", `/v1/facts/${factId}`, { new_value: newValue }),
+  setInquiryJurisdiction: (id: string, jurisdiction: string) =>
+    req<Inquiry>("PATCH", `/v1/inquiries/${id}`, { jurisdiction }),
   ask: (id: string, message: string, rememberAs?: string) =>
     req<AgentReply>("POST", `/v1/inquiries/${id}/messages`, {
       message,
       remember_as: rememberAs ?? null,
     }),
-  grantMandate: (body: {
+  previewMandate: (body: {
     grantee_agent_id: string;
+    matter_id: string;
     goal: string;
-    allowed_recipient_agent_ids: string[];
-    allowed_message_types: string[];
-    shareable_fact_keys: string[];
-  }) => req<Mandate>("POST", "/v1/mandates", body),
+    recipient_agent_ids: string[];
+    message_types: string[];
+    requested_fact_keys: string[];
+  }) => req<MandatePreview>("POST", "/v1/mandates/preview", body),
+  grantMandate: (previewHash: string) =>
+    req<Mandate>("POST", "/v1/mandates", { preview_hash: previewHash }),
   openThread: (initiatorAgentId: string, recipientAgentId: string) =>
     req<Thread>("POST", "/v1/agent-network/threads", {
       initiator_agent_id: initiatorAgentId,

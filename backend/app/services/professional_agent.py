@@ -11,7 +11,7 @@ planner label, never the message type alone). The gate decides the path:
 An automatic (no-human-review) release happens only when every gate check passes:
 the activation flag is on, scope matches (jurisdiction + practice area + listed
 automatic action), no escalation trigger fires against the request or the draft,
-and the generated output validates (advisory scope present, cited IDs resolve, no
+and the generated output validates (non-empty substantive text, cited IDs resolve, no
 promise of representation / guaranteed outcome / invented fee). Otherwise the work
 goes to human review. Prohibited always wins. See app/services/release_gate.py.
 """

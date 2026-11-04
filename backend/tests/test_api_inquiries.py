@@ -132,3 +132,27 @@ async def test_ask_agent_returns_reasoned_reply(client, monkeypatch):
 
     get_settings.cache_clear()
     factory.get_provider.cache_clear()
+
+
+async def test_patch_inquiry_sets_jurisdiction(client):
+    sub = "u_" + uuid.uuid4().hex
+    inq = (await client.post("/v1/inquiries", headers=_auth(sub),
+                             json={"topic": "contract"})).json()
+    assert inq["jurisdiction"] is None
+    r = await client.patch(f"/v1/inquiries/{inq['id']}", headers=_auth(sub),
+                           json={"jurisdiction": "lagos"})
+    assert r.status_code == 200, r.text
+    assert r.json()["jurisdiction"] == "lagos"
+    # The summary reflects the new jurisdiction.
+    s = await client.get(f"/v1/inquiries/{inq['id']}/summary", headers=_auth(sub))
+    assert s.json()["inquiry"]["jurisdiction"] == "lagos"
+
+
+async def test_patch_inquiry_rejects_other_user(client):
+    owner = "u_" + uuid.uuid4().hex
+    attacker = "u_" + uuid.uuid4().hex
+    inq = (await client.post("/v1/inquiries", headers=_auth(owner),
+                             json={"topic": "contract"})).json()
+    r = await client.patch(f"/v1/inquiries/{inq['id']}", headers=_auth(attacker),
+                           json={"jurisdiction": "lagos"})
+    assert r.status_code == 404

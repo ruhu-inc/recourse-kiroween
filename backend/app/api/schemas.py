@@ -1,5 +1,4 @@
 """API request/response schemas. Distinct from ORM models and LLM output models.
-
 Response schemas distinguish lifecycle states (draft/sent/delivered/...) and never
 leak storage keys or other users' data.
 """
@@ -59,8 +58,13 @@ class CorrectFactRequest(BaseModel):
     new_value: str
 
 
-# --- Network and durable-task schemas ---------------------------------------
+class UpdateInquiryRequest(BaseModel):
+    jurisdiction: str | None = None
+    topic: str | None = None
+    desired_outcome: str | None = None
 
+
+# --- Network and durable-task schemas ---------------------------------------
 class MyAgentResponse(BaseModel):
     agent_id: str
     agent_type: str
@@ -69,14 +73,59 @@ class MyAgentResponse(BaseModel):
 
 
 class GrantMandateRequest(BaseModel):
+    """Grant a mandate from a confirmed disclosure preview.
+
+    The scope (recipients, message types, shareable fact keys, jurisdiction,
+    budget) is NOT taken from this request: it is taken from the server-stored
+    preview identified by `preview_hash`. The grant is refused (409 stale) if
+    live state no longer matches the previewed package.
+    """
+
+    preview_hash: str
+
+
+class PreviewMandateRequest(BaseModel):
     grantee_agent_id: str
-    matter_id: str | None = None
+    matter_id: str
     goal: str
-    allowed_recipient_agent_ids: list[str] = Field(default_factory=list)
-    allowed_message_types: list[str] = Field(default_factory=list)
-    shareable_fact_keys: list[str] = Field(default_factory=list)
+    recipient_agent_ids: list[str] = Field(default_factory=list)
+    message_types: list[str] = Field(default_factory=list)
+    # Confirmed fact keys the user chose to share. Default none (minimal).
+    requested_fact_keys: list[str] = Field(default_factory=list)
     max_messages: int = 6
     max_hop_depth: int = 0
+
+
+class DisclosureRecipientView(BaseModel):
+    agent_id: str
+    display_name: str
+    agent_type: str
+    owner_display_name: str
+    verified: bool
+    jurisdictions: list[str]
+    practice_areas: list[str]
+
+
+class DisclosureFactView(BaseModel):
+    key: str
+    value: str
+    confirmation_state: str
+
+
+class MandatePreviewResponse(BaseModel):
+    """Exactly what will be shared, shown before any mandate or message. The
+    user confirms this package; the grant binds to `preview_hash`."""
+
+    preview_hash: str
+    grantee_agent_id: str
+    matter_id: str
+    goal: str
+    message_types: list[str]
+    recipients: list[DisclosureRecipientView]
+    jurisdiction: str
+    shared_facts: list[DisclosureFactView]
+    max_messages: int
+    max_hop_depth: int
 
 
 class MandateResponse(BaseModel):
@@ -123,7 +172,6 @@ class ThreadView(BaseModel):
 
 
 # --- Peer-message send schemas ----------------------------------------------
-
 class OpenThreadRequest(BaseModel):
     initiator_agent_id: str
     recipient_agent_id: str
@@ -150,7 +198,6 @@ class SendMessageRequest(BaseModel):
 
 
 # --- Agent conversation schemas ---------------------------------------------
-
 class AskAgentRequest(BaseModel):
     message: str
     # If true, the client asserts this message as a confirmed fact too.
@@ -165,7 +212,6 @@ class AgentReplyResponse(BaseModel):
 
 
 # --- Firm reply and review-gate schemas -------------------------------------
-
 class FirmReplyRequest(BaseModel):
     thread_id: str
     firm_agent_id: str
@@ -191,7 +237,6 @@ class FirmReplyResponse(BaseModel):
 
 
 # --- Professional profile / configuration schemas ---------------------------
-
 class CreateProfileRequest(BaseModel):
     display_name: str
     # Optional: create the profile for an organisation (firm agent). The caller
@@ -259,7 +304,6 @@ class ConfigResponse(BaseModel):
 
 
 # --- Review inbox / decision schemas ----------------------------------------
-
 class ReviewItem(BaseModel):
     review_id: str
     reviewer_agent_id: str
@@ -284,11 +328,11 @@ class ReviewDecisionResponse(BaseModel):
 
 
 # --- Agent registry (discovery) + dispatch result ---------------------------
-
 class RegistryAgent(BaseModel):
     agent_id: str
     display_name: str
     profile_id: str
+    owner_display_name: str
     jurisdictions: list[str]
     practice_areas: list[str]
     verified: bool
@@ -306,11 +350,32 @@ class SendAcceptedView(BaseModel):
 
 
 class JobStatusView(BaseModel):
+    """Status of a dispatched request, including the REAL reply content and its
+    attribution when one has been produced. Only the requesting principal may
+    read this (enforced in the endpoint; 404 otherwise)."""
+
     job_id: str
-    state: str
+    state: str                   # queued | running | done | failed
     outcome: str | None          # answered | review_opened | declined | failed
     reply_message_id: str | None
     review_opened: bool
+    # True while a substantive answer is held for a lawyer to review.
+    waiting_for_review: bool = False
+    # The real reply text, present only when an answer has actually been sent
+    # (automatic release, or after a lawyer approved the exact content).
+    reply_text: str | None = None
+    # automated_under_policy | human_reviewed | human_authored
+    provenance: str | None = None
+    # The responding professional agent's display name and type, and the owner
+    # that stands behind it (steering: every professional reply identifies as AI
+    # and names its owner — shown from server data, never hardcoded).
+    responding_agent_display_name: str | None = None
+    responding_agent_type: str | None = None
+    responding_owner_display_name: str | None = None
+    # When a review was approved, the reviewer (user) identity for attribution.
+    reviewer_display_name: str | None = None
+    # A machine reason when declined/failed.
+    reason: str | None = None
 
 
 # --- Simulation / coverage schemas ------------------------------------------
@@ -326,7 +391,6 @@ class CoverageRecordResponse(BaseModel):
     """Action-free simulation/coverage evidence for a configuration version.
     Bound to the exact config content hash; publication requires a passing
     record whose hash matches the version being published."""
-
     id: str
     config_id: str
     config_hash: str

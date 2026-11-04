@@ -1,13 +1,35 @@
 // Heterogeneous transcript (Grok Bot pattern): conversation, system events and
 // (later) interactive widgets share one timeline. Each item is typed so we can
 // render agent/user/system/review events distinctly but in one stream.
-
 export type TimelineItem =
   | { kind: "user"; text: string }
   | { kind: "agent"; text: string }
   | { kind: "system"; text: string }
   | { kind: "review"; text: string; reviewer: string }
-  | { kind: "peer"; text: string; sender: string; provenance: string | null };
+  | {
+    kind: "peer";
+    text: string;
+    // The responding professional agent's display name and its owner, shown
+    // from server data so every professional reply identifies as AI and names
+    // who stands behind it (never a hardcoded string).
+    sender: string;
+    ownerDisplayName: string;
+    agentType: string | null;
+    provenance: string | null;
+  };
+
+function provenanceLabel(provenance: string | null): string | null {
+  switch (provenance) {
+    case "automated_under_policy":
+      return "automated under the firm's policy";
+    case "human_reviewed":
+      return "reviewed by a lawyer before sending";
+    case "human_authored":
+      return "written by a lawyer";
+    default:
+      return null;
+  }
+}
 
 export function MatterTimeline({ items }: { items: TimelineItem[] }) {
   return (
@@ -26,18 +48,21 @@ export function MatterTimeline({ items }: { items: TimelineItem[] }) {
                 {item.text}
               </div>
             );
-          case "peer":
+          case "peer": {
+            const label = provenanceLabel(item.provenance);
             return (
               <div key={i} className="msg msg-peer">
                 <div className="msg-peer-head">
-                  {item.sender}
-                  {item.provenance === "automated_policy" && (
-                    <span className="provenance-tag">automated under policy</span>
-                  )}
+                  <span className="msg-peer-name">{item.sender}</span>
+                  <span className="msg-peer-ai">
+                    AI agent for {item.ownerDisplayName}
+                  </span>
+                  {label && <span className="provenance-tag">{label}</span>}
                 </div>
                 {item.text}
               </div>
             );
+          }
           case "review":
             return (
               <div key={i} className="event event-review">
