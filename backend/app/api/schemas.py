@@ -88,6 +88,10 @@ class PreviewMandateRequest(BaseModel):
     grantee_agent_id: str
     matter_id: str
     goal: str
+    # The exact question the user wants asked. Part of the previewed/hashed
+    # package so the user consents to exactly what is sent; the send refuses a
+    # payload question that differs from this.
+    question: str
     recipient_agent_ids: list[str] = Field(default_factory=list)
     message_types: list[str] = Field(default_factory=list)
     # Confirmed fact keys the user chose to share. Default none (minimal).

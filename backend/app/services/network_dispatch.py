@@ -23,10 +23,11 @@ async def dispatch_inbound(
     *,
     message: AgentMessage,
     jurisdiction: str | None = None,
+    category: str | None = None,
 ) -> pa.ProfessionalReply:
     recipient = await session.get(AgentIdentity, message.recipient_agent_id)
     if recipient is None or recipient.agent_type not in ("firm", "lawyer"):
         raise NotAProfessionalRecipientError("recipient is not a professional agent")
     return await pa.handle_request(
-        session, provider, inbound=message, jurisdiction=jurisdiction
+        session, provider, inbound=message, jurisdiction=jurisdiction, category=category
     )

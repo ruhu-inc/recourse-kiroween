@@ -141,6 +141,7 @@ export interface MandatePreview {
   grantee_agent_id: string;
   matter_id: string;
   goal: string;
+  question: string;
   message_types: string[];
   recipients: DisclosureRecipient[];
   jurisdiction: string;
@@ -236,6 +237,9 @@ export const api = {
     grantee_agent_id: string;
     matter_id: string;
     goal: string;
+    // The exact question the user wants asked, bound into the previewed/hashed
+    // package. The send must carry exactly this question.
+    question: string;
     recipient_agent_ids: string[];
     message_types: string[];
     requested_fact_keys: string[];
@@ -255,6 +259,9 @@ export const api = {
       recipient_agent_id: string;
       message_type: string;
       purpose: string;
+      // The plain question text the user confirmed in the preview. The server
+      // refuses a question that differs from the mandate-bound one.
+      payload: string;
       mandate_id: string;
       disclosed_fact_keys: string[];
     }

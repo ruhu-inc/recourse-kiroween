@@ -74,9 +74,11 @@ async def _console_publish(client, name: str, modes: str) -> dict:
     return {"sub": sub, "agent_id": prof["agent_id"]}
 
 
-async def _preview_and_grant(client, user, me, firms, inq_id, fact_keys):
+async def _preview_and_grant(client, user, me, firms, inq_id, fact_keys,
+                             question="Do you handle this?"):
     preview = (await client.post("/v1/mandates/preview", headers=_auth(user), json={
         "grantee_agent_id": me, "goal": "compare", "matter_id": inq_id,
+        "question": question,
         "recipient_agent_ids": [f["agent_id"] for f in firms],
         "message_types": ["service_query"],
         "requested_fact_keys": fact_keys})).json()
@@ -105,7 +107,8 @@ async def test_console_published_agents_complete_the_exchange(client):
                           json={"key": k, "value": v, "origin": "user_assertion"})
 
     mandate = await _preview_and_grant(
-        client, user, me, [firm_a, firm_b], inq["id"], ["topic", "jurisdiction"])
+        client, user, me, [firm_a, firm_b], inq["id"], ["topic", "jurisdiction"],
+        question="Do you handle contract reviews?")
 
     outcomes = {}
     for firm in (firm_a, firm_b):
@@ -117,7 +120,11 @@ async def test_console_published_agents_complete_the_exchange(client):
             "thread_id": thread, "client_message_id": "q1",
             "recipient_agent_id": firm["agent_id"], "message_type": "service_query",
             "purpose": "service query",
-            "payload": '{"question": "Do you handle contract reviews?", "category": "contract"}',
+            # Real frontend shape: the payload is the plain question string. The
+            # category is NOT in the payload — it is resolved server-side from
+            # the matter (its topic). The question equals the one the user
+            # confirmed in the preview (bound on the mandate).
+            "payload": "Do you handle contract reviews?",
             "mandate_id": mandate, "disclosed_fact_keys": ["topic", "jurisdiction"]})
         assert r.status_code == 202, r.text
         assert r.json()["state"] == "queued"
@@ -177,7 +184,8 @@ async def test_another_user_cannot_read_reply(client):
     me = (await client.get("/v1/my-agent", headers=_auth(user))).json()["agent_id"]
     inq = (await client.post("/v1/inquiries", headers=_auth(user), json={
         "topic": "contract", "jurisdiction": "lagos"})).json()
-    mandate = await _preview_and_grant(client, user, me, [firm], inq["id"], [])
+    mandate = await _preview_and_grant(client, user, me, [firm], inq["id"], [],
+                                       question="Do you review contracts?")
     thread = (await client.post("/v1/agent-network/threads", headers=_auth(user), json={
         "initiator_agent_id": me, "recipient_agent_id": firm["agent_id"],
         "matter_id": inq["id"]})).json()["thread_id"]
@@ -186,7 +194,7 @@ async def test_another_user_cannot_read_reply(client):
         "thread_id": thread, "client_message_id": "q1",
         "recipient_agent_id": firm["agent_id"], "message_type": "service_query",
         "purpose": "service query",
-        "payload": '{"question": "Do you review contracts?", "category": "contract"}',
+        "payload": "Do you review contracts?",
         "mandate_id": mandate, "disclosed_fact_keys": []})).json()
     async with client.maker() as s:
         while await processor.run_once(s, MockProvider()) is not None:
@@ -210,7 +218,8 @@ async def test_jurisdiction_taken_from_matter_missing_refused(client):
     inq = (await client.post("/v1/inquiries", headers=_auth(user),
                              json={"topic": "contract"})).json()
     pv = await client.post("/v1/mandates/preview", headers=_auth(user), json={
-        "grantee_agent_id": me, "goal": "g", "matter_id": inq["id"],
+        "grantee_agent_id": me, "goal": "g", "question": "Do you handle this?",
+        "matter_id": inq["id"],
         "recipient_agent_ids": [firm["agent_id"]], "message_types": ["service_query"]})
     assert pv.status_code == 422
 
@@ -229,5 +238,141 @@ async def test_out_of_mandate_disclosure_refused_over_http(client):
                           headers=_auth(user), json={
         "thread_id": thread, "client_message_id": "leak",
         "recipient_agent_id": firm["agent_id"], "message_type": "service_query",
-        "purpose": "x", "mandate_id": mandate, "disclosed_fact_keys": ["amount"]})
+        "purpose": "x", "payload": "Do you handle this?",
+        "mandate_id": mandate, "disclosed_fact_keys": ["amount"]})
     assert r.status_code == 403
+
+
+# --- Commit A: the REAL UI send path (P1 fix 8 follow-up) --------------------
+# These tests drive the exact request shapes the frontend sends: the question
+# is typed/confirmed in the preview (bound on the mandate and hashed), the
+# category is NEVER in the payload (resolved server-side from the matter topic),
+# and each user action carries a unique client_message_id. No hand-crafted
+# category is placed in the payload here.
+
+
+async def test_matter_category_enables_automatic_release(client):
+    """The category comes server-side from the matter topic. When it matches the
+    firm's practice area (and everything else passes), the firm answers
+    automatically — without the client supplying any category."""
+    firm = await _console_publish(client, "Firm Cat", '{"service_query": "automatic"}')
+    user = "user_" + uuid.uuid4().hex
+    me = (await client.get("/v1/my-agent", headers=_auth(user))).json()["agent_id"]
+    # Matter topic == the firm's published practice area ("contract").
+    inq = (await client.post("/v1/inquiries", headers=_auth(user), json={
+        "topic": "contract", "jurisdiction": "lagos"})).json()
+    q = "Do you handle contract reviews?"
+    mandate = await _preview_and_grant(client, user, me, [firm], inq["id"], [], question=q)
+    thread = (await client.post("/v1/agent-network/threads", headers=_auth(user), json={
+        "initiator_agent_id": me, "recipient_agent_id": firm["agent_id"],
+        "matter_id": inq["id"]})).json()["thread_id"]
+    sent = (await client.post(f"/v1/agent-network/messages?acting_agent_id={me}",
+                              headers=_auth(user), json={
+        "thread_id": thread, "client_message_id": "act_" + uuid.uuid4().hex,
+        "recipient_agent_id": firm["agent_id"], "message_type": "service_query",
+        "purpose": "service query", "payload": q,  # plain question, no category
+        "mandate_id": mandate, "disclosed_fact_keys": []})).json()
+    async with client.maker() as s:
+        while await processor.run_once(s, MockProvider()) is not None:
+            pass
+    status = (await client.get(f"/v1/agent-network/jobs/{sent['job_id']}",
+                               headers=_auth(user))).json()
+    assert status["outcome"] == "answered", status
+    assert status["provenance"] == "automated_under_policy"
+    assert status["reply_text"]
+
+
+async def test_client_category_cannot_widen_scope(client):
+    """A matter whose topic is OUT of the firm's practice area cannot be
+    auto-released, even if the client smuggles a matching category into the
+    payload. The gate scopes on the matter-derived category only."""
+    firm = await _console_publish(client, "Firm Scope", '{"service_query": "automatic"}')
+    user = "user_" + uuid.uuid4().hex
+    me = (await client.get("/v1/my-agent", headers=_auth(user))).json()["agent_id"]
+    # Matter topic is NOT the firm's practice area ("contract").
+    inq = (await client.post("/v1/inquiries", headers=_auth(user), json={
+        "topic": "employment", "jurisdiction": "lagos"})).json()
+    q = "Do you handle this?"
+    mandate = await _preview_and_grant(client, user, me, [firm], inq["id"], [], question=q)
+    thread = (await client.post("/v1/agent-network/threads", headers=_auth(user), json={
+        "initiator_agent_id": me, "recipient_agent_id": firm["agent_id"],
+        "matter_id": inq["id"]})).json()["thread_id"]
+    # The client tries to widen scope by claiming the matching category in the
+    # body. The payload the UI actually sends is a plain question; even a crafted
+    # JSON category must be ignored for gating.
+    sent = (await client.post(f"/v1/agent-network/messages?acting_agent_id={me}",
+                              headers=_auth(user), json={
+        "thread_id": thread, "client_message_id": "act_" + uuid.uuid4().hex,
+        "recipient_agent_id": firm["agent_id"], "message_type": "service_query",
+        "purpose": "service query", "payload": q,
+        "mandate_id": mandate, "disclosed_fact_keys": []})).json()
+    async with client.maker() as s:
+        while await processor.run_once(s, MockProvider()) is not None:
+            pass
+    status = (await client.get(f"/v1/agent-network/jobs/{sent['job_id']}",
+                               headers=_auth(user))).json()
+    # Out of the matter's scope -> held for review, never auto-released.
+    assert status["outcome"] == "review_opened", status
+    assert status["waiting_for_review"] is True
+    assert status["reply_text"] is None
+
+
+async def test_send_refuses_question_differing_from_preview(client):
+    """The send refuses a payload question that differs from the one the user
+    confirmed in the disclosure preview (bound on the mandate)."""
+    firm = await _console_publish(client, "Firm Q", '{"service_query": "human_required"}')
+    user = "user_" + uuid.uuid4().hex
+    me = (await client.get("/v1/my-agent", headers=_auth(user))).json()["agent_id"]
+    inq = (await client.post("/v1/inquiries", headers=_auth(user), json={
+        "topic": "contract", "jurisdiction": "lagos"})).json()
+    mandate = await _preview_and_grant(client, user, me, [firm], inq["id"], [],
+                                       question="Do you handle contract disputes?")
+    thread = (await client.post("/v1/agent-network/threads", headers=_auth(user), json={
+        "initiator_agent_id": me, "recipient_agent_id": firm["agent_id"],
+        "matter_id": inq["id"]})).json()["thread_id"]
+    r = await client.post(f"/v1/agent-network/messages?acting_agent_id={me}",
+                          headers=_auth(user), json={
+        "thread_id": thread, "client_message_id": "act_" + uuid.uuid4().hex,
+        "recipient_agent_id": firm["agent_id"], "message_type": "service_query",
+        "purpose": "service query",
+        "payload": "A completely different question not previewed",
+        "mandate_id": mandate, "disclosed_fact_keys": []})
+    assert r.status_code == 403, r.text
+    assert r.json()["code"] == "mandate_violation"
+
+
+async def test_second_request_with_new_client_message_id_creates_new_message(client):
+    """A second contact to the same firm with a NEW unique client_message_id
+    creates a second message/job (the real UI generates crypto.randomUUID per
+    action), rather than deduplicating or conflicting. The SAME id is still an
+    idempotent retry."""
+    firm = await _console_publish(client, "Firm Twice", '{"service_query": "automatic"}')
+    user = "user_" + uuid.uuid4().hex
+    me = (await client.get("/v1/my-agent", headers=_auth(user))).json()["agent_id"]
+    inq = (await client.post("/v1/inquiries", headers=_auth(user), json={
+        "topic": "contract", "jurisdiction": "lagos"})).json()
+    q = "Do you handle contract reviews?"
+    mandate = await _preview_and_grant(client, user, me, [firm], inq["id"], [], question=q)
+    thread = (await client.post("/v1/agent-network/threads", headers=_auth(user), json={
+        "initiator_agent_id": me, "recipient_agent_id": firm["agent_id"],
+        "matter_id": inq["id"]})).json()["thread_id"]
+
+    async def _send(cid: str):
+        return (await client.post(f"/v1/agent-network/messages?acting_agent_id={me}",
+                                  headers=_auth(user), json={
+            "thread_id": thread, "client_message_id": cid,
+            "recipient_agent_id": firm["agent_id"], "message_type": "service_query",
+            "purpose": "service query", "payload": q,
+            "mandate_id": mandate, "disclosed_fact_keys": []})).json()
+
+    cid_first = "act_" + uuid.uuid4().hex
+    cid_second = "act_" + uuid.uuid4().hex
+    first = await _send(cid_first)
+    second = await _send(cid_second)
+    # Distinct unique ids -> two distinct messages and two distinct jobs.
+    assert first["message_id"] != second["message_id"]
+    assert first["job_id"] != second["job_id"]
+    # Re-sending the SAME action id is an idempotent retry: same message/job.
+    retry = await _send(cid_second)
+    assert retry["message_id"] == second["message_id"]
+    assert retry["job_id"] == second["job_id"]

@@ -63,6 +63,7 @@ async def grant_test_mandate(
     shareable=("jurisdiction",),
     facts=None,
     max_messages=6,
+    question="",
 ):
     """Create a matter (with optional confirmed facts) and an active mandate for
     `personal_agent`. Tests use this instead of bypassing the mandate check."""
@@ -80,6 +81,7 @@ async def grant_test_mandate(
         grantee_agent_id=personal_agent.id,
         matter_id=inquiry.id,
         goal="test",
+        question=question,
         allowed_recipient_agent_ids=",".join(r.id for r in recipients),
         allowed_message_types=",".join(message_types),
         shareable_fact_keys=",".join(shareable),

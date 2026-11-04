@@ -132,7 +132,8 @@ async def agent_registry(
 def _package_response(pkg: mandate_svc.DisclosurePackage) -> MandatePreviewResponse:
     return MandatePreviewResponse(
         preview_hash=pkg.preview_hash, grantee_agent_id=pkg.grantee_agent_id,
-        matter_id=pkg.matter_id, goal=pkg.goal, message_types=list(pkg.message_types),
+        matter_id=pkg.matter_id, goal=pkg.goal, question=pkg.question,
+        message_types=list(pkg.message_types),
         recipients=[
             DisclosureRecipientView(
                 agent_id=r.agent_id, display_name=r.display_name, agent_type=r.agent_type,
@@ -163,7 +164,7 @@ async def preview_mandate(
     try:
         pkg = await mandate_svc.create_preview(
             session, user_id=principal.user_id, grantee_agent_id=body.grantee_agent_id,
-            matter_id=body.matter_id, goal=body.goal,
+            matter_id=body.matter_id, goal=body.goal, question=body.question,
             recipient_agent_ids=body.recipient_agent_ids, message_types=body.message_types,
             requested_fact_keys=body.requested_fact_keys, max_messages=body.max_messages,
             max_hop_depth=body.max_hop_depth,
@@ -333,10 +334,15 @@ async def send_peer_message(
     await _owned_agent(session, acting_agent_id, principal.user_id)
     thread = await session.get(NetworkThread, body.thread_id)
     jurisdiction = None
+    category = None
     if thread is not None and thread.matter_id:
         from app.models.inquiry import Inquiry
         matter = await session.get(Inquiry, thread.matter_id)
         jurisdiction = (matter.jurisdiction if matter else None) or None
+        # The category/practice area is resolved SERVER-SIDE from the matter
+        # (its topic), exactly like the jurisdiction. A client-supplied category
+        # in the payload is never trusted for gating and cannot widen scope.
+        category = (matter.topic if matter else None) or None
     # A professional request must carry a matter-derived jurisdiction. Control
     # messages (cancel) and non-professional recipients are exempt.
     recipient = await session.get(AgentIdentity, body.recipient_agent_id)
@@ -357,7 +363,7 @@ async def send_peer_message(
                 disclosed_fact_keys=tuple(body.disclosed_fact_keys),
             ),
         )
-        job = await processor.enqueue_for_message(session, msg, jurisdiction)
+        job = await processor.enqueue_for_message(session, msg, jurisdiction, category)
         await session.commit()
     except inbox_svc.SenderMismatchError as exc:
         await session.rollback()

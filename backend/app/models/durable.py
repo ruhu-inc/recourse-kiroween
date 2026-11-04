@@ -1,5 +1,4 @@
 """Durable execution: tasks, the atomic application-step ledger, leases and outbox.
-
 Implements the R12/R22 contracts from docs/08 and docs/11:
 - DurableTask holds goal, plan, checkpoint pointer, budget, cancellation and lease.
 - ApplicationStepCommit is the authoritative ledger; graph checkpoints are
@@ -32,7 +31,6 @@ TASK_STATES = (
 
 class DurableTask(Base, IdMixin, TimestampMixin):
     __tablename__ = "durable_tasks"
-
     owner_user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True, nullable=False)
     agent_id: Mapped[str] = mapped_column(ForeignKey("agent_identities.id"), nullable=False)
     matter_id: Mapped[str] = mapped_column(ForeignKey("inquiries.id"), nullable=True)
@@ -52,13 +50,11 @@ class DurableTask(Base, IdMixin, TimestampMixin):
 
 class ApplicationStepCommit(Base, IdMixin, TimestampMixin):
     """Authoritative ledger of committed application steps.
-
     Every step writes exactly one row atomically with its guard, budget change
     and outbox intent. Graph checkpoints are projections of these rows.
     """
     __tablename__ = "application_step_commits"
     __table_args__ = (UniqueConstraint("step_id", name="uq_step_id"),)
-
     task_id: Mapped[str] = mapped_column(ForeignKey("durable_tasks.id"), index=True, nullable=False)
     # Stable step identity; a reused step_id with changed inputs is rejected.
     step_id: Mapped[str] = mapped_column(String(128), nullable=False)
@@ -70,13 +66,11 @@ class ApplicationStepCommit(Base, IdMixin, TimestampMixin):
 
 class OutboxEvent(Base, IdMixin, TimestampMixin):
     """Transactional outbox. Delivery is reconciled by idempotency_key.
-
     status: pending | delivered | failed. Uncertain provider delivery stays
     pending and is reconciled, never blindly resent (R22).
     """
     __tablename__ = "outbox_events"
     __table_args__ = (UniqueConstraint("idempotency_key", name="uq_outbox_idem"),)
-
     task_id: Mapped[str] = mapped_column(ForeignKey("durable_tasks.id"), index=True, nullable=True)
     type: Mapped[str] = mapped_column(String(64), nullable=False)
     payload: Mapped[str] = mapped_column(Text, nullable=False)
@@ -88,18 +82,15 @@ class OutboxEvent(Base, IdMixin, TimestampMixin):
 
 class ProcessingJob(Base, IdMixin, TimestampMixin):
     """Durable unit of work: process one inbound peer request.
-
     Created in the same transaction that stores the request, so a crash after
     delivery never loses the work. Exactly one job per message (unique). Workers
     claim with a monotonically increasing lease_token; outputs are committed
     together with a guarded completion on that token, so a replaced (stale)
     worker can never commit.
-
     state: queued | running | done | failed
     """
     __tablename__ = "processing_jobs"
     __table_args__ = (UniqueConstraint("message_id", name="uq_job_message"),)
-
     message_id: Mapped[str] = mapped_column(ForeignKey("agent_messages.id"), nullable=False)
     kind: Mapped[str] = mapped_column(String(48), default="inbound_request", nullable=False)
     state: Mapped[str] = mapped_column(String(16), default="queued", nullable=False, index=True)
@@ -108,6 +99,10 @@ class ProcessingJob(Base, IdMixin, TimestampMixin):
         DateTime(timezone=True), nullable=True
     )
     attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    # Scope resolved SERVER-SIDE from the matter record at send time, never from
+    # the client. The professional release gate scopes on these, so a client
+    # cannot widen scope by supplying its own jurisdiction/category in the body.
     jurisdiction: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    category: Mapped[str | None] = mapped_column(String(128), nullable=True)
     outcome: Mapped[str | None] = mapped_column(Text, nullable=True)  # JSON
     error: Mapped[str | None] = mapped_column(Text, nullable=True)

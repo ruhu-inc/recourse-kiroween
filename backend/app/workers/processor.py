@@ -45,7 +45,10 @@ class Claim:
 
 
 async def enqueue_for_message(
-    session: AsyncSession, message: AgentMessage, jurisdiction: str | None
+    session: AsyncSession,
+    message: AgentMessage,
+    jurisdiction: str | None,
+    category: str | None = None,
 ) -> ProcessingJob | None:
     """Stage a job for a professional-recipient request (no commit).
 
@@ -58,7 +61,7 @@ async def enqueue_for_message(
     ).scalar_one_or_none()
     if existing is not None:
         return existing
-    job = ProcessingJob(message_id=message.id, jurisdiction=jurisdiction)
+    job = ProcessingJob(message_id=message.id, jurisdiction=jurisdiction, category=category)
     session.add(job)
     await session.flush()
     return job
@@ -140,7 +143,8 @@ async def process(session: AsyncSession, provider: ModelProvider, claim: Claim) 
     message = await session.get(AgentMessage, job.message_id)
     try:
         reply = await pa.handle_request(
-            session, provider, inbound=message, jurisdiction=job.jurisdiction
+            session, provider, inbound=message, jurisdiction=job.jurisdiction,
+            category=job.category,
         )
     except pa.NoPublishedConfigError as exc:
         await session.rollback()

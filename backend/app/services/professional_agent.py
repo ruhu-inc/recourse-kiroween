@@ -96,23 +96,13 @@ def _request_body(inbound: AgentMessage) -> dict:
     return body
 
 
-def _category_from(inbound: AgentMessage) -> str | None:
-    """A practice-area/category hint carried in the request body, if any. The
-    gate fails closed when the config is category-scoped and no category is
-    resolved — we never infer eligibility from the message type alone."""
-    body = _request_body(inbound)
-    cat = body.get("category") or body.get("practice_area")
-    if isinstance(cat, str) and cat.strip():
-        return cat.strip()
-    return None
-
-
 async def handle_request(
     session: AsyncSession,
     provider: ModelProvider,
     *,
     inbound: AgentMessage,
     jurisdiction: str | None,
+    category: str | None = None,
 ) -> ProfessionalReply:
     """Handle one inbound request under the recipient's PUBLISHED configuration.
 
@@ -145,10 +135,14 @@ async def handle_request(
     # Generate the candidate draft (buffered; never streamed as advice).
     draft = await _generate_scoped_reply(provider, config, question)
 
+    # The practice area/category used for scoping is the SERVER-resolved value
+    # (from the matter), never a client-supplied body hint. When no server
+    # category was resolved the gate fails closed on a category-scoped config.
+    practice_area = category if (category and category.strip()) else None
     ctx = gate.ReleaseContext(
         request_type=inbound.message_type,
         jurisdiction=jurisdiction,
-        practice_area=_category_from(inbound),
+        practice_area=practice_area,
         request_text=question,
         draft_text=draft,
         cited_ids=gate.extract_cited_ids(draft),

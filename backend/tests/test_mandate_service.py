@@ -30,7 +30,8 @@ async def test_preview_resolves_only_confirmed_facts_and_owner(session):
         session, personal.owner_user_id, facts={"topic": "contract"})
     pkg = await ms.create_preview(
         session, user_id=personal.owner_user_id, grantee_agent_id=personal.id,
-        matter_id=matter.id, goal="g", recipient_agent_ids=[prof_agent.id],
+        matter_id=matter.id, goal="g", question="Do you handle this?",
+        recipient_agent_ids=[prof_agent.id],
         message_types=["service_query"], requested_fact_keys=["topic"],
         max_messages=6, max_hop_depth=0,
     )
@@ -50,7 +51,8 @@ async def test_grant_matches_preview_exactly(session):
         session, personal.owner_user_id, facts={"topic": "contract"})
     pkg = await ms.create_preview(
         session, user_id=personal.owner_user_id, grantee_agent_id=personal.id,
-        matter_id=matter.id, goal="g", recipient_agent_ids=[prof_agent.id],
+        matter_id=matter.id, goal="g", question="Do you handle this?",
+        recipient_agent_ids=[prof_agent.id],
         message_types=["service_query"], requested_fact_keys=["topic"],
         max_messages=6, max_hop_depth=0,
     )
@@ -75,7 +77,8 @@ async def test_grant_refused_when_recipient_loses_verification(session):
     matter = await _matter_with_jurisdiction(session, personal.owner_user_id)
     pkg = await ms.create_preview(
         session, user_id=personal.owner_user_id, grantee_agent_id=personal.id,
-        matter_id=matter.id, goal="g", recipient_agent_ids=[prof_agent.id],
+        matter_id=matter.id, goal="g", question="Do you handle this?",
+        recipient_agent_ids=[prof_agent.id],
         message_types=["service_query"], requested_fact_keys=[],
         max_messages=6, max_hop_depth=0,
     )
@@ -109,7 +112,8 @@ async def test_preview_refuses_candidate_fact(session):
     try:
         await ms.create_preview(
             session, user_id=personal.owner_user_id, grantee_agent_id=personal.id,
-            matter_id=inq.id, goal="g", recipient_agent_ids=[prof_agent.id],
+            matter_id=inq.id, goal="g", question="Do you handle this?",
+            recipient_agent_ids=[prof_agent.id],
             message_types=["service_query"], requested_fact_keys=["secret"],
             max_messages=6, max_hop_depth=0,
         )

@@ -86,6 +86,7 @@ async def test_preview_requires_owned_agent(client):
     # Attacker cannot preview a disclosure for someone else's agent.
     r = await client.post("/v1/mandates/preview", headers=_auth(attacker), json={
         "grantee_agent_id": agent_id, "matter_id": matter, "goal": "x",
+        "question": "Do you handle this?",
         "recipient_agent_ids": [firm["agent_id"]], "message_types": ["service_query"]})
     assert r.status_code == 404
 
@@ -97,6 +98,7 @@ async def test_preview_then_grant_matching_hash(client):
     matter = await _matter_with_jurisdiction(client, owner, facts={"topic": "contract"})
     preview = (await client.post("/v1/mandates/preview", headers=_auth(owner), json={
         "grantee_agent_id": agent_id, "matter_id": matter, "goal": "compare",
+        "question": "Do you handle this?",
         "recipient_agent_ids": [firm["agent_id"]], "message_types": ["service_query"],
         "requested_fact_keys": ["topic"]})).json()
     # The preview shows exactly what will be shared, with real recipient + owner.
@@ -127,6 +129,7 @@ async def test_grant_refused_when_fact_corrected_after_preview(client):
                                     "origin": "user_assertion"})).json()
     preview = (await client.post("/v1/mandates/preview", headers=_auth(owner), json={
         "grantee_agent_id": agent_id, "matter_id": inq["id"], "goal": "g",
+        "question": "Do you handle this?",
         "recipient_agent_ids": [firm["agent_id"]], "message_types": ["service_query"],
         "requested_fact_keys": ["amount"]})).json()
     # The user corrects the amount AFTER previewing. The grant must refuse.
@@ -145,6 +148,7 @@ async def test_preview_refuses_unconfirmed_fact(client):
     # No such confirmed fact: the preview refuses to put it in the package.
     r = await client.post("/v1/mandates/preview", headers=_auth(owner), json={
         "grantee_agent_id": agent_id, "matter_id": matter, "goal": "g",
+        "question": "Do you handle this?",
         "recipient_agent_ids": [firm["agent_id"]], "message_types": ["service_query"],
         "requested_fact_keys": ["secret_unconfirmed"]})
     assert r.status_code == 422
@@ -157,6 +161,7 @@ async def test_preview_refuses_unverified_recipient(client):
     matter = await _matter_with_jurisdiction(client, owner)
     r = await client.post("/v1/mandates/preview", headers=_auth(owner), json={
         "grantee_agent_id": agent_id, "matter_id": matter, "goal": "g",
+        "question": "Do you handle this?",
         "recipient_agent_ids": [agent_id], "message_types": ["service_query"]})
     assert r.status_code == 422
 
@@ -169,6 +174,7 @@ async def test_preview_refuses_matter_without_jurisdiction(client):
                              json={"topic": "contract"})).json()  # no jurisdiction
     r = await client.post("/v1/mandates/preview", headers=_auth(owner), json={
         "grantee_agent_id": agent_id, "matter_id": inq["id"], "goal": "g",
+        "question": "Do you handle this?",
         "recipient_agent_ids": [firm["agent_id"]], "message_types": ["service_query"]})
     assert r.status_code == 422
 
@@ -207,6 +213,7 @@ async def test_revoke_mandate(client):
     matter = await _matter_with_jurisdiction(client, owner)
     preview = (await client.post("/v1/mandates/preview", headers=_auth(owner), json={
         "grantee_agent_id": agent_id, "matter_id": matter, "goal": "g",
+        "question": "Do you handle this?",
         "recipient_agent_ids": [firm["agent_id"]], "message_types": ["service_query"]})).json()
     mandate_id = (await client.post("/v1/mandates", headers=_auth(owner), json={
         "preview_hash": preview["preview_hash"]})).json()["id"]

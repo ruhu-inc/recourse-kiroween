@@ -82,8 +82,10 @@ async def test_m2_full_network_proof(session, enable_autonomous_release):
     to_b = await request(thread_b, firm_b, "to_b")
     assert "500000" not in to_a.payload and "500000" not in to_b.payload
 
-    reply_a = await pa.handle_request(session, MockProvider(), inbound=to_a, jurisdiction="j")
-    reply_b = await pa.handle_request(session, MockProvider(), inbound=to_b, jurisdiction="j")
+    reply_a = await pa.handle_request(session, MockProvider(), inbound=to_a,
+                                      jurisdiction="j", category="p")
+    reply_b = await pa.handle_request(session, MockProvider(), inbound=to_b,
+                                      jurisdiction="j", category="p")
     assert reply_a.outcome == "answered"
     assert reply_b.outcome == "review_opened"
     gate = await session.get(HumanReview, reply_b.review_id)

@@ -1,11 +1,18 @@
 // The disclosure preview: before any mandate is granted or message sent, the
-// user sees EXACTLY what will be shared and confirms it. Facts are opt-in
-// (nothing pre-ticked); candidate/unconfirmed facts never reach this screen
-// because the server only ever puts confirmed facts in the package.
+// user sees EXACTLY what will be shared and confirms it. The user also types
+// the exact question to ask and (optionally) edits the purpose; both become
+// part of the previewed, hashed package so they consent to exactly what is
+// sent. Facts are opt-in (nothing pre-ticked); candidate/unconfirmed facts
+// never reach this screen because the server only ever puts confirmed facts in
+// the package.
 import type { MandatePreview } from "../lib/api";
 
 export function DisclosurePreview({
   preview,
+  goal,
+  question,
+  onGoalChange,
+  onQuestionChange,
   sharedKeys,
   onToggleFact,
   onConfirm,
@@ -13,22 +20,27 @@ export function DisclosurePreview({
   busy,
 }: {
   preview: MandatePreview;
+  goal: string;
+  question: string;
+  onGoalChange: (value: string) => void;
+  onQuestionChange: (value: string) => void;
   sharedKeys: Set<string>;
   onToggleFact: (key: string) => void;
   onConfirm: () => void;
   onCancel: () => void;
   busy: boolean;
 }) {
+  const canConfirm = question.trim().length > 0 && !busy;
   return (
     <div className="disclosure">
       <div className="disclosure-head">
         <h2>Review what you'll share</h2>
         <p className="muted">
           Nothing is sent until you confirm. You choose which confirmed facts to
-          include — none are shared by default.
+          include — none are shared by default. The question below is exactly
+          what will be asked.
         </p>
       </div>
-
       <section className="disclosure-block">
         <div className="disclosure-label">Recipients</div>
         {preview.recipients.map((r) => (
@@ -47,12 +59,28 @@ export function DisclosurePreview({
           </div>
         ))}
       </section>
-
       <section className="disclosure-block">
         <div className="disclosure-label">Purpose</div>
-        <div>{preview.goal}</div>
+        <input
+          className="disclosure-input"
+          value={goal}
+          onChange={(e) => onGoalChange(e.target.value)}
+          placeholder="Why you're contacting them"
+        />
       </section>
-
+      <section className="disclosure-block">
+        <div className="disclosure-label">Your question</div>
+        <textarea
+          className="disclosure-input disclosure-question"
+          value={question}
+          onChange={(e) => onQuestionChange(e.target.value)}
+          placeholder="Type the exact question to ask the professional"
+          rows={3}
+        />
+        {question.trim().length === 0 && (
+          <p className="muted">A question is required before you can send.</p>
+        )}
+      </section>
       <section className="disclosure-block">
         <div className="disclosure-label">Request</div>
         <div>
@@ -63,7 +91,6 @@ export function DisclosurePreview({
           Jurisdiction (from your matter): {preview.jurisdiction}
         </div>
       </section>
-
       <section className="disclosure-block">
         <div className="disclosure-label">Confirmed facts to share</div>
         {preview.shared_facts.length === 0 ? (
@@ -85,12 +112,11 @@ export function DisclosurePreview({
           ))
         )}
       </section>
-
       <div className="disclosure-actions">
         <button className="secondary" onClick={onCancel} disabled={busy}>
           Cancel
         </button>
-        <button className="primary" onClick={onConfirm} disabled={busy}>
+        <button className="primary" onClick={onConfirm} disabled={!canConfirm}>
           {busy ? "Sending…" : "Confirm and send"}
         </button>
       </div>

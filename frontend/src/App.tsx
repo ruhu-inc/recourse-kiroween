@@ -31,6 +31,13 @@ export function App() {
   const [preview, setPreview] = useState<MandatePreview | null>(null);
   const [sharedKeys, setSharedKeys] = useState<Set<string>>(new Set());
   const [jurisdictionInput, setJurisdictionInput] = useState("");
+  // The user edits the purpose and types the exact question in the preview.
+  // A default purpose suggestion is offered; the question starts empty so the
+  // user must state what to ask (the send is blocked until they do).
+  const DEFAULT_GOAL =
+    "Ask whether they handle this and what a consultation involves";
+  const [goalInput, setGoalInput] = useState(DEFAULT_GOAL);
+  const [questionInput, setQuestionInput] = useState("");
 
   // On load: the persistent agent and current coverage (Grok pattern: you come
   // back to the same agent, not a fresh session).
@@ -157,15 +164,22 @@ export function App() {
     setPresence("thinking");
     try {
       const allConfirmed = summary.confirmed_facts.map((f) => f.key);
+      // A sensible default question suggestion; the user edits it in the
+      // preview before confirming.
+      const suggestedQuestion =
+        questionInput.trim() ||
+        "Do you handle this kind of matter, and what does a consultation involve?";
       const pv = await api.previewMandate({
         grantee_agent_id: agent.agent_id,
         matter_id: summary.inquiry.id,
-        goal: "Ask whether they handle this and what a consultation involves",
+        goal: goalInput.trim() || DEFAULT_GOAL,
+        question: suggestedQuestion,
         recipient_agent_ids: Array.from(selected),
         message_types: ["service_query"],
         requested_fact_keys: allConfirmed,
       });
       setPreview(pv);
+      setQuestionInput(suggestedQuestion);
       setSharedKeys(new Set()); // nothing pre-ticked (minimal by default)
       setPresence("idle");
     } catch (e) {
@@ -192,11 +206,20 @@ export function App() {
     setPresence("working");
     try {
       const chosenKeys = Array.from(sharedKeys);
-      // Re-preview with the user's exact selection: the grant binds to this hash.
+      const question = questionInput.trim();
+      if (!question) {
+        setError("Type the question you want to ask before sending.");
+        setPresence("idle");
+        return;
+      }
+      // Re-preview with the user's exact selection, edited purpose and exact
+      // question: the grant binds to this hash, and the send must carry exactly
+      // this question.
       const confirmed = await api.previewMandate({
         grantee_agent_id: agent.agent_id,
         matter_id: summary.inquiry.id,
-        goal: preview.goal,
+        goal: goalInput.trim() || preview.goal,
+        question,
         recipient_agent_ids: preview.recipients.map((r) => r.agent_id),
         message_types: preview.message_types,
         requested_fact_keys: chosenKeys,
@@ -217,12 +240,17 @@ export function App() {
 
       for (const r of confirmed.recipients) {
         const thread = await api.openThread(agent.agent_id, r.agent_id);
+        // A unique id per user action, stable across retries of this same
+        // action, so a second contact to the same firm is a new request rather
+        // than a dedup/conflict.
+        const clientMessageId = crypto.randomUUID();
         const sent = await api.sendMessage(agent.agent_id, {
           thread_id: thread.thread_id,
-          client_message_id: `q_${r.agent_id}`,
+          client_message_id: clientMessageId,
           recipient_agent_id: r.agent_id,
           message_type: "service_query",
-          purpose: "service query",
+          purpose: confirmed.goal,
+          payload: confirmed.question,
           mandate_id: mandate.id,
           disclosed_fact_keys: chosenKeys,
         });
@@ -234,6 +262,8 @@ export function App() {
       setPreview(null);
       setRegistry(null);
       setSelected(new Set());
+      setGoalInput(DEFAULT_GOAL);
+      setQuestionInput("");
       setNetworkDone(true);
       setPresence("idle");
     } catch (e) {
@@ -341,6 +371,10 @@ export function App() {
             {preview ? (
               <DisclosurePreview
                 preview={preview}
+                goal={goalInput}
+                question={questionInput}
+                onGoalChange={setGoalInput}
+                onQuestionChange={setQuestionInput}
                 sharedKeys={sharedKeys}
                 onToggleFact={toggleFact}
                 onConfirm={confirmAndSend}

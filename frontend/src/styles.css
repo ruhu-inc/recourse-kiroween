@@ -170,3 +170,16 @@ body {
 }
 .jurisdiction-gate { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .jurisdiction-gate input { flex: 0 1 160px; }
+
+.disclosure-input {
+  width: 100%;
+  box-sizing: border-box;
+  background: #0d1420;
+  border: 1px solid #1e283a;
+  border-radius: 8px;
+  color: var(--text, #e6edf3);
+  padding: 8px 10px;
+  font: inherit;
+}
+.disclosure-input:focus { outline: none; border-color: var(--accent); }
+.disclosure-question { resize: vertical; min-height: 60px; }

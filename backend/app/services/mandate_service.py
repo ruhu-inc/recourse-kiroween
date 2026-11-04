@@ -3,23 +3,25 @@
 Before any mandate is granted or message sent, the user must see EXACTLY what
 will be shared and confirm it. This service builds that disclosure package and
 binds it to a hash, so the grant can prove the user confirmed the same package:
-
 - Recipients are resolved from the real verified registry only: a professional
   agent with a currently-published configuration AND current verification. An
   unverified or unpublished agent is refused (no hardcoded recipient).
 - The jurisdiction comes from the matter record, server-side. If the matter has
   no jurisdiction the preview is refused; the UI must obtain one first.
+- The exact question to be asked is part of the package: the user types/confirms
+  it in the preview, so they consent to exactly what is sent. The send refuses a
+  payload whose question differs from the previewed/granted one.
 - Shared facts are resolved from the matter's CONFIRMED facts only. A requested
   key that is not a confirmed fact is refused — candidate/unconfirmed facts can
   never be shared.
 - The preview is stored with a canonical hash over the exact disclosed content
   (recipients + their verification, message types, fact keys AND values,
-  jurisdiction, budget). The grant recomputes the package from live state and
-  compares the hash; any drift (a corrected fact value, a recipient that lost
-  verification, a changed recipient set) invalidates the preview -> 409 stale.
-  Only on an explicit grant of a matching, still-open preview is the mandate
-  created, and its shareable_fact_keys / allowed recipients equal exactly what
-  was previewed.
+  jurisdiction, question, budget). The grant recomputes the package from live
+  state and compares the hash; any drift (a corrected fact value, a recipient
+  that lost verification, a changed recipient set) invalidates the preview ->
+  409 stale. Only on an explicit grant of a matching, still-open preview is the
+  mandate created, and its shareable_fact_keys / allowed recipients / bound
+  question equal exactly what was previewed.
 """
 from __future__ import annotations
 
@@ -38,6 +40,7 @@ from app.services import professional_service as prof_svc
 
 OPEN = "open"
 CONSUMED = "consumed"
+STALE = "stale"
 
 
 class PreviewError(RuntimeError):
@@ -75,6 +78,7 @@ class DisclosurePackage:
     grantee_agent_id: str
     matter_id: str
     goal: str
+    question: str
     message_types: tuple[str, ...]
     recipients: tuple[RecipientView, ...]
     jurisdiction: str
@@ -155,6 +159,7 @@ def _canonical_hash(
     grantee_agent_id: str,
     matter_id: str,
     goal: str,
+    question: str,
     message_types: tuple[str, ...],
     recipients: tuple[RecipientView, ...],
     jurisdiction: str,
@@ -164,11 +169,13 @@ def _canonical_hash(
 ) -> str:
     """Hash the exact content the user confirmed. Any change to a fact VALUE, a
     recipient id or its verification, the fact-key set, the jurisdiction, the
-    message types or the budget changes the hash and invalidates the preview."""
+    question, the message types or the budget changes the hash and invalidates
+    the preview."""
     canonical = {
         "grantee_agent_id": grantee_agent_id,
         "matter_id": matter_id,
         "goal": goal,
+        "question": question,
         "message_types": sorted(message_types),
         "recipients": sorted(
             ({"agent_id": r.agent_id, "verified": r.verified} for r in recipients),
@@ -193,6 +200,7 @@ async def build_package(
     grantee_agent_id: str,
     matter_id: str,
     goal: str,
+    question: str,
     recipient_agent_ids: list[str],
     message_types: list[str],
     requested_fact_keys: list[str],
@@ -200,25 +208,24 @@ async def build_package(
     max_hop_depth: int,
 ) -> DisclosurePackage:
     """Build the disclosure package from live state and compute its hash. Raises
-    on ownership, missing jurisdiction, unverified recipient or non-confirmed
-    fact. Does NOT persist and does NOT grant anything."""
+    on ownership, missing jurisdiction, missing question, unverified recipient or
+    non-confirmed fact. Does NOT persist and does NOT grant anything."""
     await _owned_agent(session, grantee_agent_id, user_id)
     matter = await _owned_matter(session, matter_id, user_id)
-
     if not recipient_agent_ids:
         raise PreviewError("at least one recipient is required")
     if not message_types:
         raise PreviewError("at least one message type is required")
-
+    question = (question or "").strip()
+    if not question:
+        raise PreviewError("a question is required; type what to ask the professional")
     # Jurisdiction comes from the matter, never the client. Refuse if absent.
     jurisdiction = (matter.jurisdiction or "").strip()
     if not jurisdiction:
         raise PreviewError("matter has no jurisdiction; set it before contacting a professional")
-
     recipients = tuple(
         [await _resolve_recipient(session, rid) for rid in sorted(set(recipient_agent_ids))]
     )
-
     confirmed = await _confirmed_facts(session, matter_id)
     shared: list[SharedFactView] = []
     for key in sorted(set(requested_fact_keys)):
@@ -230,14 +237,13 @@ async def build_package(
         )
     shared_facts = tuple(shared)
     message_types_t = tuple(sorted(set(message_types)))
-
     preview_hash = _canonical_hash(
-        grantee_agent_id=grantee_agent_id, matter_id=matter_id, goal=goal,
+        grantee_agent_id=grantee_agent_id, matter_id=matter_id, goal=goal, question=question,
         message_types=message_types_t, recipients=recipients, jurisdiction=jurisdiction,
         shared_facts=shared_facts, max_messages=max_messages, max_hop_depth=max_hop_depth,
     )
     return DisclosurePackage(
-        grantee_agent_id=grantee_agent_id, matter_id=matter_id, goal=goal,
+        grantee_agent_id=grantee_agent_id, matter_id=matter_id, goal=goal, question=question,
         message_types=message_types_t, recipients=recipients, jurisdiction=jurisdiction,
         shared_facts=shared_facts, max_messages=max_messages, max_hop_depth=max_hop_depth,
         preview_hash=preview_hash,
@@ -251,6 +257,7 @@ async def create_preview(
     grantee_agent_id: str,
     matter_id: str,
     goal: str,
+    question: str,
     recipient_agent_ids: list[str],
     message_types: list[str],
     requested_fact_keys: list[str],
@@ -260,13 +267,13 @@ async def create_preview(
     """Build and persist a single-use preview. Returns the package with its hash."""
     pkg = await build_package(
         session, user_id=user_id, grantee_agent_id=grantee_agent_id, matter_id=matter_id,
-        goal=goal, recipient_agent_ids=recipient_agent_ids, message_types=message_types,
-        requested_fact_keys=requested_fact_keys, max_messages=max_messages,
-        max_hop_depth=max_hop_depth,
+        goal=goal, question=question, recipient_agent_ids=recipient_agent_ids,
+        message_types=message_types, requested_fact_keys=requested_fact_keys,
+        max_messages=max_messages, max_hop_depth=max_hop_depth,
     )
     preview = MandatePreview(
         grantor_user_id=user_id, grantee_agent_id=pkg.grantee_agent_id,
-        matter_id=pkg.matter_id, goal=pkg.goal,
+        matter_id=pkg.matter_id, goal=pkg.goal, question=pkg.question,
         allowed_recipient_agent_ids=",".join(r.agent_id for r in pkg.recipients),
         allowed_message_types=",".join(pkg.message_types),
         shareable_fact_keys=",".join(f.key for f in pkg.shared_facts),
@@ -285,10 +292,9 @@ async def grant_from_preview(
     preview_hash: str,
 ) -> AgentMandate:
     """Grant a mandate from an open preview, only if live state still matches it.
-
     Recomputes the disclosure package and refuses (409 stale) if the hash drifted
-    since the preview was shown. The mandate's recipients and shareable fact keys
-    equal EXACTLY what the user previewed.
+    since the preview was shown. The mandate's recipients, shareable fact keys
+    and bound question equal EXACTLY what the user previewed.
     """
     preview = (
         await session.execute(
@@ -301,17 +307,15 @@ async def grant_from_preview(
     ).scalar_one_or_none()
     if preview is None:
         raise StalePreviewError("no open preview matches this hash")
-
     recipient_ids = [r for r in preview.allowed_recipient_agent_ids.split(",") if r]
     message_types = [m for m in preview.allowed_message_types.split(",") if m]
     fact_keys = [k for k in preview.shareable_fact_keys.split(",") if k]
-
     # Re-derive the package from LIVE state. A corrected fact value, a recipient
     # that lost verification or a missing jurisdiction all change the hash.
     try:
         current = await build_package(
             session, user_id=user_id, grantee_agent_id=preview.grantee_agent_id,
-            matter_id=preview.matter_id, goal=preview.goal,
+            matter_id=preview.matter_id, goal=preview.goal, question=preview.question,
             recipient_agent_ids=recipient_ids, message_types=message_types,
             requested_fact_keys=fact_keys, max_messages=preview.max_messages,
             max_hop_depth=preview.max_hop_depth,
@@ -320,12 +324,12 @@ async def grant_from_preview(
         raise StalePreviewError(f"preview no longer valid: {exc}") from exc
     if current.preview_hash != preview.preview_hash:
         raise StalePreviewError("facts or recipients changed since the preview")
-
     mandate = AgentMandate(
         grantor_user_id=user_id,
         grantee_agent_id=preview.grantee_agent_id,
         matter_id=preview.matter_id,
         goal=preview.goal,
+        question=current.question,
         allowed_recipient_agent_ids=",".join(r.agent_id for r in current.recipients),
         allowed_message_types=",".join(current.message_types),
         shareable_fact_keys=",".join(f.key for f in current.shared_facts),

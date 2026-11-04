@@ -18,7 +18,8 @@ async def test_inbound_service_query_answered_automatically(session, enable_auto
         session, action_modes={"service_query": "automatic"})
     me = await personal_agent(session)
     _, msg = await inbound_request(session, personal=me, professional=firm, category="p")
-    reply = await nd.dispatch_inbound(session, MockProvider(), message=msg, jurisdiction="j")
+    reply = await nd.dispatch_inbound(session, MockProvider(), message=msg,
+                                      jurisdiction="j", category="p")
     assert reply.outcome == "answered"
 
 

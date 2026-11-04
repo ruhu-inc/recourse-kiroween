@@ -114,6 +114,15 @@ async def _authorise_personal_request(
     if msg.message_type not in _csv(mandate.allowed_message_types):
         raise MandateViolationError("message type not permitted by mandate")
 
+    # The question is bound by the preview the user confirmed: a mandate carries
+    # the exact question text, and the send must ask exactly that. This closes
+    # the gap where the UI could send a different (or empty) question than the
+    # one the user consented to in the disclosure preview.
+    if mandate.question:
+        if (msg.payload or "").strip() != mandate.question.strip():
+            raise MandateViolationError(
+                "question differs from the one confirmed in the disclosure preview"
+            )
     shareable = _csv(mandate.shareable_fact_keys)
     requested = set(msg.disclosed_fact_keys)
     if not requested <= shareable:

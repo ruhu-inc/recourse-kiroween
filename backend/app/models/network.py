@@ -1,5 +1,4 @@
 """Authenticated agent-to-agent network: threads, messages, inbox, mandates.
-
 Implements docs/08 sections 2-5. The server resolves the sender from the
 authenticated service identity and rejects any mismatch with a body-supplied
 sender id. Messages are deduplicated by message_id. Mandates bound what a
@@ -19,15 +18,17 @@ MESSAGE_TYPES = (
 
 class AgentMandate(Base, IdMixin, TimestampMixin):
     """A user-approved bounded coordination grant (R13, docs/08 section 5)."""
-
     __tablename__ = "agent_mandates"
-
     grantor_user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
     grantee_agent_id: Mapped[str] = mapped_column(
         ForeignKey("agent_identities.id"), nullable=False
     )
     matter_id: Mapped[str] = mapped_column(ForeignKey("inquiries.id"), nullable=True)
     goal: Mapped[str] = mapped_column(Text, nullable=False)
+    # The exact question the user confirmed in the preview. The send refuses any
+    # payload question that differs from this (the user consented to exactly this
+    # question being asked). Empty string means "no bound question" (legacy).
+    question: Mapped[str] = mapped_column(Text, default="", nullable=False, server_default="")
     # Comma-separated allowed recipient agent ids and permitted message types.
     allowed_recipient_agent_ids: Mapped[str] = mapped_column(Text, default="", nullable=False)
     allowed_message_types: Mapped[str] = mapped_column(Text, default="", nullable=False)
@@ -51,20 +52,22 @@ class MandatePreview(Base, IdMixin, TimestampMixin):
 
     The preview binds EXACTLY what the user saw: the recipients, the message
     type, the shareable fact keys AND the confirmed values resolved at preview
-    time, and the matter jurisdiction. The grant endpoint recomputes the package
-    from live state and compares its hash; any drift (a corrected fact value, a
-    recipient that lost verification) invalidates the preview and the grant is
-    refused. Only confirmed facts ever enter a preview.
+    time, the matter jurisdiction, and the exact question text to be asked. The
+    grant endpoint recomputes the package from live state and compares its hash;
+    any drift (a corrected fact value, a recipient that lost verification)
+    invalidates the preview and the grant is refused. Only confirmed facts ever
+    enter a preview.
     """
-
     __tablename__ = "mandate_previews"
-
     grantor_user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
     grantee_agent_id: Mapped[str] = mapped_column(
         ForeignKey("agent_identities.id"), nullable=False
     )
     matter_id: Mapped[str] = mapped_column(ForeignKey("inquiries.id"), nullable=False)
     goal: Mapped[str] = mapped_column(Text, nullable=False)
+    # The exact question the user confirmed; part of the hashed package so the
+    # send can refuse a payload question that differs from what was previewed.
+    question: Mapped[str] = mapped_column(Text, default="", nullable=False, server_default="")
     # The exact scope the user confirmed, stored comma-separated / scalar.
     allowed_recipient_agent_ids: Mapped[str] = mapped_column(Text, default="", nullable=False)
     allowed_message_types: Mapped[str] = mapped_column(Text, default="", nullable=False)
@@ -74,15 +77,14 @@ class MandatePreview(Base, IdMixin, TimestampMixin):
     jurisdiction: Mapped[str] = mapped_column(String(64), nullable=False)
     # The canonical hash over the disclosure package; the grant must present it.
     preview_hash: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
-    # consumed once a mandate is granted from it (single use).
+    # consumed once a mandate is granted from it (single use); stale once a
+    # dependent fact value was corrected after the preview was shown.
     state: Mapped[str] = mapped_column(String(16), default="open", nullable=False)
 
 
 class NetworkThread(Base, IdMixin, TimestampMixin):
     """A correlated conversation between two agent principals."""
-
     __tablename__ = "network_threads"
-
     initiator_agent_id: Mapped[str] = mapped_column(
         ForeignKey("agent_identities.id"), nullable=False
     )
@@ -95,12 +97,10 @@ class NetworkThread(Base, IdMixin, TimestampMixin):
 
 class AgentMessage(Base, IdMixin, TimestampMixin):
     """A typed peer message. Deduplicated by (thread, message_id)."""
-
     __tablename__ = "agent_messages"
     __table_args__ = (
         UniqueConstraint("thread_id", "client_message_id", name="uq_thread_msgid"),
     )
-
     thread_id: Mapped[str] = mapped_column(
         ForeignKey("network_threads.id"), index=True, nullable=False
     )
@@ -128,10 +128,8 @@ class AgentMessage(Base, IdMixin, TimestampMixin):
 
 class AgentInboxReceipt(Base, IdMixin, TimestampMixin):
     """Transport/processing receipt. Distinguishes delivery from substantive reply."""
-
     __tablename__ = "agent_inbox_receipts"
     __table_args__ = (UniqueConstraint("message_id", name="uq_receipt_message"),)
-
     message_id: Mapped[str] = mapped_column(
         ForeignKey("agent_messages.id"), nullable=False
     )
@@ -143,17 +141,14 @@ class AgentInboxReceipt(Base, IdMixin, TimestampMixin):
 
 class HumanReview(Base, IdMixin, TimestampMixin):
     """A professional review gate bound to exact content (R14, docs/08 section 9).
-
     Created when a response requires human judgment. A timeout or arbitrary peer
     receipt never approves it; only an explicit decision by the assigned reviewer
     on the exact content hash does.
     """
-
     __tablename__ = "human_reviews"
     __table_args__ = (
         UniqueConstraint("originating_message_id", name="uq_review_originating_message"),
     )
-
     # Nullable: a review gate may be opened against a thread/message before a
     # durable task is attached (full flow binds the task when present).
     task_id: Mapped[str | None] = mapped_column(

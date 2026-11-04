@@ -28,7 +28,8 @@ async def test_automatic_reply_when_flag_on_and_in_scope(session, enable_autonom
     me = await personal_agent(session)
     thread, inbound = await inbound_request(session, personal=me, professional=firm,
                                             category="p")
-    reply = await pa.handle_request(session, MockProvider(), inbound=inbound, jurisdiction="j")
+    reply = await pa.handle_request(session, MockProvider(), inbound=inbound,
+                                    jurisdiction="j", category="p")
     assert reply.outcome == "answered"
     msg = await session.get(AgentMessage, reply.message_id)
     assert msg.thread_id == thread.id
@@ -42,7 +43,8 @@ async def test_flag_off_routes_everything_to_review(session):
         session, action_modes={"service_query": "automatic"})
     me = await personal_agent(session)
     _, inbound = await inbound_request(session, personal=me, professional=firm, category="p")
-    reply = await pa.handle_request(session, MockProvider(), inbound=inbound, jurisdiction="j")
+    reply = await pa.handle_request(session, MockProvider(), inbound=inbound,
+                                    jurisdiction="j", category="p")
     assert reply.outcome == "review_opened"
 
 
@@ -66,7 +68,7 @@ async def test_out_of_scope_jurisdiction_escalates(session, enable_autonomous_re
     me = await personal_agent(session)
     _, inbound = await inbound_request(session, personal=me, professional=firm, category="p")
     reply = await pa.handle_request(session, MockProvider(), inbound=inbound,
-                                    jurisdiction="elsewhere")
+                                    jurisdiction="elsewhere", category="p")
     assert reply.outcome == "review_opened"
 
 
@@ -76,7 +78,8 @@ async def test_out_of_scope_category_escalates(session, enable_autonomous_releas
     me = await personal_agent(session)
     _, inbound = await inbound_request(session, personal=me, professional=firm,
                                        category="not_an_allowed_area")
-    reply = await pa.handle_request(session, MockProvider(), inbound=inbound, jurisdiction="j")
+    reply = await pa.handle_request(session, MockProvider(), inbound=inbound,
+                                    jurisdiction="j", category="not_an_allowed_area")
     assert reply.outcome == "review_opened"
 
 
@@ -99,7 +102,8 @@ async def test_escalation_trigger_hit_routes_to_review(session, enable_autonomou
     me = await personal_agent(session)
     _, inbound = await inbound_request(session, personal=me, professional=firm, category="p",
                                        question="Should I terminate the contract tomorrow?")
-    reply = await pa.handle_request(session, MockProvider(), inbound=inbound, jurisdiction="j")
+    reply = await pa.handle_request(session, MockProvider(), inbound=inbound,
+                                    jurisdiction="j", category="p")
     assert reply.outcome == "review_opened"
 
 
@@ -121,7 +125,8 @@ async def test_forbidden_promise_in_output_is_not_released(session, enable_auton
 
     _pa._generate_scoped_reply = _promise
     try:
-        reply = await pa.handle_request(session, provider, inbound=inbound, jurisdiction="j")
+        reply = await pa.handle_request(session, provider, inbound=inbound,
+                                        jurisdiction="j", category="p")
     finally:
         _pa._generate_scoped_reply = orig
     assert reply.outcome == "review_opened"
@@ -141,7 +146,8 @@ async def test_unresolved_citation_in_output_is_not_released(session, enable_aut
 
     _pa._generate_scoped_reply = _cite
     try:
-        reply = await pa.handle_request(session, MockProvider(), inbound=inbound, jurisdiction="j")
+        reply = await pa.handle_request(session, MockProvider(), inbound=inbound,
+                                        jurisdiction="j", category="p")
     finally:
         _pa._generate_scoped_reply = orig
     assert reply.outcome == "review_opened"

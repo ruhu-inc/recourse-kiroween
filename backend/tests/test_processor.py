@@ -33,7 +33,7 @@ async def _send(session, me, firm, thread, mandate, cid="q1"):
         message_type="review_request", purpose="review request", payload=payload,
         mandate_id=mandate.id,
     ))
-    job = await processor.enqueue_for_message(session, msg, "j")
+    job = await processor.enqueue_for_message(session, msg, "j", "p")
     await session.commit()
     return msg, job, created
 
