@@ -1,0 +1,59 @@
+backend/app/api/capabilities.py
+  s_8b630f173c157e::t_b0c56ce95b74bb 1-23
+backend/app/api/network.py
+  s_8b630f173c157e::t_89565be98317e9 52,347,358-362,431-435,437-438,442-452
+backend/app/api/schemas.py
+  s_8b630f173c157e::t_2226710ffe77a8 389-392
+backend/app/core/capabilities.py
+  s_8b630f173c157e::t_08dda4bcfad875 1-133
+backend/app/core/config.py
+  s_8b630f173c157e::t_59c83fd90307da 9,16-17,25-26,34-84,103-137
+backend/app/llm/litellm_provider.py
+  s_8b630f173c157e::t_d6a80e044bbec6 46-48,53-65,67
+backend/app/main.py
+  s_8b630f173c157e::t_1e1b577f94964e 9-10,33-34
+backend/app/models/durable.py
+  s_8b630f173c157e::t_80884b9ee0d846 109-125
+backend/app/workers/dispatch.py
+  s_8b630f173c157e::t_145a5da28a2072 1-377
+backend/app/workers/processor.py
+  s_8b630f173c157e::t_d0f6ebd5223ae3 7-13,31,41-47,120,151-176,236-239
+backend/app/workers/run.py
+  s_8b630f173c157e::t_b0ba042a128c93 1,3-11,15,19,27-29,31-32,34,36-40,44-46,48
+backend/app/workers/service.py
+  s_8b630f173c157e::t_cf275029172c77 1-190
+backend/pyproject.toml
+  s_8b630f173c157e::t_bb3e7794f03297 29-32
+backend/tests/test_llm_provider.py
+  s_8b630f173c157e::t_5955b160a22c97 86-101
+backend/tests/test_processor.py
+  s_8b630f173c157e::t_1a3ccf1586279e 87
+backend/tests/test_worker_service.py
+  s_49ba057c5af1a1::t_1c1e5a3cb66cb1 1-589
+backend/uv.lock
+  s_8b630f173c157e::t_a41c3c0030373f 446-520,549-607,1439-1450,1586-1612,1672-1692,1913-1914,1949-1950
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "be8aa42a4c27b720702dcc1200014670ae43b0f2",
+  "prompts": {},
+  "sessions": {
+    "s_49ba057c5af1a1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f072ad02-35ad-4a33-a46f-bafdd099ecef",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    },
+    "s_8b630f173c157e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dd01488b-9cc9-40d8-b248-a09cb23172a9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
