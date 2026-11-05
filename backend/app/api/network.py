@@ -49,6 +49,7 @@ from app.services import inbox as inbox_svc
 from app.services import inquiry_service as inquiry_svc
 from app.services import lease as lease_svc
 from app.services import mandate_service as mandate_svc
+from app.workers import dispatch as dispatch_svc
 from app.workers import processor
 
 router = APIRouter(prefix="/v1", tags=["network"])
@@ -343,6 +344,7 @@ async def send_peer_message(
     acting_agent_id: str,
     principal: Principal = Depends(get_principal),
     session: AsyncSession = Depends(get_session),
+    dispatcher: dispatch_svc.WorkerDispatcher | None = Depends(dispatch_svc.get_dispatcher),
 ) -> SendAcceptedView:
     """Store an authenticated request and queue its processing durably.
 
@@ -353,6 +355,11 @@ async def send_peer_message(
     The message and its ProcessingJob commit in one transaction; a worker
     processes the job under fenced leases. A retry returns the same message and
     job, so the request is processed at most once.
+
+    Only AFTER that commit is a worker wake dispatched (D35). A dispatch failure
+    never fails or rolls back the committed request: the job stays queued and
+    the reconcile sweep re-dispatches it. `dispatch_state` reports honestly
+    whether a wake was sent, failed, or dispatch is not configured.
     """
     await _owned_agent(session, acting_agent_id, principal.user_id)
     thread = await session.get(NetworkThread, body.thread_id)
@@ -421,10 +428,26 @@ async def send_peer_message(
     except inbox_svc.DuplicateConflictError as exc:
         await session.rollback()
         raise Problem(409, "duplicate_conflict", str(exc)) from exc
+    message_id = msg.id
+    if job is None:
+        return SendAcceptedView(message_id=message_id, job_id=None, state="delivered")
+    job_id, job_state = job.id, job.state
+    outcome = await dispatch_svc.dispatch_job(session, dispatcher, job_id)
     return SendAcceptedView(
-        message_id=msg.id, job_id=job.id if job else None,
-        state=job.state if job else "delivered",
+        message_id=message_id, job_id=job_id, state=job_state,
+        dispatch_state=_DISPATCH_STATE[outcome],
     )
+
+
+# How the wake for a committed job was handled, as reported to the client.
+_DISPATCH_STATE = {
+    "dispatched": "dispatched",
+    "duplicate": "dispatched",
+    "already_dispatched": "dispatched",
+    "not_needed": "not_needed",
+    "not_configured": "not_configured",
+    "failed": "pending_retry",
+}
 
 
 @router.get("/agent-network/jobs/{job_id}", response_model=JobStatusView)

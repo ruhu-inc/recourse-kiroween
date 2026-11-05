@@ -386,6 +386,10 @@ class SendAcceptedView(BaseModel):
     message_id: str
     job_id: str | None           # None when the recipient is not a professional
     state: str                   # queued | running | done | failed | delivered
+    # Worker wake for the committed job: dispatched | pending_retry (dispatch
+    # failed; the reconcile sweep retries) | not_configured (worker dispatch is
+    # not configured; the job stays queued) | not_needed. None without a job.
+    dispatch_state: str | None = None
 
 
 class JobStatusView(BaseModel):

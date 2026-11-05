@@ -106,3 +106,20 @@ class ProcessingJob(Base, IdMixin, TimestampMixin):
     category: Mapped[str | None] = mapped_column(String(128), nullable=True)
     outcome: Mapped[str | None] = mapped_column(Text, nullable=True)  # JSON
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Wake dispatch (transactional outbox for the worker trigger, decision D35).
+    # The job row is committed first; a Cloud Tasks wake is dispatched after
+    # commit. dispatch_seq names the current wake (task "job-<id>-<seq>"), so a
+    # retried dispatch of an unconfirmed wake reuses its name and Cloud Tasks
+    # deduplicates it. dispatched_at is set only once the wake is confirmed
+    # created; NULL means "not yet dispatched or unconfirmed" and the reconcile
+    # sweep retries it. A dispatch failure never rolls back the job.
+    dispatch_seq: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0", nullable=False
+    )
+    dispatch_attempts: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0", nullable=False
+    )
+    dispatched_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    dispatch_error: Mapped[str | None] = mapped_column(Text, nullable=True)

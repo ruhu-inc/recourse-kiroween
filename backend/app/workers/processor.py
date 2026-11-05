@@ -4,9 +4,13 @@ The database is the queue (D20: PostgreSQL-backed workers):
 1. The API stages the inbound message AND its ProcessingJob in ONE transaction.
    A crash after the response is returned cannot lose the work. A retried send
    returns the existing message and creates no second job (unique per message).
-2. A worker claims a job with SELECT ... FOR UPDATE SKIP LOCKED and bumps a
-   monotonic lease_token (fencing). Expired leases are reclaimable, so a crashed
-   worker's job is resumed by another.
+2. After commit the API dispatches a wake (Cloud Tasks HTTP task, D35) naming
+   the job. The private worker service (app/workers/service.py) claims THAT job
+   and bumps a monotonic lease_token (fencing). Expired leases are reclaimable,
+   so a crashed worker's job is resumed by another; the reconcile sweep
+   (app/workers/dispatch.py) re-wakes jobs whose dispatch was missed or whose
+   lease expired. `claim_next`/`run_once` remain for automated tests and the
+   one-shot development runner only.
 3. The worker runs the professional agent, which STAGES its outputs (reply
    message or review gate) without committing, then performs a guarded
    completion: UPDATE ... WHERE lease_token = :mine AND state = 'running'.
@@ -24,14 +28,21 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.llm.base import ModelProvider
 from app.models.durable import ProcessingJob
 from app.models.identity import AgentIdentity
 from app.models.network import AgentMessage, NetworkThread
 from app.services import professional_agent as pa
 
-LEASE_SECONDS = 120
 MAX_ATTEMPTS = 3
+
+
+def lease_seconds() -> int:
+    """Lease length from config (P0: 300 s). It outlasts the 240 s application
+    step budget and the worker request timeout, so a live step is never taken
+    over by a second worker."""
+    return get_settings().worker_lease_seconds
 
 
 class StaleJobLeaseError(RuntimeError):
@@ -106,7 +117,7 @@ async def _take_lease(session: AsyncSession, job_id: str, now: datetime) -> Clai
                 "  AND (state = 'queued' OR (state = 'running' AND lease_expires_at < :now)) "
                 "RETURNING lease_token"
             ),
-            {"id": job_id, "now": now, "exp": now + timedelta(seconds=LEASE_SECONDS),
+            {"id": job_id, "now": now, "exp": now + timedelta(seconds=lease_seconds()),
              "max": MAX_ATTEMPTS},
         )
     ).first()
@@ -135,6 +146,32 @@ async def _complete(
         await session.rollback()
         raise StaleJobLeaseError(f"lease {claim.lease_token} on {claim.job_id} superseded")
     await session.commit()
+
+
+async def release_after_failure(session: AsyncSession, claim: Claim, *, error: str) -> str | None:
+    """Fenced release after a transient failure (outputs already rolled back).
+
+    Returns the new state: 'queued' (retryable; the next delivery reclaims it),
+    'failed' (attempts exhausted; terminal), or None if this worker's lease was
+    superseded (nothing changed). The job is never left holding a completed
+    state for work that did not commit."""
+    row = (
+        await session.execute(
+            text(
+                "UPDATE processing_jobs SET "
+                "  state = CASE WHEN attempts >= :max THEN 'failed' ELSE 'queued' END, "
+                "  outcome = CASE WHEN attempts >= :max THEN :outcome ELSE outcome END, "
+                "  lease_expires_at = NULL, error = :error, updated_at = now() "
+                "WHERE id = :id AND lease_token = :tok AND state = 'running' "
+                "RETURNING state"
+            ),
+            {"max": MAX_ATTEMPTS, "error": error, "id": claim.job_id, "tok": claim.lease_token,
+             "outcome": json.dumps({"outcome": "failed",
+                                    "reason": "processing did not complete after retries"})},
+        )
+    ).first()
+    await session.commit()
+    return row[0] if row else None
 
 
 async def _record_outcome_turn(
@@ -196,7 +233,10 @@ async def process(session: AsyncSession, provider: ModelProvider, claim: Claim) 
 
 
 async def run_once(session: AsyncSession, provider: ModelProvider) -> dict | None:
-    """Claim and process one job. Returns its outcome, or None if idle."""
+    """Claim and process one job. Returns its outcome, or None if idle.
+
+    Automated tests and the one-shot development runner only; deployed workers
+    are woken per job through the worker service."""
     claim = await claim_next(session)
     if claim is None:
         return None

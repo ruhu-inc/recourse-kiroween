@@ -84,7 +84,7 @@ async def test_worker_crash_then_takeover_without_duplicate(session, enable_auto
     _, job, _ = await _send(session, me, firm, thread, mandate)
     crashed = await processor.claim_job(session, job.id)  # worker A claims, then dies
     assert crashed is not None
-    later = datetime.now(UTC) + timedelta(seconds=processor.LEASE_SECONDS + 5)
+    later = datetime.now(UTC) + timedelta(seconds=processor.lease_seconds() + 5)
     takeover = await processor.claim_job(session, job.id, now=later)  # lease expired
     assert takeover.lease_token > crashed.lease_token
     out = await processor.process(session, MockProvider(), takeover)

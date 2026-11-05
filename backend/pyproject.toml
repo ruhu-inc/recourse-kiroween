@@ -26,6 +26,10 @@ dependencies = [
     "pyjwt[crypto]>=2.9,<3.0",
     "cryptography>=43.0,<44.0",  # pinned to a version with prebuilt wheels (no Rust/OpenSSL build)
     "httpx>=0.28,<0.29",
+    # Durable worker wakes (D20/D30): Cloud Tasks HTTP tasks with OIDC, and
+    # Google ID-token verification on the private worker service.
+    "google-cloud-tasks>=2.26,<3.0",
+    "google-auth[requests]>=2.62,<3.0",
 ]
 
 [project.optional-dependencies]

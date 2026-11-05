@@ -83,3 +83,19 @@ async def test_litellm_provider_sampling_kwargs(monkeypatch):
     assert provider._base_kwargs(
         provider._model_for(ModelRole.BULK), 0.2
     )["temperature"] == 0.2
+
+
+def test_litellm_routes_to_configured_regions():
+    """D24: Vertex AI calls carry europe-west1 and the project; Bedrock carries
+    us-east-1. This checks the request routing only, not live model access."""
+    from app.core.config import Settings
+    from app.llm.base import ModelRole
+    from app.llm.litellm_provider import LiteLLMProvider
+
+    provider = LiteLLMProvider(Settings(gcp_project_id="proj-1"))
+    primary = provider._base_kwargs(provider._model_for(ModelRole.PRIMARY), 0.2)
+    assert primary["vertex_location"] == "europe-west1"
+    assert primary["vertex_project"] == "proj-1"
+    bulk = provider._base_kwargs(provider._model_for(ModelRole.BULK), 0.2)
+    assert bulk["aws_region_name"] == "us-east-1"
+    assert "vertex_location" not in bulk

@@ -1,0 +1,190 @@
+"""Private worker service (D30, D35): a separate ASGI app from the API.
+
+Deploy as its own Cloud Run Service in europe-west1 with no unauthenticated
+access, min-instances=0 and a 300 s request timeout:
+``gunicorn app.workers.service:app -k uvicorn.workers.UvicornWorker``.
+
+Endpoints (both require an authenticated invoker; see app/workers/auth.py):
+- ``POST /tasks/process-job`` {"job_id"}: Cloud Tasks wake for one job. Claims
+  that job with a fenced lease, runs one bounded step within the application
+  step budget (P0: 240 s) and commits through the guarded completion.
+  2xx: processed, already completed, unknown job, attempts exhausted, or leased
+  by another live worker (no duplicate work). 503: transient failure, the lease
+  is released so the Cloud Tasks retry reclaims the job.
+- ``POST /tasks/reconcile``: Cloud Scheduler sweep re-dispatching missed or
+  expired wakes, bounded per call. 503 if dispatch is not configured.
+
+Durable state lives in Cloud SQL; the request ends after the step commits. A
+request timeout is not treated as cancellation of an in-flight effect: the
+step's database writes are uncommitted until the guarded completion succeeds.
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+from datetime import UTC, datetime
+from functools import lru_cache
+
+from fastapi import Depends, FastAPI, Header, Request
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import Settings, get_settings
+from app.core.problem import Problem
+from app.db.session import get_session
+from app.llm.base import ModelProvider
+from app.llm.factory import get_provider
+from app.models.durable import ProcessingJob
+from app.workers import dispatch as dispatch_svc
+from app.workers import processor
+from app.workers.auth import (
+    Invoker,
+    InvokerAuthError,
+    InvokerAuthUnavailableError,
+    InvokerVerifier,
+)
+
+log = logging.getLogger("recourse.worker")
+
+
+class ProcessJobRequest(BaseModel):
+    job_id: str = Field(min_length=1, max_length=64)
+
+
+class ReconcileRequest(BaseModel):
+    limit: int | None = Field(default=None, ge=1, le=500)
+
+
+@lru_cache
+def get_invoker_verifier() -> InvokerVerifier:
+    return InvokerVerifier(get_settings())
+
+
+async def require_invoker(
+    authorization: str | None = Header(default=None),
+    verifier: InvokerVerifier = Depends(get_invoker_verifier),
+) -> Invoker:
+    try:
+        return await verifier.verify(authorization)
+    except InvokerAuthError as exc:
+        code = "forbidden" if exc.status_code == 403 else "unauthorized"
+        raise Problem(exc.status_code, code, exc.reason) from exc
+    except InvokerAuthUnavailableError as exc:
+        raise Problem(503, "auth_unavailable", str(exc), retryable=True) from exc
+
+
+def _ok(result: str, job: ProcessingJob | None = None, **extra: object) -> JSONResponse:
+    body: dict[str, object] = {"result": result}
+    if job is not None:
+        body.update(job_id=job.id, state=job.state)
+    body.update(extra)
+    return JSONResponse(status_code=200, content=body)
+
+
+async def process_job_request(
+    session: AsyncSession, provider: ModelProvider, settings: Settings, job_id: str
+) -> JSONResponse:
+    job = await session.get(ProcessingJob, job_id)
+    if job is None:
+        # Jobs commit before their wake is dispatched, so a retry cannot help.
+        return _ok("unknown_job", job_id=job_id)
+    if job.state in ("done", "failed"):
+        return _ok("already_completed", job)
+    claim = await processor.claim_job(session, job_id)
+    if claim is None:
+        await session.refresh(job)
+        if job.state in ("done", "failed"):
+            return _ok("already_completed", job)
+        if job.attempts >= processor.MAX_ATTEMPTS:
+            return _ok("attempts_exhausted", job)
+        return _ok("leased_elsewhere", job)
+    try:
+        outcome = await asyncio.wait_for(
+            processor.process(session, provider, claim),
+            timeout=settings.worker_step_budget_seconds,
+        )
+    except processor.StaleJobLeaseError:
+        # Our outputs rolled back; another worker holds the newer lease.
+        return _ok("superseded", job_id=job_id)
+    except Exception as exc:  # noqa: BLE001 - transient: release and let Cloud Tasks retry
+        error = exc.__class__.__name__
+        if isinstance(exc, TimeoutError):
+            error = "step budget exceeded"
+        log.warning("job %s step failed: %s", job_id, error)
+        try:
+            await session.rollback()
+            state = await processor.release_after_failure(session, claim, error=error)
+        except Exception:  # noqa: BLE001 - the lease expires; reconcile re-wakes the job
+            log.exception("could not release job %s", job_id)
+            state = "running"
+        if state == "failed":
+            return _ok("attempts_exhausted", job_id=job_id, state="failed")
+        if state is None:
+            return _ok("superseded", job_id=job_id)
+        return JSONResponse(
+            status_code=503,
+            content={"result": "retry", "job_id": job_id, "retryable": True, "error": error},
+        )
+    return _ok("processed", job_id=job_id, state="done" if outcome.get("outcome") != "failed"
+               else "failed", outcome=outcome.get("outcome"))
+
+
+def create_worker_app() -> FastAPI:
+    settings = get_settings()
+    app = FastAPI(title="Recourse durable worker", version="0.1.0", docs_url=None,
+                  redoc_url=None, openapi_url=None)
+
+    @app.exception_handler(Problem)
+    async def _problem_handler(_: Request, exc: Problem) -> JSONResponse:
+        return JSONResponse(status_code=exc.status_code, content=exc.detail)
+
+    @app.post("/tasks/process-job")
+    async def process_job(
+        body: ProcessJobRequest,
+        _invoker: Invoker = Depends(require_invoker),
+        session: AsyncSession = Depends(get_session),
+        provider: ModelProvider = Depends(get_provider),
+        settings: Settings = Depends(get_settings),
+        x_cloudtasks_queuename: str | None = Header(default=None),
+        x_cloudtasks_taskname: str | None = Header(default=None),
+    ) -> JSONResponse:
+        # Authentication is the OIDC token above; these Cloud Tasks headers are
+        # never trusted alone. When present they must name the configured queue
+        # and a wake for THIS job (design: validate the expected producer).
+        if (x_cloudtasks_queuename is not None and settings.cloud_tasks_queue
+                and x_cloudtasks_queuename != settings.cloud_tasks_queue):
+            raise Problem(403, "forbidden", "wake came from an unexpected queue")
+        if (x_cloudtasks_taskname is not None
+                and not x_cloudtasks_taskname.startswith(f"job-{body.job_id}-")):
+            raise Problem(403, "forbidden", "wake name does not match the job")
+        return await process_job_request(session, provider, settings, body.job_id)
+
+    @app.post("/tasks/reconcile")
+    async def reconcile(
+        body: ReconcileRequest | None = None,
+        _invoker: Invoker = Depends(require_invoker),
+        session: AsyncSession = Depends(get_session),
+        settings: Settings = Depends(get_settings),
+        dispatcher: dispatch_svc.WorkerDispatcher | None = Depends(dispatch_svc.get_dispatcher),
+    ) -> JSONResponse:
+        if dispatcher is None:
+            cap = dispatch_svc.dispatch_capability(settings)
+            raise Problem(503, "dispatch_not_configured", cap.detail)
+        report = await dispatch_svc.reconcile(
+            session, dispatcher, settings=settings, max_attempts=processor.MAX_ATTEMPTS,
+            limit=body.limit if body else None, now=datetime.now(UTC),
+        )
+        return JSONResponse(status_code=200, content={
+            "examined": report.examined, "dispatched": report.dispatched,
+            "duplicates": report.duplicates, "failed": report.failed,
+            "exhausted": report.exhausted,
+        })
+
+    from app.core.capabilities import log_capabilities
+
+    log_capabilities(settings, component="worker")
+    return app
+
+
+app = create_worker_app()
