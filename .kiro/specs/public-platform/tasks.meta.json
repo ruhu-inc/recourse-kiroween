@@ -1,0 +1,143 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1.2 Read KIRO_START_HERE.md, run the package preflight with the expected handoff version, review the complete product foundation in Kiro and record actual tool use from this point onward. Report the resolved project root and any missing/mismatched paths before implementing.": [
+      {
+        "executionId": "acb95cc7-d129-4ba7-a3b6-3e10175db3b9",
+        "chatSessionId": "sess_b2cfec0b-bfda-4559-94d9-7115f2cc5731",
+        "timestamp": 1793814659107
+      }
+    ],
+    "2.1 Implement authentication, resource ownership and professional role assignments. Trace R02.": [
+      {
+        "executionId": "acb95cc7-d129-4ba7-a3b6-3e10175db3b9",
+        "chatSessionId": "sess_b2cfec0b-bfda-4559-94d9-7115f2cc5731",
+        "timestamp": 1793814659885
+      }
+    ],
+    "2.2 Implement inquiry, facts, corrections, revisions and resume behaviour.": [
+      {
+        "executionId": "acb95cc7-d129-4ba7-a3b6-3e10175db3b9",
+        "chatSessionId": "sess_b2cfec0b-bfda-4559-94d9-7115f2cc5731",
+        "timestamp": 1793814660654
+      }
+    ],
+    "2.3 Test wrong-owner and wrong-tenant access, including direct object identifiers.": [
+      {
+        "executionId": "acb95cc7-d129-4ba7-a3b6-3e10175db3b9",
+        "chatSessionId": "sess_b2cfec0b-bfda-4559-94d9-7115f2cc5731",
+        "timestamp": 1793814661844
+      }
+    ],
+    "3.1 Create separate persistent personal, lawyer and firm agent identities with principals and versioned cards. Trace R09 and R10.": [
+      {
+        "executionId": "acb95cc7-d129-4ba7-a3b6-3e10175db3b9",
+        "chatSessionId": "sess_b2cfec0b-bfda-4559-94d9-7115f2cc5731",
+        "timestamp": 1793814663049
+      }
+    ],
+    "3.2 Implement authenticated message inboxes, typed envelopes, deduplication and correlated peer threads.": [
+      {
+        "executionId": "acb95cc7-d129-4ba7-a3b6-3e10175db3b9",
+        "chatSessionId": "sess_b2cfec0b-bfda-4559-94d9-7115f2cc5731",
+        "timestamp": 1793814664247
+      }
+    ],
+    "3.3 Implement durable task states, plan versions, checkpoints and pending action receipts. Trace R12.": [
+      {
+        "executionId": "acb95cc7-d129-4ba7-a3b6-3e10175db3b9",
+        "chatSessionId": "sess_b2cfec0b-bfda-4559-94d9-7115f2cc5731",
+        "timestamp": 1793814665092
+      }
+    ],
+    "3.5 Add worker leases, fencing, revision conflicts and crash recovery.": [
+      {
+        "executionId": "acb95cc7-d129-4ba7-a3b6-3e10175db3b9",
+        "chatSessionId": "sess_b2cfec0b-bfda-4559-94d9-7115f2cc5731",
+        "timestamp": 1793814666308
+      }
+    ],
+    "3.7 Prove browser closure and worker restart preserve the task without duplicate delivery.": [
+      {
+        "executionId": "acb95cc7-d129-4ba7-a3b6-3e10175db3b9",
+        "chatSessionId": "sess_b2cfec0b-bfda-4559-94d9-7115f2cc5731",
+        "timestamp": 1793814667497
+      }
+    ],
+    "4.2 Store extracted/inferred facts in candidate state; require user confirmation before treating as active (R11).": [
+      {
+        "executionId": "acb95cc7-d129-4ba7-a3b6-3e10175db3b9",
+        "chatSessionId": "sess_b2cfec0b-bfda-4559-94d9-7115f2cc5731",
+        "timestamp": 1793814668696
+      }
+    ],
+    "6.1 Implement profile draft, verification, publication, expiry and discovery filters. Trace R04.": [
+      {
+        "executionId": "acb95cc7-d129-4ba7-a3b6-3e10175db3b9",
+        "chatSessionId": "sess_b2cfec0b-bfda-4559-94d9-7115f2cc5731",
+        "timestamp": 1793814669538
+      }
+    ],
+    "6.2 Implement versioned agent configuration and action-free preview. Trace R05.": [
+      {
+        "executionId": "acb95cc7-d129-4ba7-a3b6-3e10175db3b9",
+        "chatSessionId": "sess_b2cfec0b-bfda-4559-94d9-7115f2cc5731",
+        "timestamp": 1793814670746
+      }
+    ],
+    "6.6 Implement immutable delegation policies and workflow versions with four action modes, source/fact conditions, review routing, disclosure scope and explicit limits. Trace R16.": [
+      {
+        "executionId": "acb95cc7-d129-4ba7-a3b6-3e10175db3b9",
+        "chatSessionId": "sess_b2cfec0b-bfda-4559-94d9-7115f2cc5731",
+        "timestamp": 1793814671947
+      }
+    ],
+    "6.7 Implement the policy gate and authority receipts for protected reads, model calls and dispatch; reserve task/aggregate budgets atomically. Trace R16.": [
+      {
+        "executionId": "acb95cc7-d129-4ba7-a3b6-3e10175db3b9",
+        "chatSessionId": "sess_b2cfec0b-bfda-4559-94d9-7115f2cc5731",
+        "timestamp": 1793814673201
+      }
+    ],
+    "7.1 Implement bounded mandates with plain-language plan, named recipients, shareable facts and stop rules. Trace R13.": [
+      {
+        "executionId": "acb95cc7-d129-4ba7-a3b6-3e10175db3b9",
+        "chatSessionId": "sess_b2cfec0b-bfda-4559-94d9-7115f2cc5731",
+        "timestamp": 1793814674395
+      }
+    ],
+    "7.2 Integrate the real application inbox protocol using one personal and two separate professional principals with actual persistence, credentials, mandates, review state and worker recovery. Test accounts may supply sample data during development; no canned peer handlers count as functionality. Full published professional behaviour is integrated in 8.7–8.11.": [
+      {
+        "executionId": "acb95cc7-d129-4ba7-a3b6-3e10175db3b9",
+        "chatSessionId": "sess_b2cfec0b-bfda-4559-94d9-7115f2cc5731",
+        "timestamp": 1793814675948
+      }
+    ],
+    "7.5 Implement exact-response lawyer review and human takeover. Trace R14.": [
+      {
+        "executionId": "acb95cc7-d129-4ba7-a3b6-3e10175db3b9",
+        "chatSessionId": "sess_b2cfec0b-bfda-4559-94d9-7115f2cc5731",
+        "timestamp": 1793814676818
+      }
+    ],
+    "1.4 Adopt the recorded stack: React/Vite, FastAPI, Clerk and dedicated Cloud Run worker Services in europe-west1. Pin compatible packages, implement configuration/capability checks and document model ID/region/account-access checks. Do not reopen selected providers/region; actual credentialed smoke-test evidence is required by 10.11 before live release.": [
+      {
+        "executionId": "7b74cfe0-967d-44b3-9dc0-62218a5a15bc",
+        "chatSessionId": "sess_b2cfec0b-bfda-4559-94d9-7115f2cc5731",
+        "timestamp": 1793825477736
+      },
+      {
+        "executionId": "7b74cfe0-967d-44b3-9dc0-62218a5a15bc",
+        "chatSessionId": "sess_b2cfec0b-bfda-4559-94d9-7115f2cc5731",
+        "timestamp": 1793843297470
+      }
+    ],
+    "10.5 Recheck Kiroween rules and category fit; disclose pre-existing services and outside contributions.": [
+      {
+        "executionId": "37c96200-7e62-4f61-be1b-19226067e1fb",
+        "chatSessionId": "sess_b2cfec0b-bfda-4559-94d9-7115f2cc5731",
+        "timestamp": 1793843347341
+      }
+    ]
+  }
+}

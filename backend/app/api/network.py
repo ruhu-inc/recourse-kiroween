@@ -77,6 +77,8 @@ async def my_agent(
     principal: Principal = Depends(get_principal),
     session: AsyncSession = Depends(get_session),
 ) -> MyAgentResponse:
+    # Serialise first access for this owner, including concurrent browser tabs.
+    await session.execute(select(User.id).where(User.id == principal.user_id).with_for_update())
     agent = (
         await session.execute(
             select(AgentIdentity).where(
@@ -396,7 +398,8 @@ async def send_peer_message(
         job = await processor.enqueue_for_message(session, msg, jurisdiction, category)
         # Persist a timeline event on the matter for a newly-sent professional
         # request (not an idempotent retry), so a reload shows the outreach.
-        if _created and thread is not None and thread.matter_id and is_professional:
+        if (_created and thread is not None and thread.matter_id
+                and is_professional and recipient is not None):
             rname = None
             config = (
                 await session.execute(
@@ -533,8 +536,9 @@ def _reply_text(payload: str) -> str:
         data = json.loads(payload or "{}")
     except (json.JSONDecodeError, TypeError):
         return payload or ""
-    if isinstance(data, dict) and isinstance(data.get("text"), str):
-        return data["text"]
+    text = data.get("text") if isinstance(data, dict) else None
+    if isinstance(text, str):
+        return text
     return payload or ""
 
 

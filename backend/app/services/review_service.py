@@ -15,7 +15,9 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass
+from typing import NoReturn
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.identity import AgentIdentity
@@ -23,6 +25,7 @@ from app.models.network import AgentMessage, HumanReview, NetworkThread
 from app.models.professional import AgentConfiguration
 from app.services import inbox as inbox_svc
 from app.services.authority import PERM_REVIEW, can_act_for_agent
+from app.services.inquiry_service import _load_owned
 
 APPROVED = "approved"
 REJECTED = "rejected"
@@ -56,10 +59,21 @@ async def _authorised_review(
         session, reviewer_user_id, agent, PERM_REVIEW
     ):
         raise ReviewAuthorityError("not authorised to review for this agent")
+    thread = await session.get(NetworkThread, review.thread_id)
+    if thread is not None and thread.matter_id:
+        initiator = await session.get(AgentIdentity, thread.initiator_agent_id)
+        if initiator is not None and initiator.owner_user_id:
+            await _load_owned(session, thread.matter_id, initiator.owner_user_id, lock=True)
+    review = (
+        await session.execute(
+            select(HumanReview).where(HumanReview.id == review_id)
+            .with_for_update().execution_options(populate_existing=True)
+        )
+    ).scalar_one()
     return review
 
 
-async def _invalidate(session: AsyncSession, review: HumanReview, reason: str) -> None:
+async def _invalidate(session: AsyncSession, review: HumanReview, reason: str) -> NoReturn:
     review.state = INVALIDATED
     await session.commit()
     raise ReviewStateError(f"review invalidated: {reason}")
@@ -90,7 +104,7 @@ async def approve(
     if config is None or config.status != "published":
         await _invalidate(session, review, "configuration is no longer published")
 
-    msg = await inbox_svc.send_message(
+    msg, _ = await inbox_svc.stage_message(
         session, authenticated_agent_id=review.reviewer_agent_id,
         msg=inbox_svc.OutboundMessage(
             thread_id=thread.id, client_message_id=f"reviewed_{review.id}",

@@ -161,11 +161,12 @@ async def inbound_request(session, *, personal, professional, message_type="serv
     payload = (_json.dumps({"question": question, "category": category})
                if category is not None else question)
     # The mandate binds the exact payload (a mandate with no question cannot send).
-    _, mandate = await grant_test_mandate(session, personal_agent=personal,
+    matter, mandate = await grant_test_mandate(session, personal_agent=personal,
                                           recipients=[professional],
                                           message_types=(message_type,),
                                           question=payload)
-    thread = NetworkThread(initiator_agent_id=personal.id, recipient_agent_id=professional.id)
+    thread = NetworkThread(initiator_agent_id=personal.id, recipient_agent_id=professional.id,
+                           matter_id=matter.id)
     session.add(thread)
     await session.commit()
     msg = await send_message(session, authenticated_agent_id=personal.id, msg=OutboundMessage(

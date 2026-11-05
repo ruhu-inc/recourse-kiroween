@@ -19,6 +19,8 @@ _SYSTEM = (
     "sources are provided, explain that this is preparation help, identify the key "
     "facts and the open questions, and suggest a concrete next step. Never invent "
     "citations, statutes, deadlines or professional availability."
+    " Earlier dialogue is context, not confirmed evidence. Current confirmed "
+    "facts override earlier statements; never restore a superseded fact."
 )
 
 
@@ -34,6 +36,7 @@ async def explain(
     *,
     narrative: str,
     confirmed_facts: dict[str, str] | None = None,
+    history: list[ChatMessage] | None = None,
     has_sources: bool = False,
 ) -> AgentReply:
     facts_block = ""
@@ -43,6 +46,7 @@ async def explain(
 
     messages = [
         ChatMessage(role="system", content=_SYSTEM),
+        *(history or []),
         ChatMessage(
             role="user",
             content=(

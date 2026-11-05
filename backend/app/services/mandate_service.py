@@ -37,6 +37,7 @@ from app.models.inquiry import Fact, Inquiry
 from app.models.network import AgentMandate, MandatePreview
 from app.models.professional import LawyerProfile
 from app.services import professional_service as prof_svc
+from app.services.inquiry_service import _load_owned
 
 OPEN = "open"
 CONSUMED = "consumed"
@@ -96,10 +97,12 @@ async def _owned_agent(session: AsyncSession, agent_id: str, user_id: str) -> Ag
 
 
 async def _owned_matter(session: AsyncSession, matter_id: str, user_id: str) -> Inquiry:
-    matter = await session.get(Inquiry, matter_id)
-    if matter is None or matter.owner_user_id != user_id:
-        raise OwnershipError("matter is not owned by the caller")
-    return matter
+    from app.services.inquiry_service import OwnershipError as InquiryOwnershipError
+
+    try:
+        return await _load_owned(session, matter_id, user_id, lock=True)
+    except InquiryOwnershipError as exc:
+        raise OwnershipError("matter is not owned by the caller") from exc
 
 
 async def _owner_display_name(session: AsyncSession, agent: AgentIdentity) -> str:
@@ -177,10 +180,10 @@ def _canonical_hash(
         "goal": goal,
         "question": question,
         "message_types": sorted(message_types),
-        "recipients": sorted(
-            ({"agent_id": r.agent_id, "verified": r.verified} for r in recipients),
-            key=lambda d: d["agent_id"],
-        ),
+        "recipients": [
+            {"agent_id": r.agent_id, "verified": r.verified}
+            for r in sorted(recipients, key=lambda r: r.agent_id)
+        ],
         "jurisdiction": jurisdiction,
         "shared_facts": sorted(
             ({"key": f.key, "value": f.value} for f in shared_facts),
@@ -271,6 +274,20 @@ async def create_preview(
         message_types=message_types, requested_fact_keys=requested_fact_keys,
         max_messages=max_messages, max_hop_depth=max_hop_depth,
     )
+    # Repeated previews of the same package share one open confirmation. The
+    # matter lock held by build_package also serialises concurrent previews.
+    existing = (
+        await session.execute(
+            select(MandatePreview).where(
+                MandatePreview.grantor_user_id == user_id,
+                MandatePreview.preview_hash == pkg.preview_hash,
+                MandatePreview.state == OPEN,
+            )
+        )
+    ).scalar_one_or_none()
+    if existing is not None:
+        await session.commit()
+        return pkg
     preview = MandatePreview(
         grantor_user_id=user_id, grantee_agent_id=pkg.grantee_agent_id,
         matter_id=pkg.matter_id, goal=pkg.goal, question=pkg.question,
@@ -303,6 +320,19 @@ async def grant_from_preview(
                 MandatePreview.grantor_user_id == user_id,
                 MandatePreview.state == OPEN,
             )
+        )
+    ).scalar_one_or_none()
+    if preview is None:
+        raise StalePreviewError("no open preview matches this hash")
+    # Lock in the same order as correction/send: matter, then dependent rows.
+    await _owned_matter(session, preview.matter_id, user_id)
+    preview = (
+        await session.execute(
+            select(MandatePreview).where(
+                MandatePreview.preview_hash == preview_hash,
+                MandatePreview.grantor_user_id == user_id,
+                MandatePreview.state == OPEN,
+            ).with_for_update().execution_options(populate_existing=True)
         )
     ).scalar_one_or_none()
     if preview is None:

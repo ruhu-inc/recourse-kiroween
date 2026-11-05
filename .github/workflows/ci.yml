@@ -43,6 +43,9 @@ jobs:
       - name: Lint (ruff)
         working-directory: backend
         run: uv run ruff check app tests
+      - name: Typecheck (mypy)
+        working-directory: backend
+        run: uv run mypy app
       - name: Verify migration applies cleanly
         working-directory: backend
         env:
@@ -76,6 +79,9 @@ jobs:
       - name: Typecheck
         working-directory: frontend
         run: npm run typecheck
+      - name: Tests
+        working-directory: frontend
+        run: npm test
       - name: Build
         working-directory: frontend
         # Without a publishable key Vite tree-shakes the whole App out of the

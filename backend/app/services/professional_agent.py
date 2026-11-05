@@ -20,6 +20,7 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass
+from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -72,7 +73,7 @@ def _available_ids(config: AgentConfiguration) -> frozenset[str]:
     return frozenset(ids)
 
 
-def _request_body(inbound: AgentMessage) -> dict:
+def _request_body(inbound: AgentMessage) -> dict[str, Any]:
     """The structured request body. The inbox wraps the sender's payload as
     {"question": <raw>, "facts": {...}}; the raw question may itself be a JSON
     object carrying a structured intake ({"question", "category", ...}). Unwrap
@@ -92,6 +93,8 @@ def _request_body(inbound: AgentMessage) -> dict:
         if isinstance(nested, dict):
             merged = {k: v for k, v in body.items() if k != "question"}
             merged.update(nested)
+            # Only the outer facts block was resolved by the inbox under consent.
+            merged["facts"] = body.get("facts", {})
             return merged
     return body
 
@@ -125,6 +128,14 @@ async def handle_request(
         raise NoPublishedConfigError("thread does not belong to this agent")
 
     question = _question_from(inbound)
+    body = _request_body(inbound)
+    facts = body.get("facts")
+    facts = facts if isinstance(facts, dict) else {}
+    request_text = question
+    if facts:
+        request_text += "\n\nShared facts (user assertions, not legal authority):\n" + json.dumps(
+            facts, sort_keys=True
+        )
     settings = get_settings()
 
     # A prohibited action is refused up front, before any draft is generated.
@@ -133,7 +144,7 @@ async def handle_request(
         return ProfessionalReply(None, None, "declined", None)
 
     # Generate the candidate draft (buffered; never streamed as advice).
-    draft = await _generate_scoped_reply(provider, config, question)
+    draft = await _generate_scoped_reply(provider, config, request_text)
 
     # The practice area/category used for scoping is the SERVER-resolved value
     # (from the matter), never a client-supplied body hint. When no server
@@ -143,7 +154,7 @@ async def handle_request(
         request_type=inbound.message_type,
         jurisdiction=jurisdiction,
         practice_area=practice_area,
-        request_text=question,
+        request_text=request_text,
         draft_text=draft,
         cited_ids=gate.extract_cited_ids(draft),
         available_ids=_available_ids(config),

@@ -36,6 +36,7 @@ from app.models.network import (
     AgentMessage,
     NetworkThread,
 )
+from app.services.inquiry_service import _load_owned
 
 CONTROL_TYPES = {"cancel"}
 PERSONAL_REQUEST_TYPES = {
@@ -103,6 +104,15 @@ async def _authorise_personal_request(
     if not msg.mandate_id:
         raise MandateViolationError("a mandate is required for this request")
     mandate = await session.get(AgentMandate, msg.mandate_id)
+    if mandate is not None and mandate.grantee_agent_id == sender_id:
+        if mandate.matter_id:
+            await _load_owned(session, mandate.matter_id, mandate.grantor_user_id, lock=True)
+        mandate = (
+            await session.execute(
+                select(AgentMandate).where(AgentMandate.id == msg.mandate_id)
+                .with_for_update().execution_options(populate_existing=True)
+            )
+        ).scalar_one_or_none()
     if mandate is None or mandate.state != "active":
         raise MandateViolationError("mandate not active")
     if mandate.needs_reconsent:
@@ -160,10 +170,12 @@ async def _reserve_budget(session: AsyncSession, mandate_id: str) -> None:
         await session.execute(
             text(
                 "UPDATE agent_mandates SET messages_used = messages_used + 1 "
-                "WHERE id = :id AND state = 'active' AND messages_used < max_messages "
+                "WHERE id = :id AND state = 'active' AND needs_reconsent = false "
+                "AND (expires_at IS NULL OR expires_at >= :today) "
+                "AND messages_used < max_messages "
                 "RETURNING messages_used"
             ),
-            {"id": mandate_id},
+            {"id": mandate_id, "today": date.today().isoformat()},
         )
     ).first()
     if row is None:
@@ -215,6 +227,8 @@ async def stage_message(
         mandate, payload = await _authorise_personal_request(
             session, authenticated_agent_id, msg
         )
+        if thread.matter_id != mandate.matter_id:
+            raise MandateViolationError("mandate does not authorise this thread's matter")
     else:
         # Professional agent: reply inside an existing thread to its initiator.
         if authenticated_agent_id != thread.recipient_agent_id:

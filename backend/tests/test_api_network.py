@@ -2,6 +2,7 @@
 Owner-scoped authority throughout; cancellation is owner control authority.
 Mandates are granted only from a confirmed disclosure preview.
 """
+import asyncio
 import uuid
 
 import pytest_asyncio
@@ -75,6 +76,19 @@ async def test_my_agent_provisions_personal_agent(client):
     # Idempotent: a second call returns the same agent.
     r2 = await client.get("/v1/my-agent", headers=_auth(sub))
     assert r2.json()["agent_id"] == r.json()["agent_id"]
+
+
+async def test_concurrent_first_login_provisions_one_personal_agent(client):
+    sub = "u_" + uuid.uuid4().hex
+    responses = await asyncio.gather(*(
+        client.get("/v1/my-agent", headers=_auth(sub)) for _ in range(8)
+    ))
+    assert all(r.status_code == 200 for r in responses)
+    assert len({r.json()["agent_id"] for r in responses}) == 1
+    # A later visit must still resolve an unambiguous persistent identity.
+    later = await client.get("/v1/my-agent", headers=_auth(sub))
+    assert later.status_code == 200
+    assert later.json()["agent_id"] == responses[0].json()["agent_id"]
 
 
 async def test_preview_requires_owned_agent(client):

@@ -48,7 +48,8 @@ async def _setup(session, modes=None):
                                           message_types=("review_request",),
                                           question=json.dumps(
                                               {"question": "Strategy?", "category": "p"}))
-    thread = NetworkThread(initiator_agent_id=me.id, recipient_agent_id=firm.id)
+    thread = NetworkThread(initiator_agent_id=me.id, recipient_agent_id=firm.id,
+                           matter_id=mandate.matter_id)
     session.add(thread)
     await session.commit()
     return me, firm, thread, mandate

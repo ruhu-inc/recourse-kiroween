@@ -3,6 +3,8 @@
 Reports configured / not configured per capability. It never claims live access
 and never returns secret values. Non-operators get 404 (no enumeration).
 """
+from typing import Any
+
 from fastapi import APIRouter, Depends
 
 from app.core.auth import Principal, get_principal
@@ -17,7 +19,7 @@ router = APIRouter(prefix="/v1/operator", tags=["operator"])
 async def capabilities(
     principal: Principal = Depends(get_principal),
     settings: Settings = Depends(get_settings),
-) -> dict:
+) -> dict[str, Any]:
     if not principal.is_operator:
         raise not_found()
     return capability_report(settings)

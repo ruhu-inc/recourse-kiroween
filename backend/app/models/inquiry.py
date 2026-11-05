@@ -14,10 +14,10 @@ from app.models.base import Base, IdMixin, RevisionMixin, TimestampMixin
 class Inquiry(Base, IdMixin, TimestampMixin, RevisionMixin):
     __tablename__ = "inquiries"
     owner_user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True, nullable=False)
-    jurisdiction: Mapped[str] = mapped_column(String(64), nullable=True)
-    topic: Mapped[str] = mapped_column(String(128), nullable=True)
+    jurisdiction: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    topic: Mapped[str | None] = mapped_column(String(128), nullable=True)
     conversation_language: Mapped[str] = mapped_column(String(16), default="en", nullable=False)
-    desired_outcome: Mapped[str] = mapped_column(Text, nullable=True)
+    desired_outcome: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(String(32), default="draft", nullable=False)
 
 

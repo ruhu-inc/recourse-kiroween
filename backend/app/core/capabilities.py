@@ -48,7 +48,7 @@ def capability_report(settings: Settings) -> dict[str, Any]:
     clerk_missing = [name for name, value in (
         ("CLERK_JWKS_URL", settings.clerk_jwks_url), ("CLERK_ISSUER", settings.clerk_issuer),
     ) if not value]
-    clerk = {
+    clerk: dict[str, Any] = {
         "state": "configured" if clerk_configured(settings) else "not_configured",
         "authorized_parties_checked": bool(settings.clerk_authorized_parties.strip()),
         "test_token_path_enabled": test_auth_enabled(settings),

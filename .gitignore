@@ -57,8 +57,6 @@ coverage/
 # Distribution archive — regenerable from source, not referenced by the package preflight
 Recourse-Platform-Foundation.zip
 
-# Local Kiro CLI settings and locks — machine-specific, not part of the required specs/hooks/steering
-.kiro/settings/
 
 # TypeScript build cache
 *.tsbuildinfo

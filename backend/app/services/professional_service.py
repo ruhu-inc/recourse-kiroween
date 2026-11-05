@@ -21,6 +21,7 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -119,6 +120,7 @@ async def create_profile(
         }:
             raise OwnershipError("not permitted to create a profile for this organisation")
 
+    agent: AgentIdentity | None
     if agent_id is None:
         agent = AgentIdentity(
             agent_type="firm" if organisation_id else "lawyer",
@@ -246,7 +248,7 @@ async def draft_configuration(
 
 # --- Simulation / coverage --------------------------------------------------
 
-def _simulation_scenarios(config: AgentConfiguration) -> list[dict]:
+def _simulation_scenarios(config: AgentConfiguration) -> list[dict[str, Any]]:
     """Derive owner-visible simulation scenarios from the published policy.
 
     Each automatic-mode request type gets a positive scenario (in-scope, clean
@@ -265,7 +267,7 @@ def _simulation_scenarios(config: AgentConfiguration) -> list[dict]:
     practice = [p.strip() for p in config.practice_areas.split(",") if p.strip()]
     in_j = jurisdictions[0] if jurisdictions else None
     in_p = practice[0] if practice else None
-    scenarios: list[dict] = []
+    scenarios: list[dict[str, Any]] = []
     for rtype, mode in (modes.items() if isinstance(modes, dict) else []):
         if mode == gate.AUTOMATIC:
             scenarios.append({
@@ -314,7 +316,7 @@ def _simulation_scenarios(config: AgentConfiguration) -> list[dict]:
     return scenarios
 
 
-def run_dry_run(config: AgentConfiguration) -> dict:
+def run_dry_run(config: AgentConfiguration) -> dict[str, Any]:
     """Run every derived scenario through the REAL release gate, action-free.
 
     Positive (expected automatic-release) scenarios are evaluated with the

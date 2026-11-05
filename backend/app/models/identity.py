@@ -5,7 +5,7 @@ distinct persistent identity representing exactly one principal, with its own
 credential, memory partition and inbox. Personal and professional agents never
 share a principal (invariant 9, R09/R10).
 """
-from sqlalchemy import ForeignKey, String, UniqueConstraint
+from sqlalchemy import ForeignKey, Index, String, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, IdMixin, RevisionMixin, TimestampMixin
@@ -49,6 +49,12 @@ class AgentIdentity(Base, IdMixin, TimestampMixin, RevisionMixin):
     and inbox; independence means distinct principal_id, not a shared context.
     """
     __tablename__ = "agent_identities"
+    __table_args__ = (
+        Index(
+            "uq_personal_agent_owner", "owner_user_id", unique=True,
+            postgresql_where=text("agent_type = 'personal' AND owner_user_id IS NOT NULL"),
+        ),
+    )
 
     agent_type: Mapped[str] = mapped_column(String(32), nullable=False)
     # The accountable principal: either a user or an organisation (exactly one set)

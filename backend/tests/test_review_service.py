@@ -1,7 +1,11 @@
 """R14 review: exact content, exact routing, current revisions, real authority.
 Includes the reproduced defect: two matters between the same agents, where an
 answer prepared for the second thread was delivered into the first."""
+import asyncio
+
 import pytest
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.llm.mock_provider import MockProvider
 from app.models.network import AgentMessage, HumanReview
@@ -91,3 +95,71 @@ async def test_reject_sends_nothing_and_no_double_approval(session):
     with pytest.raises(rv.ReviewStateError, match="not pending"):
         await rv.approve(session, review_id=review.id, reviewer_user_id=lawyer.id,
                          approved_content=review.draft_content)
+
+
+async def test_failed_timeline_rolls_back_delivery_and_approval(session, monkeypatch):
+    from app.services import inquiry_service
+
+    lawyer, *_, review = await _gate(session)
+    await session.commit()
+    review_id, lawyer_id, content = review.id, lawyer.id, review.draft_content
+
+    async def fail_timeline(*args, **kwargs):
+        raise RuntimeError("timeline unavailable")
+
+    monkeypatch.setattr(inquiry_service, "add_turn", fail_timeline)
+    with pytest.raises(RuntimeError, match="timeline unavailable"):
+        await rv.approve(session, review_id=review_id, reviewer_user_id=lawyer_id,
+                         approved_content=content)
+    await session.rollback()
+    maker = async_sessionmaker(session.bind, expire_on_commit=False)
+    async with maker() as other:
+        saved = await other.get(HumanReview, review_id)
+        assert saved.state == rv.PENDING and saved.sent_message_id is None
+        count = (await other.execute(select(func.count()).select_from(AgentMessage).where(
+            AgentMessage.client_message_id == f"reviewed_{review_id}",
+        ))).scalar_one()
+        assert count == 0
+
+
+async def test_reject_cannot_overtake_an_in_progress_approval(session, monkeypatch):
+    from app.services import inquiry_service
+
+    lawyer, *_, review = await _gate(session)
+    await session.commit()
+    review_id, lawyer_id, content = review.id, lawyer.id, review.draft_content
+    maker = async_sessionmaker(session.bind, expire_on_commit=False)
+    staged, allow_commit = asyncio.Event(), asyncio.Event()
+    original = inquiry_service.add_turn
+
+    async def pause_timeline(*args, **kwargs):
+        turn = await original(*args, **kwargs)
+        staged.set()
+        await allow_commit.wait()
+        return turn
+
+    monkeypatch.setattr(inquiry_service, "add_turn", pause_timeline)
+
+    async def approve():
+        async with maker() as other:
+            return await rv.approve(other, review_id=review_id, reviewer_user_id=lawyer_id,
+                                    approved_content=content)
+
+    async def reject():
+        async with maker() as other:
+            return await rv.reject(other, review_id=review_id, reviewer_user_id=lawyer_id)
+
+    approving = asyncio.create_task(approve())
+    await asyncio.wait_for(staged.wait(), timeout=5)
+    rejecting = asyncio.create_task(reject())
+    try:
+        await asyncio.sleep(0.05)
+        assert not rejecting.done()
+    finally:
+        allow_commit.set()
+        outcomes = await asyncio.wait_for(
+            asyncio.gather(approving, rejecting, return_exceptions=True), timeout=5)
+    assert isinstance(outcomes[0], rv.ReviewOutcome)
+    assert isinstance(outcomes[1], rv.ReviewStateError)
+    await session.refresh(review)
+    assert review.state == rv.APPROVED and review.sent_message_id is not None

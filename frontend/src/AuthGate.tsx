@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from "react";
+import { useLayoutEffect, type ReactNode } from "react";
 import { SignIn, useAuth } from "@clerk/react";
 import { setTokenProvider } from "./lib/api";
 
@@ -8,7 +8,8 @@ import { setTokenProvider } from "./lib/api";
 export function AuthGate({ children }: { children: ReactNode }) {
   const { isLoaded, isSignedIn, getToken } = useAuth();
 
-  useEffect(() => {
+  // Register before child effects issue their initial API requests.
+  useLayoutEffect(() => {
     if (isSignedIn) {
       // The API client calls this before every request and sends the result as
       // a Bearer token. Returns null when no session token is available.

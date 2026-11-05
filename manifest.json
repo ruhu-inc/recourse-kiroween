@@ -25,7 +25,7 @@
     {
       "path": ".kiro/specs/public-platform/tasks.md",
       "bytes": 31058,
-      "sha256": "0378c195d802feb63a0921bd59d66703861a31897c40c43983f4dad72cc42bf6"
+      "sha256": "18c16c15a7bbb0726ca1784046c878d20da01ad027b45d127206112e62236ff0"
     },
     {
       "path": ".kiro/steering/opensrc-references.md",
@@ -64,18 +64,18 @@
     },
     {
       "path": "README.md",
-      "bytes": 11326,
-      "sha256": "27015fe6b74a738635df0e1288ead59ab956bc4d9dbbbd3a2a7130b81742ac2c"
+      "bytes": 11640,
+      "sha256": "ae879f434b5f59cf2faab694e36b054ac99add3b43b7e2952f902ac5c5089004"
     },
     {
       "path": "Recourse-Platform-Foundation.html",
-      "bytes": 543743,
-      "sha256": "c4a4b6beddffd6da6461c87ce18cedc67894a488788d728fcae6bb2aad5f8f07"
+      "bytes": 555133,
+      "sha256": "27335766d8444b135b9a9bea7d1050ac8d15fcde93551058dd902eea9e1dce2b"
     },
     {
       "path": "Recourse-Platform-Foundation.md",
       "bytes": 462945,
-      "sha256": "68336a1515b39db8be388221d45367df2fd5844b50c1d6cbe00df5f19de4f8bf"
+      "sha256": "7fba9a4632b3b68c6ba2d00178d86d05276c6cae4ec0aaf2b6f232ad36e063d8"
     },
     {
       "path": "docs/01-product-specification.md",
@@ -149,8 +149,8 @@
     },
     {
       "path": "scripts/sync_implementation_plan.py",
-      "bytes": 8205,
-      "sha256": "c88595124e89248827dbfb30326bdde1a14bdf135e128cf98b457952bc03e49d"
+      "bytes": 8408,
+      "sha256": "d7434da9ea2a095264b564ba72974f6da0cf109b156b8f7f741a9a1d01ea4037"
     }
   ]
 }

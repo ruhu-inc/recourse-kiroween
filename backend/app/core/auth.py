@@ -22,6 +22,7 @@ from functools import lru_cache
 import jwt
 from fastapi import Depends, Header
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
@@ -113,8 +114,13 @@ async def get_principal(
         await session.execute(select(User).where(User.auth_subject == subject))
     ).scalar_one_or_none()
     if user is None:
-        user = User(auth_subject=subject, display_name=subject[:255])
-        session.add(user)
+        await session.execute(
+            insert(User).values(auth_subject=subject, display_name=subject[:255])
+            .on_conflict_do_nothing(index_elements=[User.auth_subject])
+        )
         await session.commit()
+        user = (
+            await session.execute(select(User).where(User.auth_subject == subject))
+        ).scalar_one()
     operators = {s.strip() for s in settings.operator_subjects.split(",") if s.strip()}
     return Principal(user_id=user.id, auth_subject=subject, is_operator=subject in operators)

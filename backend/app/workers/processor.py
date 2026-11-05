@@ -128,7 +128,8 @@ async def _take_lease(session: AsyncSession, job_id: str, now: datetime) -> Clai
 
 
 async def _complete(
-    session: AsyncSession, claim: Claim, *, state: str, outcome: dict | None, error: str | None
+    session: AsyncSession, claim: Claim, *, state: str,
+    outcome: dict[str, str | None] | None, error: str | None,
 ) -> None:
     done = (
         await session.execute(
@@ -209,18 +210,24 @@ async def _record_outcome_turn(
     )
 
 
-async def process(session: AsyncSession, provider: ModelProvider, claim: Claim) -> dict:
+async def process(
+    session: AsyncSession, provider: ModelProvider, claim: Claim,
+) -> dict[str, str | None]:
     """Run one claimed job; outputs and completion commit atomically."""
     job = await session.get(ProcessingJob, claim.job_id)
+    if job is None:
+        raise StaleJobLeaseError(f"job {claim.job_id} no longer exists")
     message = await session.get(AgentMessage, job.message_id)
     try:
+        if message is None:
+            raise pa.NoPublishedConfigError("originating message no longer exists")
         reply = await pa.handle_request(
             session, provider, inbound=message, jurisdiction=job.jurisdiction,
             category=job.category,
         )
     except pa.NoPublishedConfigError as exc:
         await session.rollback()
-        outcome = {"outcome": "failed", "reason": str(exc)}
+        outcome: dict[str, str | None] = {"outcome": "failed", "reason": str(exc)}
         await _complete(session, claim, state="failed", outcome=outcome, error=str(exc))
         return outcome
     outcome = {
@@ -232,7 +239,7 @@ async def process(session: AsyncSession, provider: ModelProvider, claim: Claim) 
     return outcome
 
 
-async def run_once(session: AsyncSession, provider: ModelProvider) -> dict | None:
+async def run_once(session: AsyncSession, provider: ModelProvider) -> dict[str, str | None] | None:
     """Claim and process one job. Returns its outcome, or None if idle.
 
     Automated tests and the one-shot development runner only; deployed workers

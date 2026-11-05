@@ -2,7 +2,7 @@
 
 > A multi-agent legal network where persistent personal legal agents and independently owned lawyer or firm agents converse with people and with each other — researching law, explaining findings, providing source-grounded advice and pursuing authorised goals across sessions through durable tasks and controlled long-term memory.
 
-**Kiroween 2026 submission** · Category: Frankenstein · [Demo video](#) · [Live app](#)
+**Kiroween 2026 submission** · Category: Frankenstein (proposed, confirm at submission) · [Demo video](#) · [Live app](#) · [Disclosure](docs/SUBMISSION-DISCLOSURE.md)
 
 ---
 
@@ -32,7 +32,7 @@ See [`docs/04-architecture-and-data.md`](docs/04-architecture-and-data.md) for t
 
 ## How to run
 
-> The application is under active development during the Kiroween 2026 submission period (October 31 – December 4, 2026). Build instructions will be added here as the implementation progresses. The docs and `.kiro` directory represent the current spec and Kiro usage record.
+> The application is under active development during the Kiroween 2026 submission period (October 30, 2026, 9:00 am PT – December 4, 2026, 2:00 pm PT). Build instructions will be added here as the implementation progresses. The docs and `.kiro` directory represent the current spec and Kiro usage record.
 
 ## Start implementation in Kiro
 
@@ -101,7 +101,7 @@ This project is built using [Kiro](https://kiro.dev) spec-driven development. Th
 
 **Hooks:** Hook definitions are planned for citation integrity, tenant-isolation tests and security pattern checks. See [`.kiro/hooks/`](.kiro/hooks/) for the planned hook inventory. Hooks will be created as each development phase begins — the directory exists but no hooks are active yet.
 
-A detailed Kiro usage write-up will accompany the final submission.
+The running Kiro usage record is [KIRO_USAGE.md](KIRO_USAGE.md); the final write-up will be drawn from it. Pre-existing services and work, open-source dependencies and outside contributions are disclosed in [docs/SUBMISSION-DISCLOSURE.md](docs/SUBMISSION-DISCLOSURE.md).
 
 ## Product boundaries
 

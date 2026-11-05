@@ -16,9 +16,12 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass
+from typing import Any
 
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.durable import DurableTask
 
 
 def hash_payload(obj: object) -> str:
@@ -47,7 +50,7 @@ class StepRequest:
     next_state: str
     # Optional outbox intent produced by this step.
     outbox_type: str | None = None
-    outbox_payload: dict | None = None
+    outbox_payload: dict[str, Any] | None = None
     outbox_idempotency_key: str | None = None
     # Message-budget cost of this step (0 for internal steps).
     message_cost: int = 0
@@ -73,11 +76,9 @@ async def commit_step(session: AsyncSession, req: StepRequest) -> None:
     # Budget check before guard mutation.
     budget = (
         await session.execute(
-            text(
-                "SELECT max_messages, messages_used, cancel_requested "
-                "FROM durable_tasks WHERE id = :tid"
-            ),
-            {"tid": req.task_id},
+            select(
+                DurableTask.max_messages, DurableTask.messages_used, DurableTask.cancel_requested,
+            ).where(DurableTask.id == req.task_id).execution_options(autoflush=False)
         )
     ).first()
     if budget is None:

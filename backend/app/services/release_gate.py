@@ -39,6 +39,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass, field
+from typing import Any
 
 from app.models.professional import AgentConfiguration
 
@@ -114,7 +115,9 @@ def resolve_mode(config: AgentConfiguration, request_type: str) -> str:
     if not isinstance(modes, dict):
         return HUMAN_REQUIRED
     mode = modes.get(request_type)
-    if mode not in (AUTOMATIC, PREPARE_ONLY, HUMAN_REQUIRED, PROHIBITED):
+    if not isinstance(mode, str) or mode not in (
+        AUTOMATIC, PREPARE_ONLY, HUMAN_REQUIRED, PROHIBITED
+    ):
         return HUMAN_REQUIRED
     return mode
 
@@ -144,7 +147,7 @@ def _in_scope(config: AgentConfiguration, ctx: ReleaseContext, acc: _Accumulator
     return ok
 
 
-def _parse_triggers(config: AgentConfiguration) -> list[dict]:
+def _parse_triggers(config: AgentConfiguration) -> list[dict[str, Any]]:
     """Structured escalation triggers. Malformed config fails closed: an
     unparseable trigger set is treated as 'escalate everything' rather than
     silently ignored."""
@@ -154,12 +157,28 @@ def _parse_triggers(config: AgentConfiguration) -> list[dict]:
         return [{"type": "always"}]
     if not isinstance(data, list):
         return [{"type": "always"}]
-    out: list[dict] = []
+    out: list[dict[str, Any]] = []
     for item in data:
-        if isinstance(item, dict) and isinstance(item.get("type"), str):
+        if not isinstance(item, dict):
+            out.append({"type": "always"})
+            continue
+        ttype = item.get("type")
+        fields = item.get("fields", ["request", "draft"])
+        valid_fields = (
+            isinstance(fields, list) and bool(fields)
+            and all(isinstance(f, str) and f in ("request", "draft") for f in fields)
+        )
+        values = [item.get("value")] if ttype == "keyword" else item.get("values")
+        valid_values = (
+            isinstance(values, list) and bool(values)
+            and all(isinstance(v, str) and bool(v.strip()) for v in values)
+        )
+        if ttype == "always" or (
+            ttype in ("keyword", "keyword_any") and valid_fields and valid_values
+        ):
             out.append(item)
         else:
-            # An entry we cannot evaluate fails closed.
+            # Unsupported types and malformed operands cannot grant permission.
             out.append({"type": "always"})
     return out
 

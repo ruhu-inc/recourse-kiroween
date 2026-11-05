@@ -4,7 +4,7 @@ authenticated service identity and rejects any mismatch with a body-supplied
 sender id. Messages are deduplicated by message_id. Mandates bound what a
 personal agent may disclose and to whom.
 """
-from sqlalchemy import ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import ForeignKey, Index, Integer, String, Text, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, IdMixin, TimestampMixin
@@ -66,6 +66,12 @@ class MandatePreview(Base, IdMixin, TimestampMixin):
     enter a preview.
     """
     __tablename__ = "mandate_previews"
+    __table_args__ = (
+        Index(
+            "uq_open_preview_hash", "grantor_user_id", "preview_hash", unique=True,
+            postgresql_where=text("state = 'open'"),
+        ),
+    )
     grantor_user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
     grantee_agent_id: Mapped[str] = mapped_column(
         ForeignKey("agent_identities.id"), nullable=False

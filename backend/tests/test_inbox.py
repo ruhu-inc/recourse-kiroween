@@ -33,7 +33,12 @@ async def _agent(session, atype="personal"):
 
 
 async def _thread(session, a, b):
-    t = NetworkThread(initiator_agent_id=a.id, recipient_agent_id=b.id)
+    mandate = (await session.execute(
+        select(AgentMandate).where(AgentMandate.grantee_agent_id == a.id)
+        .order_by(AgentMandate.created_at.desc()).limit(1)
+    )).scalar_one_or_none()
+    t = NetworkThread(initiator_agent_id=a.id, recipient_agent_id=b.id,
+                      matter_id=mandate.matter_id if mandate else None)
     session.add(t)
     await session.commit()
     return t

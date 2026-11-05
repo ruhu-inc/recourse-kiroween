@@ -13,6 +13,8 @@ turn. Reloading the app lists the user's matters and replays the timeline.
 """
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter, Depends, Header
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -36,8 +38,9 @@ from app.core.problem import Problem, conflict, not_found
 from app.db.session import get_session
 from app.llm.base import ModelProvider
 from app.llm.factory import get_provider
+from app.models.conversation import ConversationTurn
 from app.models.identity import AgentIdentity
-from app.models.inquiry import Inquiry
+from app.models.inquiry import Fact, Inquiry
 from app.models.network import AgentMessage
 from app.services import extraction as extract_svc
 from app.services import inquiry_service as svc
@@ -56,7 +59,7 @@ def _to_inquiry_response(inq: Inquiry) -> InquiryResponse:
     )
 
 
-def _to_fact_view(f) -> FactView:
+def _to_fact_view(f: Fact) -> FactView:
     return FactView(
         id=f.id, key=f.key, value=f.value, origin=f.origin,
         confirmation_state=f.confirmation_state, version=f.version,
@@ -65,7 +68,7 @@ def _to_fact_view(f) -> FactView:
     )
 
 
-async def _enrich_event(session: AsyncSession, data: dict) -> dict:
+async def _enrich_event(session: AsyncSession, data: dict[str, Any]) -> dict[str, Any]:
     """Resolve display details for a persisted network event from server data:
     the responding agent's name/owner and, for a reply, the real reply text. The
     event row only stores ids; nothing here is canned or client-supplied."""
@@ -96,7 +99,7 @@ async def _enrich_event(session: AsyncSession, data: dict) -> dict:
     return data
 
 
-def _to_turn_view(t, data: dict | None = None) -> TimelineTurnView:
+def _to_turn_view(t: ConversationTurn, data: dict[str, Any] | None = None) -> TimelineTurnView:
     import json
     if data is None:
         try:
@@ -154,6 +157,8 @@ async def inquiry_summary(
     except svc.OwnershipError as exc:
         raise not_found() from exc
     inq = await session.get(Inquiry, inquiry_id)
+    if inq is None:
+        raise not_found()
     confirmed = [_to_fact_view(f) for f in facts if f.confirmation_state == svc.CONFIRMED]
     candidates = [_to_fact_view(f) for f in facts if f.confirmation_state == svc.CANDIDATE]
     return InquirySummaryResponse(
@@ -309,6 +314,10 @@ async def ask_agent(
     except svc.OwnershipError as exc:
         raise not_found() from exc
 
+    history = await svc.conversation_context(
+        session, inquiry_id=inquiry_id, owner_user_id=principal.user_id
+    )
+
     # 1. Persist the user's message as a turn (the timeline is durable).
     user_turn = await svc.add_turn(
         session, inquiry_id=inquiry_id, owner_user_id=principal.user_id,
@@ -344,7 +353,8 @@ async def ask_agent(
     )
     confirmed = {f.key: f.value for f in facts if f.confirmation_state == svc.CONFIRMED}
     reply = await explain(
-        provider, narrative=body.message, confirmed_facts=confirmed, has_sources=False
+        provider, narrative=body.message, confirmed_facts=confirmed, history=history,
+        has_sources=False,
     )
 
     # 4. Persist the agent reply as a turn and commit everything together.

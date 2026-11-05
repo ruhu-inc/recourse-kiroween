@@ -15,7 +15,7 @@ Best practices applied (verified against current provider guidance, 2026):
 """
 from __future__ import annotations
 
-from typing import TypeVar
+from typing import Any, TypeVar
 
 from pydantic import BaseModel, ValidationError
 
@@ -50,7 +50,7 @@ class LiteLLMProvider:
     def _model_for(self, role: ModelRole) -> str:
         return self._models[role]
 
-    def _routing_kwargs(self, model: str) -> dict:
+    def _routing_kwargs(self, model: str) -> dict[str, Any]:
         """Pin the provider region/project from config (D24): Vertex AI in
         europe-west1, Bedrock in us-east-1. Without this LiteLLM falls back to
         its own default location."""
@@ -63,8 +63,8 @@ class LiteLLMProvider:
             return {"aws_region_name": self._aws_region}
         return {}
 
-    def _base_kwargs(self, model: str, temperature: float) -> dict:
-        kwargs: dict = self._routing_kwargs(model)
+    def _base_kwargs(self, model: str, temperature: float) -> dict[str, Any]:
+        kwargs: dict[str, Any] = self._routing_kwargs(model)
         # Only send sampling params to models that still honour them.
         if _sends_sampling(model):
             kwargs["temperature"] = temperature

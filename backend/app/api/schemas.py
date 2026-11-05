@@ -4,6 +4,8 @@ leak storage keys or other users' data.
 """
 from __future__ import annotations
 
+from typing import Any
+
 from pydantic import BaseModel, Field
 
 
@@ -58,7 +60,7 @@ class TimelineTurnView(BaseModel):
     role: str                    # user | agent | system | event
     text: str
     kind: str | None = None      # event subtype for role == event
-    data: dict = Field(default_factory=dict)
+    data: dict[str, Any] = Field(default_factory=dict)
     seq: int
 
 

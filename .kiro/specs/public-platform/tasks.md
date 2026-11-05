@@ -8,32 +8,32 @@ Implement the Recourse as a multi-agent legal network connecting people seeking 
 
 - [ ] 1. Foundation
   - [ ] 1.1 **[Owner: Ijidai | Gate: before real legal content/evaluation]** Select and approve one topic/jurisdiction after source and rights inventory; appoint qualified reviewers and define the advisory scope. Purely synthetic protocol/adapter fixtures may be built independently; they cannot activate a legal category. Trace R01, R03 and R23.
-  - [ ] 1.2 Read KIRO_START_HERE.md, run the package preflight with the expected handoff version, review the complete product foundation in Kiro and record actual tool use from this point onward. Report the resolved project root and any missing/mismatched paths before implementing.
+  - [x] 1.2 Read KIRO_START_HERE.md, run the package preflight with the expected handoff version, review the complete product foundation in Kiro and record actual tool use from this point onward. Report the resolved project root and any missing/mismatched paths before implementing.
   - [ ] 1.3 Verify the authenticated deployed Open Alvary API, entitlements and live coverage against the inspected contract; record discrepancies and evidence. Repository inspection is already done and does not complete this task. Native Alvary handoff is a separate conditional P1 task (11.6), not a blocker for P0 manual export. Trace R19.
-  - [ ] 1.4 Adopt the recorded stack: React/Vite, FastAPI, Clerk and dedicated Cloud Run worker Services in europe-west1. Pin compatible packages, implement configuration/capability checks and document model ID/region/account-access checks. Do not reopen selected providers/region; actual credentialed smoke-test evidence is required by 10.11 before live release.
+  - [x] 1.4 Adopt the recorded stack: React/Vite, FastAPI, Clerk and dedicated Cloud Run worker Services in europe-west1. Pin compatible packages, implement configuration/capability checks and document model ID/region/account-access checks. Do not reopen selected providers/region; actual credentialed smoke-test evidence is required by 10.11 before live release.
   - [ ] 1.5 Set up the real application deployment, CI, private worker invocation, secrets and logging under the selected stack. Use ordinary tenant/matter permissions to isolate labelled sample data from unrelated client data; no separate demo implementation or account is required. Test doubles remain confined to automated tests and action-free builder simulation. Keep autonomous categories inactive until authorised activation. Trace R15.
   - [ ] 1.6 Initialise a public GitHub repository; confirm MIT licence is visible in the About section; confirm `.kiro` is NOT in `.gitignore`.
   - [ ] 1.7 Record Kiro usage evidence continuously: spec changes, hooks fired, steering effects, design discoveries. This write-up is required for submission.
 
 - [ ] 2. Identity and private record
-  - [ ] 2.1 Implement authentication, resource ownership and professional role assignments. Trace R02.
-  - [ ] 2.2 Implement inquiry, facts, corrections, revisions and resume behaviour.
-  - [ ] 2.3 Test wrong-owner and wrong-tenant access, including direct object identifiers.
+  - [x] 2.1 Implement authentication, resource ownership and professional role assignments. Trace R02.
+  - [x] 2.2 Implement inquiry, facts, corrections, revisions and resume behaviour.
+  - [x] 2.3 Test wrong-owner and wrong-tenant access, including direct object identifiers.
   - [ ] 2.4 Build mobile entry, coverage and private summary screens. Trace R01 and R02.
 
 - [ ] 3. Persistent identities and durable execution
-  - [ ] 3.1 Create separate persistent personal, lawyer and firm agent identities with principals and versioned cards. Trace R09 and R10.
-  - [ ] 3.2 Implement authenticated message inboxes, typed envelopes, deduplication and correlated peer threads.
-  - [ ] 3.3 Implement durable task states, plan versions, checkpoints and pending action receipts. Trace R12.
+  - [x] 3.1 Create separate persistent personal, lawyer and firm agent identities with principals and versioned cards. Trace R09 and R10.
+  - [x] 3.2 Implement authenticated message inboxes, typed envelopes, deduplication and correlated peer threads.
+  - [x] 3.3 Implement durable task states, plan versions, checkpoints and pending action receipts. Trace R12.
   - [ ] 3.4 Implement event and timer wakes without model polling loops.
-  - [ ] 3.5 Add worker leases, fencing, revision conflicts and crash recovery.
+  - [x] 3.5 Add worker leases, fencing, revision conflicts and crash recovery.
   - [ ] 3.6 Implement budgets, hop limits, pause/resume, cancellation propagation and late-message handling. Verify budget-exhaustion moves task to terminal/waiting state without manual cancel (R12).
-  - [ ] 3.7 Prove browser closure and worker restart preserve the task without duplicate delivery.
+  - [x] 3.7 Prove browser closure and worker restart preserve the task without duplicate delivery.
   - [ ] 3.8 Implement document 11's atomic guarded application-step ledger; require successful UPDATE RETURNING before budget/memory/outbox mutations, recover graph projections, fence dispatch and reconcile uncertain provider delivery. Trace R22.
 
 - [ ] 4. Long term memory
   - [ ] 4.1 Implement profile, matter, task and professional-knowledge partitions with provenance. Trace R11.
-  - [ ] 4.2 Store extracted/inferred facts in candidate state; require user confirmation before treating as active (R11).
+  - [x] 4.2 Store extracted/inferred facts in candidate state; require user confirmation before treating as active (R11).
   - [ ] 4.3 Build permission-filtered retrieval and bounded context assembly.
   - [ ] 4.4 Implement user memory inspection, correction, dispute and forgetting controls.
   - [ ] 4.5 Track dependency invalidation for summaries, embeddings, drafts and queued actions.
@@ -60,13 +60,13 @@ Implement the Recourse as a multi-agent legal network connecting people seeking 
   - [ ] 5.17 Execute the authenticated live adapter/currentness/change-feed contract tests prepared in 5.1 against the verified service; reconcile results with 1.3 and publish readiness evidence for 10.11. Trace R19.
 
 - [ ] 6. Profiles and agents
-  - [ ] 6.1 Implement profile draft, verification, publication, expiry and discovery filters. Trace R04.
-  - [ ] 6.2 Implement versioned agent configuration and action-free preview. Trace R05.
+  - [x] 6.1 Implement profile draft, verification, publication, expiry and discovery filters. Trace R04.
+  - [x] 6.2 Implement versioned agent configuration and action-free preview. Trace R05.
   - [ ] 6.3 Implement identity disclosure, approved FAQs, structured intake and escalation.
   - [ ] 6.4 Test malicious user instructions and injected document content.
   - [ ] 6.5 Implement agent pause, suspension and immediate effect on queued work.
-  - [ ] 6.6 Implement immutable delegation policies and workflow versions with four action modes, source/fact conditions, review routing, disclosure scope and explicit limits. Trace R16.
-  - [ ] 6.7 Implement the policy gate and authority receipts for protected reads, model calls and dispatch; reserve task/aggregate budgets atomically. Trace R16.
+  - [x] 6.6 Implement immutable delegation policies and workflow versions with four action modes, source/fact conditions, review routing, disclosure scope and explicit limits. Trace R16.
+  - [x] 6.7 Implement the policy gate and authority receipts for protected reads, model calls and dispatch; reserve task/aggregate budgets atomically. Trace R16.
   - [ ] 6.8 Build the conversational creator: desired-work question, focused follow-ups, confirmed requirement provenance, live draft, unresolved choices and chat refinement. Trace R17.
   - [ ] 6.9 Add isolated client/peer simulations with stubbed effects, behavioural diffs and failed-scenario publication blockers. Trace R17.
   - [ ] 6.10 Add individual/firm editor, publisher and reviewer permissions; publish exact tested hashes explicitly with verification/professional sign-off and revision checks. Trace R17.
@@ -75,11 +75,11 @@ Implement the Recourse as a multi-agent legal network connecting people seeking 
   - [ ] 6.13 Implement and fixture-test category activation/suspension permissions, gate evidence checks and firm narrowing; reject unspecified/fixture jurisdictions for live use. Keep production inactive. This builds the controls only; 10.15 performs authorised activation after the assisted pilot. Trace R23 and R28.
 
 - [ ] 7. Peer collaboration and human participation
-  - [ ] 7.1 Implement bounded mandates with plain-language plan, named recipients, shareable facts and stop rules. Trace R13.
-  - [ ] 7.2 Integrate the real application inbox protocol using one personal and two separate professional principals with actual persistence, credentials, mandates, review state and worker recovery. Test accounts may supply sample data during development; no canned peer handlers count as functionality. Full published professional behaviour is integrated in 8.7–8.11.
+  - [x] 7.1 Implement bounded mandates with plain-language plan, named recipients, shareable facts and stop rules. Trace R13.
+  - [x] 7.2 Integrate the real application inbox protocol using one personal and two separate professional principals with actual persistence, credentials, mandates, review state and worker recovery. Test accounts may supply sample data during development; no canned peer handlers count as functionality. Full published professional behaviour is integrated in 8.7–8.11.
   - [ ] 7.3 Implement real typed service/research/review handlers, clarification and attributed results. Test doubles may exercise failure cases in tests only. Substantive professional execution requires screening, builder publication and research integration in 8.7–8.11; incomplete capabilities remain explicitly unavailable.
   - [ ] 7.4 Allow safe in-scope follow-up without repeated user approval; stop for new sensitive disclosure.
-  - [ ] 7.5 Implement exact-response lawyer review and human takeover. Trace R14.
+  - [x] 7.5 Implement exact-response lawyer review and human takeover. Trace R14.
   - [ ] 7.6 Reject forged senders, unauthorised third-party delegation, loops and exhausted budgets.
   - [ ] 7.7 Expose My agent, Active work, Memory, Network activity and Approvals views.
 
@@ -107,7 +107,7 @@ Implement the Recourse as a multi-agent legal network connecting people seeking 
   - [ ] 10.2 Complete mobile, keyboard, screen-reader and low-bandwidth journey review.
   - [ ] 10.3 Verify no critical source, isolation, consent or external-action failures remain.
   - [ ] 10.4 Prepare the public open-source repository, deployed functional application URL and truthful Kiro write-up. Verify the URL serves the actual evaluated app with live integrations, not a demo-specific build.
-  - [ ] 10.5 Recheck Kiroween rules and category fit; disclose pre-existing services and outside contributions.
+  - [-] 10.5 Recheck Kiroween rules and category fit; disclose pre-existing services and outside contributions.
   - [ ] 10.6 Record the real deployed application for a public YouTube video under three minutes after 10.11 and 10.15. Show actual document upload/research/citations, conversational creation, independent agent exchange, cross-session memory, real worker restart, autonomous eligible output and human review. Use labelled sample matters and consenting verified professionals through normal permissions; no canned outputs, mock adapters, simulated clocks or approval bypasses. Retain redacted build/configuration and task/request/receipt evidence. Trace R15.
   - [ ] 10.7 Obtain product and professional approval to enter the assisted real-user pilot, after evaluation, live API/model access, professional verification and data-handling gates. Automated substantive release remains disabled; all substantive pilot outputs receive exact human review. Trace R08 and R28.
   - [ ] 10.8 Run A01–A16 in addition to the 60 legal and 24 memory/runtime scenarios; freeze release cases separately from builder tuning examples. Trace R16–R18.

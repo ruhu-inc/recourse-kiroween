@@ -42,13 +42,18 @@ def main():
     data = json.loads((SPEC / "implementation-plan.json").read_text())
     require(data["schema_version"] == "alvary-implementation-plan-1", "Unknown schema")
     source = (SPEC / "tasks.md").read_text()
-    checklist = re.findall(r"^  - \[[ x]\] (\d+\.\d+) (.+)$", source, re.M)
+    # Kiro uses [-] for an in-progress task; it still belongs to the plan.
+    checklist = re.findall(r"^  - \[[ x-]\] (\d+\.\d+) (.+)$", source, re.M)
     require(len(checklist) == len(dict(checklist)), "Duplicate checklist task")
     titles = dict(checklist)
     records = data["tasks"]
     tasks = {row["id"]: row for row in records}
     require(len(tasks) == len(records), "Duplicate task node")
-    require(set(tasks) == set(titles), "Task model/checklist mismatch")
+    require(
+        set(tasks) == set(titles),
+        f"Task model/checklist mismatch: missing={sorted(set(tasks) - set(titles))}; "
+        f"unexpected={sorted(set(titles) - set(tasks))}",
+    )
     graph = {key: row["depends_on"] for key, row in tasks.items()}
     for key, row in tasks.items():
         deps = graph[key]

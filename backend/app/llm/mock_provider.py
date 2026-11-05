@@ -59,4 +59,4 @@ class MockProvider:
         if prompt in self._scripted:
             return schema.model_validate_json(self._scripted[prompt])
         # Fall back to constructing defaults where the schema allows it.
-        return schema()  # type: ignore[call-arg]
+        return schema()

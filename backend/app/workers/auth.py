@@ -162,7 +162,7 @@ class InvokerVerifier:
             raise InvokerAuthError(403, "invoker is not allowed to call the worker")
         return Invoker(email=email, method=method)
 
-    def _decode_dev(self, token: str, audience: str) -> dict:
+    def _decode_dev(self, token: str, audience: str) -> dict[str, Any]:
         try:
             return jwt.decode(
                 token, self._settings.worker_dev_auth_secret, algorithms=["HS256"],
@@ -172,7 +172,7 @@ class InvokerVerifier:
         except jwt.PyJWTError as exc:
             raise InvokerAuthError(401, f"invalid token: {exc.__class__.__name__}") from exc
 
-    def _decode_redacted(self, token: str, audience: str) -> dict:
+    def _decode_redacted(self, token: str, audience: str) -> dict[str, Any]:
         # The signature was verified by Cloud Run's IAM front end; the claims
         # are still checked here (audience, issuer, expiry).
         try:
@@ -189,7 +189,7 @@ class InvokerVerifier:
             raise InvokerAuthError(401, "token was not issued by Google")
         return claims
 
-    async def _verify_google(self, token: str, audience: str) -> dict:
+    async def _verify_google(self, token: str, audience: str) -> dict[str, Any]:
         from google.auth import exceptions as gexc
         from google.oauth2 import id_token
 

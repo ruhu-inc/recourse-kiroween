@@ -15,12 +15,15 @@ state (trust-and-implementation: a failed update must roll back every mutation).
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
+from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.llm.base import ChatMessage
 from app.models.conversation import ConversationTurn, MatterSummary
 from app.models.inquiry import Fact, Inquiry
 from app.models.network import (
@@ -74,8 +77,15 @@ def _initial_state(origin: str, confirmed: bool) -> str:
     return CANDIDATE
 
 
-async def create_inquiry(session: AsyncSession, *, owner_user_id: str, **kwargs) -> Inquiry:
-    inquiry = Inquiry(owner_user_id=owner_user_id, **kwargs)
+async def create_inquiry(
+    session: AsyncSession, *, owner_user_id: str, jurisdiction: str | None = None,
+    topic: str | None = None, conversation_language: str = "en",
+    desired_outcome: str | None = None,
+) -> Inquiry:
+    inquiry = Inquiry(
+        owner_user_id=owner_user_id, jurisdiction=jurisdiction, topic=topic,
+        conversation_language=conversation_language, desired_outcome=desired_outcome,
+    )
     session.add(inquiry)
     await session.commit()
     return inquiry
@@ -93,8 +103,13 @@ async def list_inquiries(session: AsyncSession, *, owner_user_id: str) -> list[I
     return list(rows)
 
 
-async def _load_owned(session: AsyncSession, inquiry_id: str, owner_user_id: str) -> Inquiry:
-    inquiry = await session.get(Inquiry, inquiry_id)
+async def _load_owned(
+    session: AsyncSession, inquiry_id: str, owner_user_id: str, *, lock: bool = False
+) -> Inquiry:
+    stmt = select(Inquiry).where(Inquiry.id == inquiry_id)
+    if lock:
+        stmt = stmt.with_for_update().execution_options(populate_existing=True)
+    inquiry = (await session.execute(stmt)).scalar_one_or_none()
     if inquiry is None or inquiry.owner_user_id != owner_user_id:
         # Do not distinguish "not found" from "not yours" — avoid enumeration.
         raise OwnershipError("inquiry not accessible")
@@ -121,7 +136,7 @@ async def add_turn(
     role: str,
     text: str = "",
     kind: str = "",
-    data: dict | None = None,
+    data: dict[str, Any] | None = None,
     commit: bool = True,
 ) -> ConversationTurn:
     """Append a turn to the matter timeline (owner derived server-side)."""
@@ -152,6 +167,52 @@ async def timeline(
         )
     ).scalars().all()
     return list(rows)
+
+
+async def conversation_context(
+    session: AsyncSession, *, inquiry_id: str, owner_user_id: str,
+) -> list[ChatMessage]:
+    """Recent dialogue, bounded to 20 turns / 12,000 characters on this matter.
+
+    Historical utterances are context, not confirmed facts. Redact superseded
+    values so a correction cannot be undone by replaying an earlier turn.
+    """
+    await _load_owned(session, inquiry_id, owner_user_id)
+    turns = (
+        await session.execute(
+            select(ConversationTurn).where(
+                ConversationTurn.inquiry_id == inquiry_id,
+                ConversationTurn.owner_user_id == owner_user_id,
+                ConversationTurn.role.in_(("user", "agent")),
+            ).order_by(ConversationTurn.created_at.desc(), ConversationTurn.seq.desc()).limit(20)
+        )
+    ).scalars().all()
+    superseded = (
+        await session.execute(
+            select(Fact.value).where(
+                Fact.inquiry_id == inquiry_id, Fact.confirmation_state == SUPERSEDED,
+            )
+        )
+    ).scalars().all()
+    values = sorted({v.strip() for v in superseded if v.strip()}, key=len, reverse=True)
+    history: list[ChatMessage] = []
+    remaining = 12_000
+    for turn in turns:
+        content = turn.text
+        for value in values:
+            content = re.sub(
+                rf"(?<!\w){re.escape(value)}(?!\w)", "[superseded fact]", content,
+                flags=re.IGNORECASE,
+            )
+        content = content[-remaining:] if remaining else ""
+        if content:
+            history.append(ChatMessage(
+                role="assistant" if turn.role == "agent" else "user", content=content,
+            ))
+            remaining -= len(content)
+        if remaining == 0:
+            break
+    return list(reversed(history))
 
 
 # --- Facts ------------------------------------------------------------------
@@ -309,16 +370,20 @@ async def correct_fact(
     """
     if if_match is None or str(if_match).strip() == "":
         raise MissingIfMatchError("If-Match header carrying the fact version is required")
-    # Row lock: concurrent corrections of the same fact serialise here, so the
-    # second sees the first's supersession and gets a 412, not a second "current".
+    fact = await session.get(Fact, fact_id)
+    if fact is None:
+        raise OwnershipError("fact not accessible")
+    # All consent operations lock the matter before dependent rows. A send or
+    # grant either commits before this correction or sees its invalidations.
+    inquiry = await _load_owned(session, fact.inquiry_id, owner_user_id, lock=True)
     old = (
         await session.execute(
             select(Fact).where(Fact.id == fact_id).with_for_update()
+            .execution_options(populate_existing=True)
         )
     ).scalar_one_or_none()
     if old is None:
         raise OwnershipError("fact not accessible")
-    inquiry = await _load_owned(session, old.inquiry_id, owner_user_id)
     if old.confirmation_state == SUPERSEDED:
         raise StaleRevisionError("cannot correct an already-superseded fact")
     try:
