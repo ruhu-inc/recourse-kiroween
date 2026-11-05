@@ -1,0 +1,153 @@
+backend/app/api/schemas.py
+  s_3f701cdd1276ae::t_ab90056641a2ef 7-8,63
+backend/app/llm/base.py
+  s_3f701cdd1276ae::t_ab90056641a2ef 11,37
+backend/app/workers/auth.py
+  s_3f701cdd1276ae::t_ab90056641a2ef 165,175,192
+backend/app/services/inquiry_service.py
+  s_3f701cdd1276ae::t_00d03988ebb0ec 18,26,172-215
+  s_3f701cdd1276ae::t_ab90056641a2ef 20,139
+  s_3f701cdd1276ae::t_b4472081ae6912 80-88
+  s_3f701cdd1276ae::t_b87c2c6778ffa1 106-112,373-378,382
+  s_1d4ef1e1b4c7ec::t_d875b003d7d894 216-217
+backend/app/services/durable_step.py
+  s_3f701cdd1276ae::t_93117dbd8fffed 81
+  s_3f701cdd1276ae::t_ab90056641a2ef 19,21,24-25,53
+  s_3f701cdd1276ae::t_b4472081ae6912 79-80
+backend/tests/test_release_gate.py
+  s_3f701cdd1276ae::t_01c33b98f372c8 7-8
+  s_3f701cdd1276ae::t_e48b958aed566a 1-6,9-47
+frontend/src/AuthGate.tsx
+  s_3f701cdd1276ae::t_b87c2c6778ffa1 1,11-12
+backend/app/db/migrations/versions/a71d048b9d12_unique_personal_agents_and_open_previews.py
+  s_3f701cdd1276ae::t_b14f97b6a98cb1 1-49
+frontend/package.json
+  s_3f701cdd1276ae::t_0ed2015f14025f 23
+  s_3f701cdd1276ae::t_77abf07dec5dc0 7
+backend/app/models/network.py
+  s_3f701cdd1276ae::t_b87c2c6778ffa1 7,69-74
+backend/app/api/inquiries.py
+  s_3f701cdd1276ae::t_00d03988ebb0ec 317-320,356-357
+  s_3f701cdd1276ae::t_ab90056641a2ef 16-17,41,43,62,71,102,160-161
+backend/app/services/professional_agent.py
+  s_3f701cdd1276ae::t_ab90056641a2ef 23,76
+  s_3f701cdd1276ae::t_00d03988ebb0ec 96-97,131-138,147,157
+backend/app/models/identity.py
+  s_3f701cdd1276ae::t_b87c2c6778ffa1 8,52-57
+Recourse-Platform-Foundation.html
+  s_3f701cdd1276ae::t_1ff21c21226a44 182-184,186-189,278,286-287,296,1432,1474,2284,2455,2463,2476,2482,2488,2499-2519,3869,4833,4882,4884,4892-4894,4900-4902,4904,4906,4913,4960-4961,4965-4966,4977-4978,4981,5019,5060,5084-5323,5963,5989
+  s_3f701cdd1276ae::t_b445ec752a301e 360,628,918,1062,1565,1916,2520,2689,2944,3312,3850,4225,4390,4707,4874,5885,5974,5979,5990,6096
+backend/tests/test_consent_transactions.py
+  s_3f701cdd1276ae::t_d8faac173719e5 1-198
+backend/app/db/migrations/versions/ed818ffe78f6_bind_reviews_to_thread_and_profiles_to_.py
+  s_3f701cdd1276ae::t_044918b7b47760 51-53,55-57
+backend/app/services/review_service.py
+  s_3f701cdd1276ae::t_ab90056641a2ef 18,76
+  s_3f701cdd1276ae::t_eafe23aea1f124 20,28,62-72,107
+backend/tests/conftest.py
+  s_3f701cdd1276ae::t_b14f97b6a98cb1 164,168-169
+backend/app/services/mandate_service.py
+  s_3f701cdd1276ae::t_eafe23aea1f124 40,100-105,277-290,325-337
+  s_3f701cdd1276ae::t_b4472081ae6912 183-186
+frontend/tests/auth-gate.test.mjs
+  s_3f701cdd1276ae::t_77abf07dec5dc0 1-66
+Recourse-Platform-Foundation.md
+  s_3f701cdd1276ae::t_3a1018c9e3163d 3108,3110,3116-3118,3122-3124,3126,3128,3133,3160-3161,3165-3166,3175-3176,3179,3207
+  s_3f701cdd1276ae::t_b445ec752a301e 1070
+backend/tests/test_review_service.py
+  s_3f701cdd1276ae::t_4cb127b2f77a92 4-5,7-8,98-165
+backend/app/services/release_gate.py
+  s_3f701cdd1276ae::t_ab90056641a2ef 42,118-120,150,160
+  s_3f701cdd1276ae::t_00d03988ebb0ec 162-178,181
+.github/workflows/ci.yml
+  s_3f701cdd1276ae::t_a12af0ee4e727d 46-48
+  s_3f701cdd1276ae::t_77abf07dec5dc0 82-84
+scripts/sync_implementation_plan.py
+  s_3f701cdd1276ae::t_0cd6c1e4e7f335 45-46,52-56
+backend/tests/test_agent_context.py
+  s_3f701cdd1276ae::t_4cb127b2f77a92 1-126
+backend/tests/test_inbox.py
+  s_3f701cdd1276ae::t_b14f97b6a98cb1 36-41
+backend/tests/test_processor.py
+  s_3f701cdd1276ae::t_77abf07dec5dc0 51-52
+backend/app/llm/litellm_provider.py
+  s_3f701cdd1276ae::t_ab90056641a2ef 18,53,66-67
+backend/app/llm/mock_provider.py
+  s_3f701cdd1276ae::t_ab90056641a2ef 62
+backend/app/services/inbox.py
+  s_3f701cdd1276ae::t_eafe23aea1f124 39,107-115,173-175,178,230-231
+backend/app/workers/processor.py
+  s_3f701cdd1276ae::t_ab90056641a2ef 230,242
+  s_3f701cdd1276ae::t_b4472081ae6912 218-219,222-223
+  s_3f701cdd1276ae::t_a138e5674fb91d 131-132,213-215
+backend/tests/test_spec_plan.py
+  s_3f701cdd1276ae::t_e2d49f1af5ff45 2,25-32,36,41-42,47,60-61,64,70-71
+  s_3f701cdd1276ae::t_c9ef326f141348 58-59
+  s_3f701cdd1276ae::t_0cd6c1e4e7f335 1,3-24,33-35,37-40,43-46,48-57,62-63,65-69
+backend/tests/test_api_network.py
+  s_3f701cdd1276ae::t_77abf07dec5dc0 5,81-91
+  s_3f701cdd1276ae::t_4cd57634e09980 92-93
+backend/app/core/capabilities.py
+  s_3f701cdd1276ae::t_ab90056641a2ef 51
+manifest.json
+  s_3f701cdd1276ae::t_1ff21c21226a44 28,67-68,152-153
+  s_3f701cdd1276ae::t_b445ec752a301e 72-73,78
+backend/app/services/personal_agent.py
+  s_3f701cdd1276ae::t_00d03988ebb0ec 22-23,39,49
+backend/app/core/auth.py
+  s_3f701cdd1276ae::t_b87c2c6778ffa1 25,117-120,122-124
+backend/app/models/inquiry.py
+  s_3f701cdd1276ae::t_b4472081ae6912 17-18,20
+backend/app/api/capabilities.py
+  s_3f701cdd1276ae::t_ab90056641a2ef 6-7,22
+backend/app/api/network.py
+  s_3f701cdd1276ae::t_a138e5674fb91d 401-402
+  s_3f701cdd1276ae::t_ab90056641a2ef 539-541
+  s_3f701cdd1276ae::t_b87c2c6778ffa1 80-81
+backend/app/services/professional_service.py
+  s_3f701cdd1276ae::t_ab90056641a2ef 24,123,251,270,319
+.kiro/specs/public-platform/tasks.md
+  s_8b630f173c157e::t_39ac8b92940324 11,13,19-21,25-27,29,31,36,63-64,68-69,78-79,82,110
+.kiro/specs/public-platform/tasks.meta.json
+  s_8b630f173c157e::t_eff20f373fe6c5 1-143
+KIRO_USAGE.md
+  s_3f701cdd1276ae::t_b4341f38d8f90b 7,132,200
+backend/pyproject.toml
+  s_1d4ef1e1b4c7ec::t_2e5a5bc18bdae5 43
+backend/uv.lock
+  s_1d4ef1e1b4c7ec::t_a7e7d44493913c 1937,1969,2332-2340
+frontend/package-lock.json
+  s_3f701cdd1276ae::t_b7a1a6b621bbc7 19,1623-1632,1694-1700,1711-1739
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d51fbf9fa1d13efac1f8be893efc0ed3c27ab07a",
+  "prompts": {},
+  "sessions": {
+    "s_1d4ef1e1b4c7ec": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14a2b-8b47-7110-baa5-f6a7f38280cd",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    },
+    "s_3f701cdd1276ae": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a3e2-174e-7ea0-9773-c95e2145c1ab",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    },
+    "s_8b630f173c157e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dd01488b-9cc9-40d8-b248-a09cb23172a9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
