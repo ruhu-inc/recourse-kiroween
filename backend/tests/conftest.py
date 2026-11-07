@@ -29,7 +29,10 @@ TEST_DB_URL = os.environ.get(
 def _pg_available() -> bool:
     import socket
 
-    host, port = "localhost", 5433
+    from urllib.parse import urlsplit
+
+    target = urlsplit(TEST_DB_URL)
+    host, port = target.hostname or "localhost", target.port or 5432
     try:
         with socket.create_connection((host, port), timeout=1):
             return True

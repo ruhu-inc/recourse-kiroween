@@ -30,7 +30,10 @@ export function DisclosurePreview({
   onCancel: () => void;
   busy: boolean;
 }) {
-  const canConfirm = question.trim().length > 0 && !busy;
+  const budgetsAvailable = Number.isSafeInteger(preview.max_tokens) && preview.max_tokens >= 0
+    && Number.isSafeInteger(preview.max_model_calls) && preview.max_model_calls >= 0
+    && Number.isSafeInteger(preview.max_cost_usd_nanos) && preview.max_cost_usd_nanos >= 0;
+  const canConfirm = question.trim().length > 0 && budgetsAvailable && !busy;
   return (
     <div className="disclosure">
       <div className="disclosure-head">
@@ -90,6 +93,18 @@ export function DisclosurePreview({
         <div className="muted">
           Jurisdiction (from your matter): {preview.jurisdiction}
         </div>
+        {budgetsAvailable ? <div className="muted">
+          Model budget: up to {preview.max_model_calls.toLocaleString()} model call(s),{" "}
+          {preview.max_tokens.toLocaleString()} tokens and{" "}
+          {(preview.max_cost_usd_nanos / 1_000_000_000).toLocaleString(undefined, {
+            style: "currency", currency: "USD", maximumFractionDigits: 9,
+          })}{" "}
+          of model usage at the approved rate ceiling. This is a usage limit,
+          not a payment or a quote for legal services.
+          {" "}Call limits count attempts, including requests without a recovered reply.
+        </div> : <p role="alert">
+          Model limits couldn’t be loaded. Reload and review them before sending.
+        </p>}
       </section>
       <section className="disclosure-block">
         <div className="disclosure-label">Confirmed facts to share</div>

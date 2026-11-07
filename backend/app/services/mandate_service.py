@@ -32,6 +32,7 @@ from dataclasses import dataclass, field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.models.identity import AgentIdentity, Organisation, User
 from app.models.inquiry import Fact, Inquiry
 from app.models.network import AgentMandate, MandatePreview
@@ -86,6 +87,9 @@ class DisclosurePackage:
     shared_facts: tuple[SharedFactView, ...]
     max_messages: int
     max_hop_depth: int
+    max_tokens: int
+    max_cost_usd_nanos: int
+    max_model_calls: int
     preview_hash: str = field(default="")
 
 
@@ -169,6 +173,9 @@ def _canonical_hash(
     shared_facts: tuple[SharedFactView, ...],
     max_messages: int,
     max_hop_depth: int,
+    max_tokens: int,
+    max_cost_usd_nanos: int,
+    max_model_calls: int | None = None,
 ) -> str:
     """Hash the exact content the user confirmed. Any change to a fact VALUE, a
     recipient id or its verification, the fact-key set, the jurisdiction, the
@@ -191,7 +198,11 @@ def _canonical_hash(
         ),
         "max_messages": max_messages,
         "max_hop_depth": max_hop_depth,
+        "max_tokens": max_tokens,
+        "max_cost_usd_nanos": max_cost_usd_nanos,
     }
+    if max_model_calls is not None:
+        canonical["max_model_calls"] = max_model_calls
     blob = json.dumps(canonical, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(blob.encode()).hexdigest()
 
@@ -209,12 +220,26 @@ async def build_package(
     requested_fact_keys: list[str],
     max_messages: int,
     max_hop_depth: int,
+    max_tokens: int | None = None,
+    max_cost_usd_nanos: int | None = None,
+    max_model_calls: int | None = None,
 ) -> DisclosurePackage:
     """Build the disclosure package from live state and compute its hash. Raises
     on ownership, missing jurisdiction, missing question, unverified recipient or
     non-confirmed fact. Does NOT persist and does NOT grant anything."""
     await _owned_agent(session, grantee_agent_id, user_id)
     matter = await _owned_matter(session, matter_id, user_id)
+    if max_messages < 0 or not 0 <= max_hop_depth <= 32:
+        raise PreviewError("invalid message or delegation allowance")
+    settings = get_settings()
+    tokens = settings.task_default_max_tokens if max_tokens is None else max_tokens
+    cost = (settings.task_default_max_cost_usd_nanos
+            if max_cost_usd_nanos is None else max_cost_usd_nanos)
+    calls = settings.task_default_max_model_calls if max_model_calls is None else max_model_calls
+    if type(calls) is not int or not 0 <= calls <= 1000000:
+        raise PreviewError("invalid model-call budget")
+    if not 0 <= tokens <= 1000000000 or not 0 <= cost <= 1000000000000:
+        raise PreviewError("invalid model budget")
     if not recipient_agent_ids:
         raise PreviewError("at least one recipient is required")
     if not message_types:
@@ -244,11 +269,15 @@ async def build_package(
         grantee_agent_id=grantee_agent_id, matter_id=matter_id, goal=goal, question=question,
         message_types=message_types_t, recipients=recipients, jurisdiction=jurisdiction,
         shared_facts=shared_facts, max_messages=max_messages, max_hop_depth=max_hop_depth,
+        max_tokens=tokens, max_cost_usd_nanos=cost,
+        max_model_calls=calls,
     )
     return DisclosurePackage(
         grantee_agent_id=grantee_agent_id, matter_id=matter_id, goal=goal, question=question,
         message_types=message_types_t, recipients=recipients, jurisdiction=jurisdiction,
         shared_facts=shared_facts, max_messages=max_messages, max_hop_depth=max_hop_depth,
+        max_tokens=tokens, max_cost_usd_nanos=cost,
+        max_model_calls=calls,
         preview_hash=preview_hash,
     )
 
@@ -266,6 +295,9 @@ async def create_preview(
     requested_fact_keys: list[str],
     max_messages: int,
     max_hop_depth: int,
+    max_tokens: int | None = None,
+    max_cost_usd_nanos: int | None = None,
+    max_model_calls: int | None = None,
 ) -> DisclosurePackage:
     """Build and persist a single-use preview. Returns the package with its hash."""
     pkg = await build_package(
@@ -273,6 +305,8 @@ async def create_preview(
         goal=goal, question=question, recipient_agent_ids=recipient_agent_ids,
         message_types=message_types, requested_fact_keys=requested_fact_keys,
         max_messages=max_messages, max_hop_depth=max_hop_depth,
+        max_tokens=max_tokens, max_cost_usd_nanos=max_cost_usd_nanos,
+        max_model_calls=max_model_calls,
     )
     # Repeated previews of the same package share one open confirmation. The
     # matter lock held by build_package also serialises concurrent previews.
@@ -295,6 +329,8 @@ async def create_preview(
         allowed_message_types=",".join(pkg.message_types),
         shareable_fact_keys=",".join(f.key for f in pkg.shared_facts),
         max_messages=pkg.max_messages, max_hop_depth=pkg.max_hop_depth,
+        max_tokens=pkg.max_tokens, max_cost_usd_nanos=pkg.max_cost_usd_nanos,
+        max_model_calls=pkg.max_model_calls,
         jurisdiction=pkg.jurisdiction, preview_hash=pkg.preview_hash, state=OPEN,
     )
     session.add(preview)
@@ -340,6 +376,8 @@ async def grant_from_preview(
     recipient_ids = [r for r in preview.allowed_recipient_agent_ids.split(",") if r]
     message_types = [m for m in preview.allowed_message_types.split(",") if m]
     fact_keys = [k for k in preview.shareable_fact_keys.split(",") if k]
+    if preview.max_model_calls is None:
+        raise StalePreviewError("preview lacks an explicit model-call limit; review a new preview")
     # Re-derive the package from LIVE state. A corrected fact value, a recipient
     # that lost verification or a missing jurisdiction all change the hash.
     try:
@@ -349,6 +387,8 @@ async def grant_from_preview(
             recipient_agent_ids=recipient_ids, message_types=message_types,
             requested_fact_keys=fact_keys, max_messages=preview.max_messages,
             max_hop_depth=preview.max_hop_depth,
+            max_tokens=preview.max_tokens, max_cost_usd_nanos=preview.max_cost_usd_nanos,
+            max_model_calls=preview.max_model_calls,
         )
     except (PreviewError, OwnershipError) as exc:
         raise StalePreviewError(f"preview no longer valid: {exc}") from exc
@@ -365,8 +405,14 @@ async def grant_from_preview(
         shareable_fact_keys=",".join(f.key for f in current.shared_facts),
         max_messages=current.max_messages,
         max_hop_depth=current.max_hop_depth,
+        max_tokens=current.max_tokens, max_cost_usd_nanos=current.max_cost_usd_nanos,
+        max_model_calls=current.max_model_calls,
     )
     session.add(mandate)
+    await session.flush()
+    from app.services import task_service
+
+    await task_service.coordination_task(session, mandate)
     preview.state = CONSUMED
     await session.commit()
     return mandate

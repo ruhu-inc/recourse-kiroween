@@ -29,7 +29,7 @@ class Organisation(Base, IdMixin, TimestampMixin):
     status: Mapped[str] = mapped_column(String(32), default="active", nullable=False)
 
 
-class Membership(Base, IdMixin, TimestampMixin):
+class Membership(Base, IdMixin, TimestampMixin, RevisionMixin):
     """Staff authority within an organisation. Explicit assignment only."""
     __tablename__ = "memberships"
     __table_args__ = (UniqueConstraint("user_id", "organisation_id", name="uq_user_org"),)

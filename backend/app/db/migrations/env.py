@@ -8,11 +8,10 @@ import asyncio
 from logging.config import fileConfig
 
 from alembic import context
-from sqlalchemy import pool
 from sqlalchemy.engine import Connection
-from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from app.core.config import get_settings
+from app.db.runtime import DatabaseRuntime, database_url
 from app.models import Base
 
 config = context.config
@@ -24,10 +23,7 @@ target_metadata = Base.metadata
 
 
 def _db_url() -> str:
-    url = get_settings().database_url
-    if url.startswith("postgresql://"):
-        url = url.replace("postgresql://", "postgresql+psycopg://", 1)
-    return url
+    return database_url(get_settings())
 
 
 def run_migrations_offline() -> None:
@@ -48,14 +44,12 @@ def do_run_migrations(connection: Connection) -> None:
 
 
 async def run_async_migrations() -> None:
-    configuration = config.get_section(config.config_ini_section, {})
-    configuration["sqlalchemy.url"] = _db_url()
-    connectable = async_engine_from_config(
-        configuration, prefix="sqlalchemy.", poolclass=pool.NullPool,
-    )
-    async with connectable.connect() as connection:
-        await connection.run_sync(do_run_migrations)
-    await connectable.dispose()
+    database = DatabaseRuntime(get_settings(), pooled=False)
+    try:
+        async with database.engine.connect() as connection:
+            await connection.run_sync(do_run_migrations)
+    finally:
+        await database.close()
 
 
 def run_migrations_online() -> None:

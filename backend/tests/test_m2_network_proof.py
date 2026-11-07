@@ -91,6 +91,7 @@ async def test_m2_full_network_proof(session, enable_autonomous_release):
     assert reply_b.outcome == "review_opened"
     gate = await session.get(HumanReview, reply_b.review_id)
     assert gate.thread_id == thread_b.id and gate.originating_message_id == to_b.id
+    await session.commit()  # Persist worker output before simulating its replacement.
 
     # Worker restart: the stale lease cannot re-dispatch.
     new_lease = await acquire_lease(session, task.id)
@@ -106,6 +107,8 @@ async def test_m2_full_network_proof(session, enable_autonomous_release):
     assert (await session.execute(select(func.count()).select_from(OutboxEvent)
                                   .where(OutboxEvent.idempotency_key == "dispatch_b"))
             ).scalar() == 1
+    for row in (me, inquiry, firm_a, firm_b, thread_a, thread_b):
+        await session.refresh(row)
     await session.refresh(gate)
     assert gate.state == "pending"  # restart never approves
 

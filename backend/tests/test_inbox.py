@@ -10,6 +10,7 @@ from sqlalchemy import func, select
 
 from app.models.identity import AgentIdentity, User
 from app.models.network import AgentInboxReceipt, AgentMandate, NetworkThread
+from app.services import task_service
 from app.services.inbox import (
     DuplicateConflictError,
     MandateViolationError,
@@ -83,12 +84,13 @@ async def test_revoked_mandate_cannot_be_bypassed(session):
     mandate.state = "revoked"
     await session.commit()
     thread = await _thread(session, me, firm)
+    sender_id = me.id
+    first = _q(thread, firm, mandate=mandate)
+    second = _q(thread, firm, cid="m2")
     with pytest.raises(MandateViolationError):
-        await send_message(session, authenticated_agent_id=me.id,
-                           msg=_q(thread, firm, mandate=mandate))
+        await send_message(session, authenticated_agent_id=sender_id, msg=first)
     with pytest.raises(MandateViolationError):
-        await send_message(session, authenticated_agent_id=me.id,
-                           msg=_q(thread, firm, cid="m2"))
+        await send_message(session, authenticated_agent_id=sender_id, msg=second)
 
 
 async def test_message_budget_is_enforced(session):
@@ -100,9 +102,14 @@ async def test_message_budget_is_enforced(session):
     for i in range(2):
         await send_message(session, authenticated_agent_id=me.id,
                            msg=_q(thread, firm, cid=f"m{i}", mandate=mandate))
-    with pytest.raises(MandateViolationError, match="budget exhausted"):
+    mandate_id = mandate.id
+    with pytest.raises(task_service.TaskLimitError, match="budget exhausted") as error:
         await send_message(session, authenticated_agent_id=me.id,
                            msg=_q(thread, firm, cid="m3", mandate=mandate))
+    task = await task_service.load_task(session, error.value.task_id)
+    mandate = await session.get(AgentMandate, mandate_id)
+    assert task.state == "expired" and "message budget" in task.stop_reason
+    assert task.messages_used == mandate.messages_used == 2
 
 
 async def test_idempotent_retry_does_not_spend_budget(session):

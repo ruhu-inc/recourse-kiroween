@@ -93,6 +93,47 @@ class AgentConfiguration(Base, IdMixin, TimestampMixin):
     published_by_user_id: Mapped[str | None] = mapped_column(
         ForeignKey("users.id"), nullable=True
     )
+    # Selected immutable delegation draft, not a live authority grant.
+    builder_draft_id: Mapped[str | None] = mapped_column(
+        ForeignKey("agent_builder_drafts.id", use_alter=True, name="fk_config_builder"),
+        nullable=True,
+    )
+    policy_revision: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    policy_hash: Mapped[str] = mapped_column(String(64), default="", nullable=False)
+    workflow_hash: Mapped[str] = mapped_column(String(64), default="", nullable=False)
+
+
+class AgentWorkflowVersion(Base, IdMixin, TimestampMixin):
+    __tablename__ = "agent_workflow_versions"
+    __table_args__ = (UniqueConstraint("config_id", "version", name="uq_workflow_config_version"),)
+    config_id: Mapped[str] = mapped_column(ForeignKey("agent_configurations.id"), nullable=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_by_user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
+    configuration_base_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    definition: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+class DelegationPolicyVersion(Base, IdMixin, TimestampMixin):
+    """Immutable owner-authored proposal; publication is a separate future decision."""
+    __tablename__ = "delegation_policy_versions"
+    __table_args__ = (
+        UniqueConstraint("config_id", "version", name="uq_policy_config_version"),
+        UniqueConstraint("config_id", "operation_id", name="uq_policy_operation"),
+    )
+    config_id: Mapped[str] = mapped_column(ForeignKey("agent_configurations.id"), nullable=False)
+    workflow_version_id: Mapped[str] = mapped_column(
+        ForeignKey("agent_workflow_versions.id"), nullable=False,
+    )
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_by_user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
+    owner_principal_key: Mapped[str] = mapped_column(String(96), nullable=False)
+    agent_id: Mapped[str] = mapped_column(ForeignKey("agent_identities.id"), nullable=False)
+    configuration_base_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    definition: Mapped[str] = mapped_column(Text, nullable=False)
+    operation_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    operation_hash: Mapped[str] = mapped_column(String(64), nullable=False)
 
 
 class AgentCoverageRecord(Base, IdMixin, TimestampMixin):

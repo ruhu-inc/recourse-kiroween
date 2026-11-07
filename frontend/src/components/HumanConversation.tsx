@@ -1,0 +1,149 @@
+import { useEffect, useRef, useState } from "react";
+import { MessageContent } from "./MessageContent";
+import {
+  api, ApiError, type HumanConversation as Conversation, type HumanControlRequest,
+} from "../lib/api";
+
+export function HumanConversation({ reviewId, threadId, onChanged }: {
+  reviewId?: string; threadId?: string; onChanged: () => Promise<void>;
+}) {
+  const [conversation, setConversation] = useState<Conversation | null>(null);
+  const [reply, setReply] = useState("");
+  const [summary, setSummary] = useState("");
+  const [approved, setApproved] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<HumanControlRequest | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const currentRequest = useRef<HumanControlRequest | null>(null);
+  const inFlight = useRef(false);
+  const mounted = useRef(true);
+
+  async function read(before?: string) {
+    if (reviewId) return api.humanConversation(reviewId, before);
+    if (threadId) return api.professionalConversation(threadId, before);
+    throw new Error("A conversation is required.");
+  }
+
+  async function refresh() {
+    const context = await read();
+    if (mounted.current) {
+      setConversation(context);
+      setApproved(false);
+    }
+  }
+
+  useEffect(() => {
+    mounted.current = true;
+    refresh().catch((e) => { if (mounted.current) setError(String(e)); });
+    return () => { mounted.current = false; };
+  }, [reviewId, threadId]);
+
+  async function olderMessages() {
+    if (!conversation?.before_message_id || inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
+    try {
+      const older = await read(conversation.before_message_id);
+      if (!mounted.current) return;
+      if (older.exchange_hash !== conversation.exchange_hash || older.revision !== conversation.revision) {
+        await refresh();
+        setError("The conversation changed. Review the latest messages before deciding.");
+      } else {
+        setConversation({ ...conversation, before_message_id: older.before_message_id,
+          messages: [...older.messages, ...conversation.messages] });
+      }
+    } catch (e) {
+      if (mounted.current) setError(String(e));
+    } finally {
+      inFlight.current = false;
+      if (mounted.current) setBusy(false);
+    }
+  }
+
+  async function act(action: HumanControlRequest["action"]) {
+    if (!conversation || inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
+    setError(null);
+    const request = currentRequest.current ?? {
+      operation_id: crypto.randomUUID(), action,
+      expected_revision: conversation.revision, exchange_hash: conversation.exchange_hash,
+      originating_message_id: conversation.originating_message_id,
+      text: action === "human_reply" ? reply : action === "resume" ? summary : "",
+    };
+    currentRequest.current = request;
+    setPending(request);
+    try {
+      if (reviewId) await api.controlConversation(reviewId, request);
+      else if (threadId) await api.controlProfessionalConversation(threadId, request);
+      else throw new Error("A conversation is required.");
+      currentRequest.current = null;
+      if (!mounted.current) return;
+      setPending(null);
+      if (request.action === "human_reply") setReply("");
+      if (request.action === "resume") setSummary("");
+      await refresh();
+      await onChanged();
+    } catch (e) {
+      if (!mounted.current) return;
+      if (e instanceof ApiError && [400, 403, 404, 409, 422].includes(e.status)) {
+        currentRequest.current = null;
+        setPending(null);
+        await refresh().catch(() => {});
+      }
+      setError(String(e));
+    } finally {
+      inFlight.current = false;
+      if (mounted.current) setBusy(false);
+    }
+  }
+
+  if (!conversation) return <p role="status">{error ?? "Loading conversation…"}</p>;
+  const locked = busy || pending !== null;
+  const controlling = conversation.mode === "human" && conversation.controlled_by_you;
+  return <section className="console-step" aria-label="Professional conversation">
+    <h2>Conversation</h2>
+    <p role="status">{conversation.mode === "human"
+      ? `Human control · ${conversation.controller_display_name ?? "professional"}`
+      : "Agent operation"}</p>
+    {error && <p className="error" role="alert">{error}</p>}
+    {!conversation.can_reply && <p className="muted">
+      Client access is paused, stopped or needs renewed permission. Messages and replies are held.
+    </p>}
+    {conversation.before_message_id && <button className="link-btn" disabled={locked}
+      onClick={olderMessages}>Earlier messages</button>}
+    <div aria-label="Conversation messages">
+      {conversation.messages.map((m) => <div className="review-card" key={m.id}>
+        <strong>{m.role === "client" ? "Client" : m.provenance === "human_authored"
+          ? m.author_display_name ?? "Professional" : "AI assistant"}</strong>
+        <div className="review-draft">
+          {m.role === "client" || m.provenance === "human_authored"
+            ? <div className="plain-message">{m.text}</div>
+            : <MessageContent text={m.text} />}
+        </div>
+      </div>)}
+    </div>
+    {pending && <button className="primary" disabled={busy}
+      onClick={() => act(pending.action)}>Retry pending action</button>}
+    {conversation.mode === "agent" && <button className="primary" disabled={locked}
+      onClick={() => act("takeover")}>Take over conversation</button>}
+    {controlling && <>
+      <label className="field-label" htmlFor="human-response">Your reply</label>
+      <textarea id="human-response" value={reply} maxLength={12000} rows={5} disabled={locked}
+        onChange={(e) => setReply(e.target.value)} />
+      <button className="primary" disabled={locked || !conversation.can_reply || !reply.trim()}
+        onClick={() => act("human_reply")}>Send human reply</button>
+      <label className="field-label" htmlFor="handoff-summary">Summary for the assistant</label>
+      <textarea id="handoff-summary" value={summary} maxLength={12000} rows={4} disabled={locked}
+        onChange={(e) => { setSummary(e.target.value); setApproved(false); }} />
+      <label><input type="checkbox" checked={approved} disabled={locked}
+        onChange={(e) => setApproved(e.target.checked)} /> I approve this summary of the human exchange.</label>
+      <p className="muted small">Returning control does not resend held responses or widen client permissions.</p>
+      <button className="secondary"
+        disabled={locked || !conversation.can_reply || !summary.trim() || !approved}
+        onClick={() => act("resume")}>Return to assistant</button>
+    </>}
+    <button className="link-btn" disabled={locked}
+      onClick={() => refresh().catch((e) => setError(String(e)))}>Refresh conversation</button>
+  </section>;
+}

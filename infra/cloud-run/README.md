@@ -1,19 +1,33 @@
-# Cloud Run deployment plan (task 1.4 documentation)
+# Cloud Run deployment guide (tasks 1.4 and 1.5)
 
-**Status: documentation only. Nothing in this file has been run.** The
-workspace has no GCP or AWS credentials, so no service, queue, scheduler job or
-IAM binding exists yet, and no model, region or account check has been done.
-Deployment itself is task 1.5. The credentialed smoke tests at the end are
-evidence for task 10.11 and remain open.
+**Status: deployment not verified.** The owner selected GCP project
+`recourse-513902` (display name `recourse`) and application domain
+`recourse.alvary.ai`. The selected Git remote is
+`https://github.com/ruhu-inc/recourse.git`; repository access is not yet verified.
+The selected local AWS profile is `recourse`, using Alvary development account
+`008582146518` in `eu-north-1`. Profile identity and regional catalogue/account
+reads have passed; model invocation and SES production access remain unverified.
+Clerk production public identifiers are configured locally and the public JWKS
+endpoint is reachable; Google OAuth and an actual signed-in session still need
+end-to-end verification.
+No Recourse cloud resource has been created or changed during this review.
+Do not use the active CLI project as an implicit deployment target.
+The backend image and IAM database adapter can be checked locally; that does
+not establish a deployed service, queue, scheduler, IAM grant or model access.
+Deployment is task 1.5. The credentialed checks below are task 10.11 evidence
+and remain open.
 
-The stack is fixed by D20, D24, D30 and D35 in
+The stack is fixed by D20, D24, D30, D35 and D37 in
 `docs/06-research-and-decisions.md`. All GCP resources are in `europe-west1`.
-AWS Bedrock and SES stay in `us-east-1`. The commands below use shell
-variables, so no project-specific value is hardcoded:
+AWS Bedrock and SES use `eu-north-1` (Stockholm), superseding the earlier
+US-region default under D37. The commands below use shell
+variables, with the owner-selected project passed explicitly:
 
 ```sh
-export PROJECT=<gcp-project-id>
+export PROJECT=recourse-513902
 export REGION=europe-west1
+export AWS_PROFILE=recourse
+export AWS_REGION=eu-north-1
 export QUEUE=recourse-jobs
 export API_SA=recourse-api@$PROJECT.iam.gserviceaccount.com           # API runtime identity
 export WORKER_SA=recourse-worker@$PROJECT.iam.gserviceaccount.com     # worker runtime identity
@@ -21,20 +35,47 @@ export TASKS_SA=recourse-tasks-invoker@$PROJECT.iam.gserviceaccount.com   # OIDC
 export SCHED_SA=recourse-scheduler@$PROJECT.iam.gserviceaccount.com      # OIDC identity on reconcile calls
 ```
 
+The local AWS profile assumes the existing Alvary development role through
+`default`; it contains no copied access keys and is not a deployed service
+identity. `alvary-dev` also defaults to Stockholm. Export `AWS_PROFILE` in the
+process that runs the local app or CLI; the backend dotenv settings do not
+configure the SDK's credential chain. Deployed runtime identity still needs
+separate configuration. Changing a profile's region does not migrate resources.
+
+The 2026-11-06 read-only check listed the configured Anthropic model IDs in
+Stockholm, with `INFERENCE_PROFILE` support. This does not prove invocation
+access or an EU-only inference route. Select and verify the actual inference
+profile and destination regions before sending private data. SES reported
+`ProductionAccessEnabled=false` and `SendingEnabled=true`; no mail was sent.
+
 ## 1. Services
 
 | Service | Image entry point | Access | Scaling | Timeout |
 | --- | --- | --- | --- | --- |
-| `recourse-api` | `gunicorn app.main:app -k uvicorn.workers.UvicornWorker` | Public (every request needs a Clerk token) | `--min-instances=1` | default |
-| `recourse-worker` | `gunicorn app.workers.service:app -k uvicorn.workers.UvicornWorker --timeout 300` | **Private**: `--no-allow-unauthenticated` | `--min-instances=0` | `--timeout=300` |
+| `recourse-api` | `python -m app.server`, `RECOURSE_COMPONENT=api` | Public entry; application routes require Clerk (health routes are public) | `--min-instances=1` | 300 s |
+| `recourse-worker` | `python -m app.server`, `RECOURSE_COMPONENT=worker` | **Private**: `--no-allow-unauthenticated` | `--min-instances=0` | `--timeout=300` |
+
+Build from the repository root with
+`docker build --platform linux/amd64 -t <reviewed-image-tag> backend`.
+The multi-stage image installs `uv.lock` without development dependencies and
+runs as UID 10001. Its allowlisted build context excludes `.env`, test files,
+local cloud credentials and Git metadata. It does not run migrations on web
+startup. Record the resolved image digest before any deployment; use that same
+digest for API, worker and a separately invoked migration job.
 
 ```sh
 gcloud run deploy recourse-api --region=$REGION --service-account=$API_SA \
-  --min-instances=1 --allow-unauthenticated --image=<api-image>
+  --min-instances=1 --timeout=300 --allow-unauthenticated --image=<image-digest> \
+  --set-env-vars=RECOURSE_COMPONENT=api
 
 gcloud run deploy recourse-worker --region=$REGION --service-account=$WORKER_SA \
-  --min-instances=0 --timeout=300 --no-allow-unauthenticated --image=<worker-image>
+  --min-instances=0 --timeout=300 --no-allow-unauthenticated --image=<image-digest> \
+  --set-env-vars=RECOURSE_COMPONENT=worker
 ```
+
+These are service-shape examples, not complete deployment commands. Supply
+the environment, identities, IAM bindings and connectivity described below
+before invoking them. Always pass the confirmed `--project` explicitly.
 
 The worker has no unauthenticated path and no health route. Consider
 `--ingress=internal` for it. Google lists Cloud Tasks and Cloud Scheduler
@@ -47,8 +88,14 @@ this before relying on it.
 | --- | --- |
 | `ENVIRONMENT` | `staging` or `production` |
 | `GCP_PROJECT_ID` | `$PROJECT` |
-| `VERTEX_LOCATION` / `AWS_REGION` | `europe-west1` / `us-east-1` |
-| `PRIMARY_MODEL`, `BULK_MODEL`, `FALLBACK_MODEL` | from the stack steering, unless 10.11 shows a different ID is required (see section 5) |
+| `DATABASE_CONNECTION_MODE` | `cloud_sql_iam` (no fallback to `DATABASE_URL`) |
+| `CLOUD_SQL_INSTANCE` | `$PROJECT:europe-west1:<instance>` |
+| `CLOUD_SQL_DATABASE` | provisioned PostgreSQL database name |
+| `CLOUD_SQL_IAM_USER` | runtime IAM DB username; service-account email without `.gserviceaccount.com` |
+| `CLOUD_SQL_IP_TYPE` | `private`; requires VPC access to the instance, or explicitly selected `public` |
+| `DATABASE_POOL_SIZE` / `DATABASE_MAX_OVERFLOW` | 5 / 5 initially; size against total API/worker instance concurrency and Cloud SQL limits |
+| `VERTEX_LOCATION` / `AWS_REGION` | `europe-west1` / `eu-north-1` |
+| `PRIMARY_MODEL`, `BULK_MODEL`, `FALLBACK_MODEL` | from the stack steering, unless 10.11 shows a different ID is required (see section 6) |
 | `CLERK_JWKS_URL`, `CLERK_ISSUER`, `CLERK_AUTHORIZED_PARTIES` | API only |
 | `WORKER_DISPATCH_MODE` | `cloud_tasks` |
 | `CLOUD_TASKS_LOCATION` / `CLOUD_TASKS_QUEUE` | `europe-west1` / `$QUEUE` |
@@ -59,9 +106,31 @@ this before relying on it.
 | `WORKER_TRUST_CLOUD_RUN_IAM` | worker only: `true`, valid only because the service is private with the invoker IAM check on |
 | `TEST_AUTH_SECRET`, `WORKER_DEV_AUTH_SECRET` | **never set** in a deployment |
 
-Database credentials and the Cloud SQL connection (IAM auth via
-`cloud-sql-python-connector`) belong to task 1.5. Secrets come from Secret
-Manager, not from this file.
+### Cloud SQL IAM connection and migrations
+
+The API, worker and Alembic use the same connection factory. It uses the
+Cloud SQL Python Connector with native `asyncpg`, automatic IAM auth and lazy
+refresh in the running event loop. Pool cleanup precedes connector shutdown.
+It does not accept a database password in IAM mode or silently try the local
+URL if ADC, networking, IAM or database access fails. Configuration is checked
+before use, including the selected project and `europe-west1` region.
+
+Provision Cloud SQL with PostgreSQL IAM authentication enabled. Enable the
+Cloud SQL Admin API and grant each connecting runtime identity
+`roles/cloudsql.client` and `roles/cloudsql.instanceUser`, then create its IAM
+database user and least-privilege SQL grants. IAM roles alone do not grant
+table access. Private IP also needs VPC routing from each service and migration
+job; the connector does not create that route. See the
+[official connector documentation](https://github.com/GoogleCloudPlatform/cloud-sql-python-connector).
+
+Apply migrations once, using the same image with command `alembic` and
+arguments `upgrade head`, and a separately controlled migration identity with
+the necessary DDL/extension privileges. Runtime API/worker identities should
+not have migration privileges. Validate upgrade, readiness and a real query
+under each runtime identity before serving users. Rolling compatibility,
+backup/restore, private connectivity and permission denials still require
+deployment evidence. Secrets for other providers come from Secret Manager,
+not from build arguments, the image or this file.
 
 ## 2. Cloud Tasks queue
 
@@ -119,28 +188,116 @@ No other principal should hold `roles/run.invoker` on the worker. The app
 enforces the same allowlist independently through
 `WORKER_INVOKER_SERVICE_ACCOUNTS`.
 
-## 5. Credentialed checks: task 10.11 evidence (NOT RUN)
+## 5. Firebase Hosting and configuration checks
 
-Run these once credentials exist. Record the date, the command, the exact
-model or resource ID returned, the region and the outcome. A configured name,
+The root `firebase.json` serves the actual Vite build and rewrites `/v1`,
+`/healthz` and `/readyz` to `recourse-api` in `europe-west1`. Other navigation
+uses `index.html`. No worker URL is exposed through a Hosting rewrite. The
+client's relative API URLs therefore stay same-origin, with Clerk bearer
+authentication. The rewrites pin a Cloud Run revision to the Hosting release;
+keep the service's revision and image digest in the deployment record.
+
+Supply the actual Clerk publishable key when building `frontend`; the CI
+placeholder compiles the UI but is not a deployable identity configuration.
+The selected production instance uses `https://clerk.recourse.alvary.ai` as
+issuer and its `/.well-known/jwks.json` endpoint for signature verification.
+The local production build reads `VITE_CLERK_PUBLISHABLE_KEY` from the ignored
+`frontend/.env.production.local`; this Vite app does not read the Next.js
+`NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` variable. The API's local ignored dotenv
+file permits only `https://recourse.alvary.ai` as the authorised frontend origin.
+These are public identity identifiers, not a server-side Clerk secret. Do not
+use production credentials for localhost development; configure a separate
+development-instance key and matching verifier settings for that environment.
+Set `CLERK_AUTHORIZED_PARTIES` to the exact HTTPS Hosting/custom-domain origins
+used by reviewers/users. Do not use wildcards or URL paths. Configure Clerk's
+domain/redirect settings separately. Backend secrets never belong in Vite
+environment variables. Run the prerelease checks in each service's intended
+environment before deploying:
+
+```sh
+uv run python -m app.core.deployment --component api
+uv run python -m app.core.deployment --component worker
+```
+
+The app factories also enforce these checks outside development. A pass is
+configuration evidence only; it does not establish actual credentials, worker
+privacy, model availability, source rights or release authority. Prerelease
+corpus, handoff and autonomous flags must remain off.
+
+After the actual app and identities pass the credentialed checks, publish
+Hosting explicitly to the confirmed project with
+`firebase deploy --project "$PROJECT" --only hosting` from the repository
+root. No project alias is committed or inferred from the CLI's active project.
+The local Hosting emulator has checked static navigation and cache behavior,
+not the deployed Cloud Run rewrite or Clerk login.
+
+Firebase Hosting has a
+[60-second dynamic request limit](https://firebase.google.com/docs/hosting/cloud-run).
+The inquiry endpoint now saves a request/job and returns `202`; extraction and
+preparation run in the private worker. Verify admission latency, identity,
+reopening, duplicate wakes, context changes and restart behavior on the actual
+deployment before accepting the complete browser path. The worker's 300-second
+Cloud Run request timeout does not extend Hosting's limit.
+
+Private API responses, including permission-hiding 404s, use `no-store, private`
+and production docs/schema routes are disabled. The frontend shell is not
+stored; fingerprinted assets use immutable caching. See
+[Firebase cache behavior](https://firebase.google.com/docs/hosting/manage-cache)
+and [revision pinning](https://firebase.google.com/docs/hosting/full-config).
+CI builds and exercises the local image with synthetic, action-free settings;
+it never deploys, signs in, calls a model or supplies live credentials.
+
+## Operational logging (prepared locally, not deployed)
+
+The API and worker emit JSON request events with a generated `X-Request-ID`,
+UTC timestamp/severity, component, method, matched route template, status,
+duration and outcome. Worker/dispatch failures add bounded exception classes
+and hashed record IDs. Headers, bodies, query strings, raw resource IDs and
+exception messages are excluded from these events. Unknown routes are labelled
+`unmatched`; inbound correlation headers are not trusted. Ordinary problem
+responses carry the same ID as the request event.
+
+This does not configure Cloud Logging. Before serving private matters, verify
+managed request logs and third-party SDK output, apply least-privilege reader
+access and approved retention/exclusions, and test alerts with synthetic
+failures. Keep provider/SQL payload debugging off. General operational logs are
+separate from restricted investigation traces and durable authority/review
+receipts. Local checks cannot establish deployed log access, retention or
+incident readiness.
+
+The private provider refuses ambient LiteLLM callbacks, breadcrumbs, logger
+functions, call rules, cold-storage hooks and shared response caches before
+counting/generation. These cannot be enabled by changing `LOG_LEVEL`. Known
+library payload-log namespaces are silenced; operators diagnose failures through
+bounded application events and separately authorised restricted traces. SQL bind
+parameters are hidden, but database-driver/server errors and native/external
+instrumentation still require deployed verification. Do not add tracing agents
+or SDK callback exporters without a reviewed private-data handling design.
+
+## 6. Credentialed checks: task 10.11 evidence (NOT RUN)
+
+Run these once the Recourse targets and identities are configured. Record the
+date, command, exact model or resource ID returned, region and outcome. A configured name,
 a passing unit test or `GET /v1/operator/capabilities` is not evidence of live
 access.
 
 1. **Capability snapshot.** Call `GET /v1/operator/capabilities` as an
    operator on each service and keep the JSON. Every required capability
    should be `configured`; the report marks live access `not_verified`.
-2. **Vertex AI primary model, `europe-west1`.** Make a one-token completion
+2. **Vertex AI primary model, `europe-west1`.** Make a bounded synthetic completion
    through the real LiteLLM path:
    ```sh
-   uv run python -c "import litellm; print(litellm.completion(model='vertex_ai/gemini-3.8-flash', vertex_project='$PROJECT', vertex_location='europe-west1', messages=[{'role':'user','content':'ping'}], max_tokens=5).model)"
+   uv run python -c "from app.llm.privacy import private_sdk; sdk = private_sdk(); print(sdk.completion(model='vertex_ai/gemini-3.8-flash', vertex_project='$PROJECT', vertex_location='europe-west1', messages=[{'role':'user','content':'ping'}], max_tokens=5, num_retries=0, **{'no-log': True, 'caching': False}).model)"
    ```
    Record whether the model ID resolves in `europe-west1` or only in another
    location such as `global`. If it is not served in `europe-west1`, stop and
    record a decision. Do not silently change the region (D24).
-3. **Bedrock bulk and fallback models, `us-east-1`.**
-   `aws bedrock list-foundation-models --region us-east-1 --by-provider anthropic`
+3. **Bedrock bulk and fallback models, `eu-north-1`.**
+   `aws bedrock list-foundation-models --region eu-north-1 --by-provider anthropic`
    shows the model and whether it needs an inference profile. Then make a
-   one-token LiteLLM call with `aws_region_name='us-east-1'` for each model.
+   bounded LiteLLM call through `private_sdk()` with `max_tokens=5`,
+   `aws_region_name='eu-north-1'`, no-log/no-cache options and `num_retries=0`
+   for each model. Use synthetic `ping` content only for these access checks.
    If only a cross-region inference-profile ID works, record that ID and its
    routing scope as a decision before changing `BULK_MODEL` or
    `FALLBACK_MODEL`. Also confirm the account has model access enabled.

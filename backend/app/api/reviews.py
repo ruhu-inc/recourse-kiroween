@@ -5,7 +5,11 @@ them. Approval binds the exact content (review_service enforces the hash check).
 """
 from __future__ import annotations
 
+from dataclasses import asdict
+from typing import Any, Literal
+
 from fastapi import APIRouter, Depends
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -18,11 +22,118 @@ from app.api.schemas import (
 from app.core.auth import Principal, get_principal
 from app.core.problem import Problem, not_found
 from app.db.session import get_session
-from app.models.network import HumanReview
+from app.models.network import AgentMessage, HumanReview, NetworkThread, ProfessionalThreadControl
 from app.services import review_service as rv
+from app.services import task_service as task_svc
+from app.services import thread_control
 from app.services.authority import PERM_REVIEW, agents_user_can_act_for
 
 router = APIRouter(prefix="/v1", tags=["reviews"])
+
+
+class ConversationControlRequest(BaseModel):
+    operation_id: str = Field(min_length=1, max_length=128)
+    action: Literal["takeover", "human_reply", "resume"]
+    expected_revision: int = Field(ge=0)
+    exchange_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
+    originating_message_id: str = Field(min_length=1, max_length=32)
+    text: str = Field(default="", max_length=12000)
+
+
+@router.get("/human-conversations")
+async def human_conversations(
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    allowed = await agents_user_can_act_for(session, principal.user_id, PERM_REVIEW)
+    controls = list((await session.execute(select(ProfessionalThreadControl).join(
+        NetworkThread, NetworkThread.id == ProfessionalThreadControl.thread_id,
+    ).where(ProfessionalThreadControl.controller_user_id == principal.user_id,
+            ProfessionalThreadControl.mode == "human",
+            NetworkThread.recipient_agent_id.in_(allowed)).order_by(
+                ProfessionalThreadControl.updated_at.desc(),
+            ).limit(100))).scalars()) if allowed else []
+    return {"conversations": [{"review_id": c.review_id, "thread_id": c.thread_id,
+                               "revision": c.revision} for c in controls]}
+
+
+@router.get("/professional-conversations")
+async def professional_conversations(
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    allowed = await agents_user_can_act_for(session, principal.user_id, PERM_REVIEW)
+    threads = []
+    if allowed:
+        threads = list((await session.execute(select(NetworkThread).where(
+            NetworkThread.recipient_agent_id.in_(allowed),
+            select(AgentMessage.id).where(AgentMessage.thread_id == NetworkThread.id,
+                AgentMessage.sender_agent_id == NetworkThread.initiator_agent_id).exists(),
+        ).order_by(NetworkThread.updated_at.desc(), NetworkThread.id).limit(100))).scalars())
+    return {"conversations": [{"thread_id": t.id} for t in threads]}
+
+
+@router.get("/professional-conversations/{thread_id}")
+async def thread_context(
+    thread_id: str, before: str | None = None,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    try:
+        return await thread_control.context_for_thread(session, thread_id, principal.user_id,
+                                                        before=before)
+    except rv.ReviewAuthorityError as exc:
+        raise not_found() from exc
+    except task_svc.TaskOwnershipError as exc:
+        raise not_found() from exc
+    except (thread_control.ControlConflict, task_svc.TaskStateError) as exc:
+        raise Problem(409, "conversation_control", str(exc)) from exc
+
+
+@router.post("/professional-conversations/{thread_id}")
+async def control_thread(
+    thread_id: str, body: ConversationControlRequest,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    try:
+        return await thread_control.decide(session, None, principal.user_id,
+            thread_control.ControlRequest(**body.model_dump()), thread_id=thread_id)
+    except (rv.ReviewAuthorityError, task_svc.TaskOwnershipError) as exc:
+        raise not_found() from exc
+    except (thread_control.ControlConflict, task_svc.TaskStateError) as exc:
+        raise Problem(409, "conversation_control", str(exc)) from exc
+
+
+@router.get("/reviews/{review_id}/conversation")
+async def conversation_context(
+    review_id: str, before: str | None = None,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    try:
+        return await thread_control.context(session, review_id, principal.user_id, before=before)
+    except rv.ReviewAuthorityError as exc:
+        raise not_found() from exc
+    except (thread_control.ControlConflict, task_svc.TaskStateError) as exc:
+        raise Problem(409, "conversation_control", str(exc)) from exc
+
+
+@router.post("/reviews/{review_id}/conversation")
+async def control_conversation(
+    review_id: str, body: ConversationControlRequest,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    try:
+        return await thread_control.decide(session, review_id, principal.user_id,
+                                           thread_control.ControlRequest(**body.model_dump()))
+    except rv.ReviewAuthorityError as exc:
+        raise not_found() from exc
+    except task_svc.TaskOwnershipError as exc:
+        raise not_found() from exc
+    except (rv.ReviewStateError, thread_control.ControlConflict, task_svc.TaskStateError) as exc:
+        raise Problem(409, "conversation_control", str(exc)) from exc
 
 
 @router.get("/reviews/inbox", response_model=ReviewInboxResponse)
@@ -39,17 +150,18 @@ async def review_inbox(
             select(HumanReview).where(
                 HumanReview.reviewer_agent_id.in_(owned_agents),
                 HumanReview.state == "pending",
-            )
+            ).order_by(HumanReview.created_at, HumanReview.id)
         )
     ).scalars().all()
-    return ReviewInboxResponse(reviews=[
-        ReviewItem(
-            review_id=r.id, reviewer_agent_id=r.reviewer_agent_id,
-            recipient_agent_id=r.recipient_agent_id, draft_content=r.draft_content,
-            content_hash=r.content_hash, state=r.state,
-        )
-        for r in rows
-    ])
+    entries = []
+    for row in rows:
+        try:
+            entry = await rv.inbox_entry(session, row.id, principal.user_id)
+        except rv.ReviewAuthorityError:
+            continue  # A role revoked during the read does not expose its records.
+        if entry is not None:
+            entries.append(ReviewItem(**asdict(entry)))
+    return ReviewInboxResponse(reviews=entries)
 
 
 @router.post("/reviews/{review_id}/approve", response_model=ReviewDecisionResponse)
@@ -68,6 +180,12 @@ async def approve_review(
         raise not_found() from exc
     except rv.ReviewStateError as exc:
         raise Problem(409, "review_state", str(exc)) from exc
+    except task_svc.TaskLimitError as exc:
+        await session.rollback()
+        await task_svc.stop_for_limit(session, exc)
+        raise Problem(409, "task_limit", str(exc)) from exc
+    except task_svc.TaskStateError as exc:
+        raise Problem(409, "task_state", str(exc)) from exc
     return ReviewDecisionResponse(
         review_id=outcome.review_id, state=outcome.state,
         sent_message_id=outcome.sent_message_id,
@@ -88,6 +206,12 @@ async def reject_review(
         raise not_found() from exc
     except rv.ReviewStateError as exc:
         raise Problem(409, "review_state", str(exc)) from exc
+    except task_svc.TaskLimitError as exc:
+        await session.rollback()
+        await task_svc.stop_for_limit(session, exc)
+        raise Problem(409, "task_limit", str(exc)) from exc
+    except task_svc.TaskStateError as exc:
+        raise Problem(409, "task_state", str(exc)) from exc
     return ReviewDecisionResponse(
         review_id=outcome.review_id, state=outcome.state, sent_message_id=None,
     )

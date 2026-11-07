@@ -13,15 +13,18 @@ turn. Reloading the app lists the user's matters and replays the timeline.
 """
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from fastapi import APIRouter, Depends, Header
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.schemas import (
     AddFactRequest,
     AgentReplyResponse,
     AskAgentRequest,
+    ConversationRequestView,
     CorrectFactRequest,
     CreateInquiryRequest,
     FactView,
@@ -36,17 +39,16 @@ from app.api.schemas import (
 from app.core.auth import Principal, get_principal
 from app.core.problem import Problem, conflict, not_found
 from app.db.session import get_session
-from app.llm.base import ModelProvider
-from app.llm.factory import get_provider
-from app.models.conversation import ConversationTurn
-from app.models.identity import AgentIdentity
+from app.models.conversation import ConversationRequest, ConversationTurn
+from app.models.durable import DurableTask, ProcessingJob
+from app.models.identity import AgentIdentity, User
 from app.models.inquiry import Fact, Inquiry
-from app.models.network import AgentMessage
-from app.services import extraction as extract_svc
+from app.models.network import AgentMessage, ThreadControlOperation
+from app.services import conversation_work, task_service
 from app.services import inquiry_service as svc
 from app.services import mandate_service as mandate_svc
 from app.services import professional_service as prof_svc
-from app.services.personal_agent import explain
+from app.workers import dispatch as dispatch_svc
 
 router = APIRouter(prefix="/v1", tags=["inquiries"])
 
@@ -96,6 +98,15 @@ async def _enrich_event(session: AsyncSession, data: dict[str, Any]) -> dict[str
                 payload.get("text") if isinstance(payload, dict) else None
             ) or msg.payload
             data["provenance"] = msg.provenance or data.get("provenance")
+            if msg.provenance == "human_authored":
+                operation = (await session.execute(select(ThreadControlOperation).where(
+                    ThreadControlOperation.result_message_id == msg.id,
+                ))).scalar_one_or_none()
+                author = await session.get(User, operation.actor_user_id) if operation else None
+                data["human_author_display_name"] = author.display_name if author else None
+    elif data.get("human_author_user_id"):
+        author = await session.get(User, data["human_author_user_id"])
+        data["human_author_display_name"] = author.display_name if author else None
     return data
 
 
@@ -298,79 +309,91 @@ async def correct_fact(
     return _to_fact_view(new_fact)
 
 
-@router.post("/inquiries/{inquiry_id}/messages", response_model=AgentReplyResponse)
+async def _conversation_view(
+    session: AsyncSession, request: ConversationRequest, job: ProcessingJob,
+    *, include_reply: bool = False, dispatch_state: str | None = None,
+) -> ConversationRequestView:
+    task = await session.get(DurableTask, request.task_id, populate_existing=True)
+    result = None
+    if include_reply and job.state == "done":
+        outcome = json.loads(job.outcome or "{}")
+        turn = await session.get(ConversationTurn, outcome.get("reply_turn_id"))
+        if (turn is not None and turn.owner_user_id == request.owner_user_id
+                and turn.inquiry_id == request.inquiry_id):
+            facts = await svc.current_facts(
+                session, inquiry_id=request.inquiry_id, owner_user_id=request.owner_user_id,
+            )
+            result = AgentReplyResponse(
+                text=turn.text, model=outcome.get("model", ""), is_legal_authority=False,
+                confirmed_facts=[_to_fact_view(f) for f in facts
+                                 if f.confirmation_state == svc.CONFIRMED],
+                candidate_facts=[_to_fact_view(f) for f in facts
+                                 if f.confirmation_state == svc.CANDIDATE],
+            )
+    if dispatch_state is None:
+        dispatch_state = ("dispatched" if job.dispatched_at else
+                          "pending_retry" if job.dispatch_attempts else "not_dispatched")
+    return ConversationRequestView(
+        request_id=request.id, client_request_id=request.client_request_id,
+        user_turn_id=request.user_turn_id, task_id=request.task_id, job_id=job.id,
+        state=job.state, task_state=task.state if task else "unavailable",
+        dispatch_state=dispatch_state, reason=job.error, reply=result,
+    )
+
+
+@router.post("/inquiries/{inquiry_id}/messages", response_model=ConversationRequestView,
+             status_code=202)
 async def ask_agent(
     inquiry_id: str,
     body: AskAgentRequest,
     principal: Principal = Depends(get_principal),
     session: AsyncSession = Depends(get_session),
-    provider: ModelProvider = Depends(get_provider),
-) -> AgentReplyResponse:
-    # Ownership check + load current facts for context.
+    dispatcher: dispatch_svc.WorkerDispatcher | None = Depends(dispatch_svc.get_dispatcher),
+) -> ConversationRequestView:
     try:
-        await svc.current_facts(
-            session, inquiry_id=inquiry_id, owner_user_id=principal.user_id
+        request, job = await conversation_work.enqueue(
+            session, inquiry_id=inquiry_id, owner_user_id=principal.user_id,
+            message=body.message, client_request_id=body.client_request_id,
         )
     except svc.OwnershipError as exc:
         raise not_found() from exc
+    except (conversation_work.ConversationConflict, task_service.TaskStateError) as exc:
+        raise conflict("conversation_conflict", str(exc)) from exc
+    dispatched = await dispatch_svc.dispatch_job(session, dispatcher, job.id)
+    return await _conversation_view(session, request, job, dispatch_state=dispatched)
 
-    history = await svc.conversation_context(
-        session, inquiry_id=inquiry_id, owner_user_id=principal.user_id
-    )
 
-    # 1. Persist the user's message as a turn (the timeline is durable).
-    user_turn = await svc.add_turn(
-        session, inquiry_id=inquiry_id, owner_user_id=principal.user_id,
-        role="user", text=body.message, commit=False,
-    )
-
-    # 2. Deliberate extraction: the model proposes DISCRETE candidate facts with
-    #    provenance to this turn. Each is stored as a candidate (never confirmed,
-    #    never shareable until the user confirms it). No canned extraction.
+@router.get("/inquiries/{inquiry_id}/requests", response_model=list[ConversationRequestView])
+async def conversation_requests(
+    inquiry_id: str, principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> list[ConversationRequestView]:
     try:
-        extracted = await extract_svc.extract_facts(provider, message=body.message)
-    except Exception:  # noqa: BLE001 — extraction failure must not lose the turn
-        extracted = extract_svc.ExtractedFacts(facts=[])
-    for ef in extracted.facts:
-        key = (ef.key or "").strip()
-        value = (ef.value or "").strip()
-        if not key or not value:
-            continue
-        await svc.add_fact(
-            session, inquiry_id=inquiry_id, owner_user_id=principal.user_id,
-            fact=svc.FactInput(
-                key=key, value=value, origin=svc.EXTRACTED,
-                source_turn_id=user_turn.id, source_quote=(ef.quote or None),
-                controlled_key=extract_svc.is_controlled(key),
-            ),
-            commit=False,
-        )
+        await svc._load_owned(session, inquiry_id, principal.user_id)
+    except svc.OwnershipError as exc:
+        raise not_found() from exc
+    rows = (await session.execute(select(ConversationRequest, ProcessingJob).join(
+        ProcessingJob, ProcessingJob.conversation_request_id == ConversationRequest.id,
+    ).where(ConversationRequest.inquiry_id == inquiry_id,
+            ConversationRequest.owner_user_id == principal.user_id)
+        .order_by(ConversationRequest.created_at.desc(), ConversationRequest.id.desc())
+        .limit(20))).all()
+    return [await _conversation_view(session, request, job) for request, job in rows]
 
-    # 3. The personal agent reasons over CONFIRMED facts only (candidates are not
-    #    yet trusted). No reviewed legal corpus is wired, so has_sources is False.
-    facts = await svc.current_facts(
-        session, inquiry_id=inquiry_id, owner_user_id=principal.user_id
-    )
-    confirmed = {f.key: f.value for f in facts if f.confirmation_state == svc.CONFIRMED}
-    reply = await explain(
-        provider, narrative=body.message, confirmed_facts=confirmed, history=history,
-        has_sources=False,
-    )
 
-    # 4. Persist the agent reply as a turn and commit everything together.
-    await svc.add_turn(
-        session, inquiry_id=inquiry_id, owner_user_id=principal.user_id,
-        role="agent", text=reply.text, commit=False,
-    )
-    await session.commit()
-
-    facts = await svc.current_facts(
-        session, inquiry_id=inquiry_id, owner_user_id=principal.user_id
-    )
-    return AgentReplyResponse(
-        text=reply.text, model=reply.model, is_legal_authority=reply.is_legal_authority,
-        confirmed_facts=[_to_fact_view(f) for f in facts
-                         if f.confirmation_state == svc.CONFIRMED],
-        candidate_facts=[_to_fact_view(f) for f in facts
-                         if f.confirmation_state == svc.CANDIDATE],
-    )
+@router.get("/inquiries/{inquiry_id}/requests/{request_id}", response_model=ConversationRequestView)
+async def conversation_request(
+    inquiry_id: str, request_id: str, principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> ConversationRequestView:
+    try:
+        await svc._load_owned(session, inquiry_id, principal.user_id)
+    except svc.OwnershipError as exc:
+        raise not_found() from exc
+    row = (await session.execute(select(ConversationRequest, ProcessingJob).join(
+        ProcessingJob, ProcessingJob.conversation_request_id == ConversationRequest.id,
+    ).where(ConversationRequest.id == request_id, ConversationRequest.inquiry_id == inquiry_id,
+            ConversationRequest.owner_user_id == principal.user_id))).one_or_none()
+    if row is None:
+        raise not_found()
+    return await _conversation_view(session, row[0], row[1], include_reply=True)

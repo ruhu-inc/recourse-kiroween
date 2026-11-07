@@ -28,6 +28,7 @@ from datetime import date
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.durable import DurableTask
 from app.models.identity import AgentIdentity
 from app.models.inquiry import Fact
 from app.models.network import (
@@ -36,6 +37,8 @@ from app.models.network import (
     AgentMessage,
     NetworkThread,
 )
+from app.services import message_budget
+from app.services import task_service as task_svc
 from app.services.inquiry_service import _load_owned
 
 CONTROL_TYPES = {"cancel"}
@@ -76,6 +79,7 @@ class OutboundMessage:
     correlation_id: str | None = None
     # Fact KEYS the sender asks to share. Values are resolved server-side.
     disclosed_fact_keys: tuple[str, ...] = ()
+    human_control_operation_id: str | None = None
 
 
 def _csv(value: str) -> set[str]:
@@ -189,10 +193,47 @@ async def send_message(
     msg: OutboundMessage,
 ) -> AgentMessage:
     """Stage and commit a message. See stage_message for the rules."""
-    row, _ = await stage_message(session, authenticated_agent_id=authenticated_agent_id,
-                                 msg=msg)
+    try:
+        row, _ = await stage_message(session, authenticated_agent_id=authenticated_agent_id,
+                                     msg=msg)
+    except task_svc.TaskLimitError as exc:
+        await session.rollback()
+        await task_svc.stop_for_limit(session, exc)
+        raise
+    except message_budget.MessageBudgetUnavailable as exc:
+        await message_budget.latch_failure(session, exc)
+        raise
+    except BaseException:
+        await session.rollback()
+        raise
     await session.commit()
     return row
+
+
+async def _bound_task(
+    session: AsyncSession, sender: AgentIdentity, thread: NetworkThread, msg: OutboundMessage,
+) -> DurableTask | None:
+    task_id = msg.task_id
+    if sender.agent_type != "personal" and msg.in_reply_to:
+        origin = await session.get(AgentMessage, msg.in_reply_to)
+        if (origin is None or origin.thread_id != thread.id
+                or origin.sender_agent_id != thread.initiator_agent_id):
+            raise MandateViolationError("reply is not bound to this thread's request")
+        if task_id is not None and task_id != origin.task_id:
+            raise MandateViolationError("reply task differs from the originating request")
+        task_id = origin.task_id
+    if task_id is None:
+        return None
+    initiator = await session.get(AgentIdentity, thread.initiator_agent_id)
+    if initiator is None or not initiator.owner_user_id:
+        raise task_svc.TaskOwnershipError("task not accessible")
+    if thread.matter_id:
+        await _load_owned(session, thread.matter_id, initiator.owner_user_id, lock=True)
+    task = await task_svc.load_task(session, task_id, lock=True)
+    if (task.agent_id != thread.initiator_agent_id or task.matter_id != thread.matter_id
+            or task.owner_user_id != initiator.owner_user_id):
+        raise task_svc.TaskOwnershipError("task does not belong to this conversation")
+    return task
 
 
 async def stage_message(
@@ -217,6 +258,7 @@ async def stage_message(
     sender = await session.get(AgentIdentity, authenticated_agent_id)
     if sender is None:
         raise SenderMismatchError("unknown sender")
+    task = await _bound_task(session, sender, thread, msg)
 
     mandate: AgentMandate | None = None
     if msg.message_type in CONTROL_TYPES:
@@ -237,7 +279,8 @@ async def stage_message(
             raise MandateViolationError("message type not allowed for a professional agent")
         payload = msg.payload
 
-    payload_hash = _hash(f"{msg.message_type}\n{msg.purpose}\n{payload}")
+    purpose = "cancel" if msg.message_type in CONTROL_TYPES else msg.purpose
+    payload_hash = _hash(f"{msg.message_type}\n{purpose}\n{payload}")
 
     existing = (
         await session.execute(
@@ -250,31 +293,116 @@ async def stage_message(
     if existing is not None:
         if existing.payload_hash != payload_hash:
             raise DuplicateConflictError("client_message_id reused with different content")
+        await message_budget.verify_receipt(session, existing)
         return existing, False  # idempotent retry: no second row, no budget spend
+
+    receipt_status = "received"
+    if task is None and mandate is not None:
+        task = await task_svc.coordination_task(session, mandate)
+    if task is not None:
+        await task_svc.task_chain(session, task.id, lock=True)
+    # Deduplicate under the same conversation lock used by every appender.
+    # A race must not charge quota or task capacity before observing the winner.
+    await session.execute(select(NetworkThread).where(
+        NetworkThread.id == thread.id,
+    ).with_for_update())
+    existing = await session.scalar(select(AgentMessage).where(
+        AgentMessage.thread_id == msg.thread_id,
+        AgentMessage.client_message_id == msg.client_message_id,
+    ))
+    if existing is not None:
+        if existing.payload_hash != payload_hash:
+            raise DuplicateConflictError("client_message_id reused with different content")
+        await message_budget.verify_receipt(session, existing)
+        return existing, False
+    context = None
+    if msg.message_type not in CONTROL_TYPES:
+        context = await message_budget.begin(session, sender.id,
+            task.id if task is not None and sender.agent_type == "personal" else None)
+    if task is not None:
+        if msg.message_type in CONTROL_TYPES:
+            if authenticated_agent_id != thread.initiator_agent_id:
+                raise task_svc.TaskOwnershipError("only the task owner may cancel it")
+            await task_svc.cancel(
+                session, task_id=task.id, owner_user_id=task.owner_user_id, commit=False,
+            )
+        elif sender.agent_type == "personal":
+            assert mandate is not None
+            await task_svc.reserve_message(session, task, mandate, msg.recipient_agent_id)
+        else:
+            chain = await task_svc.task_chain(session, task.id, lock=True)
+            now = await task_svc.database_time(session)
+            for ancestor in chain:
+                if ancestor.expires_at is not None and ancestor.expires_at <= now:
+                    await task_svc.stop_for_limit(session, task_svc.TaskLimitError(
+                        ancestor.id, "Task lifetime exhausted", dimension="lifetime",
+                    ), commit=False)
+            if any(t.cancel_requested or t.state in task_svc.TERMINAL for t in chain):
+                receipt_status = "archived_late"
+            elif any(t.state == "paused" or t.budget_wait_id is not None for t in chain):
+                receipt_status = "held_for_resume"
+            elif any(t.state not in task_svc.EXECUTABLE for t in chain):
+                receipt_status = "archived_late"
 
     if mandate is not None:
         await _reserve_budget(session, mandate.id)
+
+    if sender.agent_type != "personal" and msg.message_type not in CONTROL_TYPES:
+        from app.services.thread_control import authorise_outbound
+
+        await authorise_outbound(session, thread_id=thread.id, agent_id=sender.id,
+                                  payload=msg.payload, operation_id=msg.human_control_operation_id)
+
+    if (sender.agent_type != "personal" and msg.message_type not in CONTROL_TYPES
+            and not msg.human_control_operation_id and receipt_status == "received"):
+        from app.services import delegation_runtime, professional_service
+        config = await professional_service.published_config_for_agent(session, sender.id)
+        if config is not None and config.policy_revision:
+            origin = await session.get(AgentMessage, msg.in_reply_to) if msg.in_reply_to else None
+            if origin is None or origin.thread_id != thread.id:
+                raise MandateViolationError(
+                    "delegated replies need their exact originating request"
+                )
+            if msg.client_message_id.startswith("followup_"):
+                from app.services.delegation_followup import authorize_message
+                await authorize_message(session, origin=origin, logical_id=msg.client_message_id,
+                                        payload=msg.payload)
+            else:
+                await delegation_runtime.authorize_outbound(session, inbound=origin,
+                    payload=msg.payload, client_message_id=msg.client_message_id)
+
+    allocation = await message_budget.allocate(session, context) if context else None
 
     row = AgentMessage(
         thread_id=msg.thread_id,
         client_message_id=msg.client_message_id,
         sender_agent_id=authenticated_agent_id,
         recipient_agent_id=msg.recipient_agent_id,
-        task_id=msg.task_id,
+        task_id=task.id if task is not None else None,
         mandate_id=mandate.id if mandate else None,
         message_type=msg.message_type,
         in_reply_to=msg.in_reply_to,
         correlation_id=msg.correlation_id,
-        purpose=msg.purpose,
+        purpose=purpose,
         payload=payload,
         payload_hash=payload_hash,
+        **({"created_at": allocation.checked_at} if allocation else {}),
     )
     session.add(row)
     await session.flush()
     session.add(AgentInboxReceipt(
-        message_id=row.id, recipient_agent_id=msg.recipient_agent_id, status="received",
+        message_id=row.id, recipient_agent_id=msg.recipient_agent_id,
+        status=receipt_status,
     ))
     await session.flush()
+    await message_budget.record(session, row, allocation)
+    if (sender.agent_type != "personal" and msg.in_reply_to
+            and not msg.human_control_operation_id and receipt_status == "received"
+            and not msg.client_message_id.startswith("followup_")):
+        from app.services.delegation_runtime import advance
+        origin = await session.get(AgentMessage, msg.in_reply_to)
+        if origin is not None:
+            await advance(session, origin)
     return row, True
 
 

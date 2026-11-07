@@ -6,15 +6,16 @@ Reproduces the review's defects and confirms they are closed:
 Also covers worker crash/takeover with fenced completion.
 """
 import json
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 
 import pytest
 from sqlalchemy import func, select
 
 from app.llm.mock_provider import MockProvider
-from app.models.durable import ProcessingJob
+from app.models.durable import DurableTask, ProcessingJob
 from app.models.network import AgentMessage, HumanReview
 from app.services.inbox import OutboundMessage, stage_message
+from app.services.task_service import database_time
 from app.workers import processor
 from tests.conftest import (
     grant_test_mandate,
@@ -82,11 +83,14 @@ async def test_duplicate_send_processes_once(session):
 
 async def test_worker_crash_then_takeover_without_duplicate(session, enable_autonomous_release):
     me, firm, thread, mandate = await _setup(session, {"review_request": "automatic"})
-    _, job, _ = await _send(session, me, firm, thread, mandate)
+    origin, job, _ = await _send(session, me, firm, thread, mandate)
     crashed = await processor.claim_job(session, job.id)  # worker A claims, then dies
     assert crashed is not None
-    later = datetime.now(UTC) + timedelta(seconds=processor.lease_seconds() + 5)
-    takeover = await processor.claim_job(session, job.id, now=later)  # lease expired
+    expired = await database_time(session) - timedelta(seconds=1)
+    task = await session.get(DurableTask, origin.task_id)
+    task.lease_expires_at = job.lease_expires_at = expired
+    await session.commit()
+    takeover = await processor.claim_job(session, job.id)
     assert takeover.lease_token > crashed.lease_token
     out = await processor.process(session, MockProvider(), takeover)
     assert out["outcome"] == "answered"

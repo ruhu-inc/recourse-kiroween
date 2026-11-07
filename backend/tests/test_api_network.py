@@ -220,6 +220,37 @@ async def test_other_user_cannot_see_task(client):
     assert r.status_code == 404
 
 
+async def test_task_pause_resume_and_cancel_are_owner_scoped(client):
+    sub = "u_" + uuid.uuid4().hex
+    agent = (await client.get("/v1/my-agent", headers=_auth(sub))).json()["agent_id"]
+    created = await client.post("/v1/agent-tasks", headers=_auth(sub), json={
+        "agent_id": agent, "goal": "Collect options"})
+    task_id = created.json()["id"]
+    for action in ("pause", "resume", "cancel"):
+        denied = await client.post(f"/v1/agent-tasks/{task_id}/{action}", headers=_auth("stranger"))
+        assert denied.status_code == 404
+    paused = await client.post(f"/v1/agent-tasks/{task_id}/pause", headers=_auth(sub))
+    assert paused.status_code == 200 and paused.json()["state"] == "paused"
+    resumed = await client.post(f"/v1/agent-tasks/{task_id}/resume", headers=_auth(sub))
+    assert resumed.status_code == 200 and resumed.json()["state"] == "queued"
+    cancelled = await client.post(f"/v1/agent-tasks/{task_id}/cancel", headers=_auth(sub))
+    assert cancelled.json()["state"] == "cancelled"
+    assert (await client.post(f"/v1/agent-tasks/{task_id}/resume",
+                              headers=_auth(sub))).status_code == 409
+
+
+async def test_task_cannot_attach_another_users_matter_or_negative_budget(client):
+    owner, attacker = "u_" + uuid.uuid4().hex, "u_" + uuid.uuid4().hex
+    matter = await _matter_with_jurisdiction(client, owner)
+    agent = (await client.get("/v1/my-agent", headers=_auth(attacker))).json()["agent_id"]
+    denied = await client.post("/v1/agent-tasks", headers=_auth(attacker), json={
+        "agent_id": agent, "matter_id": matter, "goal": "Unauthorized"})
+    assert denied.status_code == 404
+    bad_budget = await client.post("/v1/agent-tasks", headers=_auth(attacker), json={
+        "agent_id": agent, "goal": "Invalid budget", "max_messages": -1})
+    assert bad_budget.status_code == 422
+
+
 async def test_revoke_mandate(client):
     owner = "u_" + uuid.uuid4().hex
     firm = await _publish_professional(client)
@@ -234,3 +265,76 @@ async def test_revoke_mandate(client):
     r = await client.post(f"/v1/mandates/{mandate_id}/revoke", headers=_auth(owner))
     assert r.status_code == 200
     assert r.json()["state"] == "revoked"
+
+
+async def test_outreach_without_task_id_has_durable_budget_and_child_controls(client):
+    owner = "u_" + uuid.uuid4().hex
+    firm = await _publish_professional(client)
+    agent_id = (await client.get("/v1/my-agent", headers=_auth(owner))).json()["agent_id"]
+    matter = await _matter_with_jurisdiction(client, owner)
+    preview = (await client.post("/v1/mandates/preview", headers=_auth(owner), json={
+        "grantee_agent_id": agent_id, "matter_id": matter, "goal": "Collect options",
+        "question": "Do you handle this?", "max_messages": 1, "max_hop_depth": 2,
+        "max_tokens": 5000, "max_cost_usd_nanos": 10000000,
+        "max_model_calls": 5,
+        "recipient_agent_ids": [firm["agent_id"]], "message_types": ["service_query"]})).json()
+    mandate = (await client.post("/v1/mandates", headers=_auth(owner), json={
+        "preview_hash": preview["preview_hash"]})).json()
+    thread = (await client.post("/v1/agent-network/threads", headers=_auth(owner), json={
+        "initiator_agent_id": agent_id, "recipient_agent_id": firm["agent_id"],
+        "matter_id": matter})).json()
+    request = dict(thread_id=thread["thread_id"], client_message_id="first",
+                   recipient_agent_id=firm["agent_id"], message_type="service_query",
+                   purpose="Collect options", payload="Do you handle this?",
+                   mandate_id=mandate["id"])
+    url = f"/v1/agent-network/messages?acting_agent_id={agent_id}"
+    accepted = await client.post(url, headers=_auth(owner), json=request)
+    assert accepted.status_code == 202
+    task_id = accepted.json()["task_id"]
+    task = (await client.get(f"/v1/agent-tasks/{task_id}", headers=_auth(owner))).json()
+    assert task["messages_used"] == task["max_messages"] == 1
+    assert task["expires_at"] and task["max_hop_depth"] == 2
+    assert preview["max_tokens"] == task["max_tokens"] == 5000
+    assert preview["max_cost_usd_nanos"] == task["max_cost_usd_nanos"] == 10000000
+    assert preview["max_model_calls"] == task["max_model_calls"] == 5
+    assert preview["question"] == request["payload"]
+    child_body = dict(agent_id=agent_id, matter_id=matter, parent_task_id=task_id,
+                      goal="Scoped branch", max_messages=1, max_hop_depth=1,
+                      recipient_agent_id=firm["agent_id"])
+    created = await client.post("/v1/agent-tasks", headers=_auth(owner), json=child_body)
+    assert created.status_code == 201 and created.json()["parent_task_id"] == task_id
+    assert created.json()["max_model_calls"] == 5
+    enlarged = await client.post("/v1/agent-tasks", headers=_auth(owner), json={
+        **child_body, "max_model_calls": 6})
+    assert enlarged.status_code == 409
+    invalid = await client.post("/v1/agent-tasks", headers=_auth(owner), json={
+        **child_body, "max_model_calls": True})
+    assert invalid.status_code == 422
+    child_id = created.json()["id"]
+    replay = await client.post(url, headers=_auth(owner), json=request)
+    assert replay.json()["message_id"] == accepted.json()["message_id"]
+    overflow = await client.post(url, headers=_auth(owner), json={
+        **request, "client_message_id": "second", "task_id": child_id})
+    assert overflow.status_code == 409 and overflow.json()["code"] == "task_limit"
+    for current_id in (task_id, child_id):
+        stopped = (await client.get(f"/v1/agent-tasks/{current_id}", headers=_auth(owner))).json()
+        assert stopped["state"] == "expired" and "message budget" in stopped["stop_reason"]
+
+
+async def test_model_budgets_are_bound_to_the_exact_confirmed_preview(client):
+    owner = "u_" + uuid.uuid4().hex
+    firm = await _publish_professional(client)
+    agent_id = (await client.get("/v1/my-agent", headers=_auth(owner))).json()["agent_id"]
+    matter = await _matter_with_jurisdiction(client, owner)
+    base = dict(grantee_agent_id=agent_id, matter_id=matter, goal="Collect options",
+                question="Do you handle this?", recipient_agent_ids=[firm["agent_id"]],
+                message_types=["service_query"], max_tokens=1000, max_cost_usd_nanos=50000)
+    first = (await client.post("/v1/mandates/preview", headers=_auth(owner), json=base)).json()
+    cost_changed = (await client.post("/v1/mandates/preview", headers=_auth(owner), json={
+        **base, "max_cost_usd_nanos": 60000})).json()
+    tokens_changed = (await client.post("/v1/mandates/preview", headers=_auth(owner), json={
+        **base, "max_tokens": 2000})).json()
+    calls_changed = (await client.post("/v1/mandates/preview", headers=_auth(owner), json={
+        **base, "max_model_calls": 2})).json()
+    assert len({p["preview_hash"] for p in (
+        first, cost_changed, tokens_changed, calls_changed)}) == 4

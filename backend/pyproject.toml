@@ -17,11 +17,14 @@ dependencies = [
     "sqlalchemy[asyncio]>=2.0.31,<3.0",
     "alembic>=1.14,<2.0",
     "pgvector>=0.3,<0.4",
+    "cloud-sql-python-connector[asyncpg]>=1.18,<2.0",
     # Agent orchestration and durable checkpoints
     "langgraph>=1.0,<2.0",
+    # Explicitly disable ambient graph tracing for private conversations.
+    "langsmith>=0.14,<1.0",
     "langgraph-checkpoint-postgres>=2.0,<3.0",
     # LLM routing (single interface, provider-swappable)
-    "litellm>=1.50,<2.0",
+    "litellm>=1.106.6,<2.0",
     # Auth (Clerk JWT verification)
     "pyjwt[crypto]>=2.9,<3.0",
     "cryptography>=43.0,<44.0",  # pinned to a version with prebuilt wheels (no Rust/OpenSSL build)
@@ -30,6 +33,7 @@ dependencies = [
     # Google ID-token verification on the private worker service.
     "google-cloud-tasks>=2.26,<3.0",
     "google-auth[requests]>=2.62,<3.0",
+    "google-genai>=3.0,<4.0",
 ]
 
 [project.optional-dependencies]

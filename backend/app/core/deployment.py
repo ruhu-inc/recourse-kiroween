@@ -1,0 +1,127 @@
+"""Prerelease deployment checks, without network access or secret disclosure.
+
+Passing checks establishes configuration only. It cannot establish provider
+access, database grants, Cloud Run IAM, legal coverage or release approval.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+from datetime import UTC, datetime
+from typing import Literal
+from urllib.parse import urlsplit
+
+from pydantic import ValidationError
+
+from app.core.config import Settings, get_settings
+
+Component = Literal["api", "worker"]
+_SERVICE_ACCOUNT = re.compile(r"[a-z][a-z0-9-]*@[a-z][a-z0-9-]*\.iam\.gserviceaccount\.com")
+
+
+def _https_url(value: str, *, origin: bool = False) -> bool:
+    if not value or any(c.isspace() for c in value) or "*" in value or "\\" in value:
+        return False
+    try:
+        parts = urlsplit(value)
+        return bool(
+            parts.scheme == "https" and parts.hostname and parts.port in (None, 443)
+            and parts.username is None and parts.password is None
+            and not parts.query and not parts.fragment
+            and (not origin or not parts.path)
+        )
+    except ValueError:
+        return False
+
+
+def deployment_errors(settings: Settings, component: Component) -> list[str]:
+    """Safe messages contain setting names and requirements, never their values."""
+    checks = [
+        (settings.environment in ("staging", "production"),
+         "ENVIRONMENT must be staging or production"),
+        (bool(re.fullmatch(r"[a-z][a-z0-9-]{4,28}[a-z0-9]", settings.gcp_project_id)),
+         "GCP_PROJECT_ID must identify the confirmed Recourse project"),
+        (settings.database_connection_mode == "cloud_sql_iam",
+         "DATABASE_CONNECTION_MODE must be cloud_sql_iam"),
+        (settings.gcp_region == settings.vertex_location == settings.cloud_tasks_location
+         == "europe-west1", "GCP, Vertex and Cloud Tasks regions must be europe-west1"),
+        (settings.aws_region == "eu-north-1", "AWS_REGION must be eu-north-1"),
+        (not settings.test_auth_secret and not settings.worker_dev_auth_secret,
+         "TEST_AUTH_SECRET and WORKER_DEV_AUTH_SECRET must be unset"),
+        (settings.llm_provider == "litellm", "LLM_PROVIDER must be litellm"),
+        (settings.worker_dispatch_mode == "cloud_tasks",
+         "WORKER_DISPATCH_MODE must be cloud_tasks"),
+        (bool(settings.effective_cloud_tasks_project and settings.cloud_tasks_queue.strip()),
+         "Cloud Tasks project and CLOUD_TASKS_QUEUE must be configured"),
+        (_https_url(settings.worker_service_url, origin=True),
+         "WORKER_SERVICE_URL must be an HTTPS origin"),
+        (_https_url(settings.effective_worker_audience, origin=True),
+         "WORKER_OIDC_AUDIENCE must be an HTTPS origin"),
+        (bool(_SERVICE_ACCOUNT.fullmatch(settings.worker_tasks_service_account)),
+         "WORKER_TASKS_SERVICE_ACCOUNT must identify a Google service account"),
+        (not (settings.live_legal_corpus_enabled or settings.alvary_handoff_enabled
+              or settings.autonomous_release_enabled),
+         "Prerelease deployment requires legal corpus, handoff and autonomous release flags off"),
+    ]
+    now = datetime.now(UTC)
+    for role, model_id, prefix, region in (
+        ("PRIMARY", settings.primary_model, "vertex_ai/", settings.vertex_location),
+        ("BULK", settings.bulk_model, "bedrock/", settings.aws_region),
+        ("FALLBACK", settings.fallback_model, "bedrock/", settings.aws_region),
+    ):
+        checks.append((model_id.startswith(prefix) and bool(model_id.removeprefix(prefix)),
+                       f"{role}_MODEL must use the selected provider route"))
+        rate = settings.model_budget_rates.get(model_id)
+        checks.append((bool(rate and rate.valid_until > now and rate.location == region),
+                       f"MODEL_BUDGET_RATES requires current regional rates for {role}_MODEL"))
+    if component == "api":
+        parties = [p.strip() for p in settings.clerk_authorized_parties.split(",")]
+        checks.extend([
+            (_https_url(settings.clerk_jwks_url) and _https_url(settings.clerk_issuer),
+             "CLERK_JWKS_URL and CLERK_ISSUER must be HTTPS URLs"),
+            (bool(parties) and all(_https_url(p, origin=True) for p in parties),
+             "CLERK_AUTHORIZED_PARTIES must contain exact HTTPS frontend origins"),
+            (bool(settings.operator_subjects.strip()), "OPERATOR_SUBJECTS must be configured"),
+        ])
+    else:
+        invokers = settings.worker_invokers
+        checks.extend([
+            (bool(invokers) and all(_SERVICE_ACCOUNT.fullmatch(s) for s in invokers),
+             "WORKER_INVOKER_SERVICE_ACCOUNTS must contain Google service accounts"),
+            (settings.worker_tasks_service_account in invokers,
+             "The Cloud Tasks service account must be in the worker invoker allowlist"),
+            (settings.worker_trust_cloud_run_iam,
+             "Private Cloud Run worker requires WORKER_TRUST_CLOUD_RUN_IAM"),
+        ])
+    return [detail for passed, detail in checks if not passed]
+
+
+def require_deployment_settings(settings: Settings, component: Component) -> None:
+    if settings.environment == "development":
+        return
+    issues = deployment_errors(settings, component)
+    if issues:
+        raise RuntimeError("Deployment configuration refused: " + "; ".join(issues))
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--component", choices=("api", "worker"), required=True)
+    args = parser.parse_args()
+    try:
+        issues = deployment_errors(get_settings(), args.component)
+    except ValidationError as exc:
+        fields = sorted({".".join(map(str, error["loc"])) or "settings"
+                         for error in exc.errors(include_input=False, include_context=False)})
+        issues = ["Invalid settings: " + ", ".join(fields)]
+    print(json.dumps({
+        "component": args.component,
+        "state": "blocked" if issues else "configuration_accepted",
+        "issues": issues, "live_access": "not_verified", "release_approved": False,
+    }))
+    raise SystemExit(1 if issues else 0)
+
+
+if __name__ == "__main__":
+    main()

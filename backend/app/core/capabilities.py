@@ -9,6 +9,7 @@ values never appear in the report.
 from __future__ import annotations
 
 import logging
+from datetime import UTC, datetime
 from typing import Any
 
 from app.core.config import Settings
@@ -67,6 +68,21 @@ def capability_report(settings: Settings) -> dict[str, Any]:
     if provider == "mock":
         models["detail"] = ("mock test double selected; refused in production and not a "
                             "real model route")
+    now = datetime.now(UTC)
+    missing_rates = [role for role, model_id in (
+        ("primary", settings.primary_model), ("bulk", settings.bulk_model),
+        ("fallback", settings.fallback_model),
+    ) if model_id not in settings.model_budget_rates
+        or settings.model_budget_rates[model_id].valid_until <= now
+        or settings.model_budget_rates[model_id].location != (
+            settings.vertex_location if model_id.startswith("vertex_ai/") else settings.aws_region)]
+    models["task_budget"] = {
+        "state": "not_configured" if missing_rates else "configured",
+        "missing_rate_roles": missing_rates,
+        "counting": "exact provider count required; estimates are refused",
+        "cost_accounting": "approved upper rates; not provider invoices",
+        "live_access": NOT_VERIFIED,
+    }
 
     dispatch = dispatch_capability(settings)
     worker_dispatch: dict[str, Any] = {
@@ -94,8 +110,11 @@ def capability_report(settings: Settings) -> dict[str, Any]:
         worker_oidc["missing"] = auth_missing
 
     database = {
-        "state": "configured" if settings.database_url else "not_configured",
-        "detail": "connection string set; reachability is reported by /readyz",
+        "state": "configured",
+        "mode": settings.database_connection_mode,
+        "iam_authentication": settings.database_connection_mode == "cloud_sql_iam",
+        "detail": "connection configured; reachability is reported by /readyz",
+        "live_access": NOT_VERIFIED,
     }
     return {
         "environment": settings.environment,
@@ -112,6 +131,30 @@ def capability_report(settings: Settings) -> dict[str, Any]:
             "worker_request_timeout_seconds": settings.worker_request_timeout_seconds,
             "lease_seconds": settings.worker_lease_seconds,
             "dispatch_deadline_seconds": settings.cloud_tasks_dispatch_deadline_seconds,
+            "model_daily": {
+                "period": "UTC admission day",
+                "platform": {
+                    "max_tokens": settings.model_platform_daily_max_tokens,
+                    "max_model_calls": settings.model_platform_daily_max_calls,
+                    "max_cost_usd_nanos": settings.model_platform_daily_max_cost_usd_nanos,
+                },
+                "user": {
+                    "max_tokens": settings.model_user_daily_max_tokens,
+                    "max_model_calls": settings.model_user_daily_max_calls,
+                    "max_cost_usd_nanos": settings.model_user_daily_max_cost_usd_nanos,
+                },
+                "organisation": {
+                    "max_tokens": settings.model_organisation_daily_max_tokens,
+                    "max_model_calls": settings.model_organisation_daily_max_calls,
+                    "max_cost_usd_nanos": settings.model_organisation_daily_max_cost_usd_nanos,
+                },
+            },
+            "message_daily": {
+                "period": "UTC admission day",
+                "platform": settings.message_platform_daily_max_messages,
+                "user": settings.message_user_daily_max_messages,
+                "organisation": settings.message_organisation_daily_max_messages,
+            },
         },
         "note": ("configured is not live: credentialed model/region/account, identity and "
                  "dispatch smoke tests are task 10.11 evidence"),

@@ -1,0 +1,158 @@
+"""Configuration acceptance is independent of live readiness or release approval."""
+import json
+import subprocess
+import sys
+from datetime import UTC, datetime, timedelta
+from unittest.mock import patch
+
+import pytest
+from httpx import ASGITransport, AsyncClient
+from pydantic import ValidationError
+
+from app.core.config import Settings
+from app.core.deployment import deployment_errors
+
+
+def deployment_settings(**changes):
+    rates = {
+        model: {
+            "location": location, "input_usd_nanos_per_token": 1,
+            "output_usd_nanos_per_token": 2, "source": "synthetic test rate; not billing evidence",
+            "valid_until": datetime.now(UTC) + timedelta(days=1),
+        }
+        for model, location in (
+            ("vertex_ai/test-primary", "europe-west1"),
+            ("bedrock/test-bulk", "eu-north-1"), ("bedrock/test-fallback", "eu-north-1"),
+        )
+    }
+    return Settings(_env_file=None, **{
+        "environment": "production", "test_auth_secret": "", "worker_dev_auth_secret": "",
+        "llm_provider": "litellm",
+        "gcp_project_id": "test-project", "database_connection_mode": "cloud_sql_iam",
+        "cloud_sql_instance": "test-project:europe-west1:test-instance",
+        "cloud_sql_database": "test_database", "cloud_sql_iam_user": "runtime@test-project.iam",
+        "primary_model": "vertex_ai/test-primary", "bulk_model": "bedrock/test-bulk",
+        "fallback_model": "bedrock/test-fallback", "model_budget_rates": rates,
+        "worker_dispatch_mode": "cloud_tasks", "cloud_tasks_queue": "test-jobs",
+        "worker_service_url": "https://worker.example.invalid",
+        "worker_tasks_service_account": "tasks@test-project.iam.gserviceaccount.com",
+        "worker_invoker_service_accounts": "tasks@test-project.iam.gserviceaccount.com",
+        "worker_trust_cloud_run_iam": True,
+        "clerk_issuer": "https://identity.example.invalid",
+        "clerk_jwks_url": "https://identity.example.invalid/.well-known/jwks.json",
+        "clerk_authorized_parties": "https://app.example.invalid",
+        "operator_subjects": "test-operator", **changes,
+    })
+
+
+@pytest.mark.parametrize("component", ["api", "worker"])
+def test_complete_configuration_is_not_live_verification(component):
+    assert deployment_errors(deployment_settings(), component) == []
+    assert deployment_errors(deployment_settings(environment="staging"), component) == []
+
+
+@pytest.mark.parametrize("field,value,expected", [
+    ("environment", "development", "ENVIRONMENT"),
+    ("gcp_project_id", "", "GCP_PROJECT_ID"),
+    ("aws_region", "us-west-2", "AWS_REGION"),
+    ("aws_region", "us-east-1", "AWS_REGION"),
+    ("vertex_location", "global", "europe-west1"),
+    ("cloud_tasks_location", "us-central1", "europe-west1"),
+    ("test_auth_secret", "private-test-secret", "TEST_AUTH_SECRET"),
+    ("worker_dev_auth_secret", "private-worker-secret", "WORKER_DEV_AUTH_SECRET"),
+    ("llm_provider", "mock", "LLM_PROVIDER"),
+    ("llm_provider", "unknown", "LLM_PROVIDER"),
+    ("worker_dispatch_mode", "local_http", "WORKER_DISPATCH_MODE"),
+    ("worker_dispatch_mode", "none", "WORKER_DISPATCH_MODE"),
+    ("cloud_tasks_queue", "", "CLOUD_TASKS_QUEUE"),
+    ("worker_service_url", "http://worker.example.invalid", "WORKER_SERVICE_URL"),
+    ("worker_service_url", "https://worker.example.invalid/tasks", "WORKER_SERVICE_URL"),
+    ("worker_oidc_audience", "https://worker.example.invalid?token=secret", "WORKER_OIDC_AUDIENCE"),
+    ("worker_tasks_service_account", "person@example.invalid", "WORKER_TASKS_SERVICE_ACCOUNT"),
+    ("primary_model", "bedrock/test-primary", "PRIMARY_MODEL"),
+    ("bulk_model", "", "BULK_MODEL"),
+    ("fallback_model", "vertex_ai/test-fallback", "FALLBACK_MODEL"),
+    ("model_budget_rates", {}, "MODEL_BUDGET_RATES"),
+    ("live_legal_corpus_enabled", True, "flags off"),
+    ("alvary_handoff_enabled", True, "flags off"),
+    ("autonomous_release_enabled", True, "flags off"),
+])
+def test_development_or_incomplete_configuration_cannot_start(field, value, expected):
+    settings = deployment_settings(**{field: value})
+    assert any(expected in issue for issue in deployment_errors(settings, "api"))
+
+
+def test_default_local_database_is_not_a_deployment_target():
+    settings = deployment_settings(
+        database_connection_mode="url", cloud_sql_instance="", cloud_sql_database="",
+        cloud_sql_iam_user="",
+    )
+    assert any("DATABASE_CONNECTION_MODE" in issue for issue in deployment_errors(settings, "api"))
+
+
+@pytest.mark.parametrize("origin", [
+    "", "*", "https://*.example.invalid", "http://app.example.invalid",
+    "https://app.example.invalid/", "https://app.example.invalid/path",
+    "https://user:password@app.example.invalid", "https://app.example.invalid#token",
+    "https://app.example.invalid:invalid", "https://app.example.invalid,",
+    "https://app.example.invalid\\other", "https://app.example.invalid:8443",
+])
+def test_clerk_requires_exact_https_origins(origin):
+    settings = deployment_settings(clerk_authorized_parties=origin)
+    assert any("CLERK_AUTHORIZED_PARTIES" in issue for issue in deployment_errors(settings, "api"))
+
+
+def test_model_rates_must_match_region_and_stay_current():
+    settings = deployment_settings()
+    rate = settings.model_budget_rates[settings.primary_model]
+    rate.valid_until = datetime.now(UTC) - timedelta(seconds=1)
+    assert any("PRIMARY_MODEL" in issue for issue in deployment_errors(settings, "api"))
+    rate.valid_until = datetime.now(UTC) + timedelta(days=1)
+    rate.location = "global"
+    assert any("PRIMARY_MODEL" in issue for issue in deployment_errors(settings, "api"))
+
+
+@pytest.mark.parametrize("changes,expected", [
+    ({"worker_invoker_service_accounts": ""}, "WORKER_INVOKER_SERVICE_ACCOUNTS"),
+    ({"worker_invoker_service_accounts": "someone@example.invalid"}, "service accounts"),
+    ({"worker_invoker_service_accounts": "other@test-project.iam.gserviceaccount.com"},
+     "allowlist"),
+    ({"worker_trust_cloud_run_iam": False}, "WORKER_TRUST_CLOUD_RUN_IAM"),
+])
+def test_private_worker_configuration_is_required(changes, expected):
+    assert any(expected in issue for issue in deployment_errors(
+        deployment_settings(**changes), "worker",
+    ))
+
+
+async def test_production_apps_hide_docs_and_refuse_unconfigured_startup():
+    from app.main import create_app
+    from app.workers.service import create_worker_app
+
+    for path, factory in (("app.main.get_settings", create_app),
+                          ("app.workers.service.get_settings", create_worker_app)):
+        with patch(path, return_value=deployment_settings()):
+            app = factory()
+            async with AsyncClient(transport=ASGITransport(app=app), base_url="https://test") as c:
+                for route in ("/docs", "/redoc", "/openapi.json"):
+                    response = await c.get(route)
+                    assert response.status_code == 404
+                    assert response.headers["cache-control"] == "no-store, private"
+        with patch(path, return_value=deployment_settings(worker_dispatch_mode="none")):
+            with pytest.raises(RuntimeError, match="WORKER_DISPATCH_MODE"):
+                factory()
+
+
+def test_validation_does_not_disclose_secret_values():
+    secret = "do-not-print-this-secret"  # noqa: S105
+    with pytest.raises(ValidationError) as error:
+        Settings(_env_file=None, cloud_sql_instance="invalid", test_auth_secret=secret)
+    assert secret not in str(error.value)
+    result = subprocess.run(  # noqa: S603 -- fixed test command
+        [sys.executable, "-m", "app.core.deployment", "--component", "api"],
+        capture_output=True, text=True, check=False,
+    )
+    assert result.returncode == 1
+    report = json.loads(result.stdout)
+    assert report["live_access"] == "not_verified" and report["release_approved"] is False
+    assert "input_value" not in result.stdout

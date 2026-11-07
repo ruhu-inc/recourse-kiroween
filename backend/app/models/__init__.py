@@ -1,31 +1,101 @@
 """SQLAlchemy models. Importing registers all tables on Base.metadata."""
 from app.models.base import Base
-from app.models.conversation import ConversationTurn, MatterSummary
-from app.models.durable import ApplicationStepCommit, DurableTask, OutboxEvent, ProcessingJob
+from app.models.builder import (
+                                AgentBuilderDraft,
+                                BuilderCommand,
+                                BuilderGeneration,
+                                BuilderRequirement,
+)
+from app.models.connection import ConnectionCommand, ProfessionalConnection
+from app.models.conversation import (
+                                ConversationExtraction,
+                                ConversationRequest,
+                                ConversationTurn,
+                                MatterSummary,
+)
+from app.models.delegation_runtime import (
+                                AgentSimulationRun,
+                                DelegationExecution,
+                                DelegationFollowup,
+                                DelegationGuard,
+)
+from app.models.durable import (
+                                ApplicationStepCommit,
+                                AuthorityDecision,
+                                DurableTask,
+                                ModelAccountingRepair,
+                                ModelAdmission,
+                                ModelAllocationReconstruction,
+                                ModelAllowance,
+                                ModelBudgetPolicy,
+                                ModelBudgetPolicyVersion,
+                                ModelCall,
+                                ModelCallAllowance,
+                                ModelCallBudgetPolicy,
+                                ModelUsageDisputeDecision,
+                                ModelUsageObservation,
+                                ModelUsageResolution,
+                                OutboxEvent,
+                                ProcessingJob,
+                                TaskProjection,
+)
 from app.models.identity import AgentIdentity, Membership, Organisation, User
 from app.models.inquiry import Fact, Inquiry
+from app.models.message_budget import (
+                                MessageAdmission,
+                                MessageAdmissionScope,
+                                MessageAllowance,
+                                MessageBudgetEpoch,
+                                MessageBudgetLegacyMessage,
+                                MessageBudgetPolicy,
+                                MessageBudgetVersion,
+                                MessageSenderGuard,
+                                TaskBudgetResume,
+                                TaskBudgetWait,
+)
 from app.models.network import (
-    AgentInboxReceipt,
-    AgentMandate,
-    AgentMessage,
-    HumanReview,
-    MandatePreview,
-    NetworkThread,
+                                AgentInboxReceipt,
+                                AgentMandate,
+                                AgentMessage,
+                                HumanReview,
+                                MandatePreview,
+                                NetworkThread,
+                                ProfessionalThreadControl,
+                                ThreadControlOperation,
 )
 from app.models.professional import (
-    AgentConfiguration,
-    AgentCoverageRecord,
-    LawyerProfile,
-    Verification,
+                                AgentConfiguration,
+                                AgentCoverageRecord,
+                                AgentWorkflowVersion,
+                                DelegationPolicyVersion,
+                                LawyerProfile,
+                                Verification,
 )
 
 __all__ = [
-    "Base",
+    "AgentSimulationRun", "DelegationExecution", "DelegationGuard", "DelegationFollowup",
+    "Base", "AgentBuilderDraft", "BuilderCommand", "BuilderGeneration", "BuilderRequirement",
+    "ProfessionalConnection", "ConnectionCommand",
     "User", "Organisation", "Membership", "AgentIdentity",
     "Inquiry", "Fact",
-    "ConversationTurn", "MatterSummary",
-    "DurableTask", "ApplicationStepCommit", "OutboxEvent", "ProcessingJob",
+    "ConversationTurn", "MatterSummary", "ConversationRequest", "ConversationExtraction",
+    "DurableTask", "ApplicationStepCommit", "AuthorityDecision", "TaskProjection",
+    "OutboxEvent", "ProcessingJob", "ModelCall",
+    "ModelAllowance", "ModelCallAllowance", "ModelUsageResolution", "ModelUsageObservation",
+    "ModelAllocationReconstruction",
+    "ModelAccountingRepair",
+    "ModelAdmission",
+    "MessageAdmission", "MessageAdmissionScope", "MessageAllowance",
+    "MessageBudgetEpoch",
+    "MessageBudgetLegacyMessage",
+    "MessageSenderGuard",
+    "MessageBudgetPolicy", "MessageBudgetVersion",
+    "TaskBudgetWait", "TaskBudgetResume",
+    "ModelUsageDisputeDecision",
+    "ModelBudgetPolicy", "ModelBudgetPolicyVersion", "ModelCallBudgetPolicy",
     "AgentMandate", "MandatePreview", "NetworkThread", "AgentMessage",
     "AgentInboxReceipt", "HumanReview",
+    "ProfessionalThreadControl", "ThreadControlOperation",
     "LawyerProfile", "Verification", "AgentConfiguration", "AgentCoverageRecord",
+    "AgentWorkflowVersion", "DelegationPolicyVersion",
 ]

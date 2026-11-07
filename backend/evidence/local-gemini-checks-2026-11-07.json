@@ -1,0 +1,74 @@
+{
+  "reviewed_on": "2026-11-07",
+  "scope": "Temporary local Gemini configuration while AWS quota access is pending",
+  "model_roles": {
+    "primary": "vertex_ai/gemini-3.8-flash",
+    "bulk": "vertex_ai/gemini-3.8-flash",
+    "fallback": "vertex_ai/gemini-3.8-flash"
+  },
+  "project": "recourse-513902",
+  "location": "eu",
+  "rates_file": "backend/config/model-budget-rates.local-gemini.eu.json",
+  "rate_configuration": "non-global introductory prices reviewed 2026-11-07; region matched; valid until 2026-11-13",
+  "production_defaults_changed": false,
+  "protected_kiro_files_unchanged": 11,
+  "google_adc": "refreshed by owner and verified",
+  "model_count_verified": true,
+  "live_dialogue_verified": true,
+  "remaining": [
+    "AWS inference quota is still required before returning local roles to Bedrock",
+    "Full backend suite and deployment acceptance were not rerun for this change"
+  ],
+  "aws_quota_case_still_required_for_aws_routes": true,
+  "deployment_performed": false,
+  "legal_release_activated": false,
+  "endpoint": "https://aiplatform.eu.rep.googleapis.com",
+  "google_project_permissions": [
+    "aiplatform.endpoints.predict",
+    "resourcemanager.projects.get",
+    "serviceusage.services.use"
+  ],
+  "resource_manager_api": "enabled in selected project; resolved diagnostic SERVICE_DISABLED 403",
+  "belgium_count_attempt": "404; Gemini 3.8 model card lists global and US/EU multi-region endpoints",
+  "live_checks": {
+    "all_three_local_roles_exact_count": "passed",
+    "agent_asked_country_and_state": true,
+    "candidate_did_not_set_routing": true,
+    "explicit_rejection": "passed; rejected fact stored as superseded",
+    "explicit_confirmation": "passed",
+    "page_reload_and_reopen": "confirmed jurisdiction persisted",
+    "post_reload_followup": "used confirmed Abuja jurisdiction without asking for confirmation again",
+    "synthetic_matter_job_states": {
+      "done": 4,
+      "failed": 1
+    },
+    "initial_failed_job": "SDK cache import side effect; fixed and retested successfully",
+    "recorded_model_calls": 12,
+    "recorded_model_calls_scope": "Includes the settled extraction call from the initial failed job, plus the subsequent completed conversations and bounded retries",
+    "receipts_settled_and_stop": true,
+    "provider_input_counts_match_admission": true,
+    "all_recorded_outputs_within_1536_token_cap": true,
+    "recorded_input_tokens": 7012,
+    "recorded_output_tokens": 5347,
+    "external_professional_contact": false
+  },
+  "sdk_privacy_fix": "Preload Gemini context-caching helper only after rejecting ambient integrations; validate and remove only its orphan cache markers before private calls",
+  "checks": {
+    "focused_backend_tests": 71,
+    "ruff": "passed",
+    "strict_mypy": {
+      "result": "passed",
+      "source_files": 128
+    },
+    "specification_package_0_6_2": "passed",
+    "git_diff_check": "passed",
+    "protected_kiro_files_unchanged": 11
+  },
+  "sources": {
+    "model_availability": "https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/3-8-flash",
+    "eu_endpoint": "https://docs.cloud.google.com/gemini-enterprise-agent-platform/resources/locations",
+    "pricing": "https://cloud.google.com/model-garden/pricing"
+  },
+  "full_suite_rerun": false,
+  "chat_markdown_followup": "Fixed and verified separately; frontend/evidence/local-markdown-checks-2026-11-07.json"
+}

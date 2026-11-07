@@ -15,17 +15,30 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass
-from typing import NoReturn
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.identity import AgentIdentity
+from app.models.durable import ApplicationStepCommit
+from app.models.identity import AgentIdentity, Membership
 from app.models.network import AgentMessage, HumanReview, NetworkThread
-from app.models.professional import AgentConfiguration
+from app.models.professional import AgentConfiguration, Verification
 from app.services import inbox as inbox_svc
+from app.services import message_budget, task_projection
+from app.services import professional_agent as professional
+from app.services import release_gate as gate
+from app.services import task_service as task_svc
 from app.services.authority import PERM_REVIEW, can_act_for_agent
+from app.services.durable_step import (
+    AuthorityProof,
+    BudgetExhaustedError,
+    StaleLeaseError,
+    StepRequest,
+    commit_step,
+    hash_payload,
+)
 from app.services.inquiry_service import _load_owned
+from app.services.lease import LeaseUnavailableError, stage_lease
 
 APPROVED = "approved"
 REJECTED = "rejected"
@@ -48,6 +61,48 @@ class ReviewOutcome:
     sent_message_id: str | None
 
 
+@dataclass(frozen=True)
+class ReviewInboxEntry:
+    review_id: str
+    reviewer_agent_id: str
+    recipient_agent_id: str
+    state: str
+    draft_content: str | None
+    content_hash: str | None
+    content_available: bool
+    hold_reason: str | None
+
+
+async def inbox_entry(
+    session: AsyncSession, review_id: str, user_id: str,
+) -> ReviewInboxEntry | None:
+    """Read current review content under its source permission, without approving it."""
+    review = await _authorised_review(session, review_id, user_id)
+    try:
+        await _reviewer(session, review, user_id)
+    except ReviewAuthorityError:
+        return None
+    if review.state != PENDING:
+        return None
+    reason = None
+    if review.task_id is None:
+        reason = "This response needs fresh permission and preparation."
+    else:
+        try:
+            await task_svc.validate_task(session, review.task_id, lock=True, permissions=True)
+        except (task_svc.TaskStateError, task_svc.TaskOwnershipError):
+            reason = "Client access is paused, stopped or needs renewed permission."
+        if (reason is None
+                and await _approval_gap(session, review, review.draft_content) is not None):
+            reason = "This response needs fresh preparation before review."
+    return ReviewInboxEntry(
+        review.id, review.reviewer_agent_id, review.recipient_agent_id, review.state,
+        review.draft_content if reason is None else None,
+        review.content_hash if reason is None else None,
+        reason is None, reason,
+    )
+
+
 async def _authorised_review(
     session: AsyncSession, review_id: str, reviewer_user_id: str
 ) -> HumanReview:
@@ -64,6 +119,8 @@ async def _authorised_review(
         initiator = await session.get(AgentIdentity, thread.initiator_agent_id)
         if initiator is not None and initiator.owner_user_id:
             await _load_owned(session, thread.matter_id, initiator.owner_user_id, lock=True)
+    if review.task_id:
+        await task_svc.task_chain(session, review.task_id, lock=True)
     review = (
         await session.execute(
             select(HumanReview).where(HumanReview.id == review_id)
@@ -73,77 +130,240 @@ async def _authorised_review(
     return review
 
 
-async def _invalidate(session: AsyncSession, review: HumanReview, reason: str) -> NoReturn:
-    review.state = INVALIDATED
-    await session.commit()
-    raise ReviewStateError(f"review invalidated: {reason}")
+def _basis(review: HumanReview) -> str:
+    return hash_payload({
+        "review": review.id, "task": review.task_id, "thread": review.thread_id,
+        "origin": [review.originating_message_id, review.originating_payload_hash],
+        "configuration": [review.configuration_id, review.configuration_hash],
+        "input_hash": review.input_hash, "content_hash": review.content_hash,
+        "reviewer_agent_id": review.reviewer_agent_id, "recipient": review.recipient_agent_id,
+    })
 
 
-async def approve(
-    session: AsyncSession, *, review_id: str, reviewer_user_id: str,
-    approved_content: str,
-) -> ReviewOutcome:
-    review = await _authorised_review(session, review_id, reviewer_user_id)
-    if review.state != PENDING:
-        raise ReviewStateError(f"review is {review.state}, not pending")
-
-    if hashlib.sha256(approved_content.encode()).hexdigest() != review.content_hash:
-        await _invalidate(session, review, "content edited; create a new review")
-
-    thread = await session.get(NetworkThread, review.thread_id)
-    origin = await session.get(AgentMessage, review.originating_message_id)
-    if (
-        thread is None or origin is None or origin.thread_id != thread.id
-        or thread.recipient_agent_id != review.reviewer_agent_id
-        or thread.initiator_agent_id != review.recipient_agent_id
+async def _reviewer(
+    session: AsyncSession, review: HumanReview, user_id: str,
+) -> AgentIdentity:
+    agent = await session.get(AgentIdentity, review.reviewer_agent_id)
+    if agent is None or not await can_act_for_agent(
+        session, user_id, agent, PERM_REVIEW, lock=True,
     ):
-        await _invalidate(session, review, "originating thread or request is missing")
-    if origin.payload_hash != review.originating_payload_hash:
-        await _invalidate(session, review, "originating request changed")
-    config = await session.get(AgentConfiguration, review.configuration_id)
-    if config is None or config.status != "published":
-        await _invalidate(session, review, "configuration is no longer published")
+        raise ReviewAuthorityError("not authorised to review for this agent")
+    from app.services.delegation_runtime import require_reviewer
+    try:
+        await require_reviewer(session, review, user_id)
+    except task_svc.TaskPermissionError as exc:
+        raise ReviewAuthorityError(str(exc)) from exc
+    return agent
 
+
+async def _approval_gap(session: AsyncSession, review: HumanReview, content: str) -> str | None:
+    if (hashlib.sha256(content.encode()).hexdigest() != review.content_hash
+            or hashlib.sha256(review.draft_content.encode()).hexdigest() != review.content_hash):
+        return "content edited; create a new review"
+    if review.configuration_hash is None or review.input_hash is None:
+        return "legacy review lacks generation-time bindings; prepare a new review"
+    origin = await session.get(AgentMessage, review.originating_message_id, populate_existing=True)
+    thread = await session.get(NetworkThread, review.thread_id, populate_existing=True)
+    if (origin is None or thread is None or origin.thread_id != thread.id
+            or origin.task_id != review.task_id
+            or origin.recipient_agent_id != review.reviewer_agent_id
+            or thread.recipient_agent_id != review.reviewer_agent_id
+            or thread.initiator_agent_id != review.recipient_agent_id):
+        return "originating thread or request is missing"
+    if origin.payload_hash != review.originating_payload_hash:
+        return "originating request changed"
+    try:
+        await task_svc.validate_peer_request(session, origin)
+    except (task_svc.TaskStateError, task_svc.TaskOwnershipError):
+        return "originating request permission changed"
+    config = await session.get(AgentConfiguration, review.configuration_id, populate_existing=True)
+    if config is None or config.status != "published":
+        return "configuration is no longer published"
+    decision = await professional.evaluate_current(session, config, origin, content,
+                                     review.scope_jurisdiction, review.scope_category)
+    prepared = professional.PreparedReply(
+        config.id, review.configuration_hash, review.input_hash, content, None, decision,
+        review.scope_jurisdiction, review.scope_category,
+    )
+    try:
+        await professional.validate_prepared(session, origin, prepared,
+                                             review.scope_jurisdiction, review.scope_category)
+    except task_svc.TaskPermissionError as exc:
+        return str(exc)
+    mode = decision.mode
+    if mode == gate.PROHIBITED:
+        return "published policy prohibits this action"
+    if mode == gate.PREPARE_ONLY:
+        return "published policy permits private preparation only"
+    content_failures = gate.output_failures(gate.ReleaseContext(
+        request_type=origin.message_type, jurisdiction=review.scope_jurisdiction,
+        practice_area=review.scope_category, request_text=professional._request_text(origin),
+        draft_text=content, cited_ids=gate.extract_cited_ids(content),
+        available_ids=professional._available_ids(config),
+    ))
+    if content_failures:
+        return "content checks failed: " + ", ".join(content_failures)
+    return None
+
+
+async def _stage_reply(session: AsyncSession, review: HumanReview, content: str) -> str:
     msg, _ = await inbox_svc.stage_message(
         session, authenticated_agent_id=review.reviewer_agent_id,
         msg=inbox_svc.OutboundMessage(
-            thread_id=thread.id, client_message_id=f"reviewed_{review.id}",
-            recipient_agent_id=thread.initiator_agent_id,
+            thread_id=review.thread_id, client_message_id=f"reviewed_{review.id}",
+            recipient_agent_id=review.recipient_agent_id,
             message_type="result", purpose="lawyer-reviewed response",
-            payload=json.dumps({"text": approved_content}),
-            in_reply_to=origin.id,
+            payload=json.dumps({"text": content}), in_reply_to=review.originating_message_id,
         ),
     )
     msg.provenance = "human_reviewed"
-    review.state = APPROVED
-    review.decided_by_user_id = reviewer_user_id
-    review.sent_message_id = msg.id
-    # Persist the reply on the requester's matter timeline (same transaction).
-    if thread.matter_id:
-        from app.services import inquiry_service as inquiry_svc
+    thread = await session.get(NetworkThread, review.thread_id)
+    if thread is not None and thread.matter_id:
+        from app.services import inquiry_service
         initiator = await session.get(AgentIdentity, thread.initiator_agent_id)
         if initiator is not None and initiator.owner_user_id:
-            await inquiry_svc.add_turn(
-                session, inquiry_id=thread.matter_id,
-                owner_user_id=initiator.owner_user_id, role="event", kind="reply",
-                data={
+            await inquiry_service.add_turn(
+                session, inquiry_id=thread.matter_id, owner_user_id=initiator.owner_user_id,
+                role="event", kind="reply", data={
                     "outcome": "answered", "provenance": "human_reviewed",
-                    "recipient_agent_id": review.reviewer_agent_id,
-                    "reply_message_id": msg.id,
-                },
-                commit=False,
+                    "recipient_agent_id": review.reviewer_agent_id, "reply_message_id": msg.id,
+                }, commit=False,
             )
-    await session.commit()
-    return ReviewOutcome(review.id, APPROVED, msg.id)
+    return msg.id
+
+
+async def _decide(
+    session: AsyncSession, *, review_id: str, user_id: str, state: str, content: str = "",
+) -> ReviewOutcome:
+    review = await _authorised_review(session, review_id, user_id)
+    if review.task_id is None:
+        raise ReviewStateError("legacy review has no task binding; prepare a new review")
+    task_id = review.task_id
+    if review.state != PENDING:
+        await _reviewer(session, review, user_id)
+        if (review.state != state or review.decided_by_user_id != user_id
+                or (state == APPROVED and hashlib.sha256(content.encode()).hexdigest()
+                    != review.content_hash)):
+            raise ReviewStateError(f"review is {review.state}, not pending")
+        step = (await session.execute(select(ApplicationStepCommit).where(
+            ApplicationStepCommit.review_id == review.id,
+            ApplicationStepCommit.step_id == "human.review:" + review.id,
+        ))).scalar_one_or_none()
+        if step is None or step.state_revision is None:
+            raise ReviewStateError("completed legacy review has no step receipt")
+        request = StepRequest(
+            task_id=task_id, step_id=step.step_id, fencing_token=step.fencing_token,
+            expected_state_revision=step.state_revision - 1, input_hash=step.input_hash,
+            next_state="waiting_for_user", result_hash=step.result_hash,
+            review_id=review.id, review_actor_user_id=user_id, review_state=state,
+        )
+        result = await commit_step(session, request)
+    else:
+        try:
+            lease = await stage_lease(session, task_id, permissions=state == APPROVED)
+        except LeaseUnavailableError as exc:
+            raise ReviewStateError("task is busy; retry this decision") from exc
+        reason = await _approval_gap(session, review, content) if state == APPROVED else None
+        final_state = INVALIDATED if reason else state
+        input_hash = _basis(review)
+        result_hash = hash_payload({"review_id": review.id, "actor_user_id": user_id,
+                                    "state": final_state, "requested_content_hash":
+                                    hashlib.sha256(content.encode()).hexdigest(), "reason": reason})
+
+        async def authorize() -> AuthorityProof:
+            current = await session.get(HumanReview, review_id, populate_existing=True)
+            assert current is not None
+            agent = await _reviewer(session, current, user_id)
+            if _basis(current) != input_hash:
+                raise ReviewStateError("review changed before decision")
+            if final_state == APPROVED:
+                changed = await _approval_gap(session, current, content)
+                if changed:
+                    raise ReviewStateError(changed)
+            task = await task_svc.load_task(session, task_id, lock=True)
+            membership = (await session.execute(select(Membership).where(
+                Membership.user_id == user_id, Membership.organisation_id == agent.owner_org_id,
+            ))).scalar_one_or_none() if agent.owner_org_id else None
+            config = await session.get(AgentConfiguration, current.configuration_id)
+            verifications = list((await session.execute(select(Verification).where(
+                Verification.profile_id == config.profile_id,
+            ).order_by(Verification.id))).scalars()) if config else []
+            return AuthorityProof(
+                "human_review_decision", "allow" if final_state == APPROVED else "deny",
+                ("explicit_human_decision", final_state),
+                {"schema": "human-review-authority-v1", "task_id": task_id,
+                 "owner_user_id": task.owner_user_id, "actor_agent_id": agent.id,
+                 "actor_user_id": user_id, "review_id": review_id, "review_state": final_state,
+                 "context_hash": input_hash, "result_hash": result_hash,
+                 "configuration_id": current.configuration_id,
+                 "configuration_version": config.version if config else None,
+                 "configuration_hash": current.configuration_hash,
+                 "verification_records": [{"id": v.id, "state": v.state,
+                                           "checked_at": v.checked_at, "expires_at": v.expires_at}
+                                          for v in verifications],
+                 "prepared_input_hash": current.input_hash, "content_hash": current.content_hash,
+                 "recipient_agent_id": current.recipient_agent_id,
+                 "membership_id": membership.id if membership else None,
+                 "membership_status": membership.status if membership else None,
+                 "membership_permissions_hash": hash_payload(membership.permissions)
+                 if membership else None,
+                 "permitted_effects": ["record_reviewed_reply"] if final_state == APPROVED
+                 else ["record_review_decision"],
+                 "reason": reason, "state_revision": task.state_revision,
+                 "fencing_token": task.lease_fencing_token,
+                 "checked_at": (await task_svc.database_time(session)).isoformat()},
+            )
+
+        async def apply() -> dict[str, str | None]:
+            current = await session.get(HumanReview, review_id)
+            assert current is not None
+            current.state, current.decided_by_user_id = final_state, user_id
+            await session.flush()
+            sent = (await _stage_reply(session, current, content)
+                    if final_state == APPROVED else None)
+            current.sent_message_id = sent
+            return {"schema": "human-review-commit-v1", "review_id": review_id,
+                    "state": final_state, "sent_message_id": sent, "result_hash": result_hash}
+
+        result = await commit_step(session, StepRequest(
+            task_id=task_id, step_id="human.review:" + review_id,
+            fencing_token=lease.fencing_token, expected_state_revision=lease.state_revision,
+            input_hash=input_hash, next_state="waiting_for_user", result_hash=result_hash,
+            review_id=review_id, review_actor_user_id=user_id, review_state=final_state,
+        ), authorize=authorize, apply=apply)
+    assert result.snapshot is not None
+    snapshot = result.snapshot
+    await task_projection.recover_review(session, review_id)
+    if snapshot["state"] == INVALIDATED:
+        raise ReviewStateError(f"review invalidated: {reason}")
+    return ReviewOutcome(review_id, snapshot["state"], snapshot["sent_message_id"])
+
+
+async def approve(
+    session: AsyncSession, *, review_id: str, reviewer_user_id: str, approved_content: str,
+) -> ReviewOutcome:
+    try:
+        return await _decide(session, review_id=review_id, user_id=reviewer_user_id,
+                             state=APPROVED, content=approved_content)
+    except (StaleLeaseError, BudgetExhaustedError) as exc:
+        await session.rollback()
+        raise ReviewStateError("review task changed; reload before deciding") from exc
+    except message_budget.MessageBudgetUnavailable as exc:
+        await message_budget.latch_failure(session, exc)
+        raise
+    except BaseException:
+        await session.rollback()
+        raise
 
 
 async def reject(
-    session: AsyncSession, *, review_id: str, reviewer_user_id: str
+    session: AsyncSession, *, review_id: str, reviewer_user_id: str,
 ) -> ReviewOutcome:
-    review = await _authorised_review(session, review_id, reviewer_user_id)
-    if review.state != PENDING:
-        raise ReviewStateError(f"review is {review.state}, not pending")
-    review.state = REJECTED
-    review.decided_by_user_id = reviewer_user_id
-    await session.commit()
-    return ReviewOutcome(review.id, REJECTED, None)
+    try:
+        return await _decide(session, review_id=review_id, user_id=reviewer_user_id, state=REJECTED)
+    except (StaleLeaseError, BudgetExhaustedError) as exc:
+        await session.rollback()
+        raise ReviewStateError("review task changed; reload before deciding") from exc
+    except BaseException:
+        await session.rollback()
+        raise

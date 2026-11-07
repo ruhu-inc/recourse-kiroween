@@ -2,7 +2,7 @@
 
 > A multi-agent legal network where persistent personal legal agents and independently owned lawyer or firm agents converse with people and with each other — researching law, explaining findings, providing source-grounded advice and pursuing authorised goals across sessions through durable tasks and controlled long-term memory.
 
-**Kiroween 2026 submission** · Category: Frankenstein (proposed, confirm at submission) · [Demo video](#) · [Live app](#) · [Disclosure](docs/SUBMISSION-DISCLOSURE.md)
+**Kiroween 2026 submission** · Category: Frankenstein (proposed, confirm at submission) · Demo and live deployment pending · [Disclosure](docs/SUBMISSION-DISCLOSURE.md)
 
 ---
 
@@ -13,6 +13,11 @@ People seeking legal help often don't know where to start, which jurisdiction ap
 The core is not a chatbot with a directory. It's a network: a user's personal agent can hold a legal conversation across multiple sessions, remember confirmed facts with provenance, grant a bounded mandate to contact two independent professional agents, and resume work after the browser closes and a worker restarts — without losing state or sending duplicate requests.
 
 ## Key capabilities (P0 first build)
+
+This list defines the P0 scope; it is not a claim that every capability is
+implemented or deployed. See the [backend implementation and verification notes](backend/README.md)
+for current behavior and limits, and the [task checklist](.kiro/specs/public-platform/tasks.md)
+for the remaining integration and release gates.
 
 - **Persistent personal legal agent** — stable identity across sessions, matter-scoped memory, source-grounded research and explanation, scoped advisory responses
 - **Almost-autonomous professional agents** — lawyer or firm agents that complete eligible workflows under versioned delegation policies, with explicit human decisions for exceptions
@@ -32,7 +37,32 @@ See [`docs/04-architecture-and-data.md`](docs/04-architecture-and-data.md) for t
 
 ## How to run
 
-> The application is under active development during the Kiroween 2026 submission period (October 30, 2026, 9:00 am PT – December 4, 2026, 2:00 pm PT). Build instructions will be added here as the implementation progresses. The docs and `.kiro` directory represent the current spec and Kiro usage record.
+Start with the [backend setup](backend/README.md#local-setup), which starts local
+PostgreSQL/pgvector, installs the locked Python dependencies, applies migrations
+and runs the API on port 8099. In a second terminal, install the frontend with
+`npm ci` in `frontend`, configure its `.env` from `.env.example`, then run
+`npm run dev`. Vite serves the UI on port 5173 and proxies API requests locally.
+
+Configure real Clerk backend settings and the matching frontend publishable key;
+missing authentication fails closed. Provider credentials and current approved
+regional model rates are separate requirements. Mock providers and test tokens
+belong only to isolated development/tests, not staging or production.
+
+Choose **For lawyers** to open individual or firm onboarding and the saved
+conversational agent builder. Approve a private AI request allowance, describe a
+workflow, and confirm its proposed interpretation. Supported components compile
+into bounded delegation policies; unresolved requirements block publication. Run
+the action-free simulation, then review the exact version before publication.
+Assigned reviews, deadlines, quiet-hour reminders and original/current permission
+ceilings are enforced at runtime. Firm team management separates editing,
+publication and response review; professional verification and client permissions
+remain separate gates. See the [builder implementation and limits](backend/README.md#professional-builder-and-firm-onboarding-7-november-2026).
+
+The [deployment guide](infra/cloud-run/README.md) covers the shared Linux image,
+Cloud SQL IAM connection, private worker and Firebase Hosting configuration.
+Actual cloud deployment, authenticated integration checks, legal coverage and
+release approval remain pending. The docs and `.kiro` directory preserve the
+complete specification and Kiro usage record.
 
 ## Start implementation in Kiro
 

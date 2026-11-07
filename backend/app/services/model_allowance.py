@@ -1,0 +1,222 @@
+"""Shared platform model quotas, frozen to the original UTC admission day.
+
+Task/mandate limits remain independent. Lock scopes in a stable order and never
+hold allowance locks while calling a provider. Historical allocations are not
+guessed from an agent's current owner.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+from dataclasses import dataclass
+from datetime import UTC, datetime, time, timedelta
+
+from sqlalchemy import or_, select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import get_settings
+from app.llm.base import ModelBudgetBusy, ModelBudgetUnavailable
+from app.models.conversation import ConversationRequest
+from app.models.durable import (
+    DurableTask,
+    ModelAllowance,
+    ModelCall,
+    ModelCallAllowance,
+    ProcessingJob,
+)
+from app.models.identity import AgentIdentity, Organisation
+from app.models.network import AgentMessage
+from app.services import budget_policy
+from app.services.task_service import database_time
+
+
+class AllowanceBindingError(ModelBudgetUnavailable):
+    """An allocation is missing or differs from the reservation's snapshot."""
+
+
+@dataclass(frozen=True)
+class ScopeLimit:
+    key: str
+    tokens: int
+    cost_usd_nanos: int
+    calls: int | None = None
+
+
+async def _scope_limits(
+    session: AsyncSession, root: DurableTask, job_id: str,
+) -> list[ScopeLimit]:
+    settings = get_settings()
+    job = await session.get(ProcessingJob, job_id)
+    if job is not None and job.kind == "personal_conversation":
+        request = (await session.get(ConversationRequest, job.conversation_request_id)
+                   if job.conversation_request_id else None)
+        if (request is None or request.task_id != root.id
+                or request.owner_user_id != root.owner_user_id):
+            raise ModelBudgetUnavailable("private model execution has no accountable owner")
+        return [
+            ScopeLimit("platform", settings.model_platform_daily_max_tokens,
+                       settings.model_platform_daily_max_cost_usd_nanos,
+                       settings.model_platform_daily_max_calls),
+            ScopeLimit(f"user:{root.owner_user_id}", settings.model_user_daily_max_tokens,
+                       settings.model_user_daily_max_cost_usd_nanos,
+                       settings.model_user_daily_max_calls),
+        ]
+    message = (await session.get(AgentMessage, job.message_id)
+               if job is not None and job.message_id else None)
+    recipient = None
+    if job is not None and job.kind == "professional_builder":
+        from app.models.builder import AgentBuilderDraft, BuilderGeneration
+        from app.models.professional import LawyerProfile
+        generation = await session.get(BuilderGeneration, job.builder_generation_id)
+        draft = await session.get(AgentBuilderDraft, generation.draft_id) if generation else None
+        profile = await session.get(LawyerProfile, draft.profile_id) if draft else None
+        recipient = await session.get(AgentIdentity, profile.agent_id) if profile else None
+    if message is not None:
+        recipient = (await session.execute(select(AgentIdentity).where(
+            AgentIdentity.id == message.recipient_agent_id,
+        ).with_for_update(read=True).execution_options(populate_existing=True))).scalar_one_or_none()
+    if (recipient is None or recipient.agent_type not in ("lawyer", "firm")
+            or recipient.status != "active"
+            or bool(recipient.owner_user_id) == bool(recipient.owner_org_id)):
+        raise ModelBudgetUnavailable("professional model execution has no active accountable owner")
+    scopes = {
+        "platform": ScopeLimit("platform", settings.model_platform_daily_max_tokens,
+                               settings.model_platform_daily_max_cost_usd_nanos,
+                               settings.model_platform_daily_max_calls),
+    }
+
+    def user_scope(user_id: str) -> None:
+        key = f"user:{user_id}"
+        scopes[key] = ScopeLimit(key, settings.model_user_daily_max_tokens,
+                                 settings.model_user_daily_max_cost_usd_nanos,
+                                 settings.model_user_daily_max_calls)
+
+    user_scope(root.owner_user_id)
+    if recipient.owner_user_id:
+        user_scope(recipient.owner_user_id)
+    elif recipient.owner_org_id:
+        organisation = (await session.execute(select(Organisation).where(
+            Organisation.id == recipient.owner_org_id,
+        ).with_for_update(read=True).execution_options(populate_existing=True))).scalar_one_or_none()
+        if organisation is None or organisation.status != "active":
+            raise ModelBudgetUnavailable("professional organisation is not active")
+        key = f"organisation:{organisation.id}"
+        scopes[key] = ScopeLimit(key, settings.model_organisation_daily_max_tokens,
+                                 settings.model_organisation_daily_max_cost_usd_nanos,
+                                 settings.model_organisation_daily_max_calls)
+    return [scopes[key] for key in sorted(scopes)]
+
+
+async def lock_current(
+    session: AsyncSession, root: DurableTask, job_id: str,
+) -> tuple[list[ModelAllowance], datetime]:
+    """Caller already holds task/job authority; quota caps only narrow today."""
+    period = (await database_time(session)).astimezone(UTC).date()
+    rows = []
+    scopes = await _scope_limits(session, root, job_id)
+    await budget_policy.lock_scopes(session, [scope.key for scope in scopes], shared=True)
+    for scope in scopes:
+        await session.execute(insert(ModelAllowance).values(
+            scope_key=scope.key, period_start=period, max_tokens=scope.tokens,
+            max_cost_usd_nanos=scope.cost_usd_nanos,
+            max_model_calls=scope.calls,
+        ).on_conflict_do_nothing(index_elements=["scope_key", "period_start"]))
+        row = (await session.execute(select(ModelAllowance).where(
+            ModelAllowance.scope_key == scope.key, ModelAllowance.period_start == period,
+        ).with_for_update().execution_options(populate_existing=True))).scalar_one()
+        row.max_tokens = min(row.max_tokens, scope.tokens)
+        row.max_cost_usd_nanos = min(row.max_cost_usd_nanos, scope.cost_usd_nanos)
+        if scope.calls is not None:
+            row.max_model_calls = min(row.max_model_calls, scope.calls) \
+                if row.max_model_calls is not None else scope.calls
+        rows.append(row)
+    now = (await database_time(session)).astimezone(UTC)
+    if now.date() != period:
+        raise ModelBudgetBusy(
+            "model allowance admission crossed a UTC day; retry is needed", retryable=True,
+        )
+    return rows, now
+
+
+async def legacy_gap(session: AsyncSession, now: datetime) -> bool:
+    start = datetime.combine(now.astimezone(UTC).date(), time.min, tzinfo=UTC)
+    row = (await session.execute(select(ModelCall.id).where(
+        ModelCall.allowance_status != "bound",
+        or_(ModelCall.created_at >= start,
+            ModelCall.state.in_(("reserved", "uncertain", "usage_disputed"))),
+    ).limit(1))).first()
+    return row is not None
+
+
+def exhausted(now: datetime) -> ModelBudgetUnavailable:
+    end = datetime.combine(now.astimezone(UTC).date() + timedelta(days=1), time.min, tzinfo=UTC)
+    return ModelBudgetUnavailable(
+        f"Shared daily model allowance reached; try again after {end:%Y-%m-%d %H:%M} UTC",
+    )
+
+
+def preflight_error(
+    rows: list[ModelAllowance], now: datetime,
+    *, owner_limits: dict[str, budget_policy.EffectiveLimit] | None = None,
+) -> ModelBudgetUnavailable | ModelBudgetBusy | None:
+    for row in rows:
+        limit = owner_limits.get(row.scope_key) if owner_limits else None
+        max_tokens = min(row.max_tokens, limit.max_tokens) if limit else row.max_tokens
+        if row.tokens_used >= max_tokens:
+            return exhausted(now)
+        if row.tokens_used + row.tokens_reserved >= max_tokens:
+            return ModelBudgetBusy("shared model capacity is reserved by outstanding calls")
+    return None
+
+
+def narrow_output(
+    rows: list[ModelAllowance], now: datetime, *, input_tokens: int, input_cost: int,
+    output_rate: int, output_cap: int,
+    owner_limits: dict[str, budget_policy.EffectiveLimit] | None = None,
+) -> int:
+    for row in rows:
+        limit = owner_limits.get(row.scope_key) if owner_limits else None
+        max_tokens = min(row.max_tokens, limit.max_tokens) if limit else row.max_tokens
+        max_cost = (min(row.max_cost_usd_nanos, limit.max_cost_usd_nanos)
+                    if limit else row.max_cost_usd_nanos)
+        if (row.tokens_used + input_tokens + 1 > max_tokens
+                or row.cost_accounted_usd_nanos + input_cost + output_rate
+                > max_cost):
+            raise exhausted(now)
+        tokens_left = max_tokens - row.tokens_used - row.tokens_reserved - input_tokens
+        cost_left = (max_cost - row.cost_accounted_usd_nanos
+                     - row.cost_reserved_usd_nanos - input_cost)
+        output_cap = min(output_cap, tokens_left)
+        if cost_left < 0:
+            output_cap = 0
+        elif output_rate:
+            output_cap = min(output_cap, cost_left // output_rate)
+    if output_cap < 1:
+        raise ModelBudgetBusy("shared model capacity is reserved by outstanding calls")
+    return output_cap
+
+
+def scope_hash(rows: list[ModelAllowance]) -> str:
+    scopes = sorted((row.scope_key, row.period_start.isoformat()) for row in rows)
+    return hashlib.sha256(json.dumps(scopes).encode()).hexdigest()
+
+
+async def lock_original(session: AsyncSession, receipt: ModelCall) -> list[ModelAllowance]:
+    if receipt.allowance_status == "unassigned":
+        if receipt.allowance_scope_hash is not None:
+            # A failed binding check is not a legacy receipt. A retry must not
+            # settle its task while silently skipping the original allowances.
+            raise AllowanceBindingError("model usage allocation needs reconciliation")
+        # Older receipts can still settle their known task usage. They block
+        # fresh generation while any current-day/uncertain usage is unallocated.
+        return []
+    rows = list((await session.execute(select(ModelAllowance).join(
+        ModelCallAllowance, ModelCallAllowance.allowance_id == ModelAllowance.id,
+    ).where(ModelCallAllowance.call_id == receipt.id)
+        .order_by(ModelAllowance.scope_key, ModelAllowance.period_start)
+        .with_for_update(of=ModelAllowance).execution_options(populate_existing=True))).scalars().all())
+    if (receipt.allowance_status not in ("bound", "disputed") or not rows
+            or scope_hash(rows) != receipt.allowance_scope_hash):
+        raise AllowanceBindingError("model usage allocation needs reconciliation")
+    return rows

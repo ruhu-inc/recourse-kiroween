@@ -1,0 +1,111 @@
+{
+  "schema": "recourse-local-verification-v1",
+  "observed_at": "2026-11-06T00:32:59.539736+00:00",
+  "scope": "Local backend, runtime image and specification checks only; not integrated P0 acceptance.",
+  "git_head": "d51fbf9fa1d13efac1f8be893efc0ed3c27ab07a",
+  "branch": "main",
+  "uncommitted_changes": true,
+  "source_snapshot": {
+    "observed_after_run": true,
+    "matches_during_run_snapshot": true,
+    "during_run_observed_at": "2026-11-06T00:16:56.660201+00:00",
+    "sha256": "bc2f294f791065e63c010849468e2853c2a6dd15b75ffa7cb762e48b3bda1471",
+    "file_count": 216,
+    "algorithm": "SHA-256 of compact sorted-key JSON mapping each relative path to its file SHA-256; UTF-8.",
+    "python_roots": [
+      "backend/app",
+      "backend/tests"
+    ],
+    "additional_paths": [
+      "backend/pyproject.toml",
+      "backend/uv.lock",
+      "backend/Dockerfile",
+      "backend/.dockerignore",
+      "backend/alembic.ini",
+      "backend/.env.example",
+      "scripts/check_runtime_image.py",
+      "scripts/check_open_alvary_contract.py",
+      ".github/workflows/ci.yml"
+    ]
+  },
+  "checks": {
+    "backend_suite": {
+      "state": "passed",
+      "working_directory": "backend",
+      "command": ".venv/bin/python -m pytest -q",
+      "exit_code": 0,
+      "passed": 892,
+      "warnings": 2,
+      "seconds": 1171.12,
+      "log_sha256": "c9b27bf18b7f11310f8d09ef9048e83bbdf76bcd1d1df62918476d1b6994fa08",
+      "local_log": "/private/tmp/recourse-provider-privacy-full-suite.log"
+    },
+    "ruff": {
+      "state": "passed",
+      "scope": [
+        "backend/app",
+        "backend/tests",
+        "scripts/check_open_alvary_contract.py"
+      ]
+    },
+    "mypy": {
+      "state": "passed",
+      "application_files": 128
+    },
+    "runtime_image": {
+      "state": "passed",
+      "platform": "linux/amd64",
+      "image_id": "sha256:131acefd16404c394ab814a0f4db013558455f7c3c592978df5a5a9b34732784",
+      "command": "python3 scripts/check_runtime_image.py --image recourse-backend:local-review",
+      "exit_code": 0,
+      "log_sha256": "bc616b7f2f738c225597318f35deaecbbff17a09c1ea9351a29f7acce086c265",
+      "local_log": "/private/tmp/recourse-provider-privacy-image-check.log",
+      "scope": "Packaging, installed-SDK privacy/refusal, prerelease configuration and local API/worker HTTP/logging boundaries; synthetic settings only.",
+      "migration_head": "06efc72a51bd"
+    },
+    "specification": {
+      "state": "passed",
+      "version": "0.6.2",
+      "p0_tasks": 92,
+      "deferred_tasks": 6,
+      "milestones": 8,
+      "package_files": 30
+    },
+    "protected_kiro_evidence": {
+      "state": "unchanged",
+      "files": 11
+    },
+    "frontend": {
+      "state": "not_rerun",
+      "reason": "Frontend source unchanged in this increment."
+    },
+    "focused_privacy": {
+      "state": "passed",
+      "passed": 96,
+      "exit_code": 0,
+      "log_sha256": "952bd5dbdb49e9aa3164eb9e801966ec6febda7c634ded932d06694ac20c5830",
+      "local_log": "/private/tmp/recourse-provider-privacy-verified-focused.log",
+      "scope": "Installed SDK pipeline with synthetic completion transports, provider guards, logging, local database diagnostics and durable stop regressions."
+    }
+  },
+  "remaining_gates": {
+    "deployed_app_and_services_verified": false,
+    "authenticated_corpus_access_verified": false,
+    "live_model_account_access_verified": false,
+    "legal_quality_validated": false,
+    "supervised_pilot_completed": false,
+    "autonomous_release_authorized": false,
+    "remote_ci_execution_verified": false
+  },
+  "notes": [
+    "No cloud resource was deployed or selected. Deployment targets remain deferred.",
+    "The authenticated Open Alvary metadata check still needs an owner-selected corpus-read connection.",
+    "SDK success/failure tests used synthetic completion transports; they do not verify selected models, accounts, regions or live provider data handling.",
+    "Local PostgreSQL diagnostics do not verify Cloud SQL IAM, managed database logs or deployed log permissions/retention.",
+    "Known Python logger and SDK policy restrictions do not approve arbitrary external instrumentation or native/managed logging.",
+    "No schema or frontend source changed in this increment. Migration head remains 06efc72a51bd.",
+    "The prior 863-test verification record is retained separately; this record describes the later source snapshot.",
+    "All P0 scope and prerequisite/rights/reviewer/pilot/release gates remain required."
+  ],
+  "previous_record": "local-verification-2026-11-06.json"
+}

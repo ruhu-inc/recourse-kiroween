@@ -25,8 +25,9 @@ from app.db import session as db_session
 from app.llm.factory import get_provider
 from app.llm.mock_provider import MockProvider
 from app.main import create_app
-from app.models.durable import ProcessingJob
+from app.models.durable import DurableTask, ProcessingJob
 from app.models.network import AgentMessage
+from app.services.task_service import database_time
 from app.workers import dispatch as dispatch_svc
 from app.workers import processor
 from app.workers.auth import (
@@ -233,7 +234,7 @@ async def test_reconcile_replaces_expired_lease_wake_with_new_name(env):
     async with env["maker"]() as s:
         assert await processor.claim_job(s, job_id) is not None  # worker then dies
         # Wake dispatched 10 min ago, claimed, and the lease expired 1 min ago.
-        now = datetime.now(UTC)
+        now = await database_time(s)
         await s.execute(text("UPDATE processing_jobs SET dispatched_at = :d, "
                              "lease_expires_at = :t WHERE id = :id"),
                         {"d": now - timedelta(minutes=10), "t": now - timedelta(minutes=1),
@@ -242,6 +243,25 @@ async def test_reconcile_replaces_expired_lease_wake_with_new_name(env):
     rec = await env["worker"].post("/tasks/reconcile", headers=_worker_auth())
     assert rec.json()["dispatched"] == 1
     assert [w.name for w in env["dispatcher"].wakes] == [f"job-{job_id}-0", f"job-{job_id}-1"]
+
+
+async def test_reconcile_expires_task_before_any_redispatch(env):
+    m = await _matter(env["api"])
+    accepted = (await _send(env["api"], m)).json()
+    async with env["maker"]() as s:
+        task = await s.get(DurableTask, accepted["task_id"])
+        task.expires_at = await database_time(s) - timedelta(seconds=1)
+        await s.commit()
+    # Task expiry remains effective even if the wake transport is unavailable.
+    env["state"]["dispatcher"] = None
+    rec = await env["worker"].post("/tasks/reconcile", headers=_worker_auth())
+    assert rec.status_code == 503
+    async with env["maker"]() as s:
+        assert (await s.get(DurableTask, accepted["task_id"])).state == "expired"
+        assert (await s.get(ProcessingJob, accepted["job_id"])).state == "cancelled"
+    env["state"]["dispatcher"] = RecordingDispatcher()
+    rec = await env["worker"].post("/tasks/reconcile", headers=_worker_auth())
+    assert rec.json()["examined"] == 0 and rec.json()["expired_tasks"] == 0
 
 
 # --- Worker authentication -----------------------------------------------------------
@@ -324,8 +344,12 @@ async def test_live_lease_is_a_noop_and_expired_lease_is_reclaimed(env):
     assert busy.status_code == 200 and busy.json()["result"] == "leased_elsewhere"
     assert await _replies(env["maker"]) == 0
     async with env["maker"]() as s:  # that worker dies; its lease expires
+        job = await s.get(ProcessingJob, job_id)
+        origin = await s.get(AgentMessage, job.message_id)
+        task = await s.get(DurableTask, origin.task_id)
+        task.lease_expires_at = await database_time(s) - timedelta(seconds=1)
         await s.execute(text("UPDATE processing_jobs SET lease_expires_at = :t WHERE id = :id"),
-                        {"t": datetime.now(UTC) - timedelta(seconds=1), "id": job_id})
+                        {"t": await database_time(s) - timedelta(seconds=1), "id": job_id})
         await s.commit()
     reclaimed = await _post_job(env, job_id, _worker_auth())
     assert reclaimed.json()["result"] == "processed"
@@ -337,26 +361,34 @@ async def test_live_lease_is_a_noop_and_expired_lease_is_reclaimed(env):
     assert await _replies(env["maker"]) == 1
 
 
-async def test_transient_failure_is_retryable_and_releases_the_lease(env):
+async def test_transient_failure_is_retryable_and_releases_the_lease(env, monkeypatch):
     m = await _matter(env["api"])
     job_id = (await _send(env["api"], m)).json()["job_id"]
-    env["state"]["provider"] = FailingProvider()
+    original = processor.process
+
+    async def before_inference(*args, **kwargs):
+        raise RuntimeError("synthetic pre-inference infrastructure failure")
+
+    monkeypatch.setattr(processor, "process", before_inference)
     r = await _post_job(env, job_id, _worker_auth())
     assert r.status_code == 503 and r.json()["retryable"] is True
     job = await _job(env["maker"], job_id)
     assert job.state == "queued" and job.lease_expires_at is None and job.attempts == 1
     assert job.outcome is None and await _replies(env["maker"]) == 0
     # The Cloud Tasks retry (same wake) reclaims and completes it.
-    env["state"]["provider"] = MockProvider()
+    monkeypatch.setattr(processor, "process", original)
     retry = await _post_job(env, job_id, _worker_auth())
     assert retry.json()["result"] == "processed"
     assert await _replies(env["maker"]) == 1
 
 
-async def test_exhausted_attempts_fail_terminally_with_2xx(env):
+async def test_exhausted_attempts_fail_terminally_with_2xx(env, monkeypatch):
     m = await _matter(env["api"])
     job_id = (await _send(env["api"], m)).json()["job_id"]
-    env["state"]["provider"] = FailingProvider()
+    async def before_inference(*args, **kwargs):
+        raise RuntimeError("synthetic pre-inference infrastructure failure")
+
+    monkeypatch.setattr(processor, "process", before_inference)
     codes = [(await _post_job(env, job_id, _worker_auth())).status_code
              for _ in range(processor.MAX_ATTEMPTS)]
     assert codes == [503] * (processor.MAX_ATTEMPTS - 1) + [200]
@@ -365,6 +397,24 @@ async def test_exhausted_attempts_fail_terminally_with_2xx(env):
     status = (await env["api"].get(f"/v1/agent-network/jobs/{job_id}",
                                    headers=_auth(m["user"]))).json()
     assert status["state"] == "failed" and status["reply_text"] is None
+
+
+async def test_unknown_model_execution_is_not_repeated_by_a_delivery_retry(env):
+    class Unknown(FailingProvider):
+        calls = 0
+
+        async def complete(self, *args, **kwargs):
+            self.calls += 1
+            return await super().complete(*args, **kwargs)
+
+    provider = Unknown()
+    env["state"]["provider"] = provider
+    matter = await _matter(env["api"])
+    job_id = (await _send(env["api"], matter)).json()["job_id"]
+    assert (await _post_job(env, job_id, _worker_auth())).status_code == 503
+    retry = await _post_job(env, job_id, _worker_auth())
+    assert retry.status_code == 200 and retry.json()["state"] == "failed"
+    assert provider.calls == 1 and await _replies(env["maker"]) == 0
 
 
 # --- Production refusals and configuration ---------------------------------------------
@@ -576,7 +626,7 @@ def test_capability_report_states_configuration_not_live_access():
     primary = caps["models"]["primary"]
     assert primary["model_id"] == "vertex_ai/gemini-3.8-flash"
     assert primary["region"] == "europe-west1" and primary["live_access"] == "not_verified"
-    assert caps["models"]["bulk"]["region"] == "us-east-1"
+    assert caps["models"]["bulk"]["region"] == "eu-north-1"
     assert secret not in json.dumps(report)
 
 

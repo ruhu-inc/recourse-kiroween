@@ -7,10 +7,13 @@ intent ("this is bulk extraction") rather than a vendor model name.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import datetime
 from enum import Enum
 from typing import Any, Protocol, TypeVar, runtime_checkable
 
 from pydantic import BaseModel
+
+from app.core.budget import ResourceBudgetUnavailable
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -32,14 +35,63 @@ class ChatMessage:
 class ModelResult:
     text: str
     model: str                       # the concrete model that answered
-    input_tokens: int = 0
-    output_tokens: int = 0
+    input_tokens: int | None = None
+    output_tokens: int | None = None
     raw: dict[str, Any] = field(default_factory=dict)
+    usage_source: str | None = None
+    finish_reason: str | None = None
+
+
+class ModelBudgetUnavailable(ResourceBudgetUnavailable):
+    """A reliable count or a current operator-approved rate is unavailable."""
+
+
+class ModelPrivacyUnavailable(ResourceBudgetUnavailable):
+    """The model runtime has an unapproved content-export or shared-cache hook."""
+
+
+class ModelBudgetBusy(ResourceBudgetUnavailable):
+    """In-flight or uncertain calls currently hold the remaining capacity."""
+
+    def __init__(self, reason: str, *, retryable: bool = False):
+        super().__init__(reason)
+        self.retryable = retryable
+
+
+@dataclass(frozen=True)
+class CompletionPlan:
+    model: str
+    location: str
+    input_tokens: int
+    max_output_tokens: int
+    count_source: str
+    input_rate_usd_nanos: int
+    output_rate_usd_nanos: int
+    rate_source: str
+    rate_expires_at: datetime
+
+    @property
+    def reserved_tokens(self) -> int:
+        return self.input_tokens + self.max_output_tokens
+
+    @property
+    def reserved_cost_usd_nanos(self) -> int:
+        return (self.input_tokens * self.input_rate_usd_nanos
+                + self.max_output_tokens * self.output_rate_usd_nanos)
 
 
 @runtime_checkable
 class ModelProvider(Protocol):
     """The only surface business logic may depend on."""
+
+    def model_for(self, role: ModelRole) -> str:
+        ...
+
+    async def plan_completion(
+        self, messages: list[ChatMessage], *, role: ModelRole, max_tokens: int,
+    ) -> CompletionPlan:
+        """Count the exact input and bind the model, output cap and approved rates."""
+        ...
 
     async def complete(
         self,

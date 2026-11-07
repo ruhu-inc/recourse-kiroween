@@ -1,5 +1,6 @@
 """Only scoped dialogue and consented facts reach model/release context."""
 import json
+import uuid
 
 import pytest
 from sqlalchemy.ext.asyncio import async_sessionmaker
@@ -7,10 +8,11 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from app.api.inquiries import ask_agent
 from app.api.schemas import AskAgentRequest
 from app.core.auth import Principal
-from app.llm.base import ModelResult
+from app.llm.base import ModelRole
 from app.llm.mock_provider import MockProvider
 from app.services import inquiry_service as inquiry
 from app.services import professional_agent
+from app.workers import processor
 from tests.conftest import (
     grant_test_mandate,
     inbound_request,
@@ -29,7 +31,18 @@ class CaptureProvider(MockProvider):
 
     async def complete(self, messages, **kwargs):
         self.calls.append(messages)
-        return ModelResult(text="A scoped explanation.", model="test")
+        role = kwargs.get("role", ModelRole.PRIMARY)
+        output = '{"facts":[]}' if role == ModelRole.BULK else "A scoped explanation."
+        return self.result(messages, output, role=role)
+
+
+async def converse(session, matter_id, principal, provider, message):
+    accepted = await ask_agent(
+        matter_id, AskAgentRequest(message=message, client_request_id=uuid.uuid4().hex),
+        principal, session, None,
+    )
+    claim = await processor.claim_job(session, accepted.job_id)
+    assert (await processor.process(session, provider, claim))["outcome"] == "answered"
 
 
 async def test_follow_up_loads_only_this_matters_dialogue_after_reopening(session):
@@ -40,12 +53,11 @@ async def test_follow_up_loads_only_this_matters_dialogue_after_reopening(sessio
                            role="user", text="Private unrelated matter")
     principal = Principal(personal.owner_user_id, "test")
     provider = CaptureProvider()
-    await ask_agent(matter.id, AskAgentRequest(message="I need help with my shop lease."),
-                    principal, session, provider)
+    matter_id = matter.id
+    await converse(session, matter_id, principal, provider, "I need help with my shop lease.")
     maker = async_sessionmaker(session.bind, expire_on_commit=False)
     async with maker() as reopened:
-        await ask_agent(matter.id, AskAgentRequest(message="Can you explain that again?"),
-                        principal, reopened, provider)
+        await converse(reopened, matter_id, principal, provider, "Can you explain that again?")
     messages = provider.calls[-1]
     assert any("shop lease" in m.content for m in messages)
     assert any(m.role == "assistant" for m in messages)
@@ -65,8 +77,8 @@ async def test_corrected_fact_does_not_return_through_history(session):
     await inquiry.correct_fact(session, fact_id=fact.id, owner_user_id=personal.owner_user_id,
                                new_value="Corrected synthetic address", if_match="1")
     provider = CaptureProvider()
-    await ask_agent(matter.id, AskAgentRequest(message="What is my address?"),
-                    Principal(personal.owner_user_id, "test"), session, provider)
+    await converse(session, matter.id, Principal(personal.owner_user_id, "test"),
+                   provider, "What is my address?")
     prompt = " ".join(m.content for m in provider.calls[-1])
     assert "Old synthetic address" not in prompt
     assert "Corrected synthetic address" in prompt

@@ -19,7 +19,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, true
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -140,7 +140,7 @@ async def add_turn(
     commit: bool = True,
 ) -> ConversationTurn:
     """Append a turn to the matter timeline (owner derived server-side)."""
-    await _load_owned(session, inquiry_id, owner_user_id)
+    await _load_owned(session, inquiry_id, owner_user_id, lock=True)
     turn = ConversationTurn(
         inquiry_id=inquiry_id, owner_user_id=owner_user_id, role=role,
         text=text, kind=kind, data=json.dumps(data or {}),
@@ -171,6 +171,7 @@ async def timeline(
 
 async def conversation_context(
     session: AsyncSession, *, inquiry_id: str, owner_user_id: str,
+    before_seq: int | None = None,
 ) -> list[ChatMessage]:
     """Recent dialogue, bounded to 20 turns / 12,000 characters on this matter.
 
@@ -184,6 +185,7 @@ async def conversation_context(
                 ConversationTurn.inquiry_id == inquiry_id,
                 ConversationTurn.owner_user_id == owner_user_id,
                 ConversationTurn.role.in_(("user", "agent")),
+                ConversationTurn.seq < before_seq if before_seq is not None else true(),
             ).order_by(ConversationTurn.created_at.desc(), ConversationTurn.seq.desc()).limit(20)
         )
     ).scalars().all()
@@ -220,7 +222,7 @@ async def add_fact(
     session: AsyncSession, *, inquiry_id: str, owner_user_id: str, fact: FactInput,
     commit: bool = True,
 ) -> Fact:
-    await _load_owned(session, inquiry_id, owner_user_id)
+    await _load_owned(session, inquiry_id, owner_user_id, lock=True)
     row = Fact(
         inquiry_id=inquiry_id,
         key=fact.key,
@@ -243,13 +245,23 @@ async def add_fact(
 async def confirm_fact(
     session: AsyncSession, *, fact_id: str, owner_user_id: str
 ) -> Fact:
-    """Confirm a candidate fact (user approval). Only then is it shareable."""
+    """Confirm a candidate fact and project an approved jurisdiction atomically."""
     fact = await session.get(Fact, fact_id)
     if fact is None:
         raise OwnershipError("fact not accessible")
-    await _load_owned(session, fact.inquiry_id, owner_user_id)
+    inquiry = await _load_owned(session, fact.inquiry_id, owner_user_id, lock=True)
+    await session.refresh(fact)
     if fact.confirmation_state == SUPERSEDED:
         raise StaleRevisionError("cannot confirm a superseded fact")
+    if fact.key == "jurisdiction":
+        value = fact.value.strip()
+        if not value:
+            raise StaleRevisionError("jurisdiction cannot be empty")
+        if inquiry.jurisdiction and inquiry.jurisdiction != value:
+            raise StaleRevisionError("jurisdiction is already confirmed; correct the saved fact")
+        if inquiry.jurisdiction != value:
+            inquiry.jurisdiction = value
+            inquiry.revision += 1
     fact.confirmation_state = CONFIRMED
     await session.commit()
     return fact
@@ -263,7 +275,8 @@ async def reject_fact(
     fact = await session.get(Fact, fact_id)
     if fact is None:
         raise OwnershipError("fact not accessible")
-    await _load_owned(session, fact.inquiry_id, owner_user_id)
+    await _load_owned(session, fact.inquiry_id, owner_user_id, lock=True)
+    await session.refresh(fact)
     if fact.confirmation_state != CANDIDATE:
         raise StaleRevisionError("only a candidate fact can be rejected")
     fact.confirmation_state = SUPERSEDED
@@ -392,6 +405,11 @@ async def correct_fact(
         raise StaleRevisionError("If-Match is not a valid version") from exc
     if expected != old.version:
         raise StaleRevisionError("If-Match version does not match the current fact")
+    if old.key == "jurisdiction":
+        new_value = new_value.strip()
+        if not new_value:
+            raise StaleRevisionError("jurisdiction cannot be empty")
+        inquiry.jurisdiction = new_value
     new = Fact(
         inquiry_id=old.inquiry_id,
         key=old.key,
@@ -446,7 +464,7 @@ async def update_inquiry(
     takes the request jurisdiction from here, never from the client at send time.
     If expected_revision is given it must match (optimistic concurrency).
     """
-    inquiry = await _load_owned(session, inquiry_id, owner_user_id)
+    inquiry = await _load_owned(session, inquiry_id, owner_user_id, lock=True)
     if expected_revision is not None and inquiry.revision != expected_revision:
         raise StaleRevisionError("inquiry revision does not match If-Match")
     if jurisdiction is not None:

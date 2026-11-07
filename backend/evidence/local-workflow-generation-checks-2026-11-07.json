@@ -1,0 +1,172 @@
+{
+  "date": "2026-11-07",
+  "verified_at": "2026-11-07T02:54:27.790606+00:00",
+  "implementation": "budgeted free-form professional workflow generation and bounded delegation",
+  "features": [
+    "private durable generation with explicit cost/token/call approval",
+    "separate proposed, confirmed, simulated and published states",
+    "source-quoted requirements with explicit withdrawal and unresolved/unsupported blockers",
+    "immutable policy/workflow versions with dependency-bound component coverage",
+    "original task ceilings intersect current policy restrictions",
+    "per-task and UTC-day model, token, cost, message and tool-operation limits",
+    "assigned primary/backup review, deadlines and no silent approval",
+    "fenced fixed-template follow-ups, quiet hours and authority rechecks",
+    "guarded delivery prevents raw-send bypass",
+    "published policy inspection distinguishes enforced bindings from held or unconfirmed drafts"
+  ],
+  "checks": {
+    "initial_full_backend_diagnostic": {
+      "passed": 942,
+      "failed": 2,
+      "duration_seconds": 851.87,
+      "resolved": [
+        "old publication guard wording compatibility",
+        "legacy builder unique-constraint naming drift"
+      ],
+      "note": "This diagnostic preceded the final fixes; it is not represented as a final all-green full-suite run."
+    },
+    "final_affected_backend": {
+      "passed": 241,
+      "failed": 0,
+      "duration_seconds": 173.3,
+      "scope": "builder, delegation, migrations, leases, guarded commits, model budgets/admission, professional replies, exact review, worker failure and task controls"
+    },
+    "supplemental_policy_inspection_and_contracts": {
+      "passed": 27,
+      "failed": 0,
+      "duration_seconds": 7.82
+    },
+    "frontend": {
+      "passed": 40,
+      "failed": 0
+    },
+    "frontend_production_build": "passed",
+    "mypy": {
+      "passed": true,
+      "source_files": 142,
+      "strict": true
+    },
+    "ruff": "passed",
+    "git_diff_check": "passed",
+    "specification_package": {
+      "passed": true,
+      "version": "0.6.2",
+      "scope": "package integrity, not implementation or legal-quality certification"
+    },
+    "migration": {
+      "head": "5e2d16f407ab",
+      "isolated_round_trip": "passed",
+      "model_drift": "none"
+    }
+  },
+  "real_local_checks": {
+    "provider": "Gemini via Vertex AI EU",
+    "authentication": "real Clerk development session; no test auth bypass",
+    "proposal_receipts": [
+      {
+        "job_state": "done",
+        "receipt_state": "settled",
+        "finish_reason": "stop",
+        "model": "vertex_ai/gemini-3.8-flash",
+        "output_ceiling": 1536,
+        "input_tokens": 6369,
+        "output_tokens": 1489,
+        "cost_usd_nanos": 11396550,
+        "allowance_status": "bound"
+      },
+      {
+        "job_state": "done",
+        "receipt_state": "settled",
+        "finish_reason": "stop",
+        "model": "vertex_ai/gemini-3.8-flash",
+        "output_ceiling": 1536,
+        "input_tokens": 6849,
+        "output_tokens": 1085,
+        "cost_usd_nanos": 10126050,
+        "allowance_status": "bound"
+      },
+      {
+        "job_state": "failed",
+        "receipt_state": "settled",
+        "finish_reason": "length",
+        "model": "vertex_ai/gemini-3.8-flash",
+        "output_ceiling": 1536,
+        "input_tokens": 5078,
+        "output_tokens": 1532,
+        "cost_usd_nanos": 10508850,
+        "allowance_status": "bound"
+      },
+      {
+        "job_state": "done",
+        "receipt_state": "settled",
+        "finish_reason": "stop",
+        "model": "vertex_ai/gemini-3.8-flash",
+        "output_ceiling": 4096,
+        "input_tokens": 5512,
+        "output_tokens": 3180,
+        "cost_usd_nanos": 17664900,
+        "allowance_status": "bound"
+      },
+      {
+        "job_state": "done",
+        "receipt_state": "settled",
+        "finish_reason": "stop",
+        "model": "vertex_ai/gemini-3.8-flash",
+        "output_ceiling": 4096,
+        "input_tokens": 7623,
+        "output_tokens": 1400,
+        "cost_usd_nanos": 12063975,
+        "allowance_status": "bound"
+      }
+    ],
+    "full_workflow_generation_confirmation_and_simulation": "passed",
+    "descriptive_purpose_requirement": "remained unresolved, then explicitly withdrawn as redundant; executable workflow requirement retained",
+    "unsupported_calendar_requirement": "visible and blocking until explicitly withdrawn",
+    "insufficient_budget": "failed before inference; no model receipt or configuration change",
+    "zero_call_budget_stop_count": 1,
+    "pending_builder_jobs": 0,
+    "synthetic_publications": 0,
+    "desktop_review": "passed",
+    "mobile": {
+      "width": 360,
+      "scroll_width": 360,
+      "horizontal_overflow": false
+    },
+    "publication_gate": "unverified synthetic profiles cannot publish"
+  },
+  "kiro_evidence": {
+    "protected_files": 11,
+    "changed_files": [],
+    "sha256": {
+      "KIRO_USAGE.md": "a45873e503b65b86fd810d7a31d5759ab577a63a9ae94808a2ad9bf6b91b4dbc",
+      ".kiro/specs/public-platform/tasks.meta.json": "c240f71b8ed31d23db1f7908252a4936b4d2d11abcdc1014fd075f865bc6ba96",
+      ".kiro/specs/public-platform/implementation-plan.json": "9a86941577d5ed2565cd95696fa0c9d9d3e591b23a4e3e8276a34d6c016bf475",
+      ".kiro/settings/cli.json": "dd11ea3766aef1b5c4bfbfe3672fda1f47169835b4c9ef9c4124b97a1cf18be3",
+      "docs/SUBMISSION-DISCLOSURE.md": "00df7b27e567f4ff7f14e87ce8c23d28cb7bd28a76970ccc0fdc500d9ef85fea",
+      ".kiro/steering/stack.md": "c2a14744186340308e5f04ed98b3c2bc018611b5788ca5f9e242076871527b90",
+      ".kiro/steering/product.md": "8a8b5adb5cc060717b342e57e915f60dcb53853a6aa07cb2ede0c2350c252e66",
+      ".kiro/steering/package-integrity.md": "88be4cfd98b73c95d57b22e1e0ab874066158099ef0d1f4c2507d58fe9b25cdf",
+      ".kiro/steering/opensrc-references.md": "c6d2cd87b5c13d969b6f53d7baa522350124bb99b7ec28eedd87273b4585d2f6",
+      ".kiro/steering/trust-and-implementation.md": "0d119d1a4d2791eba886c2eb06f6867fabc3a5aa3f6cd9c62ff4dcb64fecbcaa",
+      ".kiro/hooks/README.md": "13c65b9346de058e75c84729eae8e6d33d23a82799b2f86312229112ff2ed129"
+    }
+  },
+  "source_sha256": {
+    "backend/app/services/builder_work.py": "77a236eba6f02156510216eb41073f6d11f5f01fa5e64f00a0cbd1f2a9eeceb7",
+    "backend/app/services/builder_policy.py": "d1cf96f15732630b875a03f280542b35677bb60438d170bce558e9379fd248df",
+    "backend/app/services/delegation_runtime.py": "3226198dfd6baecc779ec95c229a258f8e3f88be1f7fc3505e32f5871f583ce0",
+    "backend/app/services/delegation_followup.py": "94d430ecc32f0601a60cf8e81eaf86c29ba99eb81e85c1bb4199a44e9d8f8e4c",
+    "backend/app/services/delegation_contract.py": "9ac399dff47703f7a117f6ab1b31b1048b52240d423822af32b386d1c3bc3054",
+    "backend/app/services/delegation_service.py": "609faf1cf9654ce0efef537ab47bc04fb3a0d0776d38f147366ad05e67c7d4ba",
+    "backend/app/llm/task_provider.py": "f92a5113224efe2020f794715323bbc5c0fca824ac404c6263304adf725147a3",
+    "backend/app/services/durable_step.py": "53b804af851916c93284df74459d123a0546ef663f4ff54cafb024e046b65a29",
+    "frontend/src/components/FreeformBuilder.tsx": "623780934318f8eb2b5f4411f93ed2a6945ceabd4adbbf24d0fb66fe6ae2149d"
+  },
+  "limits": [
+    "Component simulations and runtime tests do not establish independent legal quality or live pilot readiness.",
+    "Client data permissions, professional verification and platform legal coverage are separate gates.",
+    "Calendar integrations, arbitrary tools, source activation, signing, filing, representation and payments are not enabled.",
+    "General task timers and cloud deployment remain separate work.",
+    "Changes are local and uncommitted."
+  ]
+}

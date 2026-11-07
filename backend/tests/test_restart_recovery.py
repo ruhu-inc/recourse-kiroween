@@ -43,6 +43,7 @@ async def _outbox_count(session, task_id, key):
 
 async def test_worker_restart_resumes_without_stale_commit(session):
     task = await _seed(session)
+    task_id = task.id
 
     # Worker A acquires a lease and dispatches a peer message (one outbox event).
     lease_a = await acquire_lease(session, task.id)
@@ -56,29 +57,29 @@ async def test_worker_restart_resumes_without_stale_commit(session):
     assert await _outbox_count(session, task.id, "dispatch_1") == 1
 
     # --- Worker A "crashes". Worker B restarts and acquires a fresh lease. ---
-    lease_b = await acquire_lease(session, task.id)
+    lease_b = await acquire_lease(session, task_id)
     assert lease_b.fencing_token > lease_a.fencing_token
 
     # Worker A wakes late and tries to re-dispatch under its STALE token.
     with pytest.raises(StaleLeaseError):
         await commit_step(session, StepRequest(
-            task_id=task.id, step_id="dispatch_late", fencing_token=lease_a.fencing_token,
+            task_id=task_id, step_id="dispatch_late", fencing_token=lease_a.fencing_token,
             expected_state_revision=lease_a.state_revision, input_hash="h1",
             next_state="waiting_for_agent",
             outbox_type="peer_message", outbox_payload={"q": "handle this?"},
             outbox_idempotency_key="dispatch_1",  # same key — must NOT double-deliver
         ))
     # Still exactly one outbox event — no duplicate delivery across handover.
-    assert await _outbox_count(session, task.id, "dispatch_1") == 1
+    assert await _outbox_count(session, task_id, "dispatch_1") == 1
 
     # Worker B resumes correctly from the current revision.
     await commit_step(session, StepRequest(
-        task_id=task.id, step_id="resume", fencing_token=lease_b.fencing_token,
+        task_id=task_id, step_id="resume", fencing_token=lease_b.fencing_token,
         expected_state_revision=lease_b.state_revision, input_hash="h2",
         next_state="running",
     ))
     state = (await session.execute(
-        text("SELECT state FROM durable_tasks WHERE id=:t"), {"t": task.id},
+        text("SELECT state FROM durable_tasks WHERE id=:t"), {"t": task_id},
     )).scalar()
     assert state == "running"
 
@@ -86,6 +87,7 @@ async def test_worker_restart_resumes_without_stale_commit(session):
 async def test_cancellation_blocks_further_dispatch(session):
     """Owner cancellation (authority independent of mandate) stops new work."""
     task = await _seed(session)
+    task_id = task.id
     lease = await acquire_lease(session, task.id)
 
     # Owner cancels.
@@ -101,4 +103,4 @@ async def test_cancellation_blocks_further_dispatch(session):
 
     # A cancelled task cannot be re-leased.
     with pytest.raises(LeaseUnavailableError):
-        await acquire_lease(session, task.id)
+        await acquire_lease(session, task_id)

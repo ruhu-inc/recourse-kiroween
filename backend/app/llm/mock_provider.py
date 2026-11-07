@@ -7,11 +7,12 @@ in production (the factory refuses to select it there).
 from __future__ import annotations
 
 import hashlib
+from datetime import UTC, datetime, timedelta
 from typing import TypeVar
 
 from pydantic import BaseModel
 
-from app.llm.base import ChatMessage, ModelResult, ModelRole
+from app.llm.base import ChatMessage, CompletionPlan, ModelResult, ModelRole
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -29,6 +30,32 @@ class MockProvider:
                 return m.content
         return ""
 
+    async def plan_completion(
+        self, messages: list[ChatMessage], *, role: ModelRole, max_tokens: int,
+    ) -> CompletionPlan:
+        return CompletionPlan(
+            model=f"mock/{role.value}", location="test_fixture",
+            input_tokens=self._input_size(messages),
+            max_output_tokens=max_tokens, count_source="test_fixture",
+            input_rate_usd_nanos=0, output_rate_usd_nanos=0, rate_source="test_fixture",
+            rate_expires_at=datetime.now(UTC) + timedelta(days=1),
+        )
+
+    def model_for(self, role: ModelRole) -> str:
+        return f"mock/{role.value}"
+
+    @staticmethod
+    def _input_size(messages: list[ChatMessage]) -> int:
+        return sum(len(m.content.split()) + 1 for m in messages)
+
+    def result(
+        self, messages: list[ChatMessage], text: str, *, role: ModelRole = ModelRole.PRIMARY,
+    ) -> ModelResult:
+        return ModelResult(
+            text=text, model=f"mock/{role.value}", input_tokens=self._input_size(messages),
+            output_tokens=len(text.split()), usage_source="test_fixture", finish_reason="stop",
+        )
+
     async def complete(
         self,
         messages: list[ChatMessage],
@@ -43,7 +70,7 @@ class MockProvider:
         else:
             digest = hashlib.sha256(prompt.encode()).hexdigest()[:8]
             text = f"[mock:{role.value}] acknowledged ({digest})"
-        return ModelResult(text=text, model=f"mock/{role.value}")
+        return self.result(messages, text, role=role)
 
     async def complete_structured(
         self,

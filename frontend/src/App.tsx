@@ -1,9 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AgentPresence, type Presence } from "./components/AgentPresence";
 import { DisclosurePreview } from "./components/DisclosurePreview";
 import { FactsPanel } from "./components/FactsPanel";
+import { JurisdictionConfirmation } from "./components/JurisdictionConfirmation";
 import { MatterTimeline, type TimelineItem } from "./components/MatterTimeline";
 import { ProfessionalConsole } from "./components/ProfessionalConsole";
+import { useConversationWork } from "./lib/useConversationWork";
 import {
   ApiError,
   api,
@@ -58,18 +60,25 @@ function turnToItem(t: TimelineTurn): TimelineItem {
         ownerDisplayName: owner,
         agentType: str(d.recipient_agent_type) || null,
         provenance: str(d.provenance) || null,
+        authorDisplayName: str(d.human_author_display_name) || null,
         text: str(d.reply_text, "(reply unavailable)"),
       };
     case "waiting":
       return {
         kind: "system",
-        text: `${name} (AI agent for ${owner}) prepared an answer that is waiting for a lawyer to review before it is sent to you.`,
+        text: str(d.outcome) === "held_for_human"
+          ? `Your message to ${name} is waiting for the professional who has taken over this conversation.`
+          : `${name} (AI agent for ${owner}) prepared an answer that is waiting for a lawyer to review before it is sent to you.`,
       };
     case "declined":
       return {
         kind: "system",
         text: `${name} declined to answer automatically.`,
       };
+    case "human_control":
+      return { kind: "system", text: str(d.outcome) === "resume"
+        ? `${str(d.human_author_display_name, "A professional")} returned this conversation to the assistant with an approved handoff summary.`
+        : `${str(d.human_author_display_name, "A professional")} took over this conversation. Automated replies are held.` };
     default:
       return { kind: "system", text: `${name}: ${t.kind ?? "update"}.` };
   }
@@ -95,9 +104,12 @@ export function App() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [preview, setPreview] = useState<MandatePreview | null>(null);
   const [sharedKeys, setSharedKeys] = useState<Set<string>>(new Set());
-  const [jurisdictionInput, setJurisdictionInput] = useState("");
   const [goalInput, setGoalInput] = useState(DEFAULT_GOAL);
   const [questionInput, setQuestionInput] = useState("");
+  const selectedMatter = useRef<string | null>(null);
+  selectedMatter.current = mode === "user" ? summary?.inquiry.id ?? null : null;
+  const conversation = useConversationWork(selectedMatter.current,
+    async (id) => refreshMatter(id, true));
 
   // On load: the persistent agent, coverage, and the user's existing matters so
   // they can resume where they left off (nothing lives only in React state).
@@ -114,8 +126,9 @@ export function App() {
     setLocalNotes((n) => [...n, item]);
   }
 
-  async function refreshMatter(id: string) {
+  async function refreshMatter(id: string, onlyIfSelected = false) {
     const [s, t] = await Promise.all([api.summary(id), api.timeline(id)]);
+    if (onlyIfSelected && selectedMatter.current !== id) return;
     setSummary(s);
     setServerItems(t.turns.map(turnToItem));
   }
@@ -162,7 +175,6 @@ export function App() {
     setPresence("thinking");
     try {
       const inq = await api.createInquiry({
-        topic: "services_contract",
         conversation_language: "en",
       });
       resetContactFlow();
@@ -184,58 +196,54 @@ export function App() {
   }
 
   async function send() {
-    if (!input.trim() || !summary) return;
+    if (!input.trim() || !summary || conversation.pending || presence === "working") return;
+    const id = summary.inquiry.id;
     const text = input.trim();
     setInput("");
     setPresence("working");
     setError(null);
     try {
-      // The turn is stored server-side; the model proposes discrete candidate
-      // facts (with the quote they came from) for the user to confirm or reject.
-      const reply = await api.ask(summary.inquiry.id, text);
-      await refreshMatter(summary.inquiry.id);
-      if (!reply.is_legal_authority) {
-        setLocalNotes([
-          {
-            kind: "system",
-            text:
-              "Preparation help, not legal authority — no reviewed legal source is " +
-              "attached. A professional confirms legal conclusions.",
-          },
-        ]);
-      }
-      if (reply.candidate_facts.length > 0) {
-        setFactNotice(
-          `${reply.candidate_facts.length} possible fact(s) found. Review them on the right before anything is shared.`
-        );
-      }
+      await conversation.submit(text);
+      await refreshMatter(id, true);
+      if (selectedMatter.current === id) setLocalNotes([{
+        kind: "system",
+        text: "Your message is saved. The response is preparation help, not legal authority. " +
+          "Review any suggested facts before they are shared.",
+      }]);
     } catch (e) {
-      setError(String(e));
+      if (selectedMatter.current === id) { setInput(text); setError(String(e)); }
     } finally {
-      setPresence("idle");
+      if (selectedMatter.current === id) setPresence("idle");
     }
   }
 
   // --- Fact confirm / reject / correct --------------------------------------
   async function confirmFact(f: FactView) {
     if (!summary) return;
+    const id = summary.inquiry.id;
     try {
       await api.confirmFact(f.id);
-      setFactNotice(null);
-      await refreshMatter(summary.inquiry.id);
+      if (selectedMatter.current === id) {
+        setFactNotice(null);
+        resetContactFlow();
+        await refreshMatter(id, true);
+      }
     } catch (e) {
-      setError(String(e));
+      if (selectedMatter.current === id) setError(String(e));
     }
   }
 
   async function rejectFact(f: FactView) {
     if (!summary) return;
+    const id = summary.inquiry.id;
     try {
       await api.rejectFact(f.id);
-      setFactNotice(null);
-      await refreshMatter(summary.inquiry.id);
+      if (selectedMatter.current === id) {
+        setFactNotice(null);
+        await refreshMatter(id, true);
+      }
     } catch (e) {
-      setError(String(e));
+      if (selectedMatter.current === id) setError(String(e));
     }
   }
 
@@ -263,21 +271,6 @@ export function App() {
       }
       setError(String(e));
       throw e;
-    }
-  }
-
-  // Step 1: set the matter jurisdiction if it is missing. The backend takes the
-  // request jurisdiction from the matter (never a client-supplied value at send
-  // time); sending is blocked until the matter has one.
-  async function setMatterJurisdiction() {
-    if (!summary || !jurisdictionInput.trim()) return;
-    setError(null);
-    try {
-      await api.setInquiryJurisdiction(summary.inquiry.id, jurisdictionInput.trim());
-      setJurisdictionInput("");
-      await refreshMatter(summary.inquiry.id);
-    } catch (e) {
-      setError(String(e));
     }
   }
 
@@ -452,7 +445,8 @@ export function App() {
         {agent && (
           <AgentPresence
             name={agent.display_name}
-            presence={presence}
+            presence={conversation.pending?.state === "running" ? "working" :
+              conversation.pending ? "waiting" : presence}
             detail="Your personal legal agent"
           />
         )}
@@ -500,6 +494,12 @@ export function App() {
         ) : (
           <>
             <MatterTimeline items={items} />
+            {needsJurisdiction && <JurisdictionConfirmation
+              key={summary.inquiry.id}
+              candidates={summary.open_questions.filter((f) => f.key === "jurisdiction")}
+              onConfirm={confirmFact}
+              onReject={rejectFact}
+            />}
             {preview ? (
               <DisclosurePreview
                 preview={preview}
@@ -557,33 +557,42 @@ export function App() {
               </div>
             ) : (
               <div className="composer">
+                {conversation.pending && <div role="status" aria-live="polite">
+                  <p>{conversation.pending.state === "paused" ? "Response paused." :
+                    conversation.pending.state === "running" ?
+                      "Your agent is preparing a response. You can leave and return to this matter." :
+                      "Your message is saved and waiting to be processed. You can leave and return."}</p>
+                  <button onClick={() => conversation.control(
+                    conversation.pending?.state === "paused" ? "resume" : "pause"
+                  ).catch((e) => setError(String(e)))}>
+                    {conversation.pending.state === "paused" ? "Resume response" : "Pause response"}
+                  </button>
+                  <button onClick={() => conversation.control("cancel").catch((e) => setError(String(e)))}>
+                    Cancel response
+                  </button>
+                </div>}
+                {conversation.requests[0]?.state === "failed" && <p role="status">
+                  The response could not be completed. Your message is saved; you can send a new message.
+                </p>}
+                {conversation.error && <div role="alert">
+                  <p>Response status could not be refreshed.</p>
+                  <button onClick={conversation.refresh}>Check again</button>
+                </div>}
                 <input
                   value={input}
+                  disabled={Boolean(conversation.pending) || presence === "working"}
                   placeholder="Tell your agent what happened…"
                   onChange={(e) => setInput(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && send()}
                 />
-                <button className="primary" onClick={send}>
+                <button className="primary" onClick={send}
+                  disabled={Boolean(conversation.pending) || presence === "working" || !input.trim()}>
                   Send
                 </button>
                 {needsJurisdiction ? (
-                  <div className="jurisdiction-gate">
-                    <span className="muted">
-                      Set the matter jurisdiction to contact a professional:
-                    </span>
-                    <input
-                      value={jurisdictionInput}
-                      placeholder="e.g. lagos"
-                      onChange={(e) => setJurisdictionInput(e.target.value)}
-                    />
-                    <button
-                      className="secondary"
-                      onClick={setMatterJurisdiction}
-                      disabled={!jurisdictionInput.trim()}
-                    >
-                      Set jurisdiction
-                    </button>
-                  </div>
+                  <p className="muted">
+                    Confirm jurisdiction in the conversation before contacting professional agents.
+                  </p>
                 ) : (
                   <button className="secondary" onClick={openRecipientPicker}>
                     Contact professional agents

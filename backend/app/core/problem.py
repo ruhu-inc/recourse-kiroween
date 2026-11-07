@@ -9,6 +9,8 @@ import uuid
 
 from fastapi import HTTPException
 
+from app.core.telemetry import correlation_id as request_correlation_id
+
 
 class Problem(HTTPException):
     def __init__(
@@ -22,7 +24,7 @@ class Problem(HTTPException):
     ) -> None:
         self.code = code
         self.retryable = retryable
-        self.correlation_id = correlation_id or uuid.uuid4().hex
+        self.correlation_id = correlation_id or request_correlation_id.get() or uuid.uuid4().hex
         super().__init__(
             status_code=status_code,
             detail={

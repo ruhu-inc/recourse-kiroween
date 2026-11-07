@@ -40,7 +40,7 @@ Read documents 01–08 and all steering files as well; the table resolves the sp
 Documents 09–11, the JSON plan and the sync script were present in the inspected local 0.6.1 package. Its design already named `legal-assessment-2` and `europe-west1`. We cannot establish which copy the other review inspected. Use this versioned package to resolve that discrepancy; there is no scope-down decision.
 
 - **Schema:** `legal-assessment-2` is canonical. Earlier v1 is migration history only.
-- **Region:** GCP `europe-west1` (Belgium); AWS Bedrock/SES `us-east-1`. Credentialed model/region/account checks remain required; configured model names do not prove availability.
+- **Region:** GCP `europe-west1` (Belgium); AWS Bedrock/SES `eu-north-1` (Stockholm), per D37's superseding decision. Credentialed model invocation and inference-profile routing checks remain required; catalogue availability does not prove access or EU-only processing.
 - **Real app recording:** build one actual application and record its deployed workflows. No demo implementation, mock adapters, canned outputs or recording-only bypasses. Labelled sample client matters are allowed through ordinary permissions. Published agents belong to consenting verified professionals; integrations and workflow results are real.
 - **Scope:** preserve every R01–R28 requirement, all 92 P0 tasks and six deferred tasks. M2 integrates the actual durable network; M4 requires full features and live integration checks. Preserve milestone IDs: M4 → M6 supervised-pilot entry → M7 authorised category activation → M5 final recording/submission. Pilot/release work never waits for the video.
 

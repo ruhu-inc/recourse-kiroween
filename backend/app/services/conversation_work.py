@@ -1,0 +1,312 @@
+"""Durable, owner-scoped preparation conversations with fenced model accounting."""
+from __future__ import annotations
+
+import hashlib
+import json
+from dataclasses import asdict
+from typing import TYPE_CHECKING
+
+from sqlalchemy import select, text
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.agents.conversation import prepare
+from app.core.budget import ResourceBudgetUnavailable
+from app.llm.base import ChatMessage, ModelBudgetBusy, ModelProvider
+from app.llm.task_provider import TaskModelProvider
+from app.models.conversation import ConversationRequest, ConversationTurn
+from app.models.durable import DurableTask, ProcessingJob
+from app.models.identity import AgentIdentity, User
+from app.models.inquiry import Fact
+from app.services import (
+    conversation_checkpoint,
+    extraction,
+    inquiry_service,
+    model_budget,
+    private_step,
+    task_projection,
+    task_service,
+)
+from app.services.durable_step import (
+    AuthorityProof,
+    BudgetExhaustedError,
+    StaleLeaseError,
+    StepAuthorityError,
+    StepRequest,
+    commit_step,
+    hash_payload,
+    step_commit_id,
+)
+
+if TYPE_CHECKING:
+    from app.workers.processor import Claim
+
+
+class ConversationConflict(RuntimeError):
+    """A request ID was reused or another response is still active."""
+
+
+def _hash(value: object) -> str:
+    return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
+
+
+async def context(
+    session: AsyncSession, request: ConversationRequest,
+) -> tuple[str, list[ChatMessage], dict[str, str], str]:
+    matter = await inquiry_service._load_owned(
+        session, request.inquiry_id, request.owner_user_id,
+    )
+    await session.refresh(matter)
+    turn = await session.get(ConversationTurn, request.user_turn_id, populate_existing=True)
+    if (turn is None or turn.owner_user_id != request.owner_user_id
+            or turn.inquiry_id != request.inquiry_id or turn.role != "user"
+            or _hash(turn.text) != request.input_hash):
+        raise task_service.TaskPermissionError("conversation request input is no longer valid")
+    history = await inquiry_service.conversation_context(
+        session, inquiry_id=matter.id, owner_user_id=request.owner_user_id, before_seq=turn.seq,
+    )
+    facts = (await session.execute(select(
+        Fact.id, Fact.key, Fact.value, Fact.version, Fact.confirmation_state,
+        Fact.source_turn_id, Fact.source_quote,
+    ).where(Fact.inquiry_id == matter.id).order_by(Fact.id))).all()
+    # This request's own unconfirmed output is not part of its input. Confirming,
+    # rejecting or correcting it later changes the context for future work.
+    basis = [list(f) for f in facts if not (
+        f.source_turn_id == turn.id and f.confirmation_state == inquiry_service.CANDIDATE
+    )]
+    digest = _hash({
+        "matter": [matter.id, matter.revision, matter.jurisdiction, matter.topic,
+                   matter.desired_outcome, matter.conversation_language],
+        "facts": basis, "message": turn.text,
+        "history": [[m.role, m.content] for m in history],
+    })
+    confirmed = {f.key: f.value for f in facts
+                 if f.confirmation_state == inquiry_service.CONFIRMED}
+    if matter.jurisdiction:
+        confirmed["jurisdiction"] = matter.jurisdiction
+    return turn.text, history, confirmed, digest
+
+
+async def require_personal_authority(session: AsyncSession, task: DurableTask) -> None:
+    request = (await session.execute(select(ConversationRequest).where(
+        ConversationRequest.task_id == task.id,
+    ))).scalar_one_or_none()
+    if (request is None or request.owner_user_id != task.owner_user_id
+            or request.inquiry_id != task.matter_id or task.parent_task_id is not None
+            or task.recipient_agent_id is not None or task.max_messages != 0
+            or task.max_hop_depth != 0 or task.max_tokens > request.max_tokens
+            or task.max_cost_usd_nanos > request.max_cost_usd_nanos):
+        raise task_service.TaskPermissionError("no current private conversation authority")
+    if request.max_model_calls is not None and (
+        task.max_model_calls is None or task.max_model_calls > request.max_model_calls
+    ):
+        raise task_service.TaskPermissionError("private model-call allowance exceeds its request")
+    _, _, _, digest = await context(session, request)
+    if digest != request.context_hash:
+        raise task_service.TaskPermissionError("Facts or context changed; send a new message")
+
+
+async def enqueue(
+    session: AsyncSession, *, inquiry_id: str, owner_user_id: str,
+    message: str, client_request_id: str,
+) -> tuple[ConversationRequest, ProcessingJob]:
+    await inquiry_service._load_owned(session, inquiry_id, owner_user_id, lock=True)
+    existing = (await session.execute(select(ConversationRequest).where(
+        ConversationRequest.inquiry_id == inquiry_id,
+        ConversationRequest.client_request_id == client_request_id,
+    ))).scalar_one_or_none()
+    if existing is not None:
+        if existing.owner_user_id != owner_user_id:
+            raise inquiry_service.OwnershipError("conversation request not accessible")
+        if existing.input_hash != _hash(message):
+            raise ConversationConflict("request ID is already bound to a different message")
+        job = (await session.execute(select(ProcessingJob).where(
+            ProcessingJob.conversation_request_id == existing.id,
+        ))).scalar_one()
+        await session.commit()
+        return existing, job
+    active = (await session.execute(select(ProcessingJob.id).join(
+        ConversationRequest, ConversationRequest.id == ProcessingJob.conversation_request_id,
+    ).where(ConversationRequest.inquiry_id == inquiry_id,
+            ProcessingJob.state.in_(("queued", "running", "paused"))).limit(1))).first()
+    if active:
+        raise ConversationConflict("Wait for or cancel the pending response before another message")
+    # Same first-access owner lock as /my-agent, including a simultaneous tab.
+    await session.execute(select(User.id).where(User.id == owner_user_id).with_for_update())
+    await session.execute(insert(AgentIdentity).values(
+        agent_type="personal", owner_user_id=owner_user_id, display_name="Personal agent",
+    ).on_conflict_do_nothing(index_elements=[AgentIdentity.owner_user_id], index_where=text(
+        "agent_type = 'personal' AND owner_user_id IS NOT NULL",
+    )))
+    agent = (await session.execute(select(AgentIdentity).where(
+        AgentIdentity.owner_user_id == owner_user_id, AgentIdentity.agent_type == "personal",
+    ))).scalar_one()
+    task = await task_service.create(
+        session, owner_user_id=owner_user_id, agent_id=agent.id, matter_id=inquiry_id,
+        goal="Prepare a private response to the user's inquiry message", max_messages=0,
+    )
+    turn = await inquiry_service.add_turn(
+        session, inquiry_id=inquiry_id, owner_user_id=owner_user_id,
+        role="user", text=message, commit=False,
+    )
+    request = ConversationRequest(
+        inquiry_id=inquiry_id, owner_user_id=owner_user_id, task_id=task.id, user_turn_id=turn.id,
+        client_request_id=client_request_id, input_hash=_hash(message), context_hash="",
+        max_tokens=task.max_tokens, max_cost_usd_nanos=task.max_cost_usd_nanos,
+        max_model_calls=task.max_model_calls,
+    )
+    _, _, _, request.context_hash = await context(session, request)
+    session.add(request)
+    await session.flush()
+    job = ProcessingJob(kind="personal_conversation", conversation_request_id=request.id)
+    session.add(job)
+    await session.commit()
+    return request, job
+
+
+async def process(
+    session: AsyncSession, provider: ModelProvider, claim: Claim,
+) -> dict[str, str | None]:
+    from app.workers import processor
+
+    job = await session.get(ProcessingJob, claim.job_id, populate_existing=True)
+    request = (await session.get(ConversationRequest, job.conversation_request_id)
+               if job and job.conversation_request_id else None)
+    if request is None:
+        raise processor.StaleJobLeaseError("conversation request is not accessible")
+    request_id, task_id, turn_id = request.id, request.task_id, request.user_turn_id
+    matter_id, owner_id = request.inquiry_id, request.owner_user_id
+    input_hash = request.context_hash
+    task_token = job.task_fencing_token if job else None
+    task_revision = job.task_state_revision if job else None
+    if task_token is None or task_revision is None:
+        raise processor.StaleJobLeaseError("private worker has no proven task lease")
+    try:
+        await task_service.validate_task(session, task_id, permissions=True)
+        narrative, history, confirmed, _ = await context(session, request)
+        continuation = await conversation_checkpoint.load(session, request)
+        # No application output or matter lock is held over an external call.
+        await session.rollback()
+        execution = TaskModelProvider(
+            provider, sessions=async_sessionmaker(session.bind, expire_on_commit=False),
+            task_id=task_id, job_id=claim.job_id, lease_token=claim.lease_token,
+            next_call_sequence=continuation.next_call_sequence if continuation else 0,
+        )
+
+        async def checkpoint(facts: extraction.ExtractedFacts) -> None:
+            nonlocal task_revision
+            assert task_revision is not None
+            proposals = conversation_checkpoint.candidates(facts, narrative)
+            sequence = execution.next_call_sequence
+            step_id = "conversation.extract:" + request_id
+            identity = step_commit_id(task_id, step_id)
+            digest = hash_payload(conversation_checkpoint.result_payload(
+                request_id, hash_payload(proposals.model_dump()), sequence,
+            ))
+
+            async def authorize() -> AuthorityProof:
+                current = await session.get(ConversationRequest, request_id, populate_existing=True)
+                assert current is not None
+                return await conversation_checkpoint.authorize(
+                    session, request=current, job_id=claim.job_id,
+                    extracted=proposals, sequence=sequence,
+                )
+
+            async def apply() -> dict[str, object]:
+                assert task_revision is not None
+                return await conversation_checkpoint.stage(
+                    session, request_id=request_id, commit_id=identity, job_id=claim.job_id,
+                    extracted=proposals, sequence=sequence, revision=task_revision + 1,
+                )
+
+            await commit_step(session, StepRequest(
+                task_id=task_id, step_id=step_id, fencing_token=task_token,
+                expected_state_revision=task_revision, input_hash=input_hash, next_state="running",
+                job_id=claim.job_id, job_lease_token=claim.lease_token, result_hash=digest,
+            ), authorize=authorize, apply=apply)
+            task_revision += 1
+            await task_projection.recover_job(session, claim.job_id)
+
+        extracted, reply = await prepare(
+            execution, narrative=narrative, history=history, confirmed_facts=confirmed,
+            extracted=continuation.extracted if continuation else None, checkpoint=checkpoint,
+        )
+        proposals = conversation_checkpoint.candidates(extracted, narrative)
+        candidates = [inquiry_service.FactInput(
+            key=fact.key, value=fact.value, origin=inquiry_service.EXTRACTED,
+            source_turn_id=turn_id, source_quote=fact.quote,
+            controlled_key=extraction.is_controlled(fact.key),
+        ) for fact in proposals.facts]
+        digest = hash_payload({
+            "schema": "private-preparation-result-v1", "text": reply.text, "model": reply.model,
+            "candidates": [asdict(f) for f in candidates], "is_legal_authority": False,
+        })
+        step_id = "conversation.result:" + request_id
+        commit_id = step_commit_id(task_id, step_id)
+
+        async def authorize() -> AuthorityProof:
+            current = await session.get(ConversationRequest, request_id, populate_existing=True)
+            assert current is not None
+            saved = await conversation_checkpoint.load(session, current)
+            if (saved is None or hash_payload(saved.extracted.model_dump()) != hash_payload(
+                    proposals.model_dump())):
+                raise task_service.TaskPermissionError("private extraction changed before response")
+            proof = await private_step.authorize(
+                session, task_id=task_id, job_id=claim.job_id, input_hash=input_hash,
+                result_hash=digest, reply_hash=hashlib.sha256(reply.text.encode()).hexdigest(),
+                reply_model=reply.model,
+            )
+            return AuthorityProof(
+                action_type=proof.action_type, decision=proof.decision,
+                reason_codes=proof.reason_codes,
+                snapshot={**proof.snapshot, "extraction_commit_id": saved.commit_id},
+            )
+
+        async def apply() -> dict[str, object]:
+            fact_ids = []
+            for candidate in candidates:
+                fact_row = await inquiry_service.add_fact(
+                    session, inquiry_id=matter_id, owner_user_id=owner_id,
+                    fact=candidate, commit=False,
+                )
+                fact_ids.append(fact_row.id)
+            turn = await inquiry_service.add_turn(
+                session, inquiry_id=matter_id, owner_user_id=owner_id,
+                role="agent", text=reply.text,
+                data={"request_id": request_id, "model": reply.model, "is_legal_authority": False},
+                commit=False,
+            )
+            outcome: dict[str, str | None] = {
+                "outcome": "answered", "reply_turn_id": turn.id, "model": reply.model,
+                "step_commit_id": commit_id,
+            }
+            await processor.stage_completion(
+                session, claim, state="done", outcome=outcome, error=None,
+            )
+            return {"schema": "private-preparation-commit-v1", "result_hash": digest,
+                    "request_id": request_id, "fact_ids": fact_ids, "outcome": outcome}
+
+        committed = await commit_step(session, StepRequest(
+            task_id=task_id, step_id=step_id, fencing_token=task_token,
+            expected_state_revision=task_revision, input_hash=input_hash, next_state="succeeded",
+            job_id=claim.job_id, job_lease_token=claim.lease_token, result_hash=digest,
+        ), authorize=authorize, apply=apply)
+        assert committed.snapshot is not None
+        outcome = committed.snapshot["outcome"]
+        await task_projection.recover_job(session, claim.job_id)
+        return dict(outcome)
+    except task_service.TaskLimitError as exc:
+        await session.rollback()
+        await task_service.stop_for_limit(session, exc)
+        raise processor.StaleJobLeaseError(str(exc)) from exc
+    except (ResourceBudgetUnavailable, task_service.TaskPermissionError,
+            StepAuthorityError) as exc:
+        if isinstance(exc, ModelBudgetBusy) and exc.retryable:
+            raise
+        from app.services.worker_failure import record
+
+        return await record(session, claim, reason=str(exc))
+    except (task_service.TaskStateError, model_budget.ModelLeaseError, StaleLeaseError,
+            BudgetExhaustedError) as exc:
+        await session.rollback()
+        raise processor.StaleJobLeaseError(str(exc)) from exc

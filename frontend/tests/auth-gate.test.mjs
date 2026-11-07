@@ -1,22 +1,11 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import test from "node:test";
-import ts from "typescript";
 import React from "react";
 import TestRenderer from "react-test-renderer";
+import { loadSource } from "./load-source.mjs";
 
 const require = createRequire(import.meta.url);
-
-function loadSource(path, resolve = require) {
-  const source = readFileSync(new URL(path, import.meta.url), "utf8");
-  const { outputText } = ts.transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
-  });
-  const module = { exports: {} };
-  new Function("require", "module", "exports", outputText)(resolve, module, module.exports);
-  return module.exports;
-}
 
 test("initial child requests have the Clerk token, including strict mode", async () => {
   const api = loadSource("../src/lib/api.ts");
@@ -31,6 +20,7 @@ test("initial child requests have the Clerk token, including strict mode", async
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (path, options) => {
     requests.push({ path, authorization: options.headers.Authorization });
+    assert.equal(options.cache, "no-store");
     return { ok: true, json: async () => ({ agent_id: "personal-agent" }) };
   };
   function Child() {

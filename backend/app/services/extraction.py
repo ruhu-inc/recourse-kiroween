@@ -64,7 +64,10 @@ _SYSTEM = (
     + ", ".join(sorted(CONTROLLED_KEYS))
     + ". Do not invent facts, do not infer beyond what was said, and never return "
     "a single catch-all 'note'. If the message states no concrete fact, return an "
-    "empty list."
+    "empty list. Use jurisdiction only for a country, state or region the user "
+    "explicitly identifies as relevant to this matter. Residence or language "
+    "alone does not identify governing law. Jurisdiction remains a candidate "
+    "until the user confirms it."
 )
 
 

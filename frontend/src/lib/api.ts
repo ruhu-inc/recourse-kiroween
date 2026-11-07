@@ -36,6 +36,18 @@ export interface AgentReply {
   confirmed_facts: FactView[];
   candidate_facts: FactView[];
 }
+export interface ConversationRequest {
+  request_id: string;
+  client_request_id: string;
+  user_turn_id: string;
+  task_id: string;
+  job_id: string;
+  state: string;
+  task_state: string;
+  dispatch_state: string;
+  reason: string | null;
+  reply: AgentReply | null;
+}
 
 export interface MatterItem {
   id: string;
@@ -95,6 +107,7 @@ export interface ThreadView {
   messages: PeerMessage[];
 }
 export interface Profile {
+  organisation_id?: string | null;
   id: string;
   agent_id: string;
   agent_type: string;
@@ -118,6 +131,8 @@ export interface AgentConfig {
 }
 
 export interface SimulationScenario {
+  requirement_id?: string;
+  meaning?: string;
   name: string;
   expected: string;
   observed: string;
@@ -172,8 +187,12 @@ export interface MandatePreview {
   shared_facts: DisclosureFact[];
   max_messages: number;
   max_hop_depth: number;
+  max_tokens: number;
+  max_model_calls: number;
+  max_cost_usd_nanos: number;
 }
 export interface SendAccepted {
+  task_id?: string | null;
   message_id: string;
   job_id: string | null;
   state: string;
@@ -181,10 +200,11 @@ export interface SendAccepted {
 export interface JobStatus {
   job_id: string;
   state: string; // queued | running | done | failed
-  outcome: string | null; // answered | review_opened | declined | failed
+  outcome: string | null; // answered | review_opened | held_for_human | human_answered | declined | failed
   reply_message_id: string | null;
   review_opened: boolean;
   waiting_for_review: boolean;
+  human_control?: boolean;
   reply_text: string | null;
   provenance: string | null; // automated_under_policy | human_reviewed | human_authored
   responding_agent_display_name: string | null;
@@ -197,9 +217,53 @@ export interface ReviewItem {
   review_id: string;
   reviewer_agent_id: string;
   recipient_agent_id: string;
-  draft_content: string;
-  content_hash: string;
+  draft_content: string | null;
+  content_hash: string | null;
+  content_available: boolean;
+  hold_reason: string | null;
   state: string;
+}
+
+export interface NetworkingProfile { id: string; display_name: string; available: boolean }
+export interface ProfessionalConnection {
+  id: string; revision: number; state: "pending" | "accepted" | "declined" | "blocked";
+  peer_profile_id: string; peer_display_name: string;
+  direction: "incoming" | "outgoing" | "none"; blocked_by_you: boolean;
+  can_request: boolean; can_respond: boolean;
+}
+export interface ConnectionDirectoryItem {
+  id: string; display_name: string; connection: ProfessionalConnection | null; can_request: boolean;
+}
+export interface ConnectionAction {
+  operation_id: string; actor_profile_id: string; peer_profile_id: string;
+  action: "request" | "accept" | "decline" | "block"; expected_revision: number;
+  connection_id?: string;
+}
+
+export interface HumanConversation {
+  review_id: string | null;
+  thread_id: string;
+  mode: "agent" | "human";
+  revision: number;
+  controller_display_name: string | null;
+  controlled_by_you: boolean;
+  exchange_hash: string;
+  originating_message_id: string;
+  can_reply: boolean;
+  messages: Array<{
+    id: string; role: "client" | "professional"; text: string;
+    provenance: string | null; author_display_name: string | null;
+  }>;
+  before_message_id: string | null;
+}
+
+export interface HumanControlRequest {
+  operation_id: string;
+  action: "takeover" | "human_reply" | "resume";
+  expected_revision: number;
+  exchange_hash: string;
+  originating_message_id: string;
+  text: string;
 }
 
 // Token provider: a component inside ClerkProvider registers a function that
@@ -243,6 +307,7 @@ async function req<T>(
   const token = await authToken();
   const res = await fetch(path, {
     method,
+    cache: "no-store",
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${token}`,
@@ -260,6 +325,21 @@ async function req<T>(
   return res.json() as Promise<T>;
 }
 export const api = {
+  firms: () => req<{user_id: string; permissions: string[]; firms: Firm[]}>("GET", "/v1/professional/firms"),
+  createFirm: (name: string) => req<Firm>("POST", "/v1/professional/firms", {name}),
+  team: (id: string) => req<{members: TeamMember[]}>("GET", `/v1/professional/firms/${id}/members`),
+  setTeamMember: (id: string, member: TeamMember) => req<{revision: number}>("PUT",
+    `/v1/professional/firms/${id}/members/${encodeURIComponent(member.user_id)}`,
+    {permissions: member.permissions, active: member.active, expected_revision: member.revision}),
+  generateBuilder: (id: string, body: {expected_revision: number; operation_id: string; message: string; max_tokens: number; max_model_calls: number; max_cost_usd_nanos: number}) =>
+    req<{generation_id:string;job_id:string;task_id:string;state:string}>("POST", `/v1/professional/profiles/${id}/builder/generations`, body),
+  cancelBuilderGeneration: (id:string, generationId:string) => req<{state:string}>("POST",
+    `/v1/professional/profiles/${id}/builder/generations/${generationId}/cancel`),
+  builderGeneration: (id:string, generationId:string) => req<{state:string;reason:string|null;task_state:string}>("GET",
+    `/v1/professional/profiles/${id}/builder/generations/${generationId}`),
+  builder: (id: string) => req<BuilderView>("GET", `/v1/professional/profiles/${id}/builder`),
+  builderAction: (id: string, body: BuilderAction) => req<BuilderView>("POST",
+    `/v1/professional/profiles/${id}/builder`, body),
   coverage: () => req<Coverage>("GET", "/v1/coverage"),
   myAgent: () => req<MyAgent>("GET", "/v1/my-agent"),
   createInquiry: (body: Partial<Inquiry>) => req<Inquiry>("POST", "/v1/inquiries", body),
@@ -284,8 +364,16 @@ export const api = {
     ),
   setInquiryJurisdiction: (id: string, jurisdiction: string) =>
     req<Inquiry>("PATCH", `/v1/inquiries/${id}`, { jurisdiction }),
-  ask: (id: string, message: string) =>
-    req<AgentReply>("POST", `/v1/inquiries/${id}/messages`, { message }),
+  ask: (id: string, message: string, clientRequestId: string) =>
+    req<ConversationRequest>("POST", `/v1/inquiries/${id}/messages`, {
+      message, client_request_id: clientRequestId,
+    }),
+  conversationRequests: (id: string) =>
+    req<ConversationRequest[]>("GET", `/v1/inquiries/${id}/requests`),
+  conversationRequest: (id: string, requestId: string) =>
+    req<ConversationRequest>("GET", `/v1/inquiries/${id}/requests/${requestId}`),
+  controlTask: (taskId: string, action: "pause" | "resume" | "cancel") =>
+    req<unknown>("POST", `/v1/agent-tasks/${taskId}/${action}`),
   previewMandate: (body: {
     grantee_agent_id: string;
     matter_id: string;
@@ -338,6 +426,7 @@ export const api = {
   thread: (threadId: string) =>
     req<ThreadView>("GET", `/v1/agent-network/threads/${threadId}`),
   createProfile: (body: {
+    organisation_id?: string;
     display_name: string;
     jurisdictions: string[];
     practice_areas: string[];
@@ -366,6 +455,22 @@ export const api = {
     req<AgentConfig>("POST", `/v1/agents/configs/${configId}/publish`),
   reviewInbox: () =>
     req<{ reviews: ReviewItem[] }>("GET", "/v1/reviews/inbox"),
+  networkingProfiles: () => req<NetworkingProfile[]>("GET", "/v1/connections/profiles"),
+  connections: (profileId: string, before?: string) => req<{
+    connections: ProfessionalConnection[]; before: string | null;
+  }>("GET", `/v1/connections?profile_id=${encodeURIComponent(profileId)}` +
+    (before ? `&before=${encodeURIComponent(before)}` : "")),
+  connectionDirectory: (profileId: string, query: string, after?: string) => req<{
+    profiles: ConnectionDirectoryItem[]; after: string | null;
+  }>("GET", `/v1/connections/discover?profile_id=${encodeURIComponent(profileId)}&q=${encodeURIComponent(query)}` +
+    (after ? `&after=${encodeURIComponent(after)}` : "")),
+  connectionAction: (command: ConnectionAction) => {
+    const { connection_id, peer_profile_id, ...body } = command;
+    return req<{ command_id: string; committed_revision: number; replayed: boolean;
+      connection: ProfessionalConnection }>("POST", connection_id
+      ? `/v1/connections/${connection_id}/respond` : "/v1/connections",
+      connection_id ? body : { ...body, peer_profile_id });
+  },
   approveReview: (reviewId: string, approvedContent: string) =>
     req<{ review_id: string; state: string; sent_message_id: string | null }>(
       "POST",
@@ -374,6 +479,22 @@ export const api = {
     ),
   rejectReview: (reviewId: string) =>
     req<{ review_id: string; state: string }>("POST", `/v1/reviews/${reviewId}/reject`),
+  humanConversations: () => req<{ conversations: Array<{ review_id: string | null; thread_id: string }> }>(
+    "GET", "/v1/human-conversations"),
+  professionalConversations: () => req<{ conversations: Array<{ thread_id: string }> }>(
+    "GET", "/v1/professional-conversations"),
+  professionalConversation: (threadId: string, before?: string) => req<HumanConversation>(
+    "GET", `/v1/professional-conversations/${threadId}` +
+    (before ? `?before=${encodeURIComponent(before)}` : "")),
+  controlProfessionalConversation: (threadId: string, body: HumanControlRequest) => req<{
+    action: string; control_revision: number; sent_message_id: string | null;
+  }>("POST", `/v1/professional-conversations/${threadId}`, body),
+  humanConversation: (reviewId: string, before?: string) => req<HumanConversation>(
+    "GET", `/v1/reviews/${reviewId}/conversation` +
+    (before ? `?before=${encodeURIComponent(before)}` : "")),
+  controlConversation: (reviewId: string, body: HumanControlRequest) => req<{
+    action: string; control_revision: number; sent_message_id: string | null;
+  }>("POST", `/v1/reviews/${reviewId}/conversation`, body),
 };
 // Poll a durable job until it settles. Processing happens in the worker, not
 // in the HTTP request, so the UI waits on job state.
@@ -388,4 +509,28 @@ export async function waitForJob(
     if (Date.now() > deadline) return s;
     await new Promise((r) => setTimeout(r, intervalMs));
   }
+}
+
+export interface Firm { id: string; name: string; permissions: string[] }
+export interface TeamMember { user_id: string; permissions: string[]; active: boolean; revision: number }
+export interface BuilderView {
+  id: string; profile_id: string; revision: number; state: string;
+  values: Record<string, string>; values_hash: string;
+  candidate: { field?: string; value?: string; before?: string; proposal?: unknown };
+  advanced?: {policy?: unknown; workflow?: unknown};
+  blockers?: string[];
+  requirements?: Array<{id:string;meaning:string;source_quote:string;disposition:string;confirmed_revision:number|null}>;
+  generation?: {generation_id:string;job_id:string;state:string}|null;
+  interpretation?: string;
+  conversation: Array<{ role: string; text: string; field?: string }>;
+  missing: string[]; questions: Record<string, string>;
+  can_edit: boolean; can_publish: boolean; verified: boolean;
+  scope: { jurisdictions: string[]; topics: string[] };
+  config: { id: string; version: number; hash: string; status: string } | null;
+  coverage: SimulationScenario[]; limits: string[];
+}
+export interface BuilderAction {
+  action: "say" | "confirm" | "discard" | "simulate" | "publish" | "revise" | "withdraw_requirement";
+  operation_id: string; expected_revision: number; expected_hash?: string;
+  field?: string; text?: string; requirement_id?: string;
 }

@@ -15,12 +15,14 @@ Best practices applied (verified against current provider guidance, 2026):
 """
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any, TypeVar
 
 from pydantic import BaseModel, ValidationError
 
 from app.core.config import Settings
-from app.llm.base import ChatMessage, ModelResult, ModelRole
+from app.llm.base import ChatMessage, CompletionPlan, ModelBudgetUnavailable, ModelResult, ModelRole
+from app.llm.privacy import private_options, private_sdk
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -46,14 +48,82 @@ class LiteLLMProvider:
         self._vertex_project = settings.effective_vertex_project
         self._vertex_location = settings.vertex_location
         self._aws_region = settings.aws_region
+        self._budget_rates = settings.model_budget_rates
+
+    async def plan_completion(
+        self, messages: list[ChatMessage], *, role: ModelRole, max_tokens: int,
+    ) -> CompletionPlan:
+        # Use the provider counter directly: acount_tokens silently falls back
+        # to estimates and cannot pass this deployment's routing parameters.
+        model = self._model_for(role)
+        rate = self._budget_rates.get(model)
+        if rate is None or rate.valid_until <= datetime.now(UTC):
+            raise ModelBudgetUnavailable("current model budget rates are not configured")
+        provider, model_id = model.split("/", 1)
+        if provider not in ("vertex_ai", "bedrock"):
+            raise ModelBudgetUnavailable("provider token counting is not configured for this route")
+        location = self._vertex_location if provider == "vertex_ai" else self._aws_region
+        if rate.location != location:
+            raise ModelBudgetUnavailable("model budget rates do not match the configured region")
+        private_sdk()
+        from litellm.types.utils import LlmProviders
+        from litellm.utils import ProviderConfigManager
+
+        info = ProviderConfigManager.get_provider_model_info(
+            model=model, provider=LlmProviders(provider),
+        )
+        counter = info.get_token_counter() if info is not None else None
+        if counter is None or not counter.should_use_token_counting_api(provider):
+            raise ModelBudgetUnavailable("provider token counting is unavailable")
+        count_messages = [{"role": m.role, "content": m.content} for m in messages]
+        count_options: dict[str, Any] = {"messages_format": "openai"}
+        if provider == "bedrock":
+            # The Bedrock counter expects system blocks separately, even when
+            # messages_format is openai. Match the leading system blocks that
+            # LiteLLM hoists when preparing the inference request.
+            leading = next((i for i, m in enumerate(messages) if m.role != "system"),
+                           len(messages))
+            if any(m.role == "system" for m in messages[leading:]):
+                raise ModelBudgetUnavailable("mid-conversation system counting is unsupported")
+            count_options = {"messages_format": "anthropic"}
+            system = [{"type": "text", "text": m.content}
+                      for m in messages[:leading] if m.content]
+            if system:
+                count_options["system"] = system
+            count_messages = count_messages[leading:]
+        count = await counter.count_tokens(
+            model_to_use=model_id,
+            messages=count_messages,
+            contents=None, request_model=model,
+            deployment={"litellm_params": {"model": model, **self._routing_kwargs(model)}},
+            **count_options,
+        )
+        allowed_sources = {"gemini"} if provider == "vertex_ai" else {
+            "bedrock_api", "bedrock_mantle_api",
+        }
+        if (count is None or count.error or count.tokenizer_type not in allowed_sources
+                or count.model_used != model_id or count.total_tokens <= 0
+                or count.count_source not in (None, "provider")):
+            raise ModelBudgetUnavailable("an exact provider token count is unavailable")
+        return CompletionPlan(
+            model=model, location=location, input_tokens=count.total_tokens,
+            max_output_tokens=max_tokens,
+            count_source=count.tokenizer_type,
+            input_rate_usd_nanos=rate.input_usd_nanos_per_token,
+            output_rate_usd_nanos=rate.output_usd_nanos_per_token,
+            rate_source=rate.source, rate_expires_at=rate.valid_until,
+        )
 
     def _model_for(self, role: ModelRole) -> str:
         return self._models[role]
 
+    def model_for(self, role: ModelRole) -> str:
+        return self._model_for(role)
+
     def _routing_kwargs(self, model: str) -> dict[str, Any]:
-        """Pin the provider region/project from config (D24): Vertex AI in
-        europe-west1, Bedrock in us-east-1. Without this LiteLLM falls back to
-        its own default location."""
+        """Pin provider routing to config, including the local Gemini EU route.
+        Deployment checks retain europe-west1 for Vertex and eu-north-1 for
+        Bedrock. Without explicit routing LiteLLM uses its own defaults."""
         if model.startswith("vertex_ai/"):
             kwargs = {"vertex_location": self._vertex_location}
             if self._vertex_project:
@@ -64,7 +134,7 @@ class LiteLLMProvider:
         return {}
 
     def _base_kwargs(self, model: str, temperature: float) -> dict[str, Any]:
-        kwargs: dict[str, Any] = self._routing_kwargs(model)
+        kwargs: dict[str, Any] = {**self._routing_kwargs(model), **private_options()}
         # Only send sampling params to models that still honour them.
         if _sends_sampling(model):
             kwargs["temperature"] = temperature
@@ -78,7 +148,7 @@ class LiteLLMProvider:
         temperature: float = 0.2,
         max_tokens: int | None = None,
     ) -> ModelResult:
-        import litellm
+        litellm = private_sdk()
 
         model = self._model_for(role)
         kwargs = self._base_kwargs(model, temperature)
@@ -87,6 +157,7 @@ class LiteLLMProvider:
         resp = await litellm.acompletion(
             model=model,
             messages=[{"role": m.role, "content": m.content} for m in messages],
+            num_retries=0,
             **kwargs,
         )
         choice = resp["choices"][0]["message"]["content"]
@@ -94,9 +165,11 @@ class LiteLLMProvider:
         return ModelResult(
             text=choice or "",
             model=model,
-            input_tokens=usage.get("prompt_tokens", 0),
-            output_tokens=usage.get("completion_tokens", 0),
+            input_tokens=usage.get("prompt_tokens"),
+            output_tokens=usage.get("completion_tokens"),
             raw=dict(resp),
+            usage_source="provider_response" if usage else None,
+            finish_reason=resp["choices"][0].get("finish_reason"),
         )
 
     async def complete_structured(
@@ -107,14 +180,13 @@ class LiteLLMProvider:
         role: ModelRole = ModelRole.PRIMARY,
         temperature: float = 0.0,
     ) -> T:
-        import litellm
-
         model = self._model_for(role)
         kwargs = self._base_kwargs(model, temperature)
         provider_messages = [{"role": m.role, "content": m.content} for m in messages]
 
         last_error: ValidationError | None = None
         for attempt in range(_STRUCTURED_RETRY_LIMIT + 1):
+            litellm = private_sdk()
             resp = await litellm.acompletion(
                 model=model,
                 messages=provider_messages,

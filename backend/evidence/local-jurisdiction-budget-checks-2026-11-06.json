@@ -1,0 +1,71 @@
+{
+  "reviewed_on": "2026-11-06",
+  "scope": "Local budget configuration and explicit conversational jurisdiction confirmation",
+  "checks": {
+    "jurisdiction_fact_api_and_conversation_regressions": 34,
+    "provider_privacy_budget_consent_and_recovery_regressions": 89,
+    "frontend_tests": 23,
+    "frontend_production_build": "passed",
+    "ruff": "passed",
+    "strict_mypy": {
+      "result": "passed",
+      "source_files": 128
+    },
+    "specification_package": "passed",
+    "protected_kiro_and_disclosure_files_unchanged": 11,
+    "local_rate_configuration": "unexpired and region-matched",
+    "provider_system_block_and_jurisdiction_regressions_after_fix": 66
+  },
+  "live_checks": {
+    "vertex_api_enabled_in_selected_project": true,
+    "vertex_adc": "refreshed by owner; selected-project resource access returned 403; regional count returned 404",
+    "bedrock_eu_profiles": "available",
+    "haiku_5_5_mantle_count_stockholm": "404 model not found",
+    "haiku_4_5_runtime_count_stockholm": {
+      "input_tokens": 28,
+      "input": "synthetic compatibility sentence; no private matter data"
+    },
+    "google_genai_dependency": "missing dependency found in real count path; installed and declared google-genai>=3.0,<4.0",
+    "aws_credit_eligibility": {
+      "source": "AWS Billing console Credits and Billing preferences, inspected 2026-11-06",
+      "active_grants_reviewed": 2,
+      "applicable_products": [
+        "Amazon Bedrock",
+        "Amazon Bedrock Service",
+        "AmazonBedrockFoundationModels"
+      ],
+      "coverage_verified": true,
+      "sharing_verified": true,
+      "selected_development_account_sharing": "Activated",
+      "billing_preferences_changed": false,
+      "invoice_credit_application_verified": false
+    },
+    "local_model_roles": "bedrock/eu.anthropic.claude-haiku-4-5-20251001-v1:0",
+    "bedrock_system_block_count": {
+      "result": "passed",
+      "synthetic_extraction_input_tokens": 449,
+      "source": "bedrock_api",
+      "system_and_schema_preserved": true
+    },
+    "bedrock_generation": {
+      "result": "blocked",
+      "error": "ThrottlingException: Too many tokens per day, please wait before trying again.",
+      "synthetic_output_cap": 16,
+      "applied_haiku_4_5_cross_region_requests_per_minute": 0,
+      "applied_haiku_4_5_cross_region_tokens_per_minute": 0,
+      "applied_sonnet_4_6_cross_region_requests_per_minute": 0,
+      "applied_sonnet_4_6_cross_region_tokens_per_minute": 0,
+      "applied_haiku_5_5_cross_region_tokens_per_minute": 0,
+      "quota_changes_requested": false,
+      "synthetic_conversation": "paused through app UI"
+    }
+  },
+  "remaining": [
+    "AWS model inference quota must permit the selected European route",
+    "Real model-backed jurisdiction dialogue, confirmation and reload test after quota is available"
+  ],
+  "full_suite_rerun": false,
+  "live_dialogue_verified": false,
+  "deployment_performed": false,
+  "legal_release_activated": false
+}

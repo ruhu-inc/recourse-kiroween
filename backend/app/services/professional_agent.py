@@ -20,18 +20,23 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass
+from datetime import UTC
 from typing import Any
 
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import get_settings
-from app.llm.base import ChatMessage, ModelProvider, ModelRole
+from app.llm.base import ChatMessage, ModelProvider, ModelResult, ModelRole
 from app.models.identity import AgentIdentity
+from app.models.inquiry import Inquiry
 from app.models.network import AgentMessage, HumanReview, NetworkThread
-from app.models.professional import AgentConfiguration
+from app.models.professional import AgentConfiguration, LawyerProfile, Verification
 from app.services import inbox as inbox_svc
 from app.services import professional_service as prof_svc
 from app.services import release_gate as gate
+from app.services import task_service
+from app.services.durable_step import hash_payload
 
 
 class NoPublishedConfigError(RuntimeError):
@@ -42,8 +47,21 @@ class NoPublishedConfigError(RuntimeError):
 class ProfessionalReply:
     message_id: str | None          # set when a reply was sent (automatic)
     review_id: str | None           # set when a review gate was opened
-    outcome: str                    # answered | review_opened | declined
+    outcome: str                    # answered | review_opened | declined | held_for_human
     provenance: str | None          # automated_under_policy when answered
+
+
+@dataclass(frozen=True)
+class PreparedReply:
+    configuration_id: str
+    configuration_hash: str
+    input_hash: str
+    draft: str | None
+    model: str | None
+    decision: gate.GateDecision
+    jurisdiction: str | None = None
+    category: str | None = None
+    human_control_revision: int | None = None
 
 
 _SYSTEM = (
@@ -99,22 +117,12 @@ def _request_body(inbound: AgentMessage) -> dict[str, Any]:
     return body
 
 
-async def handle_request(
-    session: AsyncSession,
-    provider: ModelProvider,
-    *,
-    inbound: AgentMessage,
-    jurisdiction: str | None,
-    category: str | None = None,
-) -> ProfessionalReply:
-    """Handle one inbound request under the recipient's PUBLISHED configuration.
-
-    Does NOT commit: the caller (the durable worker) commits the outputs together
-    with its fenced job completion. Everything produced is bound to `inbound`: an
-    automatic reply is sent in_reply_to it, in the same thread; a review gate
-    records the exact thread, originating message, its payload hash and the
-    configuration version.
-    """
+async def prepare_request(
+    session: AsyncSession, provider: ModelProvider, *, inbound: AgentMessage,
+    jurisdiction: str | None, category: str | None = None,
+    require_human_control: bool = False,
+) -> PreparedReply:
+    """Prepare buffered text without staging messages, reviews or task state."""
     recipient = await session.get(AgentIdentity, inbound.recipient_agent_id)
     if recipient is None or recipient.agent_type not in ("lawyer", "firm"):
         raise NoPublishedConfigError("recipient is not a professional agent")
@@ -126,53 +134,186 @@ async def handle_request(
     thread = await session.get(NetworkThread, inbound.thread_id)
     if thread is None or thread.recipient_agent_id != recipient.id:
         raise NoPublishedConfigError("thread does not belong to this agent")
+    from app.services import thread_control
 
-    question = _question_from(inbound)
-    body = _request_body(inbound)
-    facts = body.get("facts")
-    facts = facts if isinstance(facts, dict) else {}
-    request_text = question
-    if facts:
-        request_text += "\n\nShared facts (user assertions, not legal authority):\n" + json.dumps(
-            facts, sort_keys=True
-        )
-    settings = get_settings()
-
-    # A prohibited action is refused up front, before any draft is generated.
-    mode = gate.resolve_mode(config, inbound.message_type)
+    config_hash = prof_svc.compute_content_hash(config)
+    input_hash = (
+        ""
+        if config.policy_revision
+        else await preparation_hash(session, inbound, config, jurisdiction, category)
+    )
+    control = await thread_control.state(session, thread.id)
+    if control is not None and control.mode == "human":
+        return PreparedReply(config.id, config_hash, input_hash, None, None,
+                             gate.GateDecision(gate.ROUTE_TO_REVIEW, gate.HUMAN_REQUIRED,
+                                               ("human_control",)),
+                             jurisdiction, category, control.revision)
+    if require_human_control:
+        raise thread_control.ControlConflict("human control changed before the request was held")
+    await thread_control.require_agent(session, thread.id)
+    effective = config
+    if config.policy_revision:
+        from app.services import delegation_runtime
+        # Persist only the original authority ceiling in its own transaction.
+        # No task/profile/allowance lock crosses a provider call.
+        async with async_sessionmaker(session.bind, expire_on_commit=False)() as policy_session:
+            current_origin = await policy_session.get(AgentMessage, inbound.id)
+            current_config = await policy_session.get(AgentConfiguration, config.id)
+            assert current_origin is not None and current_config is not None
+            effective, _ = await delegation_runtime.effective_config(
+                policy_session, current_origin, current_config, create=True,
+            )
+            await policy_session.commit()
+    if config.policy_revision:
+        input_hash = await preparation_hash(session, inbound, config, jurisdiction, category)
+    mode = gate.resolve_mode(effective, inbound.message_type)
     if mode == gate.PROHIBITED:
-        return ProfessionalReply(None, None, "declined", None)
+        return PreparedReply(config.id, config_hash, input_hash, None, None,
+                             gate.GateDecision(gate.DECLINE, mode, ("prohibited",)),
+                             jurisdiction, category)
+    handoff = "" if config.policy_revision else await thread_control.handoff(session, thread.id)
+    question = _request_text(inbound) + handoff
+    if config.policy_revision:
+        question += "\nAuthorised structured facts: " + json.dumps(
+            json.loads(inbound.payload).get("facts", {}), sort_keys=True,
+        )
+    result = await _generate_scoped_reply(provider, effective, question)
+    decision = evaluate(effective, inbound, result.text, jurisdiction, category)
+    return PreparedReply(config.id, config_hash, input_hash, result.text, result.model, decision,
+                         jurisdiction, category)
 
-    # Generate the candidate draft (buffered; never streamed as advice).
-    draft = await _generate_scoped_reply(provider, config, request_text)
 
-    # The practice area/category used for scoping is the SERVER-resolved value
-    # (from the matter), never a client-supplied body hint. When no server
-    # category was resolved the gate fails closed on a category-scoped config.
-    practice_area = category if (category and category.strip()) else None
+def _request_text(inbound: AgentMessage) -> str:
+    request_text = _question_from(inbound)
+    facts = _request_body(inbound).get("facts")
+    if isinstance(facts, dict) and facts:
+        request_text += "\n\nShared facts (user assertions, not legal authority):\n" + json.dumps(
+            facts, sort_keys=True,
+        )
+    return request_text
+
+
+async def preparation_hash(
+    session: AsyncSession, inbound: AgentMessage, config: AgentConfiguration,
+    jurisdiction: str | None, category: str | None,
+) -> str:
+    thread = await session.get(NetworkThread, inbound.thread_id, populate_existing=True)
+    matter = (await session.get(Inquiry, thread.matter_id, populate_existing=True)
+              if thread and thread.matter_id else None)
+    from app.services.thread_control import preparation_context
+
+    return hash_payload({
+        "message": [inbound.id, inbound.payload_hash, inbound.sender_agent_id,
+                    inbound.recipient_agent_id, inbound.task_id, inbound.mandate_id],
+        "thread": [thread.id, thread.initiator_agent_id, thread.recipient_agent_id,
+                   thread.matter_id] if thread else None,
+        "matter": ([matter.id, matter.revision, matter.jurisdiction, matter.topic]
+                   if matter else None),
+        "configuration": [config.id, prof_svc.compute_content_hash(config)],
+        "jurisdiction": jurisdiction, "category": category,
+        "conversation_control": await preparation_context(session, thread.id) if thread else None,
+        **({"delegation": await delegation_binding(session, inbound, config)}
+           if config.policy_revision else {}),
+    })
+
+
+def evaluate(
+    config: AgentConfiguration, inbound: AgentMessage, draft: str,
+    jurisdiction: str | None, category: str | None,
+) -> gate.GateDecision:
     ctx = gate.ReleaseContext(
-        request_type=inbound.message_type,
-        jurisdiction=jurisdiction,
-        practice_area=practice_area,
-        request_text=request_text,
-        draft_text=draft,
-        cited_ids=gate.extract_cited_ids(draft),
-        available_ids=_available_ids(config),
+        request_type=inbound.message_type, jurisdiction=jurisdiction,
+        practice_area=category if category and category.strip() else None,
+        request_text=_request_text(inbound), draft_text=draft,
+        cited_ids=gate.extract_cited_ids(draft), available_ids=_available_ids(config),
     )
-    decision = gate.evaluate(
-        config, ctx,
-        autonomous_release_enabled=settings.autonomous_release_enabled,
-    )
+    return gate.evaluate(config, ctx,
+                         autonomous_release_enabled=get_settings().autonomous_release_enabled)
 
+
+async def validate_prepared(
+    session: AsyncSession, inbound: AgentMessage, prepared: PreparedReply,
+    jurisdiction: str | None, category: str | None,
+    *, allow_human_control: bool = False,
+) -> AgentConfiguration:
+    """Lock current professional authority; do not trust generation-time grants."""
+    await session.execute(select(NetworkThread).where(
+        NetworkThread.id == inbound.thread_id,
+    ).with_for_update().execution_options(populate_existing=True))
+    from app.services import thread_control
+
+    if prepared.human_control_revision is not None:
+        control = await thread_control.state(session, inbound.thread_id)
+        if (control is None or control.mode != "human"
+                or control.revision != prepared.human_control_revision
+                or prepared.draft is not None or prepared.model is not None):
+            raise task_service.TaskPermissionError("human conversation control changed")
+    elif not allow_human_control:
+        await thread_control.require_agent(session, inbound.thread_id)
+    config = await session.get(AgentConfiguration, prepared.configuration_id)
+    if config is None:
+        raise task_service.TaskPermissionError("prepared configuration no longer exists")
+    profile = (await session.execute(select(LawyerProfile).where(
+        LawyerProfile.id == config.profile_id,
+    ).with_for_update().execution_options(populate_existing=True))).scalar_one_or_none()
+    config = (await session.execute(select(AgentConfiguration).where(
+        AgentConfiguration.id == prepared.configuration_id,
+    ).with_for_update().execution_options(populate_existing=True))).scalar_one()
+    verifications = list((await session.execute(select(Verification).where(
+        Verification.profile_id == config.profile_id,
+    ).order_by(Verification.id).with_for_update().execution_options(
+        populate_existing=True,
+    ))).scalars())
+    today = (await task_service.database_time(session)).astimezone(UTC).date()
+    recipient = (await session.execute(select(AgentIdentity).where(
+        AgentIdentity.id == inbound.recipient_agent_id,
+    ).with_for_update(read=True).execution_options(populate_existing=True))).scalar_one_or_none()
+    if (profile is None or profile.agent_id != inbound.recipient_agent_id
+            or recipient is None or recipient.status != "active"
+            or recipient.agent_type not in ("lawyer", "firm")
+            or config.agent_id != recipient.id or config.status != prof_svc.PUBLISHED
+            or config.content_hash != prepared.configuration_hash
+            or prof_svc.compute_content_hash(config) != prepared.configuration_hash
+            or not any(prof_svc.verification_current(v, today)
+                       for v in verifications)):
+        raise task_service.TaskPermissionError("professional configuration or verification changed")
+    actual_payload_hash = hashlib.sha256(
+        f"{inbound.message_type}\n{inbound.purpose}\n{inbound.payload}".encode(),
+    ).hexdigest()
+    if (actual_payload_hash != inbound.payload_hash
+            or await preparation_hash(session, inbound, config, jurisdiction, category)
+            != prepared.input_hash):
+        raise task_service.TaskPermissionError("professional request context changed")
+    decision = (
+        gate.GateDecision(gate.ROUTE_TO_REVIEW, gate.HUMAN_REQUIRED, ("human_control",))
+        if prepared.human_control_revision is not None
+        else gate.GateDecision(gate.DECLINE, gate.PROHIBITED, ("prohibited",))
+        if gate.resolve_mode(config, inbound.message_type) == gate.PROHIBITED
+        else await evaluate_current(
+            session, config, inbound, prepared.draft or "", jurisdiction, category
+        )
+    )
+    if decision != prepared.decision:
+        raise task_service.TaskPermissionError("professional result permission changed")
+    return config
+
+
+async def apply_prepared(
+    session: AsyncSession, *, inbound: AgentMessage, prepared: PreparedReply,
+) -> ProfessionalReply:
+    """Stage validated output inside the caller's guarded application transaction."""
+    decision, draft = prepared.decision, prepared.draft
+    if prepared.human_control_revision is not None:
+        return ProfessionalReply(None, None, "held_for_human", None)
     if decision.decision == gate.DECLINE:
         return ProfessionalReply(None, None, "declined", None)
-
+    assert draft is not None
     if decision.decision == gate.RELEASE_AUTOMATIC:
         msg, _ = await inbox_svc.stage_message(
-            session, authenticated_agent_id=recipient.id,
+            session, authenticated_agent_id=inbound.recipient_agent_id,
             msg=inbox_svc.OutboundMessage(
-                thread_id=thread.id, client_message_id=f"reply_{inbound.id}",
-                recipient_agent_id=thread.initiator_agent_id,
+                thread_id=inbound.thread_id, client_message_id=f"reply_{inbound.id}",
+                recipient_agent_id=inbound.sender_agent_id,
                 message_type="result", purpose="service information",
                 payload=json.dumps({"text": draft}), in_reply_to=inbound.id,
             ),
@@ -180,19 +321,45 @@ async def handle_request(
         msg.provenance = "automated_under_policy"
         await session.flush()
         return ProfessionalReply(msg.id, None, "answered", "automated_under_policy")
+    if prepared.configuration_id:
+        config = await session.get(AgentConfiguration, prepared.configuration_id)
+        if config is not None and config.policy_revision:
+            from app.services.delegation_runtime import budget_check
 
-    # route_to_review: open an exact-content review gate bound to this request.
+            await budget_check(session, inbound, config, review=True)
     review = HumanReview(
-        task_id=inbound.task_id, reviewer_agent_id=recipient.id,
-        thread_id=thread.id, originating_message_id=inbound.id,
-        originating_payload_hash=inbound.payload_hash, configuration_id=config.id,
+        task_id=inbound.task_id, reviewer_agent_id=inbound.recipient_agent_id,
+        thread_id=inbound.thread_id, originating_message_id=inbound.id,
+        originating_payload_hash=inbound.payload_hash,
+        configuration_id=prepared.configuration_id,
+        configuration_hash=prepared.configuration_hash, input_hash=prepared.input_hash,
+        scope_jurisdiction=prepared.jurisdiction, scope_category=prepared.category,
         content_hash=hashlib.sha256(draft.encode()).hexdigest(),
-        draft_content=draft, recipient_agent_id=thread.initiator_agent_id,
-        state="pending",
+        draft_content=draft, recipient_agent_id=inbound.sender_agent_id, state="pending",
     )
     session.add(review)
     await session.flush()
+    if prepared.configuration_id:
+        from app.services.delegation_followup import schedule_review
+        await schedule_review(session, inbound, review)
     return ProfessionalReply(None, review.id, "review_opened", None)
+
+
+async def handle_request(
+    session: AsyncSession, provider: ModelProvider, *, inbound: AgentMessage,
+    jurisdiction: str | None, category: str | None = None,
+) -> ProfessionalReply:
+    """Low-level composition for callers that own the application transaction.
+
+    The runtime worker uses prepare/validate/apply through its task-step ledger.
+    This function does not commit or acquire a worker lease.
+    """
+    prepared = await prepare_request(session, provider, inbound=inbound,
+                                     jurisdiction=jurisdiction, category=category)
+    if inbound.task_id:
+        await task_service.validate_task(session, inbound.task_id, lock=True, permissions=True)
+    await validate_prepared(session, inbound, prepared, jurisdiction, category)
+    return await apply_prepared(session, inbound=inbound, prepared=prepared)
 
 
 def _question_from(inbound: AgentMessage) -> str:
@@ -205,10 +372,11 @@ def _question_from(inbound: AgentMessage) -> str:
 
 async def _generate_scoped_reply(
     provider: ModelProvider, config: AgentConfiguration, question: str
-) -> str:
+) -> ModelResult:
     context = (
         f"Approved services: {config.approved_services}\n"
         f"Approved FAQs (JSON): {config.approved_faqs}\n"
+        f"Approved intake questions (JSON): {config.intake_questions}\n"
         f"Allowed jurisdictions: {config.allowed_jurisdictions}\n"
         f"Availability: {config.availability_message}"
     )
@@ -222,4 +390,42 @@ async def _generate_scoped_reply(
         ],
         role=ModelRole.PRIMARY,
     )
-    return result.text
+    return result
+
+
+async def delegation_binding(
+    session: AsyncSession, inbound: AgentMessage, config: AgentConfiguration
+) -> dict[str, object]:
+    from app.models.delegation_runtime import DelegationExecution
+    chain = await task_service.task_chain(session, inbound.task_id) if inbound.task_id else []
+    if not chain:
+        raise task_service.TaskPermissionError("delegation needs its original client task")
+    execution = (await session.execute(select(DelegationExecution).where(
+        DelegationExecution.thread_id == inbound.thread_id,
+        DelegationExecution.root_task_id == chain[0].id,
+    ).execution_options(populate_existing=True))).scalar_one_or_none()
+    if execution is None:
+        raise task_service.TaskPermissionError("delegation ceiling is missing")
+    return {
+        "original": execution.snapshot_hash,
+        "current": config.policy_hash,
+        "execution": execution.id,
+        "cursor": execution.cursor,
+        "deadline": execution.deadline.isoformat(),
+    }
+
+
+async def evaluate_current(
+    session: AsyncSession,
+    config: AgentConfiguration,
+    inbound: AgentMessage,
+    draft: str,
+    jurisdiction: str | None,
+    category: str | None,
+) -> gate.GateDecision:
+    from app.services.delegation_runtime import effective_config
+    effective, _ = await effective_config(session, inbound, config)
+    mode = gate.resolve_mode(effective, inbound.message_type)
+    if mode == gate.PROHIBITED:
+        return gate.GateDecision(gate.DECLINE, mode, ("prohibited",))
+    return evaluate(effective, inbound, draft, jurisdiction, category)

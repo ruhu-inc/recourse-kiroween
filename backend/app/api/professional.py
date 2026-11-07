@@ -31,6 +31,7 @@ from app.models.professional import (
     LawyerProfile,
 )
 from app.services import professional_service as svc
+from app.services.authority import PERM_EDIT, PERM_PUBLISH, agents_user_can_act_for
 
 router = APIRouter(prefix="/v1", tags=["professional"])
 
@@ -42,7 +43,8 @@ def _split(v: str) -> list[str]:
 async def _profile_response(session: AsyncSession, p: LawyerProfile) -> ProfileResponse:
     agent = await session.get(AgentIdentity, p.agent_id)
     return ProfileResponse(
-        id=p.id, agent_id=p.agent_id, agent_type=agent.agent_type if agent else "",
+        id=p.id, organisation_id=p.organisation_id, agent_id=p.agent_id,
+        agent_type=agent.agent_type if agent else "",
         display_name=p.display_name, jurisdictions=_split(p.jurisdictions),
         practice_areas=_split(p.practice_areas), languages=_split(p.languages),
         publication_state=p.publication_state,
@@ -92,7 +94,9 @@ async def my_profiles(
 ) -> list[ProfileResponse]:
     from sqlalchemy import select
     rows = (await session.execute(
-        select(LawyerProfile).where(LawyerProfile.owner_user_id == principal.user_id)
+        select(LawyerProfile).where(LawyerProfile.agent_id.in_(set(
+            await agents_user_can_act_for(session, principal.user_id, PERM_EDIT)
+        ) | set(await agents_user_can_act_for(session, principal.user_id, PERM_PUBLISH))))
     )).scalars().all()
     return [await _profile_response(session, p) for p in rows]
 
@@ -153,7 +157,7 @@ async def draft_config(
     session: AsyncSession = Depends(get_session),
 ) -> ConfigResponse:
     profile = await session.get(LawyerProfile, profile_id)
-    if profile is None or profile.owner_user_id != principal.user_id:
+    if profile is None:
         raise not_found()
     try:
         config = await svc.draft_configuration(

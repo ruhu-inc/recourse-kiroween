@@ -1,0 +1,13 @@
+# Allow only the runtime source, locked dependencies and migration config.
+**
+!Dockerfile
+!.dockerignore
+!pyproject.toml
+!uv.lock
+!README.md
+!alembic.ini
+!app/
+!app/**
+**/__pycache__/
+**/*.pyc
+**/.DS_Store

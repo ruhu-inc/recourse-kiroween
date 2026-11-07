@@ -6,12 +6,26 @@ never committed. Model strings and region are config-driven per the stack steeri
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, model_validator
+from pydantic import AwareDatetime, BaseModel, Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+class ModelBudgetRate(BaseModel):
+    location: str = Field(min_length=1, max_length=64)
+    input_usd_nanos_per_token: int = Field(ge=0, le=1000000000, strict=True)
+    output_usd_nanos_per_token: int = Field(ge=0, le=1000000000, strict=True)
+    source: str = Field(min_length=1, max_length=2048)
+    valid_until: AwareDatetime
+
+
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    connection_requests_per_day: int = Field(default=20, ge=1, le=1000)
+    message_platform_daily_max_messages: int = Field(default=10000, ge=0, le=1000000)
+    message_user_daily_max_messages: int = Field(default=200, ge=0, le=1000000)
+    message_organisation_daily_max_messages: int = Field(default=1000, ge=0, le=1000000)
+    model_config = SettingsConfigDict(
+        env_file=".env", env_file_encoding="utf-8", extra="ignore", hide_input_in_errors=True,
+    )
 
     # No "demo" environment (D33/D34): there is one real application.
     environment: Literal["development", "staging", "production"] = "development"
@@ -21,6 +35,15 @@ class Settings(BaseSettings):
         default="postgresql://recourse:recourse@localhost:5433/recourse",
         description="psycopg3 connection string",
     )
+    database_connection_mode: Literal["url", "cloud_sql_iam"] = "url"
+    cloud_sql_instance: str = ""  # project:europe-west1:instance
+    cloud_sql_database: str = ""
+    cloud_sql_iam_user: str = ""  # PostgreSQL IAM username, not a password
+    cloud_sql_ip_type: Literal["private", "public"] = "private"
+    database_connect_timeout_seconds: int = Field(default=30, ge=1, le=120)
+    database_pool_size: int = Field(default=5, ge=1, le=50)
+    database_max_overflow: int = Field(default=5, ge=0, le=50)
+    database_pool_timeout_seconds: int = Field(default=30, ge=1, le=120)
 
     # GCP project and region (D24/D30: europe-west1 for every GCP resource).
     gcp_project_id: str = ""
@@ -32,12 +55,12 @@ class Settings(BaseSettings):
     bulk_model: str = "bedrock/anthropic.claude-haiku-5-5"
     fallback_model: str = "bedrock/anthropic.claude-sonnet-5-5"
     # Provider routing passed to LiteLLM. Vertex AI calls go to europe-west1
-    # (D24); Bedrock defaults to us-east-1 (D24). An empty vertex_project falls
+    # (D24); Bedrock defaults to eu-north-1 (D37). An empty vertex_project falls
     # back to gcp_project_id. Configured names do not prove model availability
     # in the region or account access: that is checked under task 10.11.
     vertex_project: str = ""
     vertex_location: str = "europe-west1"
-    aws_region: str = "us-east-1"
+    aws_region: str = "eu-north-1"
 
     # --- Durable worker wakes (D20/D30, decision D35) ---
     # The processing_jobs table is the source of truth; Cloud Tasks only wakes
@@ -99,6 +122,58 @@ class Settings(BaseSettings):
     alvary_handoff_enabled: bool = False
     live_legal_corpus_enabled: bool = False
     autonomous_release_enabled: bool = False
+    task_default_lifetime_seconds: int = Field(default=604800, ge=60)
+    task_default_max_tokens: int = Field(default=200000, ge=0, le=1000000000)
+    task_default_max_model_calls: int = Field(default=100, ge=0, le=1000000)
+    task_default_max_cost_usd_nanos: int = Field(default=1000000000, ge=0, le=1000000000000)
+    task_max_output_tokens: int = Field(default=1536, ge=1, le=32768)
+    builder_max_output_tokens: int = Field(default=4096, ge=1, le=32768)
+    # Exact model IDs -> approved per-token upper rates, source and expiry.
+    # Empty does not mean free: task-bound model execution is unavailable.
+    model_budget_rates: dict[str, ModelBudgetRate] = Field(default_factory=dict)
+    # Shared platform resource guardrails, independent of client payment or a
+    # firm's published policy. A task must fit all applicable allowances.
+    model_platform_daily_max_tokens: int = Field(default=10000000, ge=0, le=1000000000000)
+    model_platform_daily_max_calls: int = Field(default=10000, ge=0, le=1000000)
+    model_user_daily_max_calls: int = Field(default=2000, ge=0, le=1000000)
+    model_organisation_daily_max_calls: int = Field(default=5000, ge=0, le=1000000)
+    model_platform_daily_max_cost_usd_nanos: int = Field(
+        default=50000000000, ge=0, le=1000000000000,
+    )
+    model_user_daily_max_tokens: int = Field(default=2000000, ge=0, le=1000000000000)
+    model_user_daily_max_cost_usd_nanos: int = Field(
+        default=10000000000, ge=0, le=1000000000000,
+    )
+    model_organisation_daily_max_tokens: int = Field(default=5000000, ge=0, le=1000000000000)
+    model_organisation_daily_max_cost_usd_nanos: int = Field(
+        default=25000000000, ge=0, le=1000000000000,
+    )
+
+    @model_validator(mode="after")
+    def _check_database_connection(self) -> "Settings":
+        fields = (self.cloud_sql_instance, self.cloud_sql_database, self.cloud_sql_iam_user)
+        if self.database_connection_mode == "url":
+            if any(fields):
+                raise ValueError(
+                    "Cloud SQL settings require DATABASE_CONNECTION_MODE=cloud_sql_iam"
+                )
+            if not self.database_url.strip():
+                raise ValueError("DATABASE_URL is required in url connection mode")
+            return self
+        if any(not value or value != value.strip() for value in fields):
+            raise ValueError("Cloud SQL IAM mode requires instance, database and IAM username")
+        parts = self.cloud_sql_instance.split(":")
+        if len(parts) != 3 or any(not part or any(c.isspace() for c in part) for part in parts):
+            raise ValueError("CLOUD_SQL_INSTANCE must be project:region:instance")
+        if parts[1] != "europe-west1" or self.gcp_region != "europe-west1":
+            raise ValueError("Cloud SQL must use europe-west1 under the selected stack")
+        if self.gcp_project_id and parts[0] != self.gcp_project_id:
+            raise ValueError("CLOUD_SQL_INSTANCE must belong to GCP_PROJECT_ID")
+        if any(c.isspace() for c in self.cloud_sql_iam_user):
+            raise ValueError("CLOUD_SQL_IAM_USER cannot contain whitespace")
+        if self.cloud_sql_iam_user.endswith(".gserviceaccount.com"):
+            raise ValueError("PostgreSQL IAM usernames omit the .gserviceaccount.com suffix")
+        return self
 
     @model_validator(mode="after")
     def _check_worker_limits(self) -> "Settings":

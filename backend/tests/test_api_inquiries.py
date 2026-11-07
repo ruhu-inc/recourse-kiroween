@@ -106,34 +106,35 @@ async def test_fact_correction_via_patch(client):
     assert again.json()["code"] == "precondition_failed"
 
 
-async def test_ask_agent_returns_reasoned_reply(client, monkeypatch):
-    """POST /messages runs the personal agent through the model-agnostic provider.
-
-    Forces the mock provider so no credentials/network are needed.
-    """
-    from app.core.config import get_settings
-    get_settings.cache_clear()
-    monkeypatch.setenv("LLM_PROVIDER", "mock")
-    monkeypatch.setenv("ENVIRONMENT", "development")
-    # Reset the cached provider so it picks up the mock.
-    from app.llm import factory
-    factory.get_provider.cache_clear()
+async def test_ask_agent_is_durable_and_reply_is_owner_scoped(client, session):
+    from app.llm.mock_provider import MockProvider
+    from app.workers import processor
 
     sub = "user_" + uuid.uuid4().hex
     inq = (await client.post("/v1/inquiries", headers=_auth(sub),
                              json={"topic": "services_contract"})).json()
     r = await client.post(f"/v1/inquiries/{inq['id']}/messages", headers=_auth(sub),
-                          json={"message": "My landlord kept my deposit."})
-    assert r.status_code == 200, r.text
-    body = r.json()
+                          json={"message": "My landlord kept my deposit.",
+                                "client_request_id": "http-test-request"})
+    assert r.status_code == 202, r.text
+    accepted = r.json()
+    assert accepted["reply"] is None and accepted["state"] == "queued"
+    assert accepted["dispatch_state"] == "not_configured"
+    claim = await processor.claim_job(session, accepted["job_id"])
+    assert (await processor.process(session, MockProvider(), claim))["outcome"] == "answered"
+    url = f"/v1/inquiries/{inq['id']}/requests/{accepted['request_id']}"
+    response = await client.get(url, headers=_auth(sub))
+    assert response.status_code == 200, response.text
+    body = response.json()["reply"]
     assert body["text"]
     assert body["is_legal_authority"] is False  # no corpus wired
     assert body["model"].startswith("mock/")
     # Not collapsed into a confirmed "note"/"complaint" fact any more.
     assert body["confirmed_facts"] == []
 
-    get_settings.cache_clear()
-    factory.get_provider.cache_clear()
+    assert (await client.get(url, headers=_auth("different-owner"))).status_code == 404
+    assert (await client.get(f"/v1/agent-network/jobs/{accepted['job_id']}",
+                            headers=_auth(sub))).status_code == 404
 
 
 async def test_patch_inquiry_sets_jurisdiction(client):

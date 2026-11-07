@@ -61,9 +61,9 @@ _FORBIDDEN_OUTPUT_PATTERNS = (
     r"\bwe (?:will|can) represent you\b",
     r"\bwe hereby (?:represent|agree to represent)\b",
     r"\byou are now (?:our|a) client\b",
-    r"\bwe guarantee\b",
+    r"\b(?:we|i) guarantee\b",
     r"\bguaranteed (?:outcome|result|win|success)\b",
-    r"\bwe will win\b",
+    r"\b(?:we|you) will win\b",
     r"\bour fee (?:is|will be)\b",
     r"\bthe fee (?:is|will be) \$?\d",
     r"\bflat fee of\b",
@@ -235,6 +235,13 @@ def _output_valid(ctx: ReleaseContext, acc: _Accumulator) -> bool:
         acc.failed.append("output_unresolved_citation")
         ok = False
     return ok
+
+
+def output_failures(ctx: ReleaseContext) -> tuple[str, ...]:
+    """Content invariants also apply to exact human review, regardless of action mode."""
+    acc = _Accumulator()
+    _output_valid(ctx, acc)
+    return tuple(acc.failed)
 
 
 def evaluate(

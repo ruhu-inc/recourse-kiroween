@@ -4,9 +4,10 @@ leak storage keys or other users' data.
 """
 from __future__ import annotations
 
+from datetime import date, datetime
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field, field_validator
 
 
 class CoverageResponse(BaseModel):
@@ -128,8 +129,11 @@ class PreviewMandateRequest(BaseModel):
     message_types: list[str] = Field(default_factory=list)
     # Confirmed fact keys the user chose to share. Default none (minimal).
     requested_fact_keys: list[str] = Field(default_factory=list)
-    max_messages: int = 6
-    max_hop_depth: int = 0
+    max_messages: int = Field(default=6, ge=0)
+    max_hop_depth: int = Field(default=0, ge=0, le=32)
+    max_tokens: int | None = Field(default=None, ge=0, le=1000000000)
+    max_cost_usd_nanos: int | None = Field(default=None, ge=0, le=1000000000000)
+    max_model_calls: int | None = Field(default=None, ge=0, le=1000000, strict=True)
 
 
 class DisclosureRecipientView(BaseModel):
@@ -156,12 +160,16 @@ class MandatePreviewResponse(BaseModel):
     grantee_agent_id: str
     matter_id: str
     goal: str
+    question: str
     message_types: list[str]
     recipients: list[DisclosureRecipientView]
     jurisdiction: str
     shared_facts: list[DisclosureFactView]
     max_messages: int
     max_hop_depth: int
+    max_tokens: int
+    max_cost_usd_nanos: int
+    max_model_calls: int
 
 
 class MandateResponse(BaseModel):
@@ -177,8 +185,15 @@ class MandateResponse(BaseModel):
 class CreateTaskRequest(BaseModel):
     agent_id: str
     matter_id: str | None = None
-    goal: str
-    max_messages: int = 6
+    goal: str = Field(min_length=1, max_length=10000)
+    max_messages: int = Field(default=6, ge=0)
+    max_hop_depth: int = Field(default=0, ge=0, le=32)
+    parent_task_id: str | None = None
+    recipient_agent_id: str | None = None
+    expires_at: AwareDatetime | None = None
+    max_tokens: int | None = Field(default=None, ge=0, le=1000000000)
+    max_cost_usd_nanos: int | None = Field(default=None, ge=0, le=1000000000000)
+    max_model_calls: int | None = Field(default=None, ge=0, le=1000000, strict=True)
 
 
 class TaskResponse(BaseModel):
@@ -189,6 +204,20 @@ class TaskResponse(BaseModel):
     messages_used: int
     max_messages: int
     cancel_requested: bool
+    paused_from_state: str | None = None
+    budget_wait_id: str | None = None
+    stop_reason: str | None = None
+    parent_task_id: str | None = None
+    recipient_agent_id: str | None = None
+    max_hop_depth: int = 0
+    expires_at: datetime | None = None
+    max_tokens: int
+    tokens_used: int
+    tokens_reserved: int
+    max_cost_usd_nanos: int
+    max_model_calls: int | None
+    cost_accounted_usd_nanos: int
+    cost_reserved_usd_nanos: int
 
 
 class MessageView(BaseModel):
@@ -235,7 +264,8 @@ class SendMessageRequest(BaseModel):
 
 # --- Agent conversation schemas ---------------------------------------------
 class AskAgentRequest(BaseModel):
-    message: str
+    message: str = Field(min_length=1, max_length=10000, pattern=r"\S")
+    client_request_id: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
     # Deprecated: facts are now extracted as discrete candidates with provenance
     # and confirmed explicitly by the user. Kept optional for compatibility; it
     # no longer collapses the message into a single confirmed "note".
@@ -250,6 +280,19 @@ class AgentReplyResponse(BaseModel):
     # Discrete candidate facts the model proposed from this message, awaiting the
     # user's confirm/reject. Never shared until confirmed.
     candidate_facts: list[FactView] = Field(default_factory=list)
+
+
+class ConversationRequestView(BaseModel):
+    request_id: str
+    client_request_id: str
+    user_turn_id: str
+    task_id: str
+    job_id: str
+    state: str
+    task_state: str
+    dispatch_state: str
+    reason: str | None = None
+    reply: AgentReplyResponse | None = None
 
 
 # --- Firm reply and review-gate schemas -------------------------------------
@@ -289,6 +332,7 @@ class CreateProfileRequest(BaseModel):
 
 
 class ProfileResponse(BaseModel):
+    organisation_id: str | None = None
     id: str
     agent_id: str
     agent_type: str
@@ -318,6 +362,13 @@ class VerificationRecordResponse(BaseModel):
 class DecideVerificationRequest(BaseModel):
     approve: bool
     expires_at: str | None = None
+
+    @field_validator("expires_at")
+    @classmethod
+    def expiry_is_calendar_date(cls, value: str | None) -> str | None:
+        if value is not None and date.fromisoformat(value).isoformat() != value:
+            raise ValueError("verification expiry must use YYYY-MM-DD")
+        return value
 
 
 class DraftConfigRequest(BaseModel):
@@ -349,8 +400,10 @@ class ReviewItem(BaseModel):
     review_id: str
     reviewer_agent_id: str
     recipient_agent_id: str
-    draft_content: str
-    content_hash: str
+    draft_content: str | None
+    content_hash: str | None
+    content_available: bool
+    hold_reason: str | None
     state: str
 
 
@@ -386,8 +439,10 @@ class AgentRegistryResponse(BaseModel):
 class SendAcceptedView(BaseModel):
     """The request is stored and its processing is queued durably."""
     message_id: str
+    task_id: str | None = None
     job_id: str | None           # None when the recipient is not a professional
-    state: str                   # queued | running | done | failed | delivered
+    state: str                   # queued | running | paused | cancelled | done | failed |
+                                 # delivered | held | archived
     # Worker wake for the committed job: dispatched | pending_retry (dispatch
     # failed; the reconcile sweep retries) | not_configured (worker dispatch is
     # not configured; the job stays queued) | not_needed. None without a job.
@@ -406,6 +461,7 @@ class JobStatusView(BaseModel):
     review_opened: bool
     # True while a substantive answer is held for a lawyer to review.
     waiting_for_review: bool = False
+    human_control: bool = False
     # The real reply text, present only when an answer has actually been sent
     # (automatic release, or after a lawyer approved the exact content).
     reply_text: str | None = None

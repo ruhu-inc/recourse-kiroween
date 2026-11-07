@@ -4,6 +4,7 @@ unverified profile cannot publish; expired verification does not count.
 """
 import uuid
 
+import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -54,6 +55,20 @@ async def _make_profile_and_agent(client, sub):
                                       "approved_services": "x",
                                       "action_modes": "{}"})).json()
     return profile, config
+
+
+@pytest.mark.parametrize("expiry", ["2099-99-99", "20990101", "unknown"])
+async def test_operator_verification_rejects_non_calendar_expiry_dates(client, session, expiry):
+    from app.models.professional import Verification
+
+    sub = "date_owner_" + uuid.uuid4().hex
+    profile, _ = await _make_profile_and_agent(client, sub)
+    submitted = (await client.post(f"/v1/profiles/{profile['id']}/verification",
+        headers=_auth(sub), json={"check_type": "bar"})).json()
+    result = await client.post(f"/v1/verifications/{submitted['id']}/decide",
+        headers=_auth(OPERATOR_SUB), json={"approve": True, "expires_at": expiry})
+    assert result.status_code == 422
+    assert (await session.get(Verification, submitted["id"])).state == "pending"
 
 
 async def test_owner_cannot_self_verify_and_publish(client):

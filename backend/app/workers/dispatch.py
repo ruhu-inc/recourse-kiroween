@@ -29,7 +29,6 @@ Dispatchers:
 from __future__ import annotations
 
 import json
-import logging
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
@@ -39,9 +38,9 @@ from sqlalchemy import bindparam, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
+from app.core.telemetry import exception_name, record_failure
+from app.services.task_service import database_time
 from app.workers.auth import dev_auth_enabled, mint_dev_invoker_token
-
-log = logging.getLogger("recourse.dispatch")
 
 PROCESS_JOB_PATH = "/tasks/process-job"
 RECONCILE_PATH = "/tasks/reconcile"
@@ -264,8 +263,8 @@ async def dispatch_job(
         # End the read transaction before the network call. commit (not
         # rollback) so the caller's loaded objects are not expired.
         await session.commit()
-    except Exception:  # noqa: BLE001 - never fail the caller's committed request
-        log.exception("dispatch lookup failed for job %s", job_id)
+    except Exception as exc:  # noqa: BLE001 - never fail the caller's committed request
+        record_failure("dispatch_lookup", exc, record_id=job_id)
         return "failed"
     if row is None or row.state not in ("queued", "running"):
         return "not_needed"
@@ -275,8 +274,8 @@ async def dispatch_job(
     try:
         status = await dispatcher.dispatch(wake)
     except Exception as exc:  # noqa: BLE001 - recorded, recovered by reconcile
-        log.warning("dispatch of %s failed: %s", wake.name, exc.__class__.__name__)
-        await _record_dispatch(session, wake, error=f"{exc.__class__.__name__}: {exc}"[:500])
+        record_failure("dispatch_send", exc, record_id=job_id)
+        await _record_dispatch(session, wake, error=exception_name(exc))
         return "failed"
     await _record_dispatch(session, wake, error=None)
     return "dispatched" if status == "created" else "duplicate"
@@ -294,9 +293,12 @@ async def _record_dispatch(session: AsyncSession, wake: Wake, *, error: str | No
             {"ok": error is None, "err": error, "id": wake.job_id, "seq": wake.seq},
         )
         await session.commit()
-    except Exception:  # noqa: BLE001 - an unrecorded success is re-sent under the same name
-        await session.rollback()
-        log.exception("could not record dispatch of %s", wake.name)
+    except Exception as exc:  # noqa: BLE001 - an unrecorded success is re-sent under the same name
+        record_failure("dispatch_record", exc, record_id=wake.job_id)
+        try:
+            await session.rollback()
+        except Exception as rollback_error:  # noqa: BLE001 -- committed job is recovered later
+            record_failure("dispatch_rollback", rollback_error, record_id=wake.job_id)
 
 
 @dataclass
@@ -319,26 +321,23 @@ async def reconcile(
     now: datetime | None = None,
 ) -> ReconcileReport:
     """One bounded recovery sweep (replaces the old polling loop)."""
-    now = now or datetime.now(UTC)
+    now = now or await database_time(session)
     limit = limit or settings.worker_reconcile_batch_limit
     stale_before = now - timedelta(seconds=settings.worker_redispatch_after_seconds)
     report = ReconcileReport()
 
-    # Jobs that can never be claimed again are failed terminally, not left
-    # "running" forever. A stale worker's later completion is still fenced out
-    # (guarded completion requires state = 'running').
-    exhausted = (await session.execute(
-        text(
-            "UPDATE processing_jobs SET state = 'failed', lease_expires_at = NULL, "
-            "  error = 'worker attempts exhausted', outcome = :outcome, updated_at = :now "
-            "WHERE attempts >= :max AND (state = 'queued' "
-            "  OR (state = 'running' AND lease_expires_at < :now)) RETURNING id"
-        ),
-        {"now": now, "max": max_attempts,
-         "outcome": json.dumps({"outcome": "failed",
-                                "reason": "processing did not complete after retries"})},
-    )).all()
-    report.exhausted = len(exhausted)
+    # Exhaustion closes task-bound work through its negative step ledger. No
+    # model call or outward effect is repeated to produce a failure status.
+    from app.services.worker_failure import reconcile_exhausted
+
+    exhausted: list[str] = list((await session.execute(text(
+        "SELECT id FROM processing_jobs WHERE attempts>=:max AND (state='queued' "
+        " OR (state='running' AND lease_expires_at<clock_timestamp())) "
+        "ORDER BY created_at, id LIMIT :limit",
+    ), {"max": max_attempts, "limit": limit})).scalars())
+    await session.commit()
+    for job_id in exhausted:
+        report.exhausted += await reconcile_exhausted(session, job_id, max_attempts=max_attempts)
 
     rows = (await session.execute(
         text(

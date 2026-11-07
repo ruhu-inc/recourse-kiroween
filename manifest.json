@@ -24,8 +24,8 @@
     },
     {
       "path": ".kiro/specs/public-platform/tasks.md",
-      "bytes": 31058,
-      "sha256": "18c16c15a7bbb0726ca1784046c878d20da01ad027b45d127206112e62236ff0"
+      "bytes": 31457,
+      "sha256": "ea47c1ca551c9fe17023b495cde7f33a9f57630636ef8ea52a978ab125137d45"
     },
     {
       "path": ".kiro/steering/opensrc-references.md",
@@ -54,8 +54,8 @@
     },
     {
       "path": "KIRO_START_HERE.md",
-      "bytes": 5492,
-      "sha256": "4265d3238ba77f681236b44b5b96621783e9827f9d6fa645e68492a0298b6453"
+      "bytes": 5581,
+      "sha256": "4e6009bbf68e2e0104d69b58effe01ef4c984c19b1fc69d5e0229e64b033ffc0"
     },
     {
       "path": "LICENSE",
@@ -64,18 +64,18 @@
     },
     {
       "path": "README.md",
-      "bytes": 11640,
-      "sha256": "ae879f434b5f59cf2faab694e36b054ac99add3b43b7e2952f902ac5c5089004"
+      "bytes": 13500,
+      "sha256": "56103a0a9846e061938225e259fa73ded5f9458321461b8a3f9e5fb1f634a5d1"
     },
     {
       "path": "Recourse-Platform-Foundation.html",
-      "bytes": 555133,
-      "sha256": "27335766d8444b135b9a9bea7d1050ac8d15fcde93551058dd902eea9e1dce2b"
+      "bytes": 558755,
+      "sha256": "0437721951a85dfc46109e99679c239e1d73f393ed1818a2f3af63ea05b80938"
     },
     {
       "path": "Recourse-Platform-Foundation.md",
-      "bytes": 462945,
-      "sha256": "7fba9a4632b3b68c6ba2d00178d86d05276c6cae4ec0aaf2b6f232ad36e063d8"
+      "bytes": 466880,
+      "sha256": "12f1d414cea6d634363c0f90a737b5589277a6c1c1d0e91bb387c7219661f38e"
     },
     {
       "path": "docs/01-product-specification.md",
@@ -84,8 +84,8 @@
     },
     {
       "path": "docs/02-experience-and-workflows.md",
-      "bytes": 22104,
-      "sha256": "723e100573ca39cdbfe35c24a50de5f7901261d9654886c9e888b94a1b46f3f4"
+      "bytes": 22506,
+      "sha256": "5cf6be18695e2b13229ffeb35ab71949d4a4d74d72f4cd9b9af5a5554876235c"
     },
     {
       "path": "docs/03-agents-and-trust.md",
@@ -94,8 +94,8 @@
     },
     {
       "path": "docs/04-architecture-and-data.md",
-      "bytes": 33398,
-      "sha256": "c5431d083fe415c6c05b71c1692475943e6743a313576754b2764c56618d3f01"
+      "bytes": 33443,
+      "sha256": "c096d67849775ab1905a13dbf74967c073953516d8575290bf9d47541b85f605"
     },
     {
       "path": "docs/05-delivery-and-validation.md",
@@ -104,8 +104,8 @@
     },
     {
       "path": "docs/06-research-and-decisions.md",
-      "bytes": 36474,
-      "sha256": "2fc06a5f04750d095e407d338fb2881b1ff4dcbcb700ca99f6d1d4f2cd767fe1"
+      "bytes": 39567,
+      "sha256": "9e23d0ad1c9e329a1b7118e9c1724e0db7b9d43508f47d45a8e294e7f29e8e4f"
     },
     {
       "path": "docs/07-agent-network-memory-and-runtime.md",

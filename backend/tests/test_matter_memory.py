@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.core.config import get_settings
 from app.db import session as db_session
+from app.llm.base import ModelRole
 from app.llm.factory import get_provider
 from app.llm.mock_provider import MockProvider
 from app.main import create_app
@@ -38,6 +39,12 @@ class ExtractingProvider(MockProvider):
         if schema is ExtractedFacts:
             return ExtractedFacts(facts=self._facts)
         return await super().complete_structured(messages, schema, **kwargs)
+
+    async def complete(self, messages, *, role=ModelRole.PRIMARY, **kwargs):
+        if role == ModelRole.BULK:
+            output = ExtractedFacts(facts=self._facts).model_dump_json()
+            return self.result(messages, output, role=role)
+        return await super().complete(messages, role=role, **kwargs)
 
 
 PROPOSED = [
@@ -78,9 +85,17 @@ async def _matter(client, user, **kw):
 
 async def _ask(client, user, inq_id, text=MESSAGE):
     r = await client.post(f"/v1/inquiries/{inq_id}/messages", headers=_auth(user),
-                          json={"message": text})
-    assert r.status_code == 200, r.text
-    return r.json()
+                          json={"message": text, "client_request_id": uuid.uuid4().hex})
+    assert r.status_code == 202, r.text
+    accepted = r.json()
+    async with client.maker() as worker:
+        claim = await processor.claim_job(worker, accepted["job_id"])
+        result = await processor.process(worker, ExtractingProvider(PROPOSED), claim)
+        assert result["outcome"] == "answered", result
+    status = await client.get(f"/v1/inquiries/{inq_id}/requests/{accepted['request_id']}",
+                              headers=_auth(user))
+    assert status.status_code == 200, status.text
+    return status.json()["reply"]
 
 
 async def _confirm(client, user, fact_id):
@@ -116,7 +131,7 @@ async def test_other_user_gets_404_and_sees_no_matters(client):
             ).json()["matters"] == []
     # Attacker cannot post into the owner's matter either.
     r = await client.post(f"/v1/inquiries/{inq['id']}/messages", headers=_auth(attacker),
-                          json={"message": "hi"})
+                          json={"message": "hi", "client_request_id": uuid.uuid4().hex})
     assert r.status_code == 404
 
 

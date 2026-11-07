@@ -21,8 +21,6 @@ step's database writes are uncommitted until the guarded completion succeeds.
 from __future__ import annotations
 
 import asyncio
-import logging
-from datetime import UTC, datetime
 from functools import lru_cache
 
 from fastapi import Depends, FastAPI, Header, Request
@@ -31,11 +29,16 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
+from app.core.deployment import require_deployment_settings
 from app.core.problem import Problem
+from app.core.response_headers import PrivateResponseHeaders
+from app.core.telemetry import RequestEvents, exception_name, record_failure
+from app.db.lifecycle import database_lifespan
 from app.db.session import get_session
 from app.llm.base import ModelProvider
 from app.llm.factory import get_provider
 from app.models.durable import ProcessingJob
+from app.services import task_projection, task_service
 from app.workers import dispatch as dispatch_svc
 from app.workers import processor
 from app.workers.auth import (
@@ -44,8 +47,6 @@ from app.workers.auth import (
     InvokerAuthUnavailableError,
     InvokerVerifier,
 )
-
-log = logging.getLogger("recourse.worker")
 
 
 class ProcessJobRequest(BaseModel):
@@ -90,10 +91,16 @@ async def process_job_request(
         # Jobs commit before their wake is dispatched, so a retry cannot help.
         return _ok("unknown_job", job_id=job_id)
     if job.state in ("done", "failed"):
+        await task_projection.recover_job(session, job_id)
+        await session.refresh(job)
         return _ok("already_completed", job)
+    if job.state in ("paused", "cancelled"):
+        return _ok(job.state, job)
     claim = await processor.claim_job(session, job_id)
     if claim is None:
         await session.refresh(job)
+        if job.state in ("paused", "cancelled"):
+            return _ok(job.state, job)
         if job.state in ("done", "failed"):
             return _ok("already_completed", job)
         if job.attempts >= processor.MAX_ATTEMPTS:
@@ -108,15 +115,15 @@ async def process_job_request(
         # Our outputs rolled back; another worker holds the newer lease.
         return _ok("superseded", job_id=job_id)
     except Exception as exc:  # noqa: BLE001 - transient: release and let Cloud Tasks retry
-        error = exc.__class__.__name__
+        error = exception_name(exc)
         if isinstance(exc, TimeoutError):
             error = "step budget exceeded"
-        log.warning("job %s step failed: %s", job_id, error)
+        record_failure("worker_step", exc, record_id=job_id)
         try:
             await session.rollback()
             state = await processor.release_after_failure(session, claim, error=error)
-        except Exception:  # noqa: BLE001 - the lease expires; reconcile re-wakes the job
-            log.exception("could not release job %s", job_id)
+        except Exception as release_error:  # noqa: BLE001 - reconcile re-wakes the job
+            record_failure("worker_release", release_error, record_id=job_id)
             state = "running"
         if state == "failed":
             return _ok("attempts_exhausted", job_id=job_id, state="failed")
@@ -132,8 +139,11 @@ async def process_job_request(
 
 def create_worker_app() -> FastAPI:
     settings = get_settings()
+    require_deployment_settings(settings, "worker")
     app = FastAPI(title="Recourse durable worker", version="0.1.0", docs_url=None,
-                  redoc_url=None, openapi_url=None)
+                  redoc_url=None, openapi_url=None, lifespan=database_lifespan)
+    app.add_middleware(PrivateResponseHeaders)
+    app.add_middleware(RequestEvents, component="worker", level=settings.log_level)
 
     @app.exception_handler(Problem)
     async def _problem_handler(_: Request, exc: Problem) -> JSONResponse:
@@ -168,17 +178,29 @@ def create_worker_app() -> FastAPI:
         settings: Settings = Depends(get_settings),
         dispatcher: dispatch_svc.WorkerDispatcher | None = Depends(dispatch_svc.get_dispatcher),
     ) -> JSONResponse:
+        from app.services.delegation_followup import enqueue_due
+        scheduled_jobs = await enqueue_due(session, limit=(body.limit if body else None)
+                                            or settings.worker_reconcile_batch_limit)
+        expired_tasks = await task_service.expire_due_tasks(
+            session, limit=(body.limit if body else None) or settings.worker_reconcile_batch_limit,
+        )
+        projected_steps = await task_projection.reconcile(
+            session, limit=(body.limit if body else None) or settings.worker_reconcile_batch_limit,
+        )
         if dispatcher is None:
             cap = dispatch_svc.dispatch_capability(settings)
             raise Problem(503, "dispatch_not_configured", cap.detail)
         report = await dispatch_svc.reconcile(
             session, dispatcher, settings=settings, max_attempts=processor.MAX_ATTEMPTS,
-            limit=body.limit if body else None, now=datetime.now(UTC),
+            limit=body.limit if body else None,
         )
         return JSONResponse(status_code=200, content={
             "examined": report.examined, "dispatched": report.dispatched,
             "duplicates": report.duplicates, "failed": report.failed,
             "exhausted": report.exhausted,
+            "expired_tasks": expired_tasks,
+            "projected_steps": projected_steps,
+            "scheduled_jobs": len(scheduled_jobs),
         })
 
     from app.core.capabilities import log_capabilities

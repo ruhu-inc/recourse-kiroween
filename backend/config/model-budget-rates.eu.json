@@ -1,0 +1,30 @@
+{
+  "bedrock/eu.anthropic.claude-haiku-5-5": {
+    "location": "eu-north-1",
+    "input_usd_nanos_per_token": 550,
+    "output_usd_nanos_per_token": 2750,
+    "source": "AWS Price List AmazonBedrockFoundationModels / eu-north-1; standard regional input/output upper tiers; SKUs 22QAQF8MGHZVA573,29A8XTDAEXK3N7YZ,6ASFTTF8N6RFEBD2,W626FMHRPD5SDXKZ",
+    "valid_until": "2026-11-13T00:00:00Z"
+  },
+  "bedrock/eu.anthropic.claude-sonnet-5-5": {
+    "location": "eu-north-1",
+    "input_usd_nanos_per_token": 2200,
+    "output_usd_nanos_per_token": 11000,
+    "source": "AWS Price List AmazonBedrockFoundationModels / eu-north-1; standard regional input/output upper tiers; SKUs 4B3V3SHF4QS7V283,9U5VHP6VAWXBKXGG",
+    "valid_until": "2026-11-13T00:00:00Z"
+  },
+  "vertex_ai/gemini-3.8-flash": {
+    "location": "europe-west1",
+    "input_usd_nanos_per_token": 825,
+    "output_usd_nanos_per_token": 4125,
+    "source": "https://cloud.google.com/model-garden/pricing ; Gemini 3.8 Flash standard non-global introductory input/output rates, reviewed 2026-11-06",
+    "valid_until": "2026-11-13T00:00:00Z"
+  },
+  "bedrock/eu.anthropic.claude-haiku-4-5-20251001-v1:0": {
+    "location": "eu-north-1",
+    "input_usd_nanos_per_token": 1100,
+    "output_usd_nanos_per_token": 5500,
+    "source": "AWS Price List AmazonBedrockFoundationModels / eu-north-1; Claude Haiku 4.5 regional on-demand input/output; SKUs C34SNXGB77XAMPBP,FEB4ER8MGKNQNXZ5",
+    "valid_until": "2026-11-13T00:00:00Z"
+  }
+}

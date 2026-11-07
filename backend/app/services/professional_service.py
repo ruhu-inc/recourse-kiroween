@@ -21,6 +21,7 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass
+from datetime import UTC, date
 from typing import Any
 
 from sqlalchemy import select
@@ -34,7 +35,7 @@ from app.models.professional import (
     Verification,
 )
 from app.services import release_gate as gate
-from app.services.authority import PERM_PUBLISH, PROFESSIONAL_TYPES, can_act_for_agent
+from app.services.authority import PERM_EDIT, PERM_PUBLISH, PROFESSIONAL_TYPES, can_act_for_agent
 
 DRAFT = "draft"
 PREVIEW = "preview"
@@ -70,7 +71,7 @@ class ConfigDraft:
     availability_message: str = ""
 
 
-def compute_content_hash(config: AgentConfiguration) -> str:
+def compute_base_content_hash(config: AgentConfiguration) -> str:
     """Stable hash over the SUBSTANTIVE fields of a configuration (docs/09
     section 3 policy hash). Coverage evidence and publication bind to this value;
     changing any gated field changes the hash and invalidates prior evidence.
@@ -93,6 +94,15 @@ def compute_content_hash(config: AgentConfiguration) -> str:
     return hashlib.sha256(canonical.encode()).hexdigest()
 
 
+def compute_content_hash(config: AgentConfiguration) -> str:
+    base = compute_base_content_hash(config)
+    if not config.policy_hash and not config.workflow_hash:
+        return base  # Preserve legacy hashes without inventing a delegation grant.
+    canonical = json.dumps({"configuration": base, "policy": config.policy_hash,
+                            "workflow": config.workflow_hash}, sort_keys=True)
+    return hashlib.sha256(canonical.encode()).hexdigest()
+
+
 async def create_profile(
     session: AsyncSession, *, owner_user_id: str, display_name: str,
     jurisdictions: list[str], practice_areas: list[str], languages: list[str],
@@ -112,7 +122,7 @@ async def create_profile(
                     Membership.user_id == owner_user_id,
                     Membership.organisation_id == organisation_id,
                     Membership.status == "active",
-                )
+                ).with_for_update(read=True)
             )
         ).scalar_one_or_none()
         if org_member is None or "publish" not in {
@@ -120,6 +130,11 @@ async def create_profile(
         }:
             raise OwnershipError("not permitted to create a profile for this organisation")
 
+    if organisation_id:
+        from app.models.identity import Organisation
+        org = await session.get(Organisation, organisation_id, populate_existing=True)
+        if org is None or org.status != "active":
+            raise OwnershipError("organisation is not active")
     agent: AgentIdentity | None
     if agent_id is None:
         agent = AgentIdentity(
@@ -135,6 +150,9 @@ async def create_profile(
         agent = await session.get(AgentIdentity, agent_id)
         if agent is None or agent.agent_type not in PROFESSIONAL_TYPES:
             raise OwnershipError("profile agent must be a lawyer or firm agent")
+        if (agent.owner_org_id != organisation_id
+                or (organisation_id is None and agent.owner_user_id != owner_user_id)):
+            raise OwnershipError("agent ownership must match the professional profile")
         if not await can_act_for_agent(session, owner_user_id, agent, PERM_PUBLISH):
             raise OwnershipError("not permitted to use this agent")
 
@@ -148,29 +166,51 @@ async def create_profile(
     return profile
 
 
-async def _owned_profile(session: AsyncSession, profile_id: str, user_id: str) -> LawyerProfile:
-    profile = await session.get(LawyerProfile, profile_id)
-    if profile is None or profile.owner_user_id != user_id:
+async def _owned_profile(
+    session: AsyncSession, profile_id: str, user_id: str, *, lock: bool = False,
+    permission: str = PERM_EDIT,
+) -> LawyerProfile:
+    query = select(LawyerProfile).where(LawyerProfile.id == profile_id)
+    if lock:
+        query = query.with_for_update()
+    profile = (await session.execute(query.execution_options(
+        populate_existing=True,
+    ))).scalar_one_or_none()
+    if profile is None:
+        raise OwnershipError("profile not accessible")
+    agent = await session.get(AgentIdentity, profile.agent_id)
+    if (agent is None or profile.organisation_id != agent.owner_org_id
+            or (not profile.organisation_id and profile.owner_user_id != agent.owner_user_id)
+            or not await can_act_for_agent(session, user_id, agent, permission, lock=lock)):
         raise OwnershipError("profile not accessible")
     return profile
 
 
+def verification_current(record: Verification, today: date) -> bool:
+    if record.state != "verified":
+        return False
+    if record.expires_at is None:
+        return True
+    try:
+        expiry = date.fromisoformat(record.expires_at)
+    except (TypeError, ValueError):
+        return False
+    return expiry.isoformat() == record.expires_at and expiry >= today
+
+
 async def is_verified(session: AsyncSession, profile_id: str) -> bool:
     """True only if an active verification exists that has not expired (R04)."""
-    from datetime import date
+    from app.services.task_service import database_time
     rows = (
         await session.execute(
             select(Verification).where(
                 Verification.profile_id == profile_id,
                 Verification.state == "verified",
-            )
+            ).execution_options(populate_existing=True)
         )
     ).scalars().all()
-    today = date.today().isoformat()
-    for v in rows:
-        if v.expires_at is None or v.expires_at >= today:
-            return True
-    return False
+    today = (await database_time(session)).astimezone(UTC).date()
+    return any(verification_current(v, today) for v in rows)
 
 
 async def submit_verification_evidence(
@@ -209,7 +249,7 @@ async def decide_verification(
 
 async def draft_configuration(
     session: AsyncSession, *, profile_id: str, owner_user_id: str,
-    agent_id: str, draft: ConfigDraft,
+    agent_id: str, draft: ConfigDraft, commit: bool = True,
 ) -> AgentConfiguration:
     """Create a new draft configuration version. Never mutates a published one.
     The configuration always attaches to the profile's own professional agent.
@@ -218,7 +258,7 @@ async def draft_configuration(
     new row with a fresh hash, any prior coverage evidence (bound to an older
     hash) cannot satisfy publication of this version.
     """
-    profile = await _owned_profile(session, profile_id, owner_user_id)
+    profile = await _owned_profile(session, profile_id, owner_user_id, lock=True)
     if agent_id != profile.agent_id:
         raise OwnershipError("configuration must use the profile's professional agent")
     # Next version number for this profile.
@@ -242,7 +282,10 @@ async def draft_configuration(
     )
     config.content_hash = compute_content_hash(config)
     session.add(config)
-    await session.commit()
+    if commit:
+        await session.commit()
+    else:
+        await session.flush()
     return config
 
 
@@ -351,7 +394,7 @@ def run_dry_run(config: AgentConfiguration) -> dict[str, Any]:
 
 
 async def simulate_configuration(
-    session: AsyncSession, *, config_id: str, owner_user_id: str,
+    session: AsyncSession, *, config_id: str, owner_user_id: str, commit: bool = True,
 ) -> AgentCoverageRecord:
     """Run an action-free dry-run simulation and persist coverage evidence bound
     to the config's current content hash (docs/11 section 5). This is the real,
@@ -360,7 +403,10 @@ async def simulate_configuration(
     config = await session.get(AgentConfiguration, config_id)
     if config is None:
         raise OwnershipError("configuration not accessible")
-    await _owned_profile(session, config.profile_id, owner_user_id)
+    await _owned_profile(session, config.profile_id, owner_user_id, lock=True)
+    config = (await session.execute(select(AgentConfiguration).where(
+        AgentConfiguration.id == config_id,
+    ).with_for_update().execution_options(populate_existing=True))).scalar_one()
     # Always re-derive the hash so evidence binds to current content.
     content_hash = compute_content_hash(config)
     if config.content_hash != content_hash:
@@ -391,7 +437,10 @@ async def simulate_configuration(
             detail=json.dumps(outcome["detail"]), simulated_by_user_id=owner_user_id,
         )
         session.add(record)
-    await session.commit()
+    if commit:
+        await session.commit()
+    else:
+        await session.flush()
     return record
 
 
@@ -414,7 +463,7 @@ async def matching_coverage(
 
 
 async def publish_configuration(
-    session: AsyncSession, *, config_id: str, owner_user_id: str,
+    session: AsyncSession, *, config_id: str, owner_user_id: str, commit: bool = True,
 ) -> AgentConfiguration:
     """Publish a specific configuration version (R05, R26 acceptance).
 
@@ -425,11 +474,65 @@ async def publish_configuration(
     config = await session.get(AgentConfiguration, config_id)
     if config is None:
         raise OwnershipError("configuration not accessible")
-    profile = await _owned_profile(session, config.profile_id, owner_user_id)
+    profile = await _owned_profile(session, config.profile_id, owner_user_id, lock=True,
+                                   permission=PERM_PUBLISH)
+    config = (await session.execute(select(AgentConfiguration).where(
+        AgentConfiguration.id == config_id,
+    ).with_for_update().execution_options(populate_existing=True))).scalar_one()
+    from app.models.builder import AgentBuilderDraft
+    builder = (await session.execute(select(AgentBuilderDraft).where(
+        AgentBuilderDraft.id == config.builder_draft_id,
+    ))).scalar_one_or_none()
+    if config.builder_draft_id and builder is None:
+        raise PublicationError("builder record is missing")
+    if builder is not None:
+        from app.services import builder_policy
+        from app.services.agent_builder import require_reviewer
+        values = json.loads(builder.values)
+        if (builder.config_id != config.id or builder.state != "ready_for_approval"
+                or json.loads(builder.candidate)
+                or builder.tested_values_hash != await builder_policy.state_hash(session, builder)):
+            raise PublicationError("builder draft needs confirmed choices and fresh simulation")
+        await require_reviewer(session, profile)
+        # Rebuild the supported fields to prevent config/confirmed-requirement drift.
+        expected = builder_policy.configured_draft(profile, values, json.loads(builder.advanced))
+        await builder_policy.require_simulation(session, builder, config)
+        for key in ("display_name", "approved_services", "intake_questions",
+                    "action_modes", "escalation_triggers", "availability_message"):
+            if getattr(expected, key) != getattr(config, key):
+                raise PublicationError("builder configuration changed; simulate again")
+        if (",".join(expected.allowed_jurisdictions) != config.allowed_jurisdictions
+                or ",".join(expected.practice_areas) != config.practice_areas):
+            raise PublicationError("profile scope changed; simulate again")
     if config.status in (PUBLISHED, SUSPENDED, REVOKED):
         raise PublicationError(f"cannot publish from status {config.status}")
     if not await is_verified(session, profile.id):
         raise PublicationError("profile is not verified")
+    if config.policy_revision or config.policy_hash or config.workflow_hash:
+        if builder is None:
+            raise PublicationError(
+                "structured delegation has no runtime authority without "
+                "confirmed builder requirement coverage"
+            )
+        from app.services import delegation_runtime
+        active_snapshot = await delegation_runtime.snapshot(session, config)
+        if active_snapshot.policy.review.primary_user_id is None:
+            raise PublicationError("select an assigned professional reviewer")
+        from app.services import task_service
+        now = await task_service.database_time(session)
+        if now >= min(active_snapshot.policy.expires_at, active_snapshot.policy.review_at):
+            raise PublicationError("delegation policy is expired or due for review")
+        agent = await session.get(AgentIdentity, config.agent_id)
+        if agent is None:
+            raise PublicationError("professional agent is missing")
+        for reviewer in (
+            active_snapshot.policy.review.primary_user_id,
+            active_snapshot.policy.review.backup_user_id,
+        ):
+            if reviewer and not await can_act_for_agent(
+                session, reviewer, agent, "review", lock=True
+            ):
+                raise PublicationError("assigned reviewer permission changed")
     agent = await session.get(AgentIdentity, config.agent_id)
     if (
         agent is None or agent.agent_type not in PROFESSIONAL_TYPES
@@ -458,7 +561,12 @@ async def publish_configuration(
     config.status = PUBLISHED
     config.published_by_user_id = owner_user_id
     profile.publication_state = PUBLISHED
-    await session.commit()
+    if builder is not None:
+        builder.state = PUBLISHED
+    if commit:
+        await session.commit()
+    else:
+        await session.flush()
     return config
 
 

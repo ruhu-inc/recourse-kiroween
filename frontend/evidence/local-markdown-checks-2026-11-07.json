@@ -1,0 +1,56 @@
+{
+  "reviewed_on": "2026-11-07",
+  "scope": "Safe Markdown rendering for assistant and professional AI chat replies",
+  "renderer": "react-markdown 10.1.0 with remark-gfm",
+  "supported_formatting": [
+    "headings",
+    "paragraphs",
+    "bold and italic",
+    "ordered and unordered lists",
+    "blockquotes",
+    "inline and fenced code",
+    "tables",
+    "web links"
+  ],
+  "security_checks": {
+    "raw_html": "ignored",
+    "remote_images": "not rendered",
+    "unsafe_url_schemes": "not linked",
+    "web_link_referrers_and_opener": "disabled",
+    "user_and_human_authored_messages": "literal text preserved",
+    "stored_message_content": "unchanged"
+  },
+  "checks": {
+    "frontend_tests": 28,
+    "frontend_build": "passed",
+    "professional_lifecycle_regressions": 23,
+    "spec_package_0_6_2": "passed",
+    "protected_kiro_files_unchanged": 11
+  },
+  "browser": {
+    "source": "existing saved replies from the real synthetic Gemini matter",
+    "desktop": {
+      "viewport_width": 1728,
+      "page_scroll_width": 1728,
+      "rendered_h3_headings": 14,
+      "raw_heading_or_bold_markers_visible": false
+    },
+    "mobile": {
+      "viewport_width": 360,
+      "page_scroll_width": 360,
+      "sidebar_width": 360,
+      "composer_width": 360
+    },
+    "viewport_override_restored": true,
+    "real_professional_profile_created": false
+  },
+  "professional_agent_review": {
+    "scope": "source review, read-only screen inspection and lifecycle regression tests",
+    "backend": "basic lawyer and firm agent provisioning, verification, configuration versions and guarded publication exist",
+    "screen": "placeholder values for name, jurisdiction, practice area and evidence reference; no firm organisation selector",
+    "conversational_builder": "design contract exists; end-to-end builder not implemented",
+    "structured_delegation_publication": "refused pending runtime authority and complete builder coverage"
+  },
+  "full_backend_suite_rerun": false,
+  "deployment_performed": false
+}

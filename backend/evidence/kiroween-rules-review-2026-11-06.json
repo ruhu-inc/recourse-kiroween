@@ -1,0 +1,127 @@
+{
+  "schema": "recourse-submission-review-v1",
+  "task": "10.5",
+  "reviewed_at": "2026-11-06T00:36:41.860249+00:00",
+  "status": "in_progress",
+  "eligibility_confirmed": false,
+  "task_complete": false,
+  "sources": {
+    "rules": {
+      "url": "https://kiroween.devpost.com/rules",
+      "sections": [
+        "1",
+        "4 Project Requirements",
+        "4 Submission Requirements",
+        "4 Intellectual Property",
+        "4 Financial or Preferential Support",
+        "6 Judges & Criteria"
+      ],
+      "readable_on_review": true,
+      "support_clause_rechecked_at": "2026-11-06T00:38:33.387389+00:00"
+    },
+    "resources": {
+      "url": "https://kiroween.devpost.com/resources",
+      "section": "Kiro access",
+      "readable_on_review": true
+    },
+    "faq": {
+      "url": "https://kiroween.devpost.com/details/faqs",
+      "readable_on_review": true
+    }
+  },
+  "rules_summary": [
+    "A working application must substantially use Kiro; judges assess sufficiency.",
+    "New work must fall within the submission period; disclose incorporated earlier work and comply with third-party rights.",
+    "Provide public GitHub source, an open-source licence, root .kiro evidence, a working application URL and necessary judge access.",
+    "Supply an English description, Kiro-use write-up and a public YouTube demonstration under three minutes.",
+    "Financial or preferential support restrictions require provenance review; organizer eligibility decisions remain controlling."
+  ],
+  "submission_period": {
+    "opens": "2026-10-30T16:00:00+00:00",
+    "closes": "2026-12-04T22:00:00+00:00",
+    "source": "rules"
+  },
+  "category": {
+    "proposed": "Frankenstein",
+    "status": "conditional",
+    "assessment_kind": "project_inference",
+    "basis": "The planned combination of private research, persistent agent coordination and human approval needs a working integrated demonstration; the current local foundations do not establish category acceptance."
+  },
+  "credits": {
+    "official_kiro_offer": {
+      "credits": 4000,
+      "kind": "Kiro development credits",
+      "source": "resources"
+    },
+    "infrastructure_credit_origin": "AWS Activate for Startups",
+    "owner_confirmation_pending": false,
+    "interpretation": "The programme name establishes owner-reported provenance, not an exemption or disqualification under the support clause. No grant terms or project-specific eligibility decision have been verified.",
+    "origin_source": "Owner reply in this project conversation on 2026-11-06",
+    "grant_terms_verified": false,
+    "organizer_eligibility_clarification": "not obtained"
+  },
+  "repository_observations": {
+    "head": "d51fbf9fa1d13efac1f8be893efc0ed3c27ab07a",
+    "commit_count": 38,
+    "earliest_recorded_commit": {
+      "id": "f5761b86f4b7fe58cdfe61804dd918e327546318",
+      "author_timestamp": "2026-10-31T05:29:21+01:00",
+      "committer_timestamp": "2026-10-31T05:29:21+01:00"
+    },
+    "provenance_limit": "Recorded commit timing does not establish all earlier drafting, incorporated work or rights.",
+    "git_remote_count": 0,
+    "protected_kiro_files_unchanged": 11,
+    "critical_kiro_paths_ignored": [],
+    "application_url_verified": false,
+    "public_repository_verified": false
+  },
+  "disclosure_reconciliation": {
+    "dated_snapshot": "docs/SUBMISSION-DISCLOSURE.md",
+    "snapshot_preserved": true,
+    "remaining": [
+      "Reconcile older implementation statements: runtime LangGraph use and local deployment preparation now exist.",
+      "Confirm the origins and rights of imported foundations, reference material and outside assistance.",
+      "Use execution evidence for tool-use claims; do not attribute unlogged changes to a tool.",
+      "Resolve the funding eligibility interpretation using the reported AWS Activate provenance; record any organizer clarification.",
+      "Reconcile the final published application, repository and dependency licence inventory under task 10.4."
+    ]
+  },
+  "dependency_state": {
+    "accepted_tasks": [
+      "1.2",
+      "1.4"
+    ],
+    "ready_tasks": [
+      "1.1",
+      "1.3",
+      "1.5",
+      "1.6",
+      "10.5"
+    ],
+    "remaining_unaccepted_p0_tasks": 90,
+    "ready_task_gates": {
+      "1.1": "Concrete evaluation/release configurations, source rights and qualified reviewers; product configuration remains generic.",
+      "1.3": "Owner-selected corpus-read connection for authenticated service checks.",
+      "1.5": "Confirmed deployment targets and service configuration; all inspected target fields are unset.",
+      "1.6": "Confirmed GitHub destination; no remote exists.",
+      "10.5": "Final category justification, incorporated/outside-work provenance, funding eligibility interpretation and truthful disclosure reconciliation."
+    }
+  },
+  "launch_gate_changes": false,
+  "production_flags_enabled": false,
+  "updated_at": "2026-11-06T00:38:33.387389+00:00",
+  "owner_clarifications": [
+    {
+      "recorded_at": "2026-11-06T00:38:33.387389+00:00",
+      "subject": "AWS infrastructure credit provenance",
+      "answer": "AWS Activate for Startups",
+      "source": "owner reply",
+      "scope": "Planned Bedrock/SES infrastructure credits; no account or secret was selected."
+    }
+  ],
+  "organizer_contact": {
+    "sent": false,
+    "suggested_question": "Are standard AWS Activate for Startups credits used for Bedrock/SES permitted under the Financial or Preferential Support clause?",
+    "scope_limit": "This is a proposed clarification question, not an organizer ruling or a new technical deployment gate."
+  }
+}

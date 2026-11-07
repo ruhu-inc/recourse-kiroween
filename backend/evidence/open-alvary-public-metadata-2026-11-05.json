@@ -1,0 +1,64 @@
+{
+  "schema": "recourse-public-service-evidence-v1",
+  "service": "Open Alvary",
+  "scope": "Public API contract and unauthenticated rejection only.",
+  "public_contract": {
+    "schema": "open-alvary-contract-check-v1",
+    "api_base": "https://api.open.alvary.ai/api/v1",
+    "observed_at": "2026-11-05T23:33:34.663230+00:00",
+    "metadata_only": true,
+    "public_contract_verified": true,
+    "authenticated_metadata_verified": false,
+    "live_research_verified": false,
+    "legal_quality_validated": false,
+    "release_authorized": false,
+    "checks": [
+      {
+        "url": "https://api.open.alvary.ai/api/v1/openapi.json",
+        "status": 200,
+        "bytes": 290389,
+        "body_sha256": "93414f104c75eb1ff54fced38c14efb5513d748a7f4bdd793a582e486a86130e"
+      },
+      {
+        "url": "https://api.open.alvary.ai/api/v1/quota-policy",
+        "status": 200,
+        "bytes": 725,
+        "body_sha256": "612514dabc09c22780d1b2d6c1838844d7da2f9a59000a5ef3e8cc512eb9cc92"
+      }
+    ],
+    "contract": {
+      "api_version": "1.0.0",
+      "required_operations": {
+        "/key": "get",
+        "/coverage": "get",
+        "/retrieve": "get",
+        "/currentness": "post",
+        "/anchors/{anchor_id}": "get",
+        "/versions/{version_id}/text": "get",
+        "/search/text": "get",
+        "/changes": "get"
+      },
+      "path_count": 31
+    },
+    "state": "public_metadata_only"
+  },
+  "unauthenticated_probe": {
+    "observed_at": "2026-11-05T23:38:55.649033+00:00",
+    "credential_supplied": false,
+    "exchange": {
+      "url": "https://api.open.alvary.ai/api/v1/key",
+      "status": 401,
+      "bytes": 263,
+      "body_sha256": "2f3763aafd94b224bae05f0e977c45a7312b76b24eda30854420ea9bef564084"
+    },
+    "unauthenticated_access_rejected": true,
+    "authenticated_metadata_verified": false,
+    "live_research_verified": false,
+    "release_authorized": false
+  },
+  "remaining": [
+    "Owner-selected downstream credential and authenticated metadata checks",
+    "Entitlement, rights and actual legal-source/currentness verification",
+    "Selected scope, qualified review, pilot and separate release approval"
+  ]
+}

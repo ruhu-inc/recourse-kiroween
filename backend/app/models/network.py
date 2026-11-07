@@ -4,7 +4,17 @@ authenticated service identity and rejects any mismatch with a body-supplied
 sender id. Messages are deduplicated by message_id. Mandates bound what a
 personal agent may disclose and to whom.
 """
-from sqlalchemy import ForeignKey, Index, Integer, String, Text, UniqueConstraint, text
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, IdMixin, TimestampMixin
@@ -38,6 +48,9 @@ class AgentMandate(Base, IdMixin, TimestampMixin):
     # Reserved atomically on each outbound message (UPDATE ... RETURNING).
     messages_used: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     max_hop_depth: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    max_tokens: Mapped[int] = mapped_column(BigInteger, default=200000, nullable=False)
+    max_model_calls: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    max_cost_usd_nanos: Mapped[int] = mapped_column(BigInteger, default=1000000000, nullable=False)
     # ISO date; None means no expiry. Expired mandates authorise nothing.
     expires_at: Mapped[str | None] = mapped_column(String(32), nullable=True)
     # active | revoked | expired
@@ -87,6 +100,9 @@ class MandatePreview(Base, IdMixin, TimestampMixin):
     shareable_fact_keys: Mapped[str] = mapped_column(Text, default="", nullable=False)
     max_messages: Mapped[int] = mapped_column(Integer, default=6, nullable=False)
     max_hop_depth: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    max_tokens: Mapped[int] = mapped_column(BigInteger, default=200000, nullable=False)
+    max_model_calls: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    max_cost_usd_nanos: Mapped[int] = mapped_column(BigInteger, default=1000000000, nullable=False)
     jurisdiction: Mapped[str] = mapped_column(String(64), nullable=False)
     # The canonical hash over the disclosure package; the grant must present it.
     preview_hash: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
@@ -140,7 +156,11 @@ class AgentMessage(Base, IdMixin, TimestampMixin):
 
 
 class AgentInboxReceipt(Base, IdMixin, TimestampMixin):
-    """Transport/processing receipt. Distinguishes delivery from substantive reply."""
+    """Transport/processing receipt, separate from a substantive reply.
+
+    held_for_resume preserves a reply received during a pause; archived_late
+    records a reply after stopped work without waking new processing.
+    """
     __tablename__ = "agent_inbox_receipts"
     __table_args__ = (UniqueConstraint("message_id", name="uq_receipt_message"),)
     message_id: Mapped[str] = mapped_column(
@@ -183,6 +203,10 @@ class HumanReview(Base, IdMixin, TimestampMixin):
     configuration_id: Mapped[str] = mapped_column(
         ForeignKey("agent_configurations.id"), nullable=False
     )
+    configuration_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    input_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    scope_jurisdiction: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    scope_category: Mapped[str | None] = mapped_column(String(128), nullable=True)
     reviewer_agent_id: Mapped[str] = mapped_column(
         ForeignKey("agent_identities.id"), nullable=False
     )
@@ -200,4 +224,52 @@ class HumanReview(Base, IdMixin, TimestampMixin):
     )
     sent_message_id: Mapped[str | None] = mapped_column(
         ForeignKey("agent_messages.id"), nullable=True
+    )
+
+
+class ProfessionalThreadControl(Base, TimestampMixin):
+    """Conversation-scoped control, independent of other firms' coordination work."""
+    __tablename__ = "professional_thread_controls"
+    __table_args__ = (
+        CheckConstraint("mode IN ('human', 'agent') AND revision > 0", name="ck_thread_control"),
+    )
+    thread_id: Mapped[str] = mapped_column(ForeignKey("network_threads.id"), primary_key=True)
+    review_id: Mapped[str | None] = mapped_column(ForeignKey("human_reviews.id"), nullable=True)
+    controller_user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
+    mode: Mapped[str] = mapped_column(String(16), nullable=False)
+    revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    handoff_summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    summary_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    handoff_exchange_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+
+class ThreadControlOperation(Base, IdMixin, TimestampMixin):
+    """Immutable human intent and its exact committed step/message references."""
+    __tablename__ = "thread_control_operations"
+    __table_args__ = (
+        UniqueConstraint("thread_id", "client_operation_id", name="uq_thread_control_operation"),
+        UniqueConstraint("task_id", name="uq_thread_control_task"),
+        UniqueConstraint("step_commit_id", name="uq_thread_control_step"),
+        CheckConstraint(
+            "action IN ('takeover', 'human_reply', 'resume') AND expected_revision >= 0",
+            name="ck_control_operation"),
+    )
+    thread_id: Mapped[str] = mapped_column(ForeignKey("network_threads.id"), nullable=False)
+    review_id: Mapped[str | None] = mapped_column(ForeignKey("human_reviews.id"), nullable=True)
+    actor_user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
+    task_id: Mapped[str] = mapped_column(ForeignKey("durable_tasks.id"), nullable=False)
+    originating_message_id: Mapped[str] = mapped_column(
+        ForeignKey("agent_messages.id"), nullable=False,
+    )
+    client_operation_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    action: Mapped[str] = mapped_column(String(16), nullable=False)
+    expected_revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    exchange_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    input_text: Mapped[str] = mapped_column(Text, nullable=False)
+    intent_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    result_message_id: Mapped[str | None] = mapped_column(
+        ForeignKey("agent_messages.id"), nullable=True,
+    )
+    step_commit_id: Mapped[str | None] = mapped_column(
+        ForeignKey("application_step_commits.id"), nullable=True,
     )

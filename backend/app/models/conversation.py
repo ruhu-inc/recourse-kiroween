@@ -11,7 +11,7 @@ facts and turns, never an authority of its own; a fact correction marks it stale
 in the same transaction so a superseded value can never survive in a summary
 (trust-and-implementation: derived summaries must not revive superseded facts).
 """
-from sqlalchemy import ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import BigInteger, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, IdMixin, TimestampMixin
@@ -65,3 +65,43 @@ class MatterSummary(Base, IdMixin, TimestampMixin):
     # current and must be regenerated before reuse.
     stale: Mapped[bool] = mapped_column(default=False, nullable=False)
     revision: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+
+
+class ConversationRequest(Base, IdMixin, TimestampMixin):
+    """One user-authorised private response, never a peer-disclosure mandate."""
+    __tablename__ = "conversation_requests"
+    __table_args__ = (
+        UniqueConstraint("inquiry_id", "client_request_id", name="uq_conversation_client_request"),
+        UniqueConstraint("task_id", name="uq_conversation_task"),
+        UniqueConstraint("user_turn_id", name="uq_conversation_user_turn"),
+    )
+    inquiry_id: Mapped[str] = mapped_column(ForeignKey("inquiries.id"), index=True, nullable=False)
+    owner_user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
+    task_id: Mapped[str] = mapped_column(ForeignKey("durable_tasks.id"), nullable=False)
+    user_turn_id: Mapped[str] = mapped_column(ForeignKey("conversation_turns.id"), nullable=False)
+    client_request_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    input_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    context_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    max_tokens: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    max_model_calls: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    max_cost_usd_nanos: Mapped[int] = mapped_column(BigInteger, nullable=False)
+
+
+class ConversationExtraction(Base, IdMixin, TimestampMixin):
+    """Private candidate artifact committed before the response node runs.
+
+    This is neither confirmed memory nor an execution grant. Recovery requires
+    its application-step receipt and current request authority, not this row alone.
+    """
+    __tablename__ = "conversation_extractions"
+    __table_args__ = (
+        UniqueConstraint("request_id", name="uq_extraction_request"),
+        UniqueConstraint("step_commit_id", name="uq_extraction_step"),
+    )
+    request_id: Mapped[str] = mapped_column(ForeignKey("conversation_requests.id"), nullable=False)
+    step_commit_id: Mapped[str] = mapped_column(
+        ForeignKey("application_step_commits.id"), nullable=False,
+    )
+    candidates: Mapped[str] = mapped_column(Text, nullable=False)
+    candidates_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    next_call_sequence: Mapped[int] = mapped_column(Integer, nullable=False)

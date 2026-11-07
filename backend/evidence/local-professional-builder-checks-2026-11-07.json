@@ -1,0 +1,101 @@
+{
+  "date": "2026-11-07",
+  "implementation": "guided professional configuration builder",
+  "features": [
+    "individual and firm-owned professional profiles",
+    "private saved builder conversation",
+    "proposed versus explicitly confirmed changes with provenance",
+    "live draft and visible changes",
+    "fixture simulation and separate exact-version publication",
+    "new drafts leave live versions unchanged",
+    "explicit team permissions for existing signed-in users",
+    "editor, publisher, reviewer and team manager separation",
+    "stale revision and replay protection",
+    "cross-owner and cross-firm isolation",
+    "prepare-only policy cannot be overridden by response approval"
+  ],
+  "checks": {
+    "focused_backend": {
+      "passed": 86,
+      "failed": 0
+    },
+    "frontend": {
+      "passed": 35,
+      "failed": 0
+    },
+    "full_backend": {
+      "state": "passed",
+      "passed": 920,
+      "failed": 0,
+      "skipped": 0,
+      "duration_seconds": 373.51,
+      "warnings": 2
+    },
+    "ruff": "passed",
+    "mypy": {
+      "state": "passed",
+      "source_files": 133
+    },
+    "frontend_production_build": "passed",
+    "spec_package_0_6_2": "passed",
+    "git_diff_check": "passed"
+  },
+  "browser": {
+    "url": "http://localhost:5174/",
+    "authentication": "existing real Clerk session",
+    "fixture": "clearly labelled local test firm; not a real legal practice",
+    "flow": [
+      "firm onboarding",
+      "unconfirmed proposal",
+      "explicit confirmation of seven supported choices",
+      "passing action-free release-gate simulation",
+      "unverified publication remains disabled",
+      "draft survives full browser reload",
+      "team permission controls are visible",
+      "last-manager removal rejected; current grants unchanged"
+    ],
+    "desktop": {
+      "viewport_width": 1728,
+      "document_scroll_width": 1728
+    },
+    "mobile": {
+      "viewport_width": 360,
+      "document_scroll_width": 360,
+      "single_column_builder": true
+    },
+    "viewport_reset": true,
+    "live_profile_verified": false,
+    "live_profile_published": false,
+    "private_data_or_model_calls_from_builder": false
+  },
+  "migration": "12ad48cb703e applied locally; legacy upgrade/downgrade regression passed",
+  "limitations": [
+    "Focused field dialogue, not unrestricted natural-language policy extraction.",
+    "No advanced structured delegation policy is activated.",
+    "No custom scheduling, calendar tools, new source collections or specialist hierarchy.",
+    "Existing platform budgets and release/consent gates still apply.",
+    "Intake-operation membership permission is reserved, not new runtime intake automation.",
+    "Simulations exercise deterministic release gates, not model-answer quality or legal accuracy."
+  ],
+  "protected_kiro_evidence": {
+    "files_checked": 11,
+    "changed": []
+  },
+  "source_sha256": {
+    "backend/app/api/builder.py": "f40323dcf9259a6a9029220b402bca625e8e88b6a1600ab324d5ce414e1d16a5",
+    "backend/app/services/agent_builder.py": "8a4765e3f76cb675d788e181fb5b8bac89af9d48032a8ab84d73b6a6bfbb9c14",
+    "backend/app/services/firm_service.py": "7183be974176fc5220b93dac407e9f5be51d242a8c1d0aa870fd25c2bd82a0df",
+    "backend/app/services/authority.py": "7fb732ec9385d8cfb584abc4686f3a6352ab990f63be972f72e33e92a603593a",
+    "backend/app/services/professional_service.py": "d129c13dec71c4016eff07d341bfac2ab8ab3544534b7513c9ade63111491fbd",
+    "backend/app/services/professional_agent.py": "5bda03986779824d0b93e02489819590873be41e74999e232a9858dd4ca45a24",
+    "backend/app/services/review_service.py": "60ed727cd1ea43cecfd4bf53101787d84a4f50329952330e07c87f735cdad0d0",
+    "backend/app/models/builder.py": "404e8adb8692c3498787c534607b6c720f56ec40ceb8b46f3f75f49a3bfb6a12",
+    "backend/app/db/migrations/versions/12ad48cb703e_professional_builder.py": "52bf5cd34560f4e4873efa5767c5116e0d3ced937dd5cdb33a773fcca580ff7b",
+    "frontend/src/components/ProfessionalBuilder.tsx": "562b71eaf76f542f9378f4af7d10776a2846c18996573e134e2531d251c2d5ba",
+    "frontend/src/components/ProfessionalConsole.tsx": "cae195dbf71818cb2a14325cc825e3958aecddabbfab7da356f42b9f51525a53",
+    "frontend/src/lib/api.ts": "5dc14effe5ed233b952b453ce98caa849d16f315d137463fd291061841f221e9",
+    "frontend/src/styles.css": "2292bffd54d3099c5040cdf3e46f328fb478e2af4087e7cac358e702fbbc1190"
+  },
+  "committed": false,
+  "deployed": false
+}

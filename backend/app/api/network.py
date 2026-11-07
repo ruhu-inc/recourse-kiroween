@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import json
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -41,14 +41,24 @@ from app.api.schemas import (
 from app.core.auth import Principal, get_principal
 from app.core.problem import Problem, not_found
 from app.db.session import get_session
+from app.models.conversation import ConversationRequest
 from app.models.durable import DurableTask, ProcessingJob
 from app.models.identity import AgentIdentity, Organisation, User
-from app.models.network import AgentMandate, AgentMessage, HumanReview, NetworkThread
+from app.models.network import (
+    AgentInboxReceipt,
+    AgentMandate,
+    AgentMessage,
+    HumanReview,
+    NetworkThread,
+    ProfessionalThreadControl,
+    ThreadControlOperation,
+)
 from app.models.professional import AgentConfiguration, LawyerProfile
 from app.services import inbox as inbox_svc
 from app.services import inquiry_service as inquiry_svc
-from app.services import lease as lease_svc
 from app.services import mandate_service as mandate_svc
+from app.services import message_budget
+from app.services import task_service as task_svc
 from app.workers import dispatch as dispatch_svc
 from app.workers import processor
 
@@ -152,6 +162,8 @@ def _package_response(pkg: mandate_svc.DisclosurePackage) -> MandatePreviewRespo
             for f in pkg.shared_facts
         ],
         max_messages=pkg.max_messages, max_hop_depth=pkg.max_hop_depth,
+        max_tokens=pkg.max_tokens, max_cost_usd_nanos=pkg.max_cost_usd_nanos,
+        max_model_calls=pkg.max_model_calls,
     )
 
 
@@ -172,6 +184,8 @@ async def preview_mandate(
             recipient_agent_ids=body.recipient_agent_ids, message_types=body.message_types,
             requested_fact_keys=body.requested_fact_keys, max_messages=body.max_messages,
             max_hop_depth=body.max_hop_depth,
+            max_tokens=body.max_tokens, max_cost_usd_nanos=body.max_cost_usd_nanos,
+            max_model_calls=body.max_model_calls,
         )
     except mandate_svc.OwnershipError as exc:
         raise not_found() from exc
@@ -233,15 +247,43 @@ async def create_task(
     principal: Principal = Depends(get_principal),
     session: AsyncSession = Depends(get_session),
 ) -> TaskResponse:
-    await _owned_agent(session, body.agent_id, principal.user_id)
-    task = DurableTask(
-        owner_user_id=principal.user_id, agent_id=body.agent_id,
-        matter_id=body.matter_id, goal=body.goal, state="queued",
-        state_revision=0, lease_fencing_token=0, max_messages=body.max_messages,
-    )
-    session.add(task)
+    try:
+        task = await task_svc.create(
+            session, owner_user_id=principal.user_id, agent_id=body.agent_id,
+            matter_id=body.matter_id, goal=body.goal, max_messages=body.max_messages,
+            max_hop_depth=body.max_hop_depth, parent_task_id=body.parent_task_id,
+            recipient_agent_id=body.recipient_agent_id, expires_at=body.expires_at,
+            max_tokens=body.max_tokens, max_cost_usd_nanos=body.max_cost_usd_nanos,
+            max_model_calls=body.max_model_calls,
+        )
+    except (task_svc.TaskOwnershipError, inquiry_svc.OwnershipError) as exc:
+        raise not_found() from exc
+    except task_svc.TaskLimitError as exc:
+        await session.rollback()
+        await task_svc.stop_for_limit(session, exc)
+        raise Problem(409, "task_limit", str(exc)) from exc
+    except task_svc.TaskStateError as exc:
+        raise Problem(409, "task_state", str(exc)) from exc
     await session.commit()
     return _task_response(task)
+
+
+@router.get("/agent-tasks")
+async def list_tasks(
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+    mandate_id: str | None = Query(default=None, min_length=1, max_length=64),
+    after_id: str | None = Query(default=None, min_length=1, max_length=64),
+    limit: int = Query(default=25, ge=1, le=100),
+) -> dict[str, object]:
+    query = select(DurableTask).where(DurableTask.owner_user_id == principal.user_id)
+    if mandate_id is not None:
+        query = query.where(DurableTask.mandate_id == mandate_id)
+    if after_id is not None:
+        query = query.where(DurableTask.id > after_id)
+    tasks = list((await session.execute(query.order_by(DurableTask.id).limit(limit))).scalars())
+    return {"tasks": [_task_response(task) for task in tasks],
+            "next_after_id": tasks[-1].id if len(tasks) == limit else None}
 
 
 @router.get("/agent-tasks/{task_id}", response_model=TaskResponse)
@@ -266,9 +308,63 @@ async def cancel_task(
     if task is None or task.owner_user_id != principal.user_id:
         raise not_found()
     # Owner control authority — independent of mandate state (docs/08 section 8).
-    await lease_svc.request_cancel(session, task_id)
-    await session.refresh(task)
+    task = await task_svc.cancel(session, task_id=task_id, owner_user_id=principal.user_id)
     return _task_response(task)
+
+
+@router.post("/agent-tasks/{task_id}/pause", response_model=TaskResponse)
+async def pause_task(
+    task_id: str,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> TaskResponse:
+    try:
+        task = await task_svc.pause(session, task_id=task_id, owner_user_id=principal.user_id)
+    except task_svc.TaskOwnershipError as exc:
+        raise not_found() from exc
+    except task_svc.TaskLimitError as exc:
+        await session.rollback()
+        await task_svc.stop_for_limit(session, exc)
+        raise Problem(409, "task_limit", str(exc)) from exc
+    except task_svc.TaskStateError as exc:
+        raise Problem(409, "task_state", str(exc)) from exc
+    return _task_response(task)
+
+
+@router.post("/agent-tasks/{task_id}/resume", response_model=TaskResponse)
+async def resume_task(
+    task_id: str,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+    dispatcher: dispatch_svc.WorkerDispatcher | None = Depends(dispatch_svc.get_dispatcher),
+) -> TaskResponse:
+    try:
+        task = await task_svc.resume(session, task_id=task_id, owner_user_id=principal.user_id)
+    except task_svc.TaskOwnershipError as exc:
+        raise not_found() from exc
+    except task_svc.TaskLimitError as exc:
+        await session.rollback()
+        await task_svc.stop_for_limit(session, exc)
+        raise Problem(409, "task_limit", str(exc)) from exc
+    except message_budget.MessageBudgetUnavailable as exc:
+        raise Problem(429, "message_budget", str(exc), retryable=True) from exc
+    except task_svc.TaskStateError as exc:
+        raise Problem(409, "task_state", str(exc)) from exc
+    response = _task_response(task)
+    task_ids = [child.id for child in await task_svc.descendants(session, task, lock=False)]
+    jobs = (await session.execute(
+        select(ProcessingJob.id).where(ProcessingJob.state == "queued", or_(
+            ProcessingJob.message_id.in_(select(AgentMessage.id).where(
+                AgentMessage.task_id.in_(task_ids),
+            )),
+            ProcessingJob.conversation_request_id.in_(select(ConversationRequest.id).where(
+                ConversationRequest.task_id.in_(task_ids),
+            )),
+        ))
+    )).scalars().all()
+    for job_id in jobs:
+        await dispatch_svc.dispatch_job(session, dispatcher, job_id)
+    return response
 
 
 @router.get("/agent-network/threads/{thread_id}", response_model=ThreadView)
@@ -431,13 +527,36 @@ async def send_peer_message(
     except inbox_svc.DuplicateConflictError as exc:
         await session.rollback()
         raise Problem(409, "duplicate_conflict", str(exc)) from exc
+    except task_svc.TaskOwnershipError as exc:
+        await session.rollback()
+        raise not_found() from exc
+    except task_svc.TaskLimitError as exc:
+        await session.rollback()
+        await task_svc.stop_for_limit(session, exc)
+        raise Problem(409, "task_limit", str(exc)) from exc
+    except message_budget.MessageBudgetUnavailable as exc:
+        await message_budget.latch_failure(session, exc)
+        raise Problem(429, "message_budget", str(exc), retryable=True) from exc
+    except task_svc.TaskStateError as exc:
+        await session.rollback()
+        raise Problem(409, "task_state", str(exc)) from exc
     message_id = msg.id
     if job is None:
-        return SendAcceptedView(message_id=message_id, job_id=None, state="delivered")
+        receipt = (await session.execute(select(AgentInboxReceipt).where(
+            AgentInboxReceipt.message_id == message_id,
+        ))).scalar_one()
+        state = {"archived_late": "archived", "held_for_resume": "held"}.get(
+            receipt.status, "delivered",
+        )
+        return SendAcceptedView(
+            message_id=message_id, task_id=msg.task_id, job_id=None, state=state,
+        )
     job_id, job_state = job.id, job.state
+    task_id = msg.task_id
     outcome = await dispatch_svc.dispatch_job(session, dispatcher, job_id)
     return SendAcceptedView(
         message_id=message_id, job_id=job_id, state=job_state,
+        task_id=task_id,
         dispatch_state=_DISPATCH_STATE[outcome],
     )
 
@@ -460,7 +579,7 @@ async def job_status(
     session: AsyncSession = Depends(get_session),
 ) -> JobStatusView:
     job = await session.get(ProcessingJob, job_id)
-    if job is None:
+    if job is None or job.kind != "inbound_request" or job.message_id is None:
         raise not_found()
     message = await session.get(AgentMessage, job.message_id)
     sender = await session.get(AgentIdentity, message.sender_agent_id) if message else None
@@ -493,6 +612,8 @@ async def job_status(
     provenance: str | None = data.get("provenance")
     reviewer_display_name: str | None = None
     waiting_for_review = False
+    human_control = (await session.get(ProfessionalThreadControl, message.thread_id)
+                     if message is not None else None)
 
     reply_id = data.get("reply_message_id")
     if reply_id:
@@ -513,13 +634,29 @@ async def job_status(
                 if review.decided_by_user_id:
                     reviewer = await session.get(User, review.decided_by_user_id)
                     reviewer_display_name = reviewer.display_name if reviewer else None
-        else:
+        elif review is not None and review.state == "pending":
             waiting_for_review = True
+
+    human_reply = (await session.execute(select(AgentMessage).where(
+        AgentMessage.in_reply_to == message.id, AgentMessage.provenance == "human_authored",
+    ).order_by(AgentMessage.created_at.desc(), AgentMessage.id.desc()).limit(1))
+    ).scalar_one_or_none() if message else None
+    if human_reply:
+        operation = (await session.execute(select(ThreadControlOperation).where(
+            ThreadControlOperation.result_message_id == human_reply.id,
+        ))).scalar_one_or_none()
+        if operation:
+            author = await session.get(User, operation.actor_user_id)
+            reply_id, reply_text = human_reply.id, _reply_text(human_reply.payload)
+            provenance = "human_authored"
+            reviewer_display_name = author.display_name if author else None
+            outcome, waiting_for_review = "human_answered", False
 
     return JobStatusView(
         job_id=job.id, state=job.state, outcome=outcome,
         reply_message_id=reply_id, review_opened=review_opened,
         waiting_for_review=waiting_for_review, reply_text=reply_text,
+        human_control=bool(human_control and human_control.mode == "human"),
         provenance=provenance,
         responding_agent_display_name=responding_name,
         responding_agent_type=responding_type,
@@ -559,4 +696,13 @@ def _task_response(t: DurableTask) -> TaskResponse:
         id=t.id, goal=t.goal, state=t.state, state_revision=t.state_revision,
         messages_used=t.messages_used, max_messages=t.max_messages,
         cancel_requested=t.cancel_requested,
+        paused_from_state=t.paused_from_state, stop_reason=t.stop_reason,
+        budget_wait_id=t.budget_wait_id,
+        parent_task_id=t.parent_task_id, recipient_agent_id=t.recipient_agent_id,
+        max_hop_depth=t.max_hop_depth, expires_at=t.expires_at,
+        max_tokens=t.max_tokens, tokens_used=t.tokens_used, tokens_reserved=t.tokens_reserved,
+        max_model_calls=t.max_model_calls,
+        max_cost_usd_nanos=t.max_cost_usd_nanos,
+        cost_accounted_usd_nanos=t.cost_accounted_usd_nanos,
+        cost_reserved_usd_nanos=t.cost_reserved_usd_nanos,
     )

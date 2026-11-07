@@ -121,7 +121,7 @@ async def test_forbidden_promise_in_output_is_not_released(session, enable_auton
     orig = _pa._generate_scoped_reply
 
     async def _promise(*_a, **_k):
-        return "We guarantee a successful outcome and we will represent you."
+        return provider.result([], "We guarantee a successful outcome and we will represent you.")
 
     _pa._generate_scoped_reply = _promise
     try:
@@ -142,7 +142,9 @@ async def test_unresolved_citation_in_output_is_not_released(session, enable_aut
     orig = _pa._generate_scoped_reply
 
     async def _cite(*_a, **_k):
-        return "Per our approved service [[src:does_not_exist]] you may proceed."
+        return MockProvider().result(
+            [], "Per our approved service [[src:does_not_exist]] you may proceed.",
+        )
 
     _pa._generate_scoped_reply = _cite
     try:

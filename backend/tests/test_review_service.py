@@ -163,3 +163,14 @@ async def test_reject_cannot_overtake_an_in_progress_approval(session, monkeypat
     assert isinstance(outcomes[1], rv.ReviewStateError)
     await session.refresh(review)
     assert review.state == rv.APPROVED and review.sent_message_id is not None
+
+
+async def test_prepare_only_draft_cannot_be_sent_even_with_human_approval(session):
+    lawyer, firm, _, _ = await published_professional(
+        session, action_modes={"review_request": "prepare_only"})
+    _, _, _, _, _, review = await _gate(session, firm=firm, lawyer=lawyer)
+    with pytest.raises(rv.ReviewStateError, match="invalidated"):
+        await rv.approve(session, review_id=review.id, reviewer_user_id=lawyer.id,
+                         approved_content=review.draft_content)
+    await session.refresh(review)
+    assert review.state == "invalidated"

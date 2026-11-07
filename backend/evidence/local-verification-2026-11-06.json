@@ -1,0 +1,93 @@
+{
+  "schema": "recourse-local-verification-v1",
+  "observed_at": "2026-11-06T00:02:46.026107+00:00",
+  "scope": "Local backend, runtime image and specification checks only; not integrated P0 acceptance.",
+  "git_head": "d51fbf9fa1d13efac1f8be893efc0ed3c27ab07a",
+  "branch": "main",
+  "uncommitted_changes": true,
+  "source_snapshot": {
+    "observed_after_run": true,
+    "sha256": "ef19ab22463c0f341608fdf6179234cafd0ef21ce2ab50857954020f42cb6dee",
+    "file_count": 213,
+    "algorithm": "SHA-256 of compact sorted-key JSON mapping each relative path to its file SHA-256; UTF-8.",
+    "python_roots": [
+      "backend/app",
+      "backend/tests"
+    ],
+    "additional_paths": [
+      "backend/pyproject.toml",
+      "backend/uv.lock",
+      "backend/Dockerfile",
+      "backend/.dockerignore",
+      "backend/alembic.ini",
+      "scripts/check_runtime_image.py",
+      "scripts/check_open_alvary_contract.py",
+      ".github/workflows/ci.yml"
+    ]
+  },
+  "checks": {
+    "backend_suite": {
+      "state": "passed",
+      "working_directory": "backend",
+      "command": ".venv/bin/python -m pytest -q",
+      "exit_code": 0,
+      "passed": 863,
+      "warnings": 1,
+      "seconds": 772.65,
+      "log_sha256": "4201aeb99ef52034eb11307d62c1047d53f9463a30d06340fcc5a20ed1b60727",
+      "local_log": "/private/tmp/recourse-operational-events-full-suite.log"
+    },
+    "ruff": {
+      "state": "passed",
+      "scope": [
+        "backend/app",
+        "backend/tests",
+        "scripts/check_open_alvary_contract.py"
+      ]
+    },
+    "mypy": {
+      "state": "passed",
+      "application_files": 127
+    },
+    "runtime_image": {
+      "state": "passed",
+      "platform": "linux/amd64",
+      "image_id": "sha256:4c6707cc9df667a428b15dc2c58876a2e01e7d4a17453fc538d0a13bc0a90a04",
+      "command": "python3 scripts/check_runtime_image.py --image recourse-backend:local-review",
+      "exit_code": 0,
+      "log_sha256": "50ceb6a6d4019477680fc6dc409207f2060880ff01eab4a8f73a67c8b98510c0",
+      "local_log": "/private/tmp/recourse-operational-events-image-check.log",
+      "scope": "Packaging, prerelease configuration, local API/worker HTTP and request-event boundaries; synthetic settings only."
+    },
+    "specification": {
+      "state": "passed",
+      "version": "0.6.2",
+      "p0_tasks": 92,
+      "deferred_tasks": 6,
+      "milestones": 8,
+      "package_files": 30
+    },
+    "protected_kiro_evidence": {
+      "state": "unchanged",
+      "files": 11
+    },
+    "frontend": {
+      "state": "not_rerun",
+      "reason": "Frontend source unchanged in this increment."
+    }
+  },
+  "remaining_gates": {
+    "deployed_app_and_services_verified": false,
+    "authenticated_corpus_access_verified": false,
+    "live_model_account_access_verified": false,
+    "legal_quality_validated": false,
+    "supervised_pilot_completed": false,
+    "autonomous_release_authorized": false
+  },
+  "notes": [
+    "Deployment targets are deferred; no cloud target or credential was inferred.",
+    "The authenticated Open Alvary metadata check still needs an owner-selected corpus-read connection.",
+    "Public Open Alvary metadata/rejection evidence is recorded separately; it does not prove legal-source access or rights.",
+    "Local results do not complete unfinished prerequisite or P0 acceptance gates."
+  ]
+}

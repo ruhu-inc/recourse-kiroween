@@ -11,11 +11,11 @@ The database is the queue (D20: PostgreSQL-backed workers):
    (app/workers/dispatch.py) re-wakes jobs whose dispatch was missed or whose
    lease expired. `claim_next`/`run_once` remain for automated tests and the
    one-shot development runner only.
-3. The worker runs the professional agent, which STAGES its outputs (reply
-   message or review gate) without committing, then performs a guarded
-   completion: UPDATE ... WHERE lease_token = :mine AND state = 'running'.
-   If that affects no row the worker was replaced — everything rolls back.
-   Outputs and completion therefore commit atomically, exactly once.
+3. Task-bound jobs acquire both task and job leases. The professional agent
+   prepares text without output writes. The step transaction rechecks current
+   authority and requires a guarded task UPDATE RETURNING before staging its
+   reply/review, timeline event, authority receipt and job completion. A stale
+   guard rolls everything back. Paid model usage remains separately accounted.
 4. Duplicate outputs are also blocked by unique keys (reply client_message_id,
    review originating_message_id) as a second line of defence.
 """
@@ -23,17 +23,24 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 
 from sqlalchemy import select, text
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.budget import ResourceBudgetUnavailable
 from app.core.config import get_settings
-from app.llm.base import ModelProvider
+from app.llm.base import ModelBudgetBusy, ModelBudgetUnavailable, ModelProvider
+from app.llm.task_provider import TaskModelProvider
+from app.models.conversation import ConversationRequest
 from app.models.durable import ProcessingJob
 from app.models.identity import AgentIdentity
 from app.models.network import AgentMessage, NetworkThread
+from app.services import model_budget
 from app.services import professional_agent as pa
+from app.services import task_service as task_svc
+from app.services.durable_step import StepAuthorityError
+from app.services.inbox import CONTROL_TYPES
 
 MAX_ATTEMPTS = 3
 
@@ -65,7 +72,8 @@ async def enqueue_for_message(
 
     Returns the existing job on retry; None for non-professional recipients."""
     recipient = await session.get(AgentIdentity, message.recipient_agent_id)
-    if recipient is None or recipient.agent_type not in ("lawyer", "firm"):
+    if (recipient is None or recipient.agent_type not in ("lawyer", "firm")
+            or message.message_type in CONTROL_TYPES):
         return None
     existing = (
         await session.execute(select(ProcessingJob).where(ProcessingJob.message_id == message.id))
@@ -80,7 +88,7 @@ async def enqueue_for_message(
 
 async def claim_next(session: AsyncSession, *, now: datetime | None = None) -> Claim | None:
     """Claim the next runnable job (queued, or running with an expired lease)."""
-    now = now or datetime.now(UTC)
+    now = now or await task_svc.database_time(session)
     row = (
         await session.execute(
             text(
@@ -102,28 +110,86 @@ async def claim_job(
     session: AsyncSession, job_id: str, *, now: datetime | None = None
 ) -> Claim | None:
     """Claim a specific job if runnable (used by tests and targeted wake-ups)."""
-    now = now or datetime.now(UTC)
+    now = now or await task_svc.database_time(session)
     return await _take_lease(session, job_id, now)
 
 
 async def _take_lease(session: AsyncSession, job_id: str, now: datetime) -> Claim | None:
+    task_token = task_revision = None
+    job = await session.get(ProcessingJob, job_id, populate_existing=True)
+    task_id = None
+    if job is not None and job.kind == "delegation_followup":
+        from app.models.delegation_runtime import DelegationFollowup
+        scheduled = await session.get(DelegationFollowup, job.delegation_followup_id)
+        scheduled_origin = (
+            await session.get(AgentMessage, scheduled.origin_message_id) if scheduled else None
+        )
+        task_id = scheduled_origin.task_id if scheduled_origin else None
+    elif job is not None and job.kind == "professional_builder":
+        from app.models.builder import BuilderGeneration
+        builder_request = await session.get(BuilderGeneration, job.builder_generation_id)
+        task_id = builder_request.task_id if builder_request else None
+    elif job is not None and job.kind == "personal_conversation":
+        request = await session.get(ConversationRequest, job.conversation_request_id)
+        if request is None:
+            await session.rollback()
+            return None
+        task_id = request.task_id
+    elif job is not None and job.message_id:
+        origin = await session.get(AgentMessage, job.message_id)
+        task_id = origin.task_id if origin else None
+    if task_id is not None:
+        try:
+            chain = await task_svc.validate_task(session, task_id, lock=True)
+        except task_svc.TaskLimitError as exc:
+            await session.rollback()
+            await task_svc.stop_for_limit(session, exc)
+            return None
+        except task_svc.TaskStateError:
+            await session.rollback()
+            return None
+        now = await task_svc.database_time(session)
+        deadlines = [t.expires_at for t in chain if t.expires_at is not None]
+        if not deadlines:
+            await session.rollback()
+            return None
+        deadline = min(deadlines)
+        held = (await session.execute(text(
+            "UPDATE durable_tasks SET lease_fencing_token = lease_fencing_token + 1, "
+            " lease_expires_at = LEAST(:deadline, :expires) "
+            "WHERE id = :id AND state_revision = :revision AND cancel_requested = false "
+            " AND budget_wait_id IS NULL "
+            " AND (lease_expires_at IS NULL OR lease_expires_at <= clock_timestamp()) "
+            " AND LEAST(:deadline, :expires) > clock_timestamp() "
+            "RETURNING lease_fencing_token, state_revision, lease_expires_at",
+        ), {"id": task_id, "revision": chain[-1].state_revision,
+            "deadline": deadline, "expires": now + timedelta(seconds=lease_seconds())})).first()
+        if held is None:
+            await session.rollback()
+            return None
+        task_token, task_revision = held[0], held[1]
+        expires = held[2]
+    else:
+        expires = now + timedelta(seconds=lease_seconds())
     row = (
         await session.execute(
             text(
                 "UPDATE processing_jobs SET state = 'running', "
                 "  lease_token = lease_token + 1, attempts = attempts + 1, "
+                "  task_fencing_token = :task_token, task_state_revision = :task_revision, "
                 "  lease_expires_at = :exp, updated_at = :now "
                 "WHERE id = :id AND attempts < :max "
                 "  AND (state = 'queued' OR (state = 'running' AND lease_expires_at < :now)) "
                 "RETURNING lease_token"
             ),
-            {"id": job_id, "now": now, "exp": now + timedelta(seconds=lease_seconds()),
-             "max": MAX_ATTEMPTS},
+            {"id": job_id, "now": now, "exp": expires, "max": MAX_ATTEMPTS,
+             "task_token": task_token, "task_revision": task_revision},
         )
     ).first()
-    await session.commit()
     if row is None:
+        await session.rollback()
         return None
+    await session.commit()
     return Claim(job_id=job_id, lease_token=row[0])
 
 
@@ -131,12 +197,24 @@ async def _complete(
     session: AsyncSession, claim: Claim, *, state: str,
     outcome: dict[str, str | None] | None, error: str | None,
 ) -> None:
+    await stage_completion(session, claim, state=state, outcome=outcome, error=error)
+    await _release_task_lease(session, claim)
+    await session.commit()
+
+
+async def stage_completion(
+    session: AsyncSession, claim: Claim, *, state: str,
+    outcome: dict[str, str | None] | None, error: str | None,
+) -> None:
+    """Stage the job fence in its caller's application transaction; no commit."""
     done = (
         await session.execute(
             text(
                 "UPDATE processing_jobs SET state = :state, outcome = :outcome, "
                 "  error = :error, lease_expires_at = NULL, updated_at = now() "
-                "WHERE id = :id AND lease_token = :tok AND state = 'running' "
+                "WHERE id = :id AND lease_token = :tok "
+                "  AND (state = 'running' OR (state = 'closing' AND :state = 'failed')) "
+                "  AND lease_expires_at > clock_timestamp() "
                 "RETURNING id"
             ),
             {"state": state, "outcome": json.dumps(outcome) if outcome else None,
@@ -146,7 +224,24 @@ async def _complete(
     if done is None:
         await session.rollback()
         raise StaleJobLeaseError(f"lease {claim.lease_token} on {claim.job_id} superseded")
-    await session.commit()
+
+
+async def _release_task_lease(session: AsyncSession, claim: Claim) -> None:
+    await session.execute(
+        text(
+            "UPDATE durable_tasks SET lease_expires_at = NULL "
+            "WHERE id IN (SELECT COALESCE(r.task_id, m.task_id, b.task_id, f.task_id) "
+            "FROM processing_jobs j "
+            " LEFT JOIN conversation_requests r ON j.conversation_request_id = r.id "
+            " LEFT JOIN agent_messages m ON j.message_id = m.id "
+            " LEFT JOIN builder_generations b ON j.builder_generation_id = b.id "
+            " LEFT JOIN delegation_followups d ON j.delegation_followup_id = d.id "
+            " LEFT JOIN agent_messages f ON d.origin_message_id = f.id "
+            " WHERE j.id = :id AND j.lease_token = :token "
+            " AND j.task_fencing_token = durable_tasks.lease_fencing_token)",
+        ),
+        {"id": claim.job_id, "token": claim.lease_token},
+    )
 
 
 async def release_after_failure(session: AsyncSession, claim: Claim, *, error: str) -> str | None:
@@ -156,6 +251,15 @@ async def release_after_failure(session: AsyncSession, claim: Claim, *, error: s
     'failed' (attempts exhausted; terminal), or None if this worker's lease was
     superseded (nothing changed). The job is never left holding a completed
     state for work that did not commit."""
+    job = await session.get(ProcessingJob, claim.job_id, populate_existing=True)
+    if job is not None and job.attempts >= MAX_ATTEMPTS and job.task_fencing_token is not None:
+        from app.services.worker_failure import record
+
+        try:
+            await record(session, claim, reason="processing did not complete after retries")
+        except StaleJobLeaseError:
+            return None
+        return "failed"
     row = (
         await session.execute(
             text(
@@ -164,6 +268,7 @@ async def release_after_failure(session: AsyncSession, claim: Claim, *, error: s
                 "  outcome = CASE WHEN attempts >= :max THEN :outcome ELSE outcome END, "
                 "  lease_expires_at = NULL, error = :error, updated_at = now() "
                 "WHERE id = :id AND lease_token = :tok AND state = 'running' "
+                "  AND lease_expires_at > clock_timestamp() "
                 "RETURNING state"
             ),
             {"max": MAX_ATTEMPTS, "error": error, "id": claim.job_id, "tok": claim.lease_token,
@@ -171,6 +276,8 @@ async def release_after_failure(session: AsyncSession, claim: Claim, *, error: s
                                     "reason": "processing did not complete after retries"})},
         )
     ).first()
+    if row:
+        await _release_task_lease(session, claim)
     await session.commit()
     return row[0] if row else None
 
@@ -194,6 +301,7 @@ async def _record_outcome_turn(
     kind = {
         "answered": "reply",
         "review_opened": "waiting",
+        "held_for_human": "waiting",
         "declined": "declined",
     }.get(reply.outcome, reply.outcome)
     data = {
@@ -214,29 +322,82 @@ async def process(
     session: AsyncSession, provider: ModelProvider, claim: Claim,
 ) -> dict[str, str | None]:
     """Run one claimed job; outputs and completion commit atomically."""
-    job = await session.get(ProcessingJob, claim.job_id)
+    job = await session.get(ProcessingJob, claim.job_id, populate_existing=True)
     if job is None:
         raise StaleJobLeaseError(f"job {claim.job_id} no longer exists")
-    message = await session.get(AgentMessage, job.message_id)
+    if job.kind == "delegation_followup":
+        from app.services import delegation_followup
+        return await delegation_followup.process(session, claim)
+    if job.kind == "professional_builder":
+        from app.services import builder_work
+        return await builder_work.process(session, provider, claim)
+    if job.kind == "personal_conversation":
+        from app.services import conversation_work
+
+        return await conversation_work.process(session, provider, claim)
+    message = await session.get(AgentMessage, job.message_id) if job.message_id else None
     try:
+        if message is not None and message.task_id:
+            await task_svc.validate_task(session, message.task_id, permissions=True)
         if message is None:
             raise pa.NoPublishedConfigError("originating message no longer exists")
-        reply = await pa.handle_request(
-            session, provider, inbound=message, jurisdiction=job.jurisdiction,
+        if message.task_id is None:
+            raise ModelBudgetUnavailable(
+                "request has no budgeted task; renewed permission is needed",
+            )
+        execution_provider = provider
+        if message.task_id:
+            execution_provider = TaskModelProvider(
+                provider, sessions=async_sessionmaker(session.bind, expire_on_commit=False),
+                task_id=message.task_id, job_id=claim.job_id, lease_token=claim.lease_token,
+            )
+        prepared = await pa.prepare_request(
+            session, execution_provider, inbound=message, jurisdiction=job.jurisdiction,
             category=job.category,
         )
-    except pa.NoPublishedConfigError as exc:
+        from app.services import professional_work
+
+        return await professional_work.commit_result(session, claim, prepared)
+    except task_svc.TaskLimitError as exc:
         await session.rollback()
-        outcome: dict[str, str | None] = {"outcome": "failed", "reason": str(exc)}
-        await _complete(session, claim, state="failed", outcome=outcome, error=str(exc))
-        return outcome
-    outcome = {
-        "outcome": reply.outcome, "provenance": reply.provenance,
-        "reply_message_id": reply.message_id, "review_id": reply.review_id,
-    }
-    await _record_outcome_turn(session, inbound=message, reply=reply)
-    await _complete(session, claim, state="done", outcome=outcome, error=None)
-    return outcome
+        await task_svc.stop_for_limit(session, exc)
+        raise StaleJobLeaseError(str(exc)) from exc
+    except (ResourceBudgetUnavailable, task_svc.TaskPermissionError, StepAuthorityError) as exc:
+        if isinstance(exc, ModelBudgetBusy) and exc.retryable:
+            raise
+        from app.services import message_budget, professional_work, thread_control
+        from app.services.worker_failure import record
+
+        if isinstance(exc, message_budget.MessageBudgetUnavailable):
+            await message_budget.latch_failure(session, exc)
+
+        # A takeover can commit while a paid model response is in flight. Keep
+        # the accounted result held, without failing the client's ability to
+        # receive a human response. This branch cannot call another model.
+        if isinstance(exc.__cause__, thread_control.HumanControlActive) or isinstance(
+            exc, thread_control.HumanControlActive,
+        ):
+            await session.rollback()
+            current_job = await session.get(ProcessingJob, claim.job_id, populate_existing=True)
+            current_message = (await session.get(AgentMessage, current_job.message_id)
+                               if current_job and current_job.message_id else None)
+            if current_message is not None and current_job is not None:
+                try:
+                    held = await pa.prepare_request(session, provider, inbound=current_message,
+                        jurisdiction=current_job.jurisdiction, category=current_job.category,
+                        require_human_control=True)
+                    return await professional_work.commit_result(session, claim, held)
+                except thread_control.ControlConflict as changed:
+                    raise StaleJobLeaseError(str(changed)) from changed
+
+        return await record(session, claim, reason=str(exc))
+    except (task_svc.TaskStateError, model_budget.ModelLeaseError) as exc:
+        await session.rollback()
+        raise StaleJobLeaseError(str(exc)) from exc
+    except pa.NoPublishedConfigError as exc:
+        from app.services.worker_failure import record
+
+        return await record(session, claim, reason=str(exc))
 
 
 async def run_once(session: AsyncSession, provider: ModelProvider) -> dict[str, str | None] | None:

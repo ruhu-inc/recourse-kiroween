@@ -1,6 +1,8 @@
 // Heterogeneous transcript (Grok Bot pattern): conversation, system events and
 // (later) interactive widgets share one timeline. Each item is typed so we can
 // render agent/user/system/review events distinctly but in one stream.
+import { MessageContent } from "./MessageContent";
+
 export type TimelineItem =
   | { kind: "user"; text: string }
   | { kind: "agent"; text: string }
@@ -16,6 +18,7 @@ export type TimelineItem =
     ownerDisplayName: string;
     agentType: string | null;
     provenance: string | null;
+    authorDisplayName?: string | null;
   };
 
 function provenanceLabel(provenance: string | null): string | null {
@@ -45,7 +48,7 @@ export function MatterTimeline({ items }: { items: TimelineItem[] }) {
           case "agent":
             return (
               <div key={i} className="msg msg-agent">
-                {item.text}
+                <MessageContent text={item.text} />
               </div>
             );
           case "peer": {
@@ -54,12 +57,14 @@ export function MatterTimeline({ items }: { items: TimelineItem[] }) {
               <div key={i} className="msg msg-peer">
                 <div className="msg-peer-head">
                   <span className="msg-peer-name">{item.sender}</span>
-                  <span className="msg-peer-ai">
-                    AI agent for {item.ownerDisplayName}
-                  </span>
+                  <span className="msg-peer-ai">{item.provenance === "human_authored"
+                    ? `${item.authorDisplayName ?? "Professional"} for ${item.ownerDisplayName}`
+                    : `AI agent for ${item.ownerDisplayName}`}</span>
                   {label && <span className="provenance-tag">{label}</span>}
                 </div>
-                {item.text}
+                {item.provenance === "human_authored"
+                  ? <div className="plain-message">{item.text}</div>
+                  : <MessageContent text={item.text} />}
               </div>
             );
           }
