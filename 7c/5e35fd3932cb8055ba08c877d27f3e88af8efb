@@ -1,0 +1,28 @@
+backend/app/llm/failure.py
+  h_137cc690990511 1-51
+backend/app/llm/task_provider.py
+  h_137cc690990511 23,114-123,135-142
+backend/app/services/builder_work.py
+  h_137cc690990511 354-355
+backend/app/services/conversation_checkpoint.py
+  h_137cc690990511 85
+backend/app/services/model_budget.py
+  h_137cc690990511 32-34,117-118,344-381
+backend/app/services/private_step.py
+  h_137cc690990511 28-29
+backend/app/services/professional_work.py
+  h_137cc690990511 69-70
+backend/tests/test_provider_failures.py
+  h_137cc690990511 1-191
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7c5e35fd3932cb8055ba08c877d27f3e88af8efb",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
