@@ -351,6 +351,8 @@ async def process(
                     )
                 ).scalars()
             )
+            # A call the provider rejected before executing was released and holds nothing.
+            receipts = [r for r in receipts if r.state != "no_execution"]
             if not receipts or any(
                 r.state != "settled" or r.finish_reason != "stop" or r.allowance_status != "bound"
                 for r in receipts

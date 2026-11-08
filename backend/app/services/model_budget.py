@@ -29,6 +29,9 @@ from app.services import budget_policy, model_admission, model_call_limits, mode
 from app.services import model_allowance as allowances
 from app.services import task_service as tasks
 
+# Receipt state for a call the provider rejected before executing anything.
+NO_EXECUTION = "no_execution"
+
 
 class ModelLeaseError(RuntimeError):
     """The caller no longer holds this job's processing lease."""
@@ -111,6 +114,8 @@ async def _cached_result(
     for receipt in receipts:
         if receipt.lease_token == lease_token and receipt.input_hash != input_hash:
             raise ModelBudgetUnavailable("model call identity was reused with changed inputs")
+        if receipt.state == NO_EXECUTION:
+            continue  # Rejected before execution: reservation released; a retry may proceed.
         if receipt.state == "settled" and receipt.input_hash == input_hash:
             await model_admission.validate(session, receipt)
             if (receipt.result_text is None or receipt.result_hash != hashlib.sha256(
@@ -333,6 +338,44 @@ async def uncertain(session: AsyncSession, receipt_id: str, *, error_code: str) 
     if receipt.state == "reserved":
         receipt.state = "uncertain"
         receipt.error_code = error_code
+    await session.commit()
+
+
+async def release_unexecuted(session: AsyncSession, receipt_id: str, *, error_code: str) -> None:
+    """Return a reservation the provider provably rejected before doing any work.
+
+    Only a still-`reserved` receipt is released, once: balances come off the task
+    chain and the original allowance rows, and no usage is charged. A receipt in
+    any other state (settled, uncertain, reconciled) is left exactly as it is.
+    """
+    receipt = await session.get(ModelCall, receipt_id)
+    if receipt is None:
+        raise ModelBudgetUnavailable("model reservation is missing")
+    chain = await tasks.task_chain(session, receipt.task_id, lock=True)
+    receipt = (await session.execute(select(ModelCall).where(
+        ModelCall.id == receipt_id,
+    ).with_for_update().execution_options(populate_existing=True))).scalar_one()
+    if receipt.state != "reserved":
+        await session.commit()
+        return
+    try:
+        shared = await allowances.lock_original(session, receipt)
+    except allowances.AllowanceBindingError:
+        # Cannot prove where the reservation sits: keep it for reconciliation.
+        receipt.state, receipt.error_code = "uncertain", "allowance_binding_invalid"
+        await session.commit()
+        return
+    rows = [*chain, *shared]
+    if any(row.tokens_reserved < receipt.reserved_tokens
+           or row.cost_reserved_usd_nanos < receipt.reserved_cost_usd_nanos for row in rows):
+        receipt.state, receipt.error_code = "uncertain", "reservation_counters_invalid"
+        await session.commit()
+        return
+    for row in rows:
+        row.tokens_reserved -= receipt.reserved_tokens
+        row.cost_reserved_usd_nanos -= receipt.reserved_cost_usd_nanos
+    receipt.state, receipt.error_code = NO_EXECUTION, error_code
+    receipt.accounted_tokens, receipt.accounted_cost_usd_nanos = 0, 0
     await session.commit()
 
 

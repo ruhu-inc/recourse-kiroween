@@ -25,6 +25,8 @@ async def authorize(
     receipts = list((await session.execute(select(ModelCall).where(
         ModelCall.job_id == job_id, ModelCall.task_id == task_id,
     ).order_by(ModelCall.created_at, ModelCall.id))).scalars())
+    # A call the provider rejected before executing was released and holds nothing.
+    receipts = [r for r in receipts if r.state != "no_execution"]
     if not receipts or any(
         r.state != "settled" or r.finish_reason != "stop" or r.result_hash is None
         or r.allowance_status != "bound" for r in receipts

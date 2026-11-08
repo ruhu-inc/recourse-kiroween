@@ -82,6 +82,7 @@ async def _sources(
     query = select(ModelCall).where(
         ModelCall.task_id == request.task_id,
         ModelCall.job_id == job_id,
+        ModelCall.state != "no_execution",  # released after a provider pre-execution rejection
         ModelCall.call_key.in_([str(index) for index in range(sequence)]),
     )
     if receipt_ids is not None:

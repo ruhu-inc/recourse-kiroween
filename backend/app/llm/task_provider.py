@@ -20,6 +20,7 @@ from app.llm.base import (
     ModelResult,
     ModelRole,
 )
+from app.llm.failure import no_execution_code
 from app.models.durable import ProcessingJob
 from app.services import model_budget
 
@@ -110,10 +111,16 @@ class TaskModelProvider:
                 messages, role=role, temperature=temperature,
                 max_tokens=reservation.plan.max_output_tokens,
             )
-        except BaseException:
-            # The reservation already exists if the process dies here. Even a
-            # cancelled await is not proof that the remote provider did no work.
-            await asyncio.shield(self._uncertain(reservation.id))
+        except BaseException as exc:
+            # A definitive pre-execution rejection releases the reservation so the
+            # job can retry. Otherwise the reservation already exists if the
+            # process dies here, and even a cancelled await is not proof that the
+            # remote provider did no work.
+            code = no_execution_code(exc) if isinstance(exc, Exception) else None
+            if code is not None:
+                await asyncio.shield(self._release(reservation.id, code))
+            else:
+                await asyncio.shield(self._uncertain(reservation.id))
             raise
         async with self._sessions() as session:
             await model_budget.settle(session, reservation.id, result)
@@ -124,6 +131,14 @@ class TaskModelProvider:
         if result.finish_reason != "stop":
             raise ModelBudgetUnavailable("model did not finish normally; usage and draft retained")
         return result
+
+    async def _release(self, receipt_id: str, error_code: str) -> None:
+        try:
+            async with self._sessions() as session:
+                await model_budget.release_unexecuted(session, receipt_id, error_code=error_code)
+        except Exception:
+            # Releasing quota must never be guessed: keep the whole reservation.
+            await self._uncertain(receipt_id)
 
     async def _uncertain(self, receipt_id: str) -> None:
         async with self._sessions() as session:

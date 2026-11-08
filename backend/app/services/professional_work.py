@@ -66,6 +66,8 @@ async def commit_result(
         receipts = list((await session.execute(select(ModelCall).where(
             ModelCall.job_id == claim.job_id, ModelCall.task_id == task.id,
         ).order_by(ModelCall.created_at, ModelCall.id))).scalars())
+        # A call the provider rejected before executing was released and holds nothing.
+        receipts = [r for r in receipts if r.state != "no_execution"]
         if any(r.state != "settled" or r.finish_reason != "stop" or not r.result_hash
                or r.allowance_status != "bound" for r in receipts):
             raise task_service.TaskPermissionError("model outcomes require reconciliation")
