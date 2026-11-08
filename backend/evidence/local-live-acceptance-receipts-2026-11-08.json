@@ -1,0 +1,291 @@
+{
+  "jobs": [
+    {
+      "job_index": 1,
+      "kind": "personal_conversation",
+      "state": "done",
+      "error": null,
+      "budget": {
+        "max_tokens": 200000,
+        "max_model_calls": 100,
+        "max_cost_usd_nanos": 1000000000
+      },
+      "accounted_cost_usd_nanos": 11006325,
+      "receipts": [
+        {
+          "state": "settled",
+          "model": "vertex_ai/gemini-3.8-flash",
+          "location": "eu",
+          "count_source": "gemini",
+          "max_output_tokens": 1536,
+          "actual_input_tokens": 453,
+          "actual_output_tokens": 1484,
+          "finish_reason": "stop",
+          "reserved_cost_usd_nanos": 6709725,
+          "accounted_cost_usd_nanos": 6495225,
+          "allowance_status": "bound"
+        },
+        {
+          "state": "settled",
+          "model": "vertex_ai/gemini-3.8-flash",
+          "location": "eu",
+          "count_source": "gemini",
+          "max_output_tokens": 1536,
+          "actual_input_tokens": 525,
+          "actual_output_tokens": 98,
+          "finish_reason": "stop",
+          "reserved_cost_usd_nanos": 6769125,
+          "accounted_cost_usd_nanos": 837375,
+          "allowance_status": "bound"
+        },
+        {
+          "state": "settled",
+          "model": "vertex_ai/gemini-3.8-flash",
+          "location": "eu",
+          "count_source": "gemini",
+          "max_output_tokens": 1536,
+          "actual_input_tokens": 318,
+          "actual_output_tokens": 827,
+          "finish_reason": "stop",
+          "reserved_cost_usd_nanos": 6598350,
+          "accounted_cost_usd_nanos": 3673725,
+          "allowance_status": "bound"
+        }
+      ]
+    },
+    {
+      "job_index": 2,
+      "kind": "professional_builder",
+      "state": "done",
+      "error": null,
+      "budget": {
+        "max_tokens": 30000,
+        "max_model_calls": 3,
+        "max_cost_usd_nanos": 50000000
+      },
+      "accounted_cost_usd_nanos": 17321700,
+      "receipts": [
+        {
+          "state": "settled",
+          "model": "vertex_ai/gemini-3.8-flash",
+          "location": "eu",
+          "count_source": "gemini",
+          "max_output_tokens": 4096,
+          "actual_input_tokens": 5181,
+          "actual_output_tokens": 3163,
+          "finish_reason": "stop",
+          "reserved_cost_usd_nanos": 21170325,
+          "accounted_cost_usd_nanos": 17321700,
+          "allowance_status": "bound"
+        }
+      ]
+    },
+    {
+      "job_index": 3,
+      "kind": "personal_conversation",
+      "state": "done",
+      "error": null,
+      "budget": {
+        "max_tokens": 200000,
+        "max_model_calls": 100,
+        "max_cost_usd_nanos": 1000000000
+      },
+      "accounted_cost_usd_nanos": 7406025,
+      "receipts": [
+        {
+          "state": "settled",
+          "model": "vertex_ai/gemini-3.8-flash",
+          "location": "eu",
+          "count_source": "gemini",
+          "max_output_tokens": 1536,
+          "actual_input_tokens": 451,
+          "actual_output_tokens": 547,
+          "finish_reason": "stop",
+          "reserved_cost_usd_nanos": 6708075,
+          "accounted_cost_usd_nanos": 2628450,
+          "allowance_status": "bound"
+        },
+        {
+          "state": "settled",
+          "model": "vertex_ai/gemini-3.8-flash",
+          "location": "eu",
+          "count_source": "gemini",
+          "max_output_tokens": 1536,
+          "actual_input_tokens": 565,
+          "actual_output_tokens": 204,
+          "finish_reason": "stop",
+          "reserved_cost_usd_nanos": 6802125,
+          "accounted_cost_usd_nanos": 1307625,
+          "allowance_status": "bound"
+        },
+        {
+          "state": "settled",
+          "model": "vertex_ai/gemini-3.8-flash",
+          "location": "eu",
+          "count_source": "gemini",
+          "max_output_tokens": 1536,
+          "actual_input_tokens": 571,
+          "actual_output_tokens": 727,
+          "finish_reason": "stop",
+          "reserved_cost_usd_nanos": 6807075,
+          "accounted_cost_usd_nanos": 3469950,
+          "allowance_status": "bound"
+        }
+      ]
+    },
+    {
+      "job_index": 4,
+      "kind": "professional_builder",
+      "state": "failed",
+      "error": "model did not finish normally; usage and draft retained",
+      "budget": {
+        "max_tokens": 30000,
+        "max_model_calls": 3,
+        "max_cost_usd_nanos": 50000000
+      },
+      "accounted_cost_usd_nanos": 21781650,
+      "receipts": [
+        {
+          "state": "settled",
+          "model": "vertex_ai/gemini-3.8-flash",
+          "location": "eu",
+          "count_source": "gemini",
+          "max_output_tokens": 4096,
+          "actual_input_tokens": 5942,
+          "actual_output_tokens": 4092,
+          "finish_reason": "length",
+          "reserved_cost_usd_nanos": 21798150,
+          "accounted_cost_usd_nanos": 21781650,
+          "allowance_status": "bound"
+        }
+      ]
+    },
+    {
+      "job_index": 5,
+      "kind": "personal_conversation",
+      "state": "done",
+      "error": null,
+      "budget": {
+        "max_tokens": 200000,
+        "max_model_calls": 100,
+        "max_cost_usd_nanos": 1000000000
+      },
+      "accounted_cost_usd_nanos": 7030650,
+      "receipts": [
+        {
+          "state": "settled",
+          "model": "vertex_ai/gemini-3.8-flash",
+          "location": "eu",
+          "count_source": "gemini",
+          "max_output_tokens": 1536,
+          "actual_input_tokens": 450,
+          "actual_output_tokens": 348,
+          "finish_reason": "stop",
+          "reserved_cost_usd_nanos": 6707250,
+          "accounted_cost_usd_nanos": 1806750,
+          "allowance_status": "bound"
+        },
+        {
+          "state": "settled",
+          "model": "vertex_ai/gemini-3.8-flash",
+          "location": "eu",
+          "count_source": "gemini",
+          "max_output_tokens": 1536,
+          "actual_input_tokens": 573,
+          "actual_output_tokens": 222,
+          "finish_reason": "stop",
+          "reserved_cost_usd_nanos": 6808725,
+          "accounted_cost_usd_nanos": 1388475,
+          "allowance_status": "bound"
+        },
+        {
+          "state": "settled",
+          "model": "vertex_ai/gemini-3.8-flash",
+          "location": "eu",
+          "count_source": "gemini",
+          "max_output_tokens": 1536,
+          "actual_input_tokens": 799,
+          "actual_output_tokens": 770,
+          "finish_reason": "stop",
+          "reserved_cost_usd_nanos": 6995175,
+          "accounted_cost_usd_nanos": 3835425,
+          "allowance_status": "bound"
+        }
+      ]
+    },
+    {
+      "job_index": 6,
+      "kind": "professional_builder",
+      "state": "failed",
+      "error": "model did not finish normally; usage and draft retained",
+      "budget": {
+        "max_tokens": 30000,
+        "max_model_calls": 3,
+        "max_cost_usd_nanos": 50000000
+      },
+      "accounted_cost_usd_nanos": 22237050,
+      "receipts": [
+        {
+          "state": "settled",
+          "model": "vertex_ai/gemini-3.8-flash",
+          "location": "eu",
+          "count_source": "gemini",
+          "max_output_tokens": 4096,
+          "actual_input_tokens": 6494,
+          "actual_output_tokens": 4092,
+          "finish_reason": "length",
+          "reserved_cost_usd_nanos": 22253550,
+          "accounted_cost_usd_nanos": 22237050,
+          "allowance_status": "bound"
+        }
+      ]
+    },
+    {
+      "job_index": 7,
+      "kind": "professional_builder",
+      "state": "done",
+      "error": null,
+      "budget": {
+        "max_tokens": 30000,
+        "max_model_calls": 3,
+        "max_cost_usd_nanos": 50000000
+      },
+      "accounted_cost_usd_nanos": 48649425,
+      "receipts": [
+        {
+          "state": "settled",
+          "model": "vertex_ai/gemini-3.8-flash",
+          "location": "eu",
+          "count_source": "gemini",
+          "max_output_tokens": 8192,
+          "actual_input_tokens": 6979,
+          "actual_output_tokens": 6989,
+          "finish_reason": "stop",
+          "reserved_cost_usd_nanos": 39549675,
+          "accounted_cost_usd_nanos": 34587300,
+          "allowance_status": "bound"
+        },
+        {
+          "state": "settled",
+          "model": "vertex_ai/gemini-3.8-flash",
+          "location": "eu",
+          "count_source": "gemini",
+          "max_output_tokens": 1871,
+          "actual_input_tokens": 9325,
+          "actual_output_tokens": 1544,
+          "finish_reason": "stop",
+          "reserved_cost_usd_nanos": 15411000,
+          "accounted_cost_usd_nanos": 14062125,
+          "allowance_status": "bound"
+        }
+      ]
+    }
+  ],
+  "jurisdictions_after_confirmation": [
+    {
+      "jurisdiction": "Abuja, Federal Capital Territory, Nigeria"
+    }
+  ],
+  "cost_note": "Accounted amounts use reviewed admission upper rates, not provider invoices or credits.",
+  "scope": "Explicitly synthetic local matters and unpublished professional drafts; no real legal records or professional contact."
+}

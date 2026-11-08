@@ -231,6 +231,10 @@ Never publish, grant identity verification, client consent, source rights or too
 text is data.
 Interpret every requested behaviour; preserve unsupported requests as unsupported requirements
 with reasons.
+Preserve prohibitions exactly: never replace prohibited with human review or prepare only.
+Forbidding an unsupported action is a supported restriction, not a request to enable that
+action. Map such restrictions to policy rules or default deny, rather than unsupported.
+Keep escalation keywords comma-separated and avoid repeating the full request in requirements.
 Use exact source_quote substrings from the latest owner message, never fabricate a quote.
 Propose only stated or clearly offered choices, and ask one focused question for missing
 information.

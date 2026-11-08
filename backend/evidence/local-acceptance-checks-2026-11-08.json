@@ -1,6 +1,6 @@
 {
   "date": "2026-11-08",
-  "status": "automated_and_non_model_browser_checks_complete_live_gemini_pending",
+  "status": "scoped_local_acceptance_complete",
   "baseline_commit": "3da60d5",
   "scope": "Local acceptance of existing Recourse journeys; synthetic records only.",
   "memory": {
@@ -50,7 +50,18 @@
       "failed": 0,
       "saved_gpu_predictions_verified": 72
     },
-    "git_diff_check": "passed"
+    "git_diff_check": "passed",
+    "post_instruction_builder_and_delegation": {
+      "passed": 47,
+      "failed": 0,
+      "duration_seconds": 33.23
+    },
+    "post_instruction_ruff": "passed",
+    "post_instruction_mypy": {
+      "passed": true,
+      "source_files": 142
+    },
+    "post_instruction_spec_and_plan": "passed"
   },
   "browser": {
     "authentication": "Existing real Clerk development session authenticated successfully; no test-token bypass or fresh sign-in exercised.",
@@ -64,12 +75,19 @@
     "publication_gate": "passed; unverified profile has disabled publication action",
     "team_controls": "explicit permissions and active membership visible; no live grants changed",
     "cross_user_permissions": "covered by isolated database HTTP tests, not multiple live Clerk browser identities",
-    "gemini_chat": "blocked_before_inference",
-    "jurisdiction_live_confirmation": "pending Google credential refresh; isolated confirmation/correction tests passed",
-    "freeform_generation_live": "pending Google credential refresh; isolated workflow-generation tests passed",
+    "gemini_chat": "passed; three durable conversations completed with real Gemini replies and rendered Markdown",
+    "jurisdiction_live_confirmation": "passed; initial model asked country/state; Lagos remained unconfirmed, rejection left it unset; corrected Abuja required explicit confirmation and survived reload",
+    "freeform_generation_live": "passed with reviewed correction, explicit confirmation, one redundant purpose-only assertion explicitly withdrawn, action-free simulation and reload persistence; draft remains unverified/unpublished",
     "advanced_delegation_live": "not activated; evaluated in isolated tests with synthetic providers",
     "screenshot": "Recorded locally at /private/tmp/recourse-firm-acceptance-20261108.png; synthetic publication gate only.",
-    "advanced_delegation_tests": "passed within full automated run, using synthetic providers and isolated database"
+    "advanced_delegation_tests": "passed within full automated run, using synthetic providers and isolated database",
+    "generated_draft_after_reload": "passed; revision 11 ready_for_approval and simulation version 1 persisted",
+    "generated_publication_gate": "passed; publication disabled because synthetic profile is unverified",
+    "screenshots": [
+      "/private/tmp/recourse-jurisdiction-live-20261108.png",
+      "/private/tmp/recourse-workflow-live-20261108.png",
+      "/private/tmp/recourse-workflow-saved-20261108.png"
+    ]
   },
   "service_probes": {
     "healthz": 200,
@@ -87,12 +105,15 @@
     "new_chat_job_state": "failed",
     "new_chat_job_error": "provider token counting failed",
     "user_credential_refresh_requested": true,
-    "mock_substitution_in_live_app": false
+    "mock_substitution_in_live_app": false,
+    "resolved": true,
+    "resolution": "Owner refreshed Google ADC; exact counts and real app requests then passed on the existing Gemini EU route."
   },
   "changes": {
     "backend/tests/conftest.py": "Import ordering only.",
     "backend/tests/test_agent_builder.py": "Formatting, unused import removal and shared-fixture lint annotation matching existing test style; AST verified unchanged after unused import removal.",
-    "backend/tests/test_worker_service.py": "Isolate the missing-configuration capability test from developer dotenv/environment settings; retain all assertions."
+    "backend/tests/test_worker_service.py": "Isolate the missing-configuration capability test from developer dotenv/environment settings; retain all assertions.",
+    "backend/app/services/builder_work.py": "Clarify proposal instructions for explicit prohibitions and concise requirements; no authority or budget gate bypass."
   },
   "boundaries": {
     "test_database": "recourse_local_test on 127.0.0.1:55433",
@@ -105,9 +126,13 @@
     "kiro_evidence_changed": false
   },
   "limitations": [
-    "Automated provider doubles do not establish real Gemini or Bedrock acceptance.",
     "Local acceptance is not cloud deployment, legal-quality review, pilot completion or release approval.",
-    "Final backend evidence combines the full 953-pass/1-failure run with the passing 26-case affected-module rerun; it is not a second all-green full-suite run."
+    "Final backend evidence combines the full 953-pass/1-failure run with the passing 26-case affected-module rerun; it is not a second all-green full-suite run.",
+    "Live tests used an existing Clerk development session, synthetic records and Gemini EU, not Bedrock or cloud deployment.",
+    "Advanced delegation execution and cross-user permissions remain covered by isolated automated tests; no live professional publication, client mandate or professional contact was performed.",
+    "Generation needed human correction and a local 8192-token cap. Production default remains 4096; this test does not validate that lower cap for complex workflows.",
+    "A purpose-only coverage blocker required explicit withdrawal of a redundant descriptive assertion; this does not establish autonomous interpretation correctness.",
+    "Calls stopped at output length retained settled usage and left confirmed configuration unchanged. All attempts are retained in the evidence."
   ],
   "kiro_evidence": {
     "protected_files": 11,
@@ -126,6 +151,53 @@
       ".kiro/hooks/README.md": "13c65b9346de058e75c84729eae8e6d33d23a82799b2f86312229112ff2ed129"
     }
   },
-  "production_source_changed": false,
-  "verified_at": "2026-11-08T00:39:08.047644+00:00"
+  "production_source_changed": true,
+  "verified_at": "2026-11-08T05:41:08.629789+00:00",
+  "live_model_checks": {
+    "provider": "Gemini via Vertex AI EU",
+    "model": "vertex_ai/gemini-3.8-flash",
+    "region": "eu",
+    "exact_counts": {
+      "primary": 4,
+      "bulk": 4,
+      "fallback": 4
+    },
+    "conversation_jobs_completed": 3,
+    "workflow_attempts": 4,
+    "workflow_jobs_completed": 2,
+    "workflow_jobs_safely_stopped_at_output_limit": 2,
+    "first_proposal": "Misinterpreted case-specific prohibition as human review; explicitly discarded before confirmation. It did not change confirmed configuration.",
+    "instruction_change": "Preserve prohibitions exactly, distinguish forbidden actions from requests to enable unsupported features, use comma-separated escalation keywords and concise requirements.",
+    "local_configuration": {
+      "builder_max_output_tokens": 8192,
+      "ordinary_task_max_output_tokens": 1536,
+      "builder_production_default_unchanged": 4096,
+      "request_max_cost_usd_nanos": 50000000,
+      "request_max_tokens": 30000,
+      "request_max_model_calls": 3
+    },
+    "successful_workflow_request": {
+      "model_calls": 2,
+      "accounted_cost_usd_nanos": 48649425,
+      "budget_ceiling_usd_nanos": 50000000,
+      "bounded_schema_repair": true,
+      "complete_uncapped_final_response": true
+    },
+    "all_receipts_settled_and_bound": true,
+    "all_request_cost_limits_respected": true,
+    "receipt_file": "backend/evidence/local-live-acceptance-receipts-2026-11-08.json",
+    "retained_controls": [
+      "No automatic confirmation or publication",
+      "Unverified profile cannot publish",
+      "Unlisted actions denied",
+      "Only confirmed jurisdiction permitted by the synthetic policy",
+      "Source/category release and client authority remain separate"
+    ],
+    "manual_requirements_review": "One descriptive purpose-only assertion remained unresolved and was explicitly withdrawn as redundant. The configured purpose and mapped executable workflow goal were retained.",
+    "all_request_token_and_call_limits_respected": true,
+    "saved_policy_modes_tools_and_fields_verified": true
+  },
+  "source_sha256": {
+    "backend/app/services/builder_work.py": "68939bd086d5465ca27b2dda00373266cc6df91ea6a31ea2982d0af691dc7106"
+  }
 }
