@@ -1,0 +1,27 @@
+backend/app/services/professional_agent.py
+  s_f30f6f86b3c172::t_9184c8a17e1b2c 9-10,52,54,327-328,342-345,349-350
+backend/tests/test_prepare_private.py
+  s_f30f6f86b3c172::t_a6a3a075b4eeb5 1-87
+backend/tests/test_release_gate.py
+  s_f30f6f86b3c172::t_bff13a9d673378 48-57
+backend/tests/test_review_service.py
+  s_f30f6f86b3c172::t_4e0f3492f88e19 171-190
+frontend/tests/review-inbox.test.mjs
+  s_f30f6f86b3c172::t_117fcc0d541f54 10,15,63-78
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c75b78b5bf98fdc481ce15f89bbf0888cdc488f2",
+  "prompts": {},
+  "sessions": {
+    "s_f30f6f86b3c172": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ebeb9ea0-5f34-4514-aa48-8d147ae3ad07",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
