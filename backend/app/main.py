@@ -12,6 +12,7 @@ from app.api import (
     connections,
     coverage,
     delegation,
+    documents,
     health,
     inquiries,
     message_budget,
@@ -61,6 +62,7 @@ def create_app() -> FastAPI:
     app.include_router(model_usage.router)
     app.include_router(model_budget.router)
     app.include_router(message_budget.router)
+    app.include_router(documents.router)
     log_capabilities(settings, component="api")
     return app
 

@@ -128,6 +128,12 @@ async def _authorised_thread(
     if (thread is None or agent is None or not await can_act_for_agent(
             session, user_id, agent, PERM_REVIEW, lock=lock)):
         raise ReviewAuthorityError("conversation is not accessible")
+    from app.services.delegation_runtime import require_thread_reviewer
+
+    try:
+        await require_thread_reviewer(session, thread.id, agent.id, user_id)
+    except task_service.TaskPermissionError as exc:
+        raise ReviewAuthorityError("conversation is not accessible") from exc
     return thread, agent
 
 

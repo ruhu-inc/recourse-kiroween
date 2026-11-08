@@ -6,7 +6,7 @@ never committed. Model strings and region are config-driven per the stack steeri
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import AwareDatetime, BaseModel, Field, model_validator
+from pydantic import AwareDatetime, BaseModel, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -122,6 +122,13 @@ class Settings(BaseSettings):
     alvary_handoff_enabled: bool = False
     live_legal_corpus_enabled: bool = False
     autonomous_release_enabled: bool = False
+    # Open Alvary REST adapter. The key is server-side only (Authorization
+    # header) and never logged; an empty key means the adapter is not configured.
+    open_alvary_base_url: str = "https://api.open.alvary.ai/api/v1"
+    open_alvary_api_key: SecretStr = SecretStr("")
+    open_alvary_timeout_seconds: float = Field(default=20.0, gt=0, le=120)
+    open_alvary_max_attempts: int = Field(default=3, ge=1, le=3)
+    open_alvary_requests_per_minute: int = Field(default=60, ge=1, le=100000)
     task_default_lifetime_seconds: int = Field(default=604800, ge=60)
     task_default_max_tokens: int = Field(default=200000, ge=0, le=1000000000)
     task_default_max_model_calls: int = Field(default=100, ge=0, le=1000000)

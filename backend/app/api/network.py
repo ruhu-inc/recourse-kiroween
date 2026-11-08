@@ -67,7 +67,7 @@ router = APIRouter(prefix="/v1", tags=["network"])
 
 async def _owned_agent(session: AsyncSession, agent_id: str, user_id: str) -> AgentIdentity:
     agent = await session.get(AgentIdentity, agent_id)
-    if agent is None or agent.owner_user_id != user_id:
+    if agent is None or agent.owner_user_id != user_id or agent.status != "active":
         raise not_found()
     return agent
 
@@ -414,7 +414,10 @@ async def open_thread(
     # The caller must own the initiating agent.
     await _owned_agent(session, body.initiator_agent_id, principal.user_id)
     recipient = await session.get(AgentIdentity, body.recipient_agent_id)
-    if recipient is None:
+    if recipient is None or recipient.status != "active" or recipient.agent_type not in (
+        "lawyer", "firm",
+    ):
+        # One answer for unknown, inactive and personal agents: ids are not probeable.
         raise not_found()
     if body.matter_id:
         # The thread's matter drives server-side jurisdiction/category and the

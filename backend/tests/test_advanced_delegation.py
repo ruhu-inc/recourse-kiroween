@@ -121,9 +121,15 @@ def full_proposal(user_id, *, mode="automatic", completion=True):
     }
 
 
-async def built(client, session, *, mode="automatic", publish=True, transform=None):
-    headers, profile, draft = await setup(client)
+async def built(client, session, *, mode="automatic", publish=True, transform=None, firm=False):
+    headers, profile, draft = await setup(client, firm=firm)
     user_id = (await client.get("/v1/professional/firms", headers=headers)).json()["user_id"]
+    if firm:
+        from app.models.identity import Membership
+
+        founder = await session.scalar(select(Membership).where(Membership.user_id == user_id))
+        founder.permissions = ",".join(sorted({*founder.permissions.split(","), "review"}))
+        await session.commit()
     queued = await generate(client, headers, profile, draft)
     claim = await processor.claim_job(session, queued["job_id"])
     content = full_proposal(user_id, mode=mode)
@@ -414,6 +420,35 @@ async def test_advanced_raw_send_cannot_bypass_exact_review(
             ),
         )
     await session.rollback()
+
+
+async def test_thread_level_control_needs_an_assigned_reviewer_not_just_the_permission(
+    client, session, enable_autonomous_release
+):
+    from app.models.identity import Membership, User
+    from app.services import review_service, thread_control
+
+    headers, profile, _ = await built(client, session, mode="human_required", firm=True)
+    _, message, _ = await request_job(session, profile)
+    agent = await session.get(AgentIdentity, profile["agent_id"])
+    assigned = (await client.get("/v1/professional/firms", headers=headers)).json()["user_id"]
+    # A colleague who holds the plain review permission but is not an assigned reviewer.
+    outsider = User(auth_subject="firm-colleague", display_name="colleague")
+    session.add(outsider)
+    await session.flush()
+    session.add(Membership(user_id=outsider.id, organisation_id=agent.owner_org_id,
+                           role="staff", permissions="review", status="active"))
+    await session.commit()
+    thread_id = message.thread_id
+    ctx = await thread_control.context_for_thread(session, thread_id, assigned)
+    assert ctx["thread_id"] == thread_id
+    with pytest.raises(review_service.ReviewAuthorityError):
+        await thread_control.context_for_thread(session, thread_id, outsider.id)
+    with pytest.raises(review_service.ReviewAuthorityError):
+        await thread_control.decide(
+            session, None, outsider.id,
+            thread_control.ControlRequest("x1", "takeover", 0, "a" * 64, message.id),
+            thread_id=thread_id)
 
 
 @pytest.mark.parametrize(

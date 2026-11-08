@@ -50,6 +50,34 @@ def substantive_responses() -> dict[str, Any]:
     }
 
 
+def document_capability(settings: Settings) -> dict[str, Any]:
+    """Private document ingestion: each provider is reported blocked until configured."""
+    from app.documents.interfaces import build_ocr, build_scanner, storage_status
+    from app.documents.settings import get_document_settings
+
+    ds = get_document_settings()
+    storage_state, storage_reason = storage_status(ds, settings.environment)
+    scanner_ok = build_scanner() is not None
+    ocr_ok = build_ocr() is not None
+    return {
+        "state": "blocked" if storage_state != "configured" or not scanner_ok else "configured",
+        "storage": {"state": storage_state, "reason": storage_reason},
+        "malware_scanner": {
+            "state": "configured" if scanner_ok else "blocked",
+            "detail": None if scanner_ok else "none configured: versions stay quarantined",
+        },
+        "ocr": {
+            "state": "configured" if ocr_ok else "blocked",
+            "detail": None if ocr_ok else "none configured: image pages are reported as partial",
+        },
+        "docx_parser": {"state": "configured", "parser": "stdlib"},
+        "pdf_parser": {
+            "state": "blocked", "detail": "dependency decision needed (pypdf not locked)"},
+        "limits": ds.limits(),
+        "live_access": NOT_VERIFIED,
+    }
+
+
 def capability_report(settings: Settings) -> dict[str, Any]:
     from app.core.auth import clerk_configured, test_auth_enabled
     from app.workers.auth import dev_auth_enabled, worker_auth_missing
@@ -135,6 +163,7 @@ def capability_report(settings: Settings) -> dict[str, Any]:
             "worker.oidc": worker_oidc,
             "database": database,
             "professional.substantive_responses": substantive_responses(),
+            "documents": document_capability(settings),
         },
         "limits": {
             "step_budget_seconds": settings.worker_step_budget_seconds,

@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -57,21 +58,43 @@ PREPARE_PRIVATE = "prepare_private"
 DECLINE = "decline"
 
 # Phrases that must never appear in an automatically released answer (steering:
-# never promise representation, guarantee outcomes or invent fees). These are
-# conservative, matched case-insensitively against the generated text. A hit
-# routes to human review rather than releasing automatically.
+# never promise representation, guarantee outcomes or invent fees). Matched on
+# normalised text (NFKC, case-folded, zero-width characters removed, whitespace
+# collapsed). This is a backstop: a hit routes to human review. It is not the
+# only control, and a miss does not prove a draft is free of a promise.
 _FORBIDDEN_OUTPUT_PATTERNS = (
-    r"\bwe (?:will|can) represent you\b",
-    r"\bwe hereby (?:represent|agree to represent)\b",
-    r"\byou are now (?:our|a) client\b",
-    r"\b(?:we|i) guarantee\b",
-    r"\bguaranteed (?:outcome|result|win|success)\b",
-    r"\b(?:we|you) will win\b",
-    r"\bour fee (?:is|will be)\b",
-    r"\bthe fee (?:is|will be) \$?\d",
-    r"\bflat fee of\b",
-    r"\bretainer of \$?\d",
+    r"\b(?:we|i)(?: will|'ll| can| shall|'d be happy to| are happy to| would be happy to)?"
+    r" (?:represent|act for|take on) you\b",
+    r"\b(?:happy|glad|willing|pleased|ready) to (?:take|accept) (?:on )?your (?:case|matter)\b",
+    r"\bwe (?:hereby )?(?:agree|accept|confirm)(?: to)? (?:to )?(?:represent|act for)\b",
+    r"\byou(?: are|'re) (?:now )?(?:our|a) client\b",
+    r"\b(?:we|i) (?:guarantee|promise|assure)\b",
+    r"\bi promise\b",
+    r"\b(?:guaranteed|assured|certain) (?:outcome|result|win|success)\b",
+    r"\b(?:success|outcome|result) (?:is|are) (?:guaranteed|certain|assured)\b",
+    r"\b(?:we|you) (?:will|are certain to) win\b",
+    r"\bflat fee\b",
+    r"\b(?:fee|fees|charge|charges|retainer|rate|rates|cost|costs|price)\b"
+    r"[^.\n]{0,60}?[$£€₦¥]\s?\d",
+    r"\b(?:fee|fees|charge|charges|retainer|rate|rates|cost|costs|price)\b"
+    r"[^.\n]{0,60}?\d[\d,.]*\s?(?:usd|gbp|eur|ngn|dollars|pounds|euros|naira)\b",
 )
+
+_INVISIBLE = dict.fromkeys(
+    [0x00AD, 0x200B, 0x200C, 0x200D, 0x2060, 0xFEFF, 0x180E], None
+)
+
+
+def _normalise(text: str) -> str:
+    """Fold case, compatibility forms (full-width letters), invisible characters
+    and whitespace so trivial rewording cannot slip past a literal match."""
+    folded = unicodedata.normalize("NFKC", text or "").translate(_INVISIBLE).casefold()
+    return re.sub(r"\s+", " ", folded).strip()
+
+
+def _squash(text: str) -> str:
+    """Letters and digits only: catches 't e r m i n a t e' and 't.e.r.m.i.n.a.t.e'."""
+    return re.sub(r"[\W_]+", "", _normalise(text))
 
 
 @dataclass(frozen=True)
@@ -206,11 +229,12 @@ def _escalation_hits(config: AgentConfiguration, ctx: ReleaseContext, acc: _Accu
             values = (
                 [trig.get("value")] if ttype == "keyword" else trig.get("values") or []
             )
-            values = [str(v).lower() for v in values if v]
+            values = [str(v) for v in values if v]
             fields = trig.get("fields") or ["request", "draft"]
-            text = " ".join(haystacks.get(f, "") for f in fields).lower()
+            raw = " ".join(haystacks.get(f, "") for f in fields)
+            text, squashed = _normalise(raw), _squash(raw)
             for v in values:
-                if v and v in text:
+                if v and (_normalise(v) in text or (_squash(v) and _squash(v) in squashed)):
                     acc.failed.append(f"escalation:{ttype}:{v}")
                     hit = True
     return hit
@@ -227,7 +251,7 @@ def _output_valid(ctx: ReleaseContext, acc: _Accumulator) -> bool:
     if not (ctx.draft_text or "").strip():
         acc.failed.append("output_empty")
         ok = False
-    lowered = (ctx.draft_text or "").lower()
+    lowered = _normalise(ctx.draft_text or "")
     for pat in _FORBIDDEN_OUTPUT_PATTERNS:
         if re.search(pat, lowered):
             acc.failed.append("output_forbidden_promise")

@@ -224,7 +224,8 @@ async def test_late_overrun_is_charged_once_and_blocks_fresh_work_without_releas
     assert len(remainder) == 1 and remainder[0]["id"] != page[0]["id"]
     from app.services.model_allowance import legacy_gap
     scopes = set((await session.execute(select(ModelAllowance.scope_key))).scalars())
-    assert await legacy_gap(session, await task_service.database_time(session), scopes)
+    assert await legacy_gap(
+        session, await task_service.database_time(session), scopes, root_task_id=root_id)
 
 
 async def test_provider_usage_disagreeing_with_a_no_execution_attestation_is_not_ignored(session):

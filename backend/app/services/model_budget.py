@@ -153,13 +153,16 @@ async def _cached_result(
         owner_limits = await budget_policy.effective_limits(session, rows)
     except budget_policy.BudgetPolicyConflict as exc:
         raise ModelBudgetUnavailable(str(exc)) from exc
-    error = allowances.preflight_error(rows, now, owner_limits=owner_limits)
+    gap = await allowances.legacy_gap(
+        session, now, {row.scope_key for row in rows}, root_task_id=chain[0].id)
+    error = allowances.preflight_error(
+        rows, now, owner_limits=owner_limits, extra=gap.extra)
     try:
         await model_call_limits.check_daily(session, rows, now, owner_limits)
     except ModelBudgetUnavailable as exc:
         error = exc
-    if await allowances.legacy_gap(session, now, {row.scope_key for row in rows}):
-        error = ModelBudgetUnavailable("earlier model usage needs aggregate reconciliation")
+    if gap:
+        error = _gap_error(gap)
     await model_admission.guard(
         session, chain, job_id=job_id, lease_token=lease_token, period_time=now,
     )
@@ -169,6 +172,14 @@ async def _cached_result(
     if error is not None:
         raise error
     return None
+
+
+def _gap_error(gap: allowances.LegacyGap) -> ModelBudgetUnavailable:
+    return ModelBudgetUnavailable(
+        f"Task {gap.blocked_task_id} has earlier model usage that needs aggregate "
+        "reconciliation by an operator before it can make more model calls; "
+        "other tasks are not affected",
+    )
 
 
 async def preflight_tasks(session: AsyncSession, chain: list[DurableTask]) -> None:
@@ -260,13 +271,15 @@ async def _reserve(
         owner_limits = await budget_policy.effective_limits(session, shared)
     except budget_policy.BudgetPolicyConflict as exc:
         raise ModelBudgetUnavailable(str(exc)) from exc
-    if await allowances.legacy_gap(session, period_time, {row.scope_key for row in shared}):
-        raise ModelBudgetUnavailable("earlier model usage needs aggregate reconciliation")
+    gap = await allowances.legacy_gap(
+        session, period_time, {row.scope_key for row in shared}, root_task_id=chain[0].id)
+    if gap:
+        raise _gap_error(gap)
     await model_call_limits.check_daily(session, shared, period_time, owner_limits)
     output_cap = allowances.narrow_output(
         shared, period_time, input_tokens=plan.input_tokens, input_cost=input_cost,
         output_rate=plan.output_rate_usd_nanos, output_cap=output_cap,
-        owner_limits=owner_limits,
+        owner_limits=owner_limits, extra=gap.extra,
     )
     # Shared quota locks may have waited behind another task. Check lifetime
     # and rate validity at admission, not at the beginning of that wait.

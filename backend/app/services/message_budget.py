@@ -634,6 +634,9 @@ async def unallocated_gap(session: AsyncSession, owner_key: str) -> str | None:
     timestamps cannot classify an unguarded write as older history. The check is
     scoped to the owner being admitted (indexed on the sender), so one unadmitted
     message fails closed for its own sender's owner and never halts other users.
+    This block is owner-wide on purpose: an unadmitted message can only come from
+    a bypass bug (every supported path admits first), so it is not an ordinary
+    operator action and there is no per-task chain to narrow it to.
     """
     kind, _, owner_id = owner_key.partition(":")
     owner_column = {"user": AgentIdentity.owner_user_id,

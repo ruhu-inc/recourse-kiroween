@@ -60,6 +60,8 @@ def deployment_errors(settings: Settings, component: Component) -> list[str]:
          "WORKER_OIDC_AUDIENCE must be an HTTPS origin"),
         (bool(_SERVICE_ACCOUNT.fullmatch(settings.worker_tasks_service_account)),
          "WORKER_TASKS_SERVICE_ACCOUNT must identify a Google service account"),
+        (_https_url(settings.open_alvary_base_url),
+         "OPEN_ALVARY_BASE_URL must be an HTTPS URL without credentials or query"),
         (not (settings.live_legal_corpus_enabled or settings.alvary_handoff_enabled
               or settings.autonomous_release_enabled),
          "Prerelease deployment requires legal corpus, handoff and autonomous release flags off"),

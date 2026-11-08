@@ -38,6 +38,14 @@ def _sends_sampling(model: str) -> bool:
     return not any(marker in lowered for marker in _NO_SAMPLING_MARKERS)
 
 
+def _error_summary(exc: ValidationError) -> str:
+    """Field paths and messages only: no echoed input values or private text."""
+    return "\n".join(
+        f"- {'.'.join(str(p) for p in e['loc']) or 'response'}: {e['msg']}"
+        for e in exc.errors(include_input=False, include_url=False, include_context=False)
+    )[:2000]
+
+
 class LiteLLMProvider:
     def __init__(self, settings: Settings) -> None:
         self._models = {
@@ -207,8 +215,8 @@ class LiteLLMProvider:
                             "role": "user",
                             "content": (
                                 "Your previous response did not match the required schema. "
-                                f"Validation errors:\n{exc}\n\nReturn ONLY valid JSON that "
-                                "matches the schema exactly."
+                                f"Validation errors:\n{_error_summary(exc)}\n\n"
+                                "Return ONLY valid JSON that matches the schema exactly."
                             ),
                         },
                     ]

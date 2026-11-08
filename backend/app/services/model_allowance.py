@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, time, timedelta
 
 from sqlalchemy import or_, select
@@ -180,28 +180,65 @@ async def _call_scope_keys(session: AsyncSession, call: ModelCall) -> set[str]:
     return keys
 
 
-async def legacy_gap(session: AsyncSession, now: datetime, scope_keys: set[str]) -> bool:
-    """Is unbound, uncertain or disputed usage accountable to any of these owner scopes?
+@dataclass(frozen=True)
+class LegacyGap:
+    """Open accounting records that matter to one admission.
 
-    Only the owner scopes being admitted are considered, so one open record fails
-    closed for its own owners and never halts unrelated users. The shared platform
-    scope is not matched: such a call is already booked against the platform
-    allowance row (or is legacy history older than the daily window). The scan
-    reads the small partial index on non-bound calls.
+    `blocked_task_id` is set when a record in this task's own chain is unresolved;
+    only that chain fails closed. `extra` is the reserved usage of unlinked calls
+    (no allowance rows) accountable to the scopes being admitted, per scope key.
+    """
+    blocked_task_id: str | None = None
+    extra: dict[str, tuple[int, int]] = field(default_factory=dict)
+
+    def __bool__(self) -> bool:
+        return self.blocked_task_id is not None
+
+
+async def _root_id(session: AsyncSession, task_id: str) -> str:
+    seen: set[str] = set()
+    while task_id not in seen:
+        seen.add(task_id)
+        parent = await session.scalar(select(DurableTask.parent_task_id).where(
+            DurableTask.id == task_id))
+        if parent is None:
+            break
+        task_id = parent
+    return task_id
+
+
+async def legacy_gap(
+    session: AsyncSession, now: datetime, scope_keys: set[str], *, root_task_id: str,
+) -> LegacyGap:
+    """Unbound, uncertain or disputed usage that affects admitting this task chain.
+    - A call whose allowance links are intact (`bound`, `disputed`) already holds
+      its reservation on the allowance rows, so caps stay exact and it blocks
+      nobody else. If it belongs to this task's own chain, that chain stays blocked.
+    - A truly unlinked call (`unassigned`) is on no allowance row. It blocks only
+      its own root task chain, and its reserved tokens/cost are added to the used
+      totals of the owner scopes it is accountable to (as `unadmitted_today` does
+      for messages), so other users' admission stays exact without being refused.
+    The shared platform scope is not matched: such a call is already booked there
+    or is legacy history older than the daily window. The scan reads the small
+    partial index on non-bound calls.
     """
     start = datetime.combine(now.astimezone(UTC).date(), time.min, tzinfo=UTC)
     owners = {key for key in scope_keys if key != "platform"}
-    if not owners:
-        return False
     calls = (await session.execute(select(ModelCall).where(
         ModelCall.allowance_status != "bound",
         or_(ModelCall.created_at >= start,
             ModelCall.state.in_(("reserved", "uncertain", "usage_disputed"))),
     ).order_by(ModelCall.id))).scalars().all()
+    extra: dict[str, tuple[int, int]] = {}
     for call in calls:
-        if await _call_scope_keys(session, call) & owners:
-            return True
-    return False
+        if await _root_id(session, call.task_id) == root_task_id:
+            return LegacyGap(blocked_task_id=root_task_id)
+        if call.allowance_status != "unassigned":
+            continue  # linked: reservation already held on the allowance rows
+        for key in await _call_scope_keys(session, call) & owners:
+            tokens, cost = extra.get(key, (0, 0))
+            extra[key] = (tokens + call.reserved_tokens, cost + call.reserved_cost_usd_nanos)
+    return LegacyGap(extra=extra)
 
 
 def exhausted(now: datetime) -> ModelBudgetUnavailable:
@@ -214,13 +251,15 @@ def exhausted(now: datetime) -> ModelBudgetUnavailable:
 def preflight_error(
     rows: list[ModelAllowance], now: datetime,
     *, owner_limits: dict[str, budget_policy.EffectiveLimit] | None = None,
+    extra: dict[str, tuple[int, int]] | None = None,
 ) -> ModelBudgetUnavailable | ModelBudgetBusy | None:
     for row in rows:
+        unlinked = (extra or {}).get(row.scope_key, (0, 0))[0]
         limit = owner_limits.get(row.scope_key) if owner_limits else None
         max_tokens = min(row.max_tokens, limit.max_tokens) if limit else row.max_tokens
-        if row.tokens_used >= max_tokens:
+        if row.tokens_used + unlinked >= max_tokens:
             return exhausted(now)
-        if row.tokens_used + row.tokens_reserved >= max_tokens:
+        if row.tokens_used + unlinked + row.tokens_reserved >= max_tokens:
             return ModelBudgetBusy("shared model capacity is reserved by outstanding calls")
     return None
 
@@ -229,19 +268,21 @@ def narrow_output(
     rows: list[ModelAllowance], now: datetime, *, input_tokens: int, input_cost: int,
     output_rate: int, output_cap: int,
     owner_limits: dict[str, budget_policy.EffectiveLimit] | None = None,
+    extra: dict[str, tuple[int, int]] | None = None,
 ) -> int:
     for row in rows:
+        unlinked_tokens, unlinked_cost = (extra or {}).get(row.scope_key, (0, 0))
         limit = owner_limits.get(row.scope_key) if owner_limits else None
         max_tokens = min(row.max_tokens, limit.max_tokens) if limit else row.max_tokens
         max_cost = (min(row.max_cost_usd_nanos, limit.max_cost_usd_nanos)
                     if limit else row.max_cost_usd_nanos)
-        if (row.tokens_used + input_tokens + 1 > max_tokens
-                or row.cost_accounted_usd_nanos + input_cost + output_rate
-                > max_cost):
+        used = row.tokens_used + unlinked_tokens
+        accounted = row.cost_accounted_usd_nanos + unlinked_cost
+        if (used + input_tokens + 1 > max_tokens
+                or accounted + input_cost + output_rate > max_cost):
             raise exhausted(now)
-        tokens_left = max_tokens - row.tokens_used - row.tokens_reserved - input_tokens
-        cost_left = (max_cost - row.cost_accounted_usd_nanos
-                     - row.cost_reserved_usd_nanos - input_cost)
+        tokens_left = max_tokens - used - row.tokens_reserved - input_tokens
+        cost_left = (max_cost - accounted - row.cost_reserved_usd_nanos - input_cost)
         output_cap = min(output_cap, tokens_left)
         if cost_left < 0:
             output_cap = 0

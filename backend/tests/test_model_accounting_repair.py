@@ -122,11 +122,12 @@ async def test_preview_is_read_only_and_repair_restores_bindings_and_minimum_bal
 
 
 async def test_uncertain_repair_remains_blocked_until_a_separate_usage_decision(session):
-    _, _, claim, call_id, principal, scopes = await setup(session)
+    root_id, _, claim, call_id, principal, scopes = await setup(session)
     body = await command(session, call_id, principal, scopes)
     await repair.repair(session, call_id, principal, body)
     assert await model_allowance.legacy_gap(
-        session, await task_service.database_time(session), set(scopes))
+        session, await task_service.database_time(session), set(scopes),
+        root_task_id=root_id)
     inspected = await usage.inspect(session, call_id, principal)
     resolution = usage.ResolutionCommand(
         expected_snapshot=inspected["snapshot"],
@@ -137,7 +138,8 @@ async def test_uncertain_repair_remains_blocked_until_a_separate_usage_decision(
     await usage.resolve(session, call_id, principal, resolution)
     assert all(row.tokens_used == row.tokens_reserved == 0 for row in await balances(session))
     assert not await model_allowance.legacy_gap(
-        session, await task_service.database_time(session), set(scopes))
+        session, await task_service.database_time(session), set(scopes),
+        root_task_id=root_id)
     assert await processor.claim_job(session, claim.job_id) is None
     await repair.repair(session, call_id, principal, body)
     assert all(row.tokens_used == row.tokens_reserved == 0 for row in await balances(session))
@@ -472,7 +474,8 @@ async def test_known_usage_overrun_stays_held_until_separate_accounting_and_neve
     await repair.repair(session, call_id, principal, body)
     assert (await session.get(DurableTask, root_id, populate_existing=True)).state == "expired"
     assert await model_allowance.legacy_gap(
-        session, await task_service.database_time(session), set(scopes))
+        session, await task_service.database_time(session), set(scopes),
+        root_task_id=root_id)
     inspected = await usage.inspect(session, call_id, principal)
     await usage.resolve(
         session,

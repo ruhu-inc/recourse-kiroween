@@ -465,3 +465,43 @@ async def test_thread_cannot_attach_another_users_matter(client):
         "initiator_agent_id": me, "recipient_agent_id": firm["agent_id"],
         "matter_id": inq["id"]})
     assert r.status_code == 404
+
+
+async def test_changing_matter_topic_or_jurisdiction_invalidates_consent_and_reviews(client):
+    d = await _dependents(client)
+    inq = d["inq"]
+    changed = await d["client"].patch(
+        f"/v1/inquiries/{inq['id']}", headers=_auth(d["user"]),
+        json={"jurisdiction": "Abuja", "topic": "employment"})
+    assert changed.status_code == 200, changed.text
+    grant = await client.post("/v1/mandates", headers=_auth(d["user"]),
+                              json={"preview_hash": d["preview_hash"]})
+    assert grant.status_code == 409
+    async with client.maker() as s:
+        assert (await s.get(HumanReview, d["review"]["review_id"])).state == "invalidated"
+        assert (await s.get(AgentMandate, d["unused"])).needs_reconsent is True
+        assert (await s.get(AgentMandate, d["used"])).needs_reconsent is True
+
+
+async def test_unchanged_matter_fields_do_not_invalidate(client):
+    d = await _dependents(client)
+    async with client.maker() as s:
+        from app.models.inquiry import Inquiry
+
+        current = await s.get(Inquiry, d["inq"]["id"])
+        topic, jurisdiction = current.topic, current.jurisdiction
+    same = await d["client"].patch(
+        f"/v1/inquiries/{d['inq']['id']}", headers=_auth(d["user"]),
+        json={"jurisdiction": jurisdiction, "topic": topic, "desired_outcome": "new outcome"})
+    assert same.status_code == 200, same.text
+    async with client.maker() as s:
+        assert (await s.get(HumanReview, d["review"]["review_id"])).state == "pending"
+        assert (await s.get(AgentMandate, d["unused"])).needs_reconsent is False
+
+
+async def test_non_numeric_if_match_on_matter_update_is_a_client_error(client):
+    d = await _dependents(client)
+    bad = await d["client"].patch(
+        f"/v1/inquiries/{d['inq']['id']}", headers={**_auth(d["user"]), "If-Match": "abc"},
+        json={"desired_outcome": "x"})
+    assert bad.status_code == 400

@@ -6,17 +6,18 @@ admission path."""
 from dataclasses import replace
 
 import pytest
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 
 from app.core.config import get_settings
 from app.llm.base import ModelBudgetUnavailable
-from app.models.durable import ModelCall, ModelCallAllowance
+from app.models.durable import ModelAllowance, ModelCall, ModelCallAllowance
 from app.models.network import AgentMessage
-from app.services import inbox
+from app.services import inbox, model_allowance, task_service
 from app.services import message_budget as budgets
 from tests.conftest import requires_pg
 from tests.test_message_budget import setup as message_setup
 from tests.test_model_allowance import _reserve, _rows, _work
+from tests.test_model_budget import _plan
 
 pytestmark = requires_pg
 
@@ -28,14 +29,15 @@ def settings_cache():
     get_settings.cache_clear()
 
 
-@pytest.mark.parametrize("legacy_unlinked", [False, True])
-async def test_open_model_call_for_one_user_does_not_block_another(session, legacy_unlinked):
-    client_a, _, root_a, claim_a = await _work(session)
-    client_b, _, root_b, claim_b = await _work(session)
-    first = await _reserve(session, root_a.id, claim_a, key="first")
-    user_a, user_b = f"user:{client_a.owner_user_id}", f"user:{client_b.owner_user_id}"
-    receipt = await session.get(ModelCall, first.id, populate_existing=True)
-    if legacy_unlinked:  # pre-allowance usage with no allowance links
+async def _open(session, call_id, *, unlinked):
+    receipt = await session.get(ModelCall, call_id, populate_existing=True)
+    if unlinked:  # pre-allowance usage: on no allowance row and with no links
+        rows = (await session.execute(select(ModelAllowance).join(
+            ModelCallAllowance, ModelCallAllowance.allowance_id == ModelAllowance.id,
+        ).where(ModelCallAllowance.call_id == receipt.id))).scalars().all()
+        for row in rows:
+            row.tokens_reserved -= receipt.reserved_tokens
+            row.cost_reserved_usd_nanos -= receipt.reserved_cost_usd_nanos
         await session.execute(delete(ModelCallAllowance).where(
             ModelCallAllowance.call_id == receipt.id))
         receipt.allowance_status = "unassigned"
@@ -43,17 +45,52 @@ async def test_open_model_call_for_one_user_does_not_block_another(session, lega
         receipt.allowance_status, receipt.state = "disputed", "usage_disputed"
     await session.commit()
 
-    # Unrelated user B is admitted.
-    admitted = await _reserve(session, root_b.id, claim_b, key="b")
-    assert admitted.plan.max_output_tokens > 0
-    # A is refused (fail closed for A's own budget).
-    with pytest.raises(ModelBudgetUnavailable, match="aggregate reconciliation"):
-        await _reserve(session, root_a.id, claim_a, key="second")
+
+async def test_disputed_call_blocks_only_its_own_task(session):
+    client_a, professional, root_a, claim_a = await _work(session)
+    client_b, _, root_b, claim_b = await _work(session, professional=professional)
+    # Another task of client A, served by the same professional.
+    _, _, root_a2, claim_a2 = await _work(
+        session, client=client_a, professional=professional)
+    ids = {"a": root_a.id, "b": root_b.id, "a2": root_a2.id}
+    user_a = f"user:{client_a.owner_user_id}"
+    first = await _reserve(session, ids["a"], claim_a, key="first")
+    await _open(session, first.id, unlinked=False)
+    # Client B, sharing only the professional, is admitted; so is A's other task.
+    assert (await _reserve(session, ids["b"], claim_b, key="b")).plan.max_output_tokens > 0
+    assert (await _reserve(session, ids["a2"], claim_a2, key="a2")).plan.max_output_tokens > 0
+    # The disputed task itself stays blocked and the message names it.
+    with pytest.raises(ModelBudgetUnavailable, match=f"Task {ids['a']}"):
+        await _reserve(session, ids["a"], claim_a, key="second")
     await session.rollback()
-    # A's allowance still reflects the open call; B's reflects only B's.
-    if not legacy_unlinked:
-        assert (await _rows(session, user_a))[0].tokens_reserved == 30
-    assert (await _rows(session, user_b))[0].tokens_reserved == 30
+    # The dispute's reservation is still held on A's allowance row; caps stay exact.
+    assert (await _rows(session, user_a))[0].tokens_reserved >= 30
+
+
+async def test_unlinked_call_blocks_only_its_own_chain_and_counts_against_owner(
+        session, monkeypatch):
+    client_a, professional, root_a, claim_a = await _work(session)
+    client_b, _, root_b, claim_b = await _work(session, professional=professional)
+    ids = {"a": root_a.id, "b": root_b.id}
+    first = await _reserve(session, ids["a"], claim_a, key="first")
+    await _open(session, first.id, unlinked=True)
+    owner = await model_allowance._identity_key(session, professional.id)
+    gap = await model_allowance.legacy_gap(
+        session, await task_service.database_time(session), {owner},
+        root_task_id=ids["b"])
+    assert not gap and gap.extra[owner][0] == 30
+    # A's own chain fails closed.
+    with pytest.raises(ModelBudgetUnavailable, match=f"Task {ids['a']}"):
+        await _reserve(session, ids["a"], claim_a, key="second")
+    await session.rollback()
+    # B is admitted, but the unlinked call's 30 reserved tokens reduce the
+    # professional owner's remaining allowance (cap 45 - 30 - input).
+    monkeypatch.setenv("MODEL_USER_DAILY_MAX_TOKENS", "45")
+    monkeypatch.setenv("MODEL_ORGANISATION_DAILY_MAX_TOKENS", "45")
+    get_settings.cache_clear()
+    plan = await _plan()
+    admitted = await _reserve(session, ids["b"], claim_b, key="b", plan=plan)
+    assert admitted.plan.max_output_tokens == 45 - 30 - plan.input_tokens
 
 
 async def test_message_without_admission_blocks_only_its_own_owner(session):

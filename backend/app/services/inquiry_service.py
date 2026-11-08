@@ -285,7 +285,7 @@ async def reject_fact(
 
 
 async def _invalidate_dependents(
-    session: AsyncSession, *, inquiry_id: str, key: str
+    session: AsyncSession, *, inquiry_id: str, key: str | None
 ) -> None:
     """Invalidate every artefact that depended on the corrected fact VALUE, in
     the SAME transaction as the correction (no commit here). Raises
@@ -314,7 +314,7 @@ async def _invalidate_dependents(
             )
         ).scalars().all()
         for pv in previews:
-            if key in {k for k in pv.shareable_fact_keys.split(",") if k}:
+            if key is None or key in {k for k in pv.shareable_fact_keys.split(",") if k}:
                 pv.state = "stale"
 
         # 2. Granted, active, unused mandates containing the key.
@@ -327,9 +327,9 @@ async def _invalidate_dependents(
             )
         ).scalars().all()
         for m in mandates:
-            if m.messages_used < m.max_messages and key in {
+            if m.messages_used < m.max_messages and (key is None or key in {
                 k for k in m.shareable_fact_keys.split(",") if k
-            }:
+            }):
                 m.needs_reconsent = True
 
         # 3. Pending reviews whose originating request disclosed the key.
@@ -350,7 +350,7 @@ async def _invalidate_dependents(
             except (json.JSONDecodeError, TypeError):
                 body = {}
             disclosed = body.get("facts") if isinstance(body, dict) else None
-            if isinstance(disclosed, dict) and key in disclosed:
+            if key is None or (isinstance(disclosed, dict) and key in disclosed):
                 review.state = "invalidated"
 
         # 4. Derived summary.
@@ -362,7 +362,9 @@ async def _invalidate_dependents(
         if summary is not None:
             summary.stale = True
     except Exception as exc:  # noqa: BLE001 — any failure rolls back the whole correction
-        raise InvalidationError(str(exc)) from exc
+        raise InvalidationError(
+            f"dependent records could not be invalidated ({exc.__class__.__name__})"
+        ) from exc
 
 
 async def correct_fact(
@@ -467,12 +469,24 @@ async def update_inquiry(
     inquiry = await _load_owned(session, inquiry_id, owner_user_id, lock=True)
     if expected_revision is not None and inquiry.revision != expected_revision:
         raise StaleRevisionError("inquiry revision does not match If-Match")
+    scope_changed = False
     if jurisdiction is not None:
-        inquiry.jurisdiction = jurisdiction.strip() or None
+        new_jurisdiction = jurisdiction.strip() or None
+        scope_changed |= new_jurisdiction != inquiry.jurisdiction
+        inquiry.jurisdiction = new_jurisdiction
     if topic is not None:
+        scope_changed |= topic != inquiry.topic
         inquiry.topic = topic
     if desired_outcome is not None:
         inquiry.desired_outcome = desired_outcome
     inquiry.revision += 1
+    if scope_changed:
+        # Consent, previews and pending reviews were given for the old jurisdiction or
+        # topic, which travel with every request. Nothing may rely on them now.
+        try:
+            await _invalidate_dependents(session, inquiry_id=inquiry_id, key=None)
+        except InvalidationError:
+            await session.rollback()
+            raise
     await session.commit()
     return inquiry

@@ -216,16 +216,21 @@ async def update_inquiry(
     """Update matter-level fields. The contact flow needs the matter jurisdiction
     set server-side; this is where the user supplies it before sending."""
     try:
+        expected = int(if_match.strip()) if if_match is not None else None
+    except ValueError as exc:
+        raise Problem(400, "invalid_if_match", "If-Match must be the inquiry revision") from exc
+    try:
         inq = await svc.update_inquiry(
             session, inquiry_id=inquiry_id, owner_user_id=principal.user_id,
             jurisdiction=body.jurisdiction, topic=body.topic,
-            desired_outcome=body.desired_outcome,
-            expected_revision=int(if_match) if if_match is not None else None,
+            desired_outcome=body.desired_outcome, expected_revision=expected,
         )
     except svc.OwnershipError as exc:
         raise not_found() from exc
     except svc.StaleRevisionError as exc:
         raise conflict("stale_inquiry", "inquiry already updated") from exc
+    except svc.InvalidationError as exc:
+        raise Problem(500, "update_rolled_back", "The update was not saved.") from exc
     return _to_inquiry_response(inq)
 
 
@@ -306,7 +311,7 @@ async def correct_fact(
         raise Problem(412, "precondition_failed", str(exc)) from exc
     except svc.InvalidationError as exc:
         # A dependent invalidation failed; nothing was changed.
-        raise Problem(500, "correction_rolled_back", str(exc)) from exc
+        raise Problem(500, "correction_rolled_back", "The correction was not saved.") from exc
     return _to_fact_view(new_fact)
 
 

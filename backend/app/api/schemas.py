@@ -15,6 +15,11 @@ class CoverageResponse(BaseModel):
     topics: list[str]
     languages: list[str]
     note: str
+    # Present only when the live corpus flag is on.
+    status: str | None = None
+    code: str | None = None
+    counts: dict[str, int | None] | None = None
+    jurisdiction_document_counts: dict[str, int] | None = None
 
 
 class CreateInquiryRequest(BaseModel):
@@ -346,8 +351,8 @@ class ProfileResponse(BaseModel):
 
 class SubmitVerificationEvidenceRequest(BaseModel):
     # Owners submit evidence only. They cannot set the outcome, reviewer or expiry.
-    check_type: str
-    evidence_reference: str | None = None
+    check_type: str = Field(min_length=1, max_length=64)
+    evidence_reference: str | None = Field(default=None, max_length=2048)
 
 
 class VerificationRecordResponse(BaseModel):

@@ -338,3 +338,18 @@ async def test_model_budgets_are_bound_to_the_exact_confirmed_preview(client):
         **base, "max_model_calls": 2})).json()
     assert len({p["preview_hash"] for p in (
         first, cost_changed, tokens_changed, calls_changed)}) == 4
+
+
+async def test_thread_cannot_be_opened_to_a_personal_agent_and_ids_are_not_probeable(client):
+    user = "user_" + uuid.uuid4().hex
+    other = "user_" + uuid.uuid4().hex
+    me = (await client.get("/v1/my-agent", headers=_auth(user))).json()["agent_id"]
+    theirs = (await client.get("/v1/my-agent", headers=_auth(other))).json()["agent_id"]
+    personal = await client.post("/v1/agent-network/threads", headers=_auth(user), json={
+        "initiator_agent_id": me, "recipient_agent_id": theirs})
+    unknown = await client.post("/v1/agent-network/threads", headers=_auth(user), json={
+        "initiator_agent_id": me, "recipient_agent_id": "does-not-exist"})
+    assert personal.status_code == unknown.status_code == 404
+    strip = {"correlation_id"}
+    assert {k: v for k, v in personal.json().items() if k not in strip} == {
+        k: v for k, v in unknown.json().items() if k not in strip}

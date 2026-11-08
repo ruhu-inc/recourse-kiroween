@@ -19,6 +19,14 @@ from app.models.delegation_runtime import (
                                 DelegationFollowup,
                                 DelegationGuard,
 )
+from app.models.documents import (
+                                DocumentFact,
+                                ExtractionVersion,
+                                PrivateDocument,
+                                PrivateDocumentAnchor,
+                                PrivateDocumentVersion,
+                                ReviewScope,
+)
 from app.models.durable import (
                                 ApplicationStepCommit,
                                 AuthorityDecision,
@@ -98,4 +106,6 @@ __all__ = [
     "ProfessionalThreadControl", "ThreadControlOperation",
     "LawyerProfile", "Verification", "AgentConfiguration", "AgentCoverageRecord",
     "AgentWorkflowVersion", "DelegationPolicyVersion",
+    "PrivateDocument", "PrivateDocumentVersion", "ExtractionVersion",
+    "PrivateDocumentAnchor", "DocumentFact", "ReviewScope",
 ]

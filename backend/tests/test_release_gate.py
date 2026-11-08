@@ -55,3 +55,49 @@ def test_prepare_only_is_a_private_outcome_not_a_review():
     ), autonomous_release_enabled=True)
     assert decision.decision == gate.PREPARE_PRIVATE
     assert decision.decision not in (gate.RELEASE_AUTOMATIC, gate.ROUTE_TO_REVIEW)
+
+
+def _auto_config(*triggers):
+    return AgentConfiguration(
+        action_modes='{"service_query":"automatic"}', allowed_jurisdictions="j",
+        practice_areas="p", escalation_triggers=json.dumps(list(triggers)),
+    )
+
+
+def _decide(config, *, request="A question.", draft="A scoped response."):
+    return gate.evaluate(config, gate.ReleaseContext(
+        request_type="service_query", jurisdiction="j", practice_area="p",
+        request_text=request, draft_text=draft,
+    ), autonomous_release_enabled=True)
+
+
+@pytest.mark.parametrize("draft", [
+    "We'll represent you in this matter.",
+    "WE ARE HAPPY TO TAKE YOUR CASE.",
+    "We  will   represent\u00a0you.",
+    "We w\u200bill represent you.",
+    "I promise you will get a refund.",
+    "Our fee is $500 for this.",
+    "The retainer would be £2,000 upfront.",
+    "Our fees are ₦150,000 per hour.",
+    "We guarantee a good result.",
+    "Success is guaranteed.",
+])
+def test_paraphrased_promises_and_fees_are_not_released_automatically(draft):
+    decision = _decide(_auto_config(), draft=draft)
+    assert decision.decision == gate.ROUTE_TO_REVIEW
+    assert "output_forbidden_promise" in decision.failed_checks
+
+
+def test_ordinary_service_information_still_releases():
+    decision = _decide(_auto_config(), draft="We offer an initial consultation. Ask the practice.")
+    assert decision.decision == gate.RELEASE_AUTOMATIC
+
+
+@pytest.mark.parametrize("request_text", [
+    "I want to t e r m i n a t e it", "TERMINATE", "ter\u200bminate", "Ｔｅｒｍｉｎａｔｅ",
+])
+def test_escalation_keywords_survive_spacing_case_and_lookalike_forms(request_text):
+    decision = _decide(_auto_config({"type": "keyword", "value": "terminate"}),
+                       request=request_text)
+    assert decision.decision == gate.ROUTE_TO_REVIEW

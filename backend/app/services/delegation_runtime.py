@@ -575,6 +575,30 @@ async def require_reviewer(session: AsyncSession, review: HumanReview, user_id: 
             raise DelegationDenied("this response belongs to its assigned authorised reviewer")
 
 
+async def require_thread_reviewer(
+    session: AsyncSession, thread_id: str, agent_id: str, user_id: str,
+) -> None:
+    """A thread-level (pre-review) control needs one of the policy's assigned reviewers.
+
+    The review permission alone is not enough once the published policy names a
+    primary and backup reviewer, the same rule `require_reviewer` applies to a
+    specific review. A policy-less (legacy) configuration keeps the permission-only
+    rule it was published under.
+    """
+    config = await profiles.published_config_for_agent(session, agent_id)
+    if config is None or not config.policy_revision:
+        return
+    snap = await snapshot(session, config)
+    agent = await session.get(AgentIdentity, config.agent_id)
+    assert agent is not None
+    routing = snap.policy.review
+    assigned = {routing.primary_user_id, routing.backup_user_id} - {None}
+    if user_id not in assigned or not await can_act_for_agent(
+        session, user_id, agent, PERM_REVIEW, lock=True
+    ):
+        raise DelegationDenied("this conversation belongs to its assigned authorised reviewers")
+
+
 async def admission_check(session: AsyncSession, inbound: AgentMessage) -> None:
     config = await profiles.published_config_for_agent(session, inbound.recipient_agent_id)
     if config is None:
