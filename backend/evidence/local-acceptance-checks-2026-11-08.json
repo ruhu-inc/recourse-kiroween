@@ -1,0 +1,131 @@
+{
+  "date": "2026-11-08",
+  "status": "automated_and_non_model_browser_checks_complete_live_gemini_pending",
+  "baseline_commit": "3da60d5",
+  "scope": "Local acceptance of existing Recourse journeys; synthetic records only.",
+  "memory": {
+    "decision": "retain_current_approach",
+    "experiment_commit": "3da60d5",
+    "report": "experiments/memorilla/REPORT.md",
+    "production_memory_changed": false
+  },
+  "checks": {
+    "backend_full_suite": {
+      "passed": 953,
+      "failed": 1,
+      "duration_seconds": 578.8,
+      "failure": "test_capability_report_states_configuration_not_live_access",
+      "cause": "The default-configuration test read developer Clerk settings from backend/.env.",
+      "resolution": "Test now disables dotenv input and clears Settings environment fields for its own scope; application behavior unchanged.",
+      "post_fix_worker_suite": {
+        "passed": 26,
+        "failed": 0,
+        "duration_seconds": 11.26
+      },
+      "final_full_suite_rerun": false,
+      "distinct_cases_with_passing_results_across_runs": 954,
+      "rerun_scope": "Affected worker module passed after the test-only configuration isolation fix; no application source changed."
+    },
+    "frontend": {
+      "passed": 40,
+      "failed": 0,
+      "skipped": 0
+    },
+    "frontend_typecheck": "passed",
+    "frontend_build": "passed",
+    "backend_ruff": "passed",
+    "backend_strict_mypy": {
+      "passed": true,
+      "source_files": 142
+    },
+    "specification_package": {
+      "passed": true,
+      "version": "0.6.2",
+      "verified_files": 30
+    },
+    "implementation_plan": "passed",
+    "local_model_migration_drift": "none",
+    "experiment_harness": {
+      "passed": 27,
+      "failed": 0,
+      "saved_gpu_predictions_verified": 72
+    },
+    "git_diff_check": "passed"
+  },
+  "browser": {
+    "authentication": "Existing real Clerk development session authenticated successfully; no test-token bypass or fresh sign-in exercised.",
+    "firm_onboarding": "passed; new explicitly synthetic firm draft",
+    "lawyer_onboarding": "passed; new explicitly synthetic individual draft",
+    "guided_builder_confirmation": "passed; seven fields proposed and confirmed individually",
+    "saved_draft_after_reload": "passed; revision 16 and confirmed values reappeared after selecting the firm",
+    "action_free_simulation": "passed",
+    "confirmed_edit_invalidates_simulation": "passed; revision 18 returned to draft without publication review",
+    "fresh_simulation": "passed; revision 19 ready_for_approval, simulation version 2",
+    "publication_gate": "passed; unverified profile has disabled publication action",
+    "team_controls": "explicit permissions and active membership visible; no live grants changed",
+    "cross_user_permissions": "covered by isolated database HTTP tests, not multiple live Clerk browser identities",
+    "gemini_chat": "blocked_before_inference",
+    "jurisdiction_live_confirmation": "pending Google credential refresh; isolated confirmation/correction tests passed",
+    "freeform_generation_live": "pending Google credential refresh; isolated workflow-generation tests passed",
+    "advanced_delegation_live": "not activated; evaluated in isolated tests with synthetic providers",
+    "screenshot": "Recorded locally at /private/tmp/recourse-firm-acceptance-20261108.png; synthetic publication gate only.",
+    "advanced_delegation_tests": "passed within full automated run, using synthetic providers and isolated database"
+  },
+  "service_probes": {
+    "healthz": 200,
+    "readyz": 200,
+    "anonymous_personal_agent": 401,
+    "anonymous_firm_access": 401,
+    "cache_control": "no-store, private"
+  },
+  "provider_blocker": {
+    "exception": "RefreshError",
+    "stage": "exact token count",
+    "model": "vertex_ai/gemini-3.8-flash",
+    "location": "eu",
+    "new_model_receipts": 0,
+    "new_chat_job_state": "failed",
+    "new_chat_job_error": "provider token counting failed",
+    "user_credential_refresh_requested": true,
+    "mock_substitution_in_live_app": false
+  },
+  "changes": {
+    "backend/tests/conftest.py": "Import ordering only.",
+    "backend/tests/test_agent_builder.py": "Formatting, unused import removal and shared-fixture lint annotation matching existing test style; AST verified unchanged after unused import removal.",
+    "backend/tests/test_worker_service.py": "Isolate the missing-configuration capability test from developer dotenv/environment settings; retain all assertions."
+  },
+  "boundaries": {
+    "test_database": "recourse_local_test on 127.0.0.1:55433",
+    "browser_database": "recourse_local on 127.0.0.1:55433",
+    "cloud_deployed": false,
+    "professional_publications": 0,
+    "professional_contacts": 0,
+    "legal_coverage_activated": false,
+    "production_auth_changed": false,
+    "kiro_evidence_changed": false
+  },
+  "limitations": [
+    "Automated provider doubles do not establish real Gemini or Bedrock acceptance.",
+    "Local acceptance is not cloud deployment, legal-quality review, pilot completion or release approval.",
+    "Final backend evidence combines the full 953-pass/1-failure run with the passing 26-case affected-module rerun; it is not a second all-green full-suite run."
+  ],
+  "kiro_evidence": {
+    "protected_files": 11,
+    "changed_files": [],
+    "sha256": {
+      "KIRO_USAGE.md": "a45873e503b65b86fd810d7a31d5759ab577a63a9ae94808a2ad9bf6b91b4dbc",
+      ".kiro/specs/public-platform/tasks.meta.json": "c240f71b8ed31d23db1f7908252a4936b4d2d11abcdc1014fd075f865bc6ba96",
+      ".kiro/specs/public-platform/implementation-plan.json": "9a86941577d5ed2565cd95696fa0c9d9d3e591b23a4e3e8276a34d6c016bf475",
+      ".kiro/settings/cli.json": "dd11ea3766aef1b5c4bfbfe3672fda1f47169835b4c9ef9c4124b97a1cf18be3",
+      "docs/SUBMISSION-DISCLOSURE.md": "00df7b27e567f4ff7f14e87ce8c23d28cb7bd28a76970ccc0fdc500d9ef85fea",
+      ".kiro/steering/stack.md": "c2a14744186340308e5f04ed98b3c2bc018611b5788ca5f9e242076871527b90",
+      ".kiro/steering/product.md": "8a8b5adb5cc060717b342e57e915f60dcb53853a6aa07cb2ede0c2350c252e66",
+      ".kiro/steering/package-integrity.md": "88be4cfd98b73c95d57b22e1e0ab874066158099ef0d1f4c2507d58fe9b25cdf",
+      ".kiro/steering/opensrc-references.md": "c6d2cd87b5c13d969b6f53d7baa522350124bb99b7ec28eedd87273b4585d2f6",
+      ".kiro/steering/trust-and-implementation.md": "0d119d1a4d2791eba886c2eb06f6867fabc3a5aa3f6cd9c62ff4dcb64fecbcaa",
+      ".kiro/hooks/README.md": "13c65b9346de058e75c84729eae8e6d33d23a82799b2f86312229112ff2ed129"
+    }
+  },
+  "production_source_changed": false,
+  "verified_at": "2026-11-08T00:39:08.047644+00:00"
+}

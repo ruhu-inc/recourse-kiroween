@@ -614,10 +614,16 @@ async def test_cloud_run_redacted_signature_requires_explicit_iam_trust():
 
 # --- Capability report ----------------------------------------------------------------
 
-def test_capability_report_states_configuration_not_live_access():
+def test_capability_report_states_configuration_not_live_access(monkeypatch):
     from app.core.capabilities import capability_report
+
+    # Exercise missing configuration independently of developer login settings.
+    for field in Settings.model_fields:
+        monkeypatch.delenv(field.upper(), raising=False)
     secret = "clerk-or-test-secret-value-xyz"  # noqa: S105
-    report = capability_report(Settings(test_auth_secret=secret, worker_dev_auth_secret=secret))
+    report = capability_report(Settings(
+        _env_file=None, test_auth_secret=secret, worker_dev_auth_secret=secret,
+    ))
     caps = report["capabilities"]
     assert caps["worker.dispatch"]["state"] == "not_configured"
     assert "worker dispatch is not configured" in caps["worker.dispatch"]["detail"]

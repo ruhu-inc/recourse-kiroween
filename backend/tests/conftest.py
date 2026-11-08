@@ -28,7 +28,6 @@ TEST_DB_URL = os.environ.get(
 
 def _pg_available() -> bool:
     import socket
-
     from urllib.parse import urlsplit
 
     target = urlsplit(TEST_DB_URL)
