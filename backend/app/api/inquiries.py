@@ -98,6 +98,7 @@ async def _enrich_event(session: AsyncSession, data: dict[str, Any]) -> dict[str
                 payload.get("text") if isinstance(payload, dict) else None
             ) or msg.payload
             data["provenance"] = msg.provenance or data.get("provenance")
+            data["reply_scope"] = msg.reply_scope
             if msg.provenance == "human_authored":
                 operation = (await session.execute(select(ThreadControlOperation).where(
                     ThreadControlOperation.result_message_id == msg.id,

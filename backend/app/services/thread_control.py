@@ -18,7 +18,7 @@ from app.models.network import (
     ProfessionalThreadControl,
     ThreadControlOperation,
 )
-from app.services import message_budget, task_projection, task_service
+from app.services import message_budget, reply_scope, task_projection, task_service
 from app.services.authority import PERM_REVIEW, can_act_for_agent
 from app.services.durable_step import (
     AuthorityProof,
@@ -50,6 +50,7 @@ class ControlRequest:
     exchange_hash: str
     originating_message_id: str
     text: str = ""
+    reply_scope: str | None = None
 
 
 async def state(session: AsyncSession, thread_id: str) -> ProfessionalThreadControl | None:
@@ -239,8 +240,15 @@ async def _admit(
             or (request.action == "takeover" and request.text != "")
             or (request.action != "takeover" and not request.text.strip())):
         raise ControlConflict("invalid conversation control request")
+    # Replies need a non-substantive scope (task 8.10 is not built). Checked before
+    # any row is created, and again when the operation commits.
+    if request.action == "human_reply":
+        reply_scope.require(request.reply_scope)
+    elif request.reply_scope is not None:
+        raise ControlConflict("a reply scope applies only to replies")
+    fields = {k: v for k, v in asdict(request).items() if k != "reply_scope" or v is not None}
     intent = hash_payload({"review_id": review.id if review else None,
-                           "actor_user_id": user_id, **asdict(request)})
+                           "actor_user_id": user_id, **fields})
     existing = (await session.execute(select(ThreadControlOperation).where(
         ThreadControlOperation.thread_id == thread.id,
         ThreadControlOperation.client_operation_id == request.operation_id,
@@ -279,7 +287,7 @@ async def _admit(
         originating_message_id=request.originating_message_id,
         client_operation_id=request.operation_id, action=request.action,
         expected_revision=request.expected_revision, exchange_hash=request.exchange_hash,
-        input_text=request.text, intent_hash=intent,
+        input_text=request.text, reply_scope=request.reply_scope, intent_hash=intent,
     )
     session.add(operation)
     await session.flush()
@@ -404,6 +412,7 @@ async def _authorize(session: AsyncSession, operation_id: str, result_hash: str)
         if release_gate.resolve_mode(config, origin.message_type) == release_gate.PROHIBITED:
             raise ControlConflict("published policy prohibits this action")
         if operation.action == "human_reply":
+            reply_scope.require(operation.reply_scope)
             failures = release_gate.output_failures(release_gate.ReleaseContext(
                 request_type=origin.message_type, jurisdiction=jurisdiction, practice_area=category,
                 request_text=professional_agent._request_text(origin),
@@ -433,6 +442,7 @@ async def _authorize(session: AsyncSession, operation_id: str, result_hash: str)
          "membership_permissions_hash": hash_payload(membership.permissions)
          if membership else None,
          "text_hash": hashlib.sha256(operation.input_text.encode()).hexdigest(),
+         "reply_scope": operation.reply_scope,
          "permitted_effects": [operation.action],
          "state_revision": task.state_revision, "fencing_token": task.lease_fencing_token,
          "checked_at": (await task_service.database_time(session)).isoformat()},
@@ -471,6 +481,7 @@ async def _apply(session: AsyncSession, operation_id: str, result_hash: str) -> 
                 human_control_operation_id=operation.id,
             ))
         message.provenance = "human_authored"
+        message.reply_scope = operation.reply_scope
         operation.result_message_id = message.id
     else:
         current.mode = "agent"
@@ -488,6 +499,7 @@ async def _apply(session: AsyncSession, operation_id: str, result_hash: str) -> 
             data={"outcome": operation.action, "provenance": "human_authored",
                   "recipient_agent_id": thread.recipient_agent_id,
                   "reply_message_id": operation.result_message_id,
+                  "reply_scope": operation.reply_scope,
                   "human_author_user_id": operation.actor_user_id}, commit=False)
     return {"schema": "human-thread-control-commit-v1", "result_hash": result_hash,
             "operation_id": operation.id, "review_id": operation.review_id,
@@ -554,6 +566,7 @@ def receipt_valid(
         and authority.get("control_revision") == operation.expected_revision
         and authority.get("exchange_hash") == operation.exchange_hash
         and authority.get("text_hash") == hashlib.sha256(operation.input_text.encode()).hexdigest()
+        and authority.get("reply_scope") == operation.reply_scope
         and authority.get("permitted_effects") == [operation.action]
         and snapshot == {"schema": "human-thread-control-commit-v1",
                          "result_hash": step.result_hash,

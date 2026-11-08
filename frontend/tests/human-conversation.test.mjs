@@ -7,6 +7,10 @@ import { loadSource } from "./load-source.mjs";
 import { MessageContent } from "./load-message-content.mjs";
 
 const require = createRequire(import.meta.url);
+const SCOPES = { REPLY_SCOPES: [{ id: "service_information", label: "Service information" }],
+  SUBSTANTIVE_UNAVAILABLE: "Advice is unavailable until screening (task 8.10)." };
+const chooseScope = (view) => TestRenderer.act(async () => view.root.findByProps({ id: "reply-scope" })
+  .props.onChange({ target: { value: "service_information" } }));
 class ApiError extends Error { constructor(status) { super("Request conflict"); this.status = status; } }
 const context = (extra = {}) => ({ review_id: "review", thread_id: "thread", mode: "human",
   revision: 1, controlled_by_you: true, controller_display_name: "Reviewer", can_reply: true,
@@ -16,7 +20,7 @@ const context = (extra = {}) => ({ review_id: "review", thread_id: "thread", mod
 
 async function mount(api, target = { reviewId: "review" }) {
   const { HumanConversation } = loadSource("../src/components/HumanConversation.tsx", (id) =>
-    id === "../lib/api" ? { api, ApiError }
+    id === "../lib/api" ? { api, ApiError, ...SCOPES }
       : id === "./MessageContent" ? { MessageContent } : require(id));
   let view;
   await TestRenderer.act(async () => {
@@ -85,8 +89,10 @@ test("a definitive stale-command conflict refreshes before a new reply", async (
   try {
     await TestRenderer.act(async () => view.root.findByProps({ id: "human-response" })
       .props.onChange({ target: { value: "A professional reply." } }));
+    await chooseScope(view);
     await TestRenderer.act(async () => button(view, "Send human reply").props.onClick());
     assert.equal(button(view, "Retry pending action"), undefined);
+    await chooseScope(view);
     await TestRenderer.act(async () => button(view, "Send human reply").props.onClick());
     assert.equal(sent[1].expected_revision, 2);
     assert.notEqual(sent[0].operation_id, sent[1].operation_id);
@@ -119,6 +125,7 @@ test("loading older messages cannot replace command bindings with a stale page",
     assert.match(view.root.findByProps({ role: "alert" }).children.join(""), /conversation changed/);
     await TestRenderer.act(async () => view.root.findByProps({ id: "human-response" })
       .props.onChange({ target: { value: "A reply after reviewing the latest messages." } }));
+    await chooseScope(view);
     await TestRenderer.act(async () => button(view, "Send human reply").props.onClick());
     assert.equal(sent[0].expected_revision, 2);
     assert.match(JSON.stringify(view.toJSON()), /Reviewer/);
@@ -140,5 +147,20 @@ test("a conversation without a review uses the thread endpoint for explicit take
     assert.equal(sent[0][0], "unreviewed");
     assert.equal(sent[0][1].action, "takeover");
     assert.equal(sent[0][1].expected_revision, 0);
+  } finally { await TestRenderer.act(async () => view.unmount()); }
+});
+test("a reply cannot be sent without a non-substantive scope, and carries the chosen one", async () => {
+  const sent = [];
+  const view = await mount({ humanConversation: async () => context(),
+    controlConversation: async (_id, body) => sent.push(body) });
+  try {
+    await TestRenderer.act(async () => view.root.findByProps({ id: "human-response" })
+      .props.onChange({ target: { value: "We handle contract reviews." } }));
+    assert.equal(button(view, "Send human reply").props.disabled, true);
+    assert.match(JSON.stringify(view.toJSON()), /task 8\.10/);
+    await chooseScope(view);
+    assert.equal(button(view, "Send human reply").props.disabled, false);
+    await TestRenderer.act(async () => button(view, "Send human reply").props.onClick());
+    assert.equal(sent[0].reply_scope, "service_information");
   } finally { await TestRenderer.act(async () => view.unmount()); }
 });

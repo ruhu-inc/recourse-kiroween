@@ -30,7 +30,7 @@ from app.services import budget_policy, inbox, review_service, task_service
 from app.services import message_budget as budgets
 from app.services.authority import PERM_MANAGE_BUDGET
 from app.services.durable_step import hash_payload
-from tests.conftest import auth_headers, grant_test_mandate, requires_pg
+from tests.conftest import SCOPE, auth_headers, grant_test_mandate, requires_pg
 from tests.test_inbox import _agent, _q, _thread
 from tests.test_owner_model_budget import organisation
 from tests.test_thread_control import command, pending
@@ -436,7 +436,8 @@ async def test_parallel_human_reviews_do_not_upgrade_shared_identity_locks(sessi
         async with maker() as other:
             try:
                 return await review_service.approve(
-                    other, review_id=review_id, reviewer_user_id=user_id, approved_content=content
+                    other, review_id=review_id, reviewer_user_id=user_id, reply_scope=SCOPE,
+                    approved_content=content,
                 )
             except budgets.MessageBudgetUnavailable as exc:
                 return exc
@@ -581,7 +582,8 @@ async def test_review_approval_cannot_commit_without_delivery_capacity(session):
     await budgets.save(session, principal, body(0))
     with pytest.raises(budgets.MessageBudgetUnavailable):
         await review_service.approve(
-            session, review_id=review_id, reviewer_user_id=user_id, approved_content=content
+            session, review_id=review_id, reviewer_user_id=user_id, reply_scope=SCOPE,
+            approved_content=content,
         )
     review = await session.get(HumanReview, review_id)
     assert review.state == "pending" and review.sent_message_id is None

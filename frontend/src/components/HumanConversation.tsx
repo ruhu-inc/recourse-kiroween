@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { MessageContent } from "./MessageContent";
 import {
-  api, ApiError, type HumanConversation as Conversation, type HumanControlRequest,
+  api, ApiError, REPLY_SCOPES, SUBSTANTIVE_UNAVAILABLE,
+  type HumanConversation as Conversation, type HumanControlRequest,
 } from "../lib/api";
 
 export function HumanConversation({ reviewId, threadId, onChanged }: {
@@ -9,6 +10,7 @@ export function HumanConversation({ reviewId, threadId, onChanged }: {
 }) {
   const [conversation, setConversation] = useState<Conversation | null>(null);
   const [reply, setReply] = useState("");
+  const [replyScope, setReplyScope] = useState("");
   const [summary, setSummary] = useState("");
   const [approved, setApproved] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -70,6 +72,7 @@ export function HumanConversation({ reviewId, threadId, onChanged }: {
       expected_revision: conversation.revision, exchange_hash: conversation.exchange_hash,
       originating_message_id: conversation.originating_message_id,
       text: action === "human_reply" ? reply : action === "resume" ? summary : "",
+      ...(action === "human_reply" ? { reply_scope: replyScope } : {}),
     };
     currentRequest.current = request;
     setPending(request);
@@ -80,7 +83,7 @@ export function HumanConversation({ reviewId, threadId, onChanged }: {
       currentRequest.current = null;
       if (!mounted.current) return;
       setPending(null);
-      if (request.action === "human_reply") setReply("");
+      if (request.action === "human_reply") { setReply(""); setReplyScope(""); }
       if (request.action === "resume") setSummary("");
       await refresh();
       await onChanged();
@@ -131,7 +134,15 @@ export function HumanConversation({ reviewId, threadId, onChanged }: {
       <label className="field-label" htmlFor="human-response">Your reply</label>
       <textarea id="human-response" value={reply} maxLength={12000} rows={5} disabled={locked}
         onChange={(e) => setReply(e.target.value)} />
-      <button className="primary" disabled={locked || !conversation.can_reply || !reply.trim()}
+      <label className="field-label" htmlFor="reply-scope">This reply is</label>
+      <select id="reply-scope" value={replyScope} disabled={locked}
+        onChange={(e) => setReplyScope(e.target.value)}>
+        <option value="">Choose a scope…</option>
+        {REPLY_SCOPES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+      </select>
+      <p className="muted small">{SUBSTANTIVE_UNAVAILABLE}</p>
+      <button className="primary"
+        disabled={locked || !conversation.can_reply || !reply.trim() || !replyScope}
         onClick={() => act("human_reply")}>Send human reply</button>
       <label className="field-label" htmlFor="handoff-summary">Summary for the assistant</label>
       <textarea id="handoff-summary" value={summary} maxLength={12000} rows={4} disabled={locked}

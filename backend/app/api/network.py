@@ -609,6 +609,7 @@ async def job_status(
             responding_name = config.display_name if config else recipient.display_name
 
     reply_text: str | None = None
+    reply_scope: str | None = None
     provenance: str | None = data.get("provenance")
     reviewer_display_name: str | None = None
     waiting_for_review = False
@@ -621,6 +622,7 @@ async def job_status(
         reply = await session.get(AgentMessage, reply_id)
         if reply is not None:
             reply_text = _reply_text(reply.payload)
+            reply_scope = reply.reply_scope
             provenance = reply.provenance or provenance
     elif review_opened:
         # Substantive answer held for a lawyer. Honest waiting state unless the
@@ -630,6 +632,7 @@ async def job_status(
             sent = await session.get(AgentMessage, review.sent_message_id)
             if sent is not None:
                 reply_text = _reply_text(sent.payload)
+                reply_scope = sent.reply_scope
                 provenance = sent.provenance or "human_reviewed"
                 if review.decided_by_user_id:
                     reviewer = await session.get(User, review.decided_by_user_id)
@@ -648,6 +651,7 @@ async def job_status(
         if operation:
             author = await session.get(User, operation.actor_user_id)
             reply_id, reply_text = human_reply.id, _reply_text(human_reply.payload)
+            reply_scope = human_reply.reply_scope
             provenance = "human_authored"
             reviewer_display_name = author.display_name if author else None
             outcome, waiting_for_review = "human_answered", False
@@ -656,6 +660,7 @@ async def job_status(
         job_id=job.id, state=job.state, outcome=outcome,
         reply_message_id=reply_id, review_opened=review_opened,
         waiting_for_review=waiting_for_review, reply_text=reply_text,
+        reply_scope=reply_scope,
         human_control=bool(human_control and human_control.mode == "human"),
         provenance=provenance,
         responding_agent_display_name=responding_name,

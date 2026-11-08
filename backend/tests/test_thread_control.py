@@ -27,7 +27,7 @@ from app.models.network import (
 from app.services import inbox, review_service, task_projection, task_service, thread_control
 from app.services.thread_control import ControlRequest
 from app.workers import processor
-from tests.conftest import requires_pg
+from tests.conftest import SCOPE, requires_pg
 from tests.test_model_budget import _work
 from tests.test_task_tree import _request
 
@@ -48,7 +48,8 @@ async def command(session, review_id, user_id, action, text="", *, request=None)
     if request is None:
         context = await thread_control.context(session, review_id, user_id)
         request = ControlRequest(uuid.uuid4().hex, action, context["revision"],
-                                 context["exchange_hash"], context["originating_message_id"], text)
+                                 context["exchange_hash"], context["originating_message_id"], text,
+                                 reply_scope=SCOPE if action == "human_reply" else None)
     outcome = await thread_control.decide(session, review_id, user_id, request)
     return request, outcome
 
@@ -164,7 +165,8 @@ async def test_stale_or_repurposed_commands_do_not_write(session, change):
     _, _, review_id, user_id = await pending(session)
     request, _ = await command(session, review_id, user_id, "takeover")
     if change == "operation":
-        request = replace(request, action="human_reply", text="A different action")
+        request = replace(request, action="human_reply", text="A different action",
+                          reply_scope=SCOPE)
     else:
         context = await thread_control.context(session, review_id, user_id)
         request = ControlRequest(uuid.uuid4().hex, "resume", context["revision"],
@@ -188,7 +190,8 @@ async def test_client_permission_revocation_hides_content_and_holds_positive_act
     context = await thread_control.context(session, review_id, user_id)
     request = ControlRequest(uuid.uuid4().hex, action, context["revision"],
                              context["exchange_hash"], context["originating_message_id"],
-                             "A reply or handoff that must remain held.")
+                             "A reply or handoff that must remain held.",
+                             "service_information" if action == "human_reply" else None)
     root = await session.get(DurableTask, root_id)
     mandate = await session.get(AgentMandate, root.mandate_id)
     mandate.state = "revoked"
@@ -236,7 +239,7 @@ async def test_lost_acknowledgement_recovers_progress_without_sending_twice(sess
     context = await thread_control.context(session, review_id, user_id)
     request = ControlRequest(uuid.uuid4().hex, "human_reply", context["revision"],
                              context["exchange_hash"], context["originating_message_id"],
-                             "The professional's actual response.")
+                             "The professional's actual response.", "service_information")
     recover = task_projection.recover_review
 
     async def interrupted(*args):

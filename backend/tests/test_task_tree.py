@@ -19,7 +19,13 @@ from app.services import inbox, review_service, task_service
 from app.services.durable_step import BudgetExhaustedError, StepRequest, commit_step
 from app.services.lease import LeaseUnavailableError, acquire_lease
 from app.workers import processor
-from tests.conftest import grant_test_mandate, personal_agent, published_professional, requires_pg
+from tests.conftest import (
+    SCOPE,
+    grant_test_mandate,
+    personal_agent,
+    published_professional,
+    requires_pg,
+)
 
 pytestmark = requires_pg
 
@@ -273,7 +279,7 @@ async def test_review_cannot_release_after_ancestor_deadline(session):
     with pytest.raises(task_service.TaskLimitError) as error:
         await review_service.approve(
             session, review_id=review_id, reviewer_user_id=professional.owner_user_id,
-            approved_content=review.draft_content)
+            reply_scope=SCOPE, approved_content=review.draft_content)
     await session.rollback()
     await task_service.stop_for_limit(session, error.value)
     review = await session.get(HumanReview, review_id)

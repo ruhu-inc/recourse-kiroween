@@ -15,6 +15,7 @@ from app.models.professional import AgentConfiguration
 from app.services import delegation_runtime as runtime
 from app.workers import processor
 from tests.conftest import (  # noqa: F401
+    SCOPE,  # noqa: E402
     enable_autonomous_release,
     inbound_request,
     personal_agent,
@@ -476,7 +477,8 @@ async def test_exact_assigned_reviewer_can_approve_without_expanding_the_workflo
     assert result["outcome"] == "review_opened", result
     review = await session.get(HumanReview, result["review_id"])
     outcome = await review_service.approve(
-        session, review_id=review.id, reviewer_user_id=owner, approved_content=review.draft_content
+        session, review_id=review.id, reviewer_user_id=owner, reply_scope=SCOPE,
+        approved_content=review.draft_content,
     )
     sent = await session.get(AgentMessage, outcome.sent_message_id)
     assert sent.provenance == "human_reviewed"

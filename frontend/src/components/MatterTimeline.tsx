@@ -19,6 +19,8 @@ export type TimelineItem =
     agentType: string | null;
     provenance: string | null;
     authorDisplayName?: string | null;
+    // Non-substantive scope of a professional reply, from server data.
+    replyScope?: string | null;
   };
 
 function provenanceLabel(provenance: string | null): string | null {
@@ -33,6 +35,12 @@ function provenanceLabel(provenance: string | null): string | null {
       return null;
   }
 }
+
+const SCOPE_LABELS: Record<string, string> = {
+  service_information: "Service information",
+  scheduling: "Scheduling",
+  intake_question: "Intake question",
+};
 
 export function MatterTimeline({ items }: { items: TimelineItem[] }) {
   return (
@@ -61,6 +69,9 @@ export function MatterTimeline({ items }: { items: TimelineItem[] }) {
                     ? `${item.authorDisplayName ?? "Professional"} for ${item.ownerDisplayName}`
                     : `AI agent for ${item.ownerDisplayName}`}</span>
                   {label && <span className="provenance-tag">{label}</span>}
+                  {item.replyScope && SCOPE_LABELS[item.replyScope] && (
+                    <span className="provenance-tag">{SCOPE_LABELS[item.replyScope]}</span>
+                  )}
                 </div>
                 {item.provenance === "human_authored"
                   ? <div className="plain-message">{item.text}</div>

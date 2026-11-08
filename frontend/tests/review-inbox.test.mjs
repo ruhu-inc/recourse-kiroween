@@ -19,7 +19,8 @@ async function mount(review, privateDrafts = []) {
     rejectReview: async (...args) => { sent.push(["reject", ...args]); reviews = []; },
   };
   const { ProfessionalConsole } = loadSource("../src/components/ProfessionalConsole.tsx", (id) =>
-    id === "../lib/api" ? { api } : id === "./ProfessionalBuilder"
+    id === "../lib/api" ? { api, REPLY_SCOPES: [{ id: "scheduling", label: "Scheduling" }],
+      SUBSTANTIVE_UNAVAILABLE: "Advice is unavailable until screening (task 8.10)." } : id === "./ProfessionalBuilder"
       ? { ProfessionalBuilder: () => null } : id === "./HumanConversation"
       ? { HumanConversation: () => null } : id === "./ConnectionsPanel"
         ? { ConnectionsPanel: () => null } : require(id));
@@ -54,10 +55,13 @@ test("approval sends the exact visible draft and never substitutes a held respon
   const { view, sent } = await mount({ review_id: "current", content_available: true,
     draft_content: "The exact current response.", content_hash: "a".repeat(64), hold_reason: null });
   try {
+    assert.equal(button(view, "Approve & send").props.disabled, true); // no scope chosen
+    await TestRenderer.act(async () => view.root.findByProps({ id: "scope-current" })
+      .props.onChange({ target: { value: "scheduling" } }));
     const approve = button(view, "Approve & send");
     assert.equal(approve.props.disabled, false);
     await TestRenderer.act(async () => approve.props.onClick());
-    assert.deepEqual(sent, [["approve", "current", "The exact current response."]]);
+    assert.deepEqual(sent, [["approve", "current", "The exact current response.", "scheduling"]]);
   } finally { await TestRenderer.act(async () => view.unmount()); }
 });
 test("a private prepare-only draft is shown to the professional with no send or decide action", async () => {

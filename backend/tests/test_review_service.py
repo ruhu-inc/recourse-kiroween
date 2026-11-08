@@ -12,6 +12,7 @@ from app.models.network import AgentMessage, HumanReview
 from app.services import professional_agent as pa
 from app.services import review_service as rv
 from tests.conftest import (
+    SCOPE,  # noqa: E402
     inbound_request,
     personal_agent,
     published_professional,
@@ -36,7 +37,7 @@ async def _gate(session, *, cid="q1", firm=None, lawyer=None, me=None):
 async def test_approve_sends_human_reviewed_reply_in_bound_thread(session):
     lawyer, _, me, thread, inbound, review = await _gate(session)
     out = await rv.approve(session, review_id=review.id, reviewer_user_id=lawyer.id,
-                           approved_content=review.draft_content)
+                           reply_scope=SCOPE, approved_content=review.draft_content)
     msg = await session.get(AgentMessage, out.sent_message_id)
     assert msg.provenance == "human_reviewed"
     assert msg.thread_id == thread.id
@@ -51,7 +52,7 @@ async def test_two_matters_same_agents_route_to_correct_thread(session):
                                                       lawyer=lawyer, me=me)
     assert thread1.id != thread2.id
     out = await rv.approve(session, review_id=review2.id, reviewer_user_id=lawyer.id,
-                           approved_content=review2.draft_content)
+                           reply_scope=SCOPE, approved_content=review2.draft_content)
     msg = await session.get(AgentMessage, out.sent_message_id)
     assert msg.thread_id == thread2.id
     assert msg.in_reply_to == inbound2.id
@@ -61,7 +62,7 @@ async def test_edited_content_invalidates(session):
     lawyer, *_, review = await _gate(session)
     with pytest.raises(rv.ReviewStateError, match="invalidated"):
         await rv.approve(session, review_id=review.id, reviewer_user_id=lawyer.id,
-                         approved_content="edited")
+                         reply_scope=SCOPE, approved_content="edited")
     await session.refresh(review)
     assert review.state == rv.INVALIDATED
 
@@ -74,7 +75,7 @@ async def test_changed_configuration_invalidates(session):
     await session.commit()
     with pytest.raises(rv.ReviewStateError, match="no longer published"):
         await rv.approve(session, review_id=review.id, reviewer_user_id=lawyer.id,
-                         approved_content=review.draft_content)
+                         reply_scope=SCOPE, approved_content=review.draft_content)
 
 
 async def test_only_authorised_reviewer(session):
@@ -85,7 +86,7 @@ async def test_only_authorised_reviewer(session):
     await session.commit()
     with pytest.raises(rv.ReviewAuthorityError):
         await rv.approve(session, review_id=review.id, reviewer_user_id=stranger.id,
-                         approved_content=review.draft_content)
+                         reply_scope=SCOPE, approved_content=review.draft_content)
 
 
 async def test_reject_sends_nothing_and_no_double_approval(session):
@@ -94,7 +95,7 @@ async def test_reject_sends_nothing_and_no_double_approval(session):
     assert out.sent_message_id is None
     with pytest.raises(rv.ReviewStateError, match="not pending"):
         await rv.approve(session, review_id=review.id, reviewer_user_id=lawyer.id,
-                         approved_content=review.draft_content)
+                         reply_scope=SCOPE, approved_content=review.draft_content)
 
 
 async def test_failed_timeline_rolls_back_delivery_and_approval(session, monkeypatch):
@@ -110,7 +111,7 @@ async def test_failed_timeline_rolls_back_delivery_and_approval(session, monkeyp
     monkeypatch.setattr(inquiry_service, "add_turn", fail_timeline)
     with pytest.raises(RuntimeError, match="timeline unavailable"):
         await rv.approve(session, review_id=review_id, reviewer_user_id=lawyer_id,
-                         approved_content=content)
+                         reply_scope=SCOPE, approved_content=content)
     await session.rollback()
     maker = async_sessionmaker(session.bind, expire_on_commit=False)
     async with maker() as other:
@@ -143,7 +144,7 @@ async def test_reject_cannot_overtake_an_in_progress_approval(session, monkeypat
     async def approve():
         async with maker() as other:
             return await rv.approve(other, review_id=review_id, reviewer_user_id=lawyer_id,
-                                    approved_content=content)
+                                    reply_scope=SCOPE, approved_content=content)
 
     async def reject():
         async with maker() as other:
@@ -180,7 +181,7 @@ async def test_prepare_only_draft_cannot_be_sent_even_with_human_approval(sessio
     draft = review.draft_content
     with pytest.raises(rv.ReviewStateError, match="not pending"):
         await rv.approve(session, review_id=review_id, reviewer_user_id=lawyer_id,
-                         approved_content=draft)
+                         reply_scope=SCOPE, approved_content=draft)
     with pytest.raises(rv.ReviewStateError, match="not pending"):
         await rv.reject(session, review_id=review_id, reviewer_user_id=lawyer_id)
     review = await session.get(HumanReview, review_id)

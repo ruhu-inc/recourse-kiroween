@@ -23,7 +23,7 @@ from app.services import review_service as reviews
 from app.services import task_projection
 from app.services.durable_step import commit_step, hash_payload
 from app.workers import processor
-from tests.conftest import requires_pg
+from tests.conftest import SCOPE, requires_pg
 from tests.test_model_budget import _work
 
 pytestmark = requires_pg
@@ -51,9 +51,9 @@ async def human_step(session, review_id):
 async def test_exact_approval_records_actor_bindings_and_one_reply_even_after_retry(session):
     task_id, review_id, user_id, text = await pending(session)
     outcome = await reviews.approve(session, review_id=review_id, reviewer_user_id=user_id,
-                                     approved_content=text)
+                                     reply_scope=SCOPE, approved_content=text)
     replay = await reviews.approve(session, review_id=review_id, reviewer_user_id=user_id,
-                                    approved_content=text)
+                                    reply_scope=SCOPE, approved_content=text)
     assert replay == outcome and outcome.state == "approved"
     step = await human_step(session, review_id)
     decision = (await session.execute(select(AuthorityDecision).where(
@@ -119,7 +119,7 @@ async def test_stale_generation_bindings_produce_invalidation_not_approval(sessi
     await session.commit()
     with pytest.raises(reviews.ReviewStateError, match="invalidated"):
         await reviews.approve(session, review_id=review_id, reviewer_user_id=user_id,
-                              approved_content=content)
+                              reply_scope=SCOPE, approved_content=content)
     await session.refresh(review)
     assert review.state == "invalidated" and review.sent_message_id is None
     step = await human_step(session, review_id)
@@ -147,7 +147,7 @@ async def test_stale_revision_rolls_back_lease_without_staging_reply(session, mo
     monkeypatch.setattr(reviews, "commit_step", stale)
     with pytest.raises(reviews.ReviewStateError, match="task changed"):
         await reviews.approve(session, review_id=review_id, reviewer_user_id=user_id,
-                              approved_content=content)
+                              reply_scope=SCOPE, approved_content=content)
     task = await session.get(DurableTask, task_id, populate_existing=True)
     assert task.lease_fencing_token == fence and task.state_revision == 1
     assert not writes and (await session.get(HumanReview, review_id)).state == "pending"
@@ -168,7 +168,7 @@ async def test_failure_after_staging_reply_rolls_back_review_step_and_lease(sess
     monkeypatch.setattr(reviews, "_stage_reply", interrupted)
     with pytest.raises(RuntimeError, match="synthetic crash"):
         await reviews.approve(session, review_id=review_id, reviewer_user_id=user_id,
-                              approved_content=content)
+                              reply_scope=SCOPE, approved_content=content)
     assert await count(session, ApplicationStepCommit) == 1
     assert await count(session, AuthorityDecision) == 1
     assert await count(session, AgentMessage) == 1 and await count(session, ModelCall) == 1
@@ -186,14 +186,14 @@ async def test_post_commit_retry_recovers_progress_without_a_second_approval(ses
     monkeypatch.setattr(task_projection, "recover_review", interrupted)
     with pytest.raises(RuntimeError, match="synthetic crash"):
         await reviews.approve(session, review_id=review_id, reviewer_user_id=user_id,
-                              approved_content=content)
+                              reply_scope=SCOPE, approved_content=content)
     assert (await session.get(HumanReview, review_id)).state == "approved"
     step = await human_step(session, review_id)
     step_id = step.id
     assert step.projection_state == "pending"
     monkeypatch.setattr(task_projection, "recover_review", original)
     outcome = await reviews.approve(session, review_id=review_id, reviewer_user_id=user_id,
-                                     approved_content=content)
+                                     reply_scope=SCOPE, approved_content=content)
     assert outcome.state == "approved"
     assert (await session.get(TaskProjection, task_id)).step_commit_id == step_id
     assert await count(session, AgentMessage) == await count(session, ApplicationStepCommit) == 2
@@ -226,7 +226,7 @@ async def test_membership_revocation_prevents_any_decision(session, monkeypatch)
     monkeypatch.setattr(reviews, "stage_lease", revoke_after_lease)
     with pytest.raises(reviews.ReviewAuthorityError):
         await reviews.approve(session, review_id=review_id, reviewer_user_id=user_id,
-                              approved_content=content)
+                              reply_scope=SCOPE, approved_content=content)
     assert (await session.get(HumanReview, review_id)).state == "pending"
     assert (await session.get(DurableTask, task_id)).state_revision == 1
     assert await count(session, AgentMessage) == 1 and await count(session, AuthorityDecision) == 1

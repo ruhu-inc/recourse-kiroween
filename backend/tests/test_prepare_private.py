@@ -10,8 +10,8 @@ from sqlalchemy import func, select
 from app.llm.mock_provider import MockProvider
 from app.models.network import AgentMessage, HumanReview
 from app.workers import processor
+from tests.conftest import SCOPE, requires_pg
 from tests.conftest import auth_headers as _auth
-from tests.conftest import requires_pg
 from tests.test_api_network_e2e import (  # noqa: F401  (client is a fixture)
     _console_publish,
     _preview_and_grant,
@@ -71,8 +71,8 @@ async def test_prepare_only_is_private_end_to_end(client):  # noqa: F811
         "private_drafts"] == []
 
     # No approve or reject path: both are refused and nothing is sent.
-    for action, body in (("approve", {"approved_content": draft["draft_content"]}),
-                         ("reject", None)):
+    approve_body = {"reply_scope": SCOPE, "approved_content": draft["draft_content"]}
+    for action, body in (("approve", approve_body), ("reject", None)):
         r = await client.post(f"/v1/reviews/{draft['review_id']}/{action}",
                               headers=_auth(firm["sub"]), json=body)
         assert r.status_code == 409, r.text

@@ -41,6 +41,15 @@ def _model(model_id: str, settings: Settings) -> dict[str, Any]:
     return out
 
 
+def substantive_responses() -> dict[str, Any]:
+    """Fixed state, not a setting: only task 8.10 can change it (no flag defaults on)."""
+    from app.services import reply_scope
+    return {
+        "state": "blocked", "task": "8.10", "detail": reply_scope.SUBSTANTIVE_BLOCKED,
+        "allowed_reply_scopes": sorted(reply_scope.ALLOWED_SCOPES),
+    }
+
+
 def capability_report(settings: Settings) -> dict[str, Any]:
     from app.core.auth import clerk_configured, test_auth_enabled
     from app.workers.auth import dev_auth_enabled, worker_auth_missing
@@ -125,6 +134,7 @@ def capability_report(settings: Settings) -> dict[str, Any]:
             "worker.dispatch": worker_dispatch,
             "worker.oidc": worker_oidc,
             "database": database,
+            "professional.substantive_responses": substantive_responses(),
         },
         "limits": {
             "step_budget_seconds": settings.worker_step_budget_seconds,

@@ -156,6 +156,8 @@ class AgentMessage(Base, IdMixin, TimestampMixin):
     payload_hash: Mapped[str] = mapped_column(String(64), default="", nullable=False)
     # Response provenance (docs/08 section 4): automated_under_policy|human_reviewed|human_authored
     provenance: Mapped[str] = mapped_column(String(32), nullable=True)
+    # Non-substantive scope of a professional-authored or approved reply (R24).
+    reply_scope: Mapped[str | None] = mapped_column(String(32), nullable=True)
 
 
 class AgentInboxReceipt(Base, IdMixin, TimestampMixin):
@@ -269,6 +271,7 @@ class ThreadControlOperation(Base, IdMixin, TimestampMixin):
     expected_revision: Mapped[int] = mapped_column(Integer, nullable=False)
     exchange_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     input_text: Mapped[str] = mapped_column(Text, nullable=False)
+    reply_scope: Mapped[str | None] = mapped_column(String(32), nullable=True)
     intent_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     result_message_id: Mapped[str | None] = mapped_column(
         ForeignKey("agent_messages.id"), nullable=True,

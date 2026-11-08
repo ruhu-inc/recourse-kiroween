@@ -16,7 +16,7 @@ from app.models.identity import AgentIdentity
 from app.models.network import AgentMandate, AgentMessage, HumanReview
 from app.services import inbox, model_budget, review_service, task_service
 from app.workers import processor
-from tests.conftest import requires_pg
+from tests.conftest import SCOPE, requires_pg
 from tests.test_task_tree import _request, _tree
 
 pytestmark = requires_pg
@@ -461,6 +461,6 @@ async def test_review_approval_rechecks_current_disclosure_permission(session):
     with pytest.raises(task_service.TaskPermissionError):
         await review_service.approve(
             session, review_id=review.id, reviewer_user_id=reviewer.owner_user_id,
-            approved_content=review.draft_content)
+            reply_scope=SCOPE, approved_content=review.draft_content)
     await session.refresh(review)
     assert review.state == "pending" and review.sent_message_id is None

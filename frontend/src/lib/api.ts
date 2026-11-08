@@ -267,7 +267,18 @@ export interface HumanControlRequest {
   exchange_hash: string;
   originating_message_id: string;
   text: string;
+  reply_scope?: string;
 }
+// Non-substantive reply scopes. The server holds the real allowlist and refuses
+// anything else (`screening_required`) until conflict screening and substantive
+// consent exist (task 8.10); this list only labels the choices.
+export const REPLY_SCOPES: Array<{ id: string; label: string }> = [
+  { id: "service_information", label: "Service information" },
+  { id: "scheduling", label: "Scheduling" },
+  { id: "intake_question", label: "Intake question" },
+];
+export const SUBSTANTIVE_UNAVAILABLE =
+  "Legal advice, assessments and opinions are unavailable until conflict screening and substantive client consent are built (task 8.10).";
 
 // Token provider: a component inside ClerkProvider registers a function that
 // returns the current Clerk session token (or null when signed out). The API
@@ -474,11 +485,11 @@ export const api = {
       ? `/v1/connections/${connection_id}/respond` : "/v1/connections",
       connection_id ? body : { ...body, peer_profile_id });
   },
-  approveReview: (reviewId: string, approvedContent: string) =>
+  approveReview: (reviewId: string, approvedContent: string, replyScope: string) =>
     req<{ review_id: string; state: string; sent_message_id: string | null }>(
       "POST",
       `/v1/reviews/${reviewId}/approve`,
-      { approved_content: approvedContent }
+      { approved_content: approvedContent, reply_scope: replyScope }
     ),
   rejectReview: (reviewId: string) =>
     req<{ review_id: string; state: string }>("POST", `/v1/reviews/${reviewId}/reject`),

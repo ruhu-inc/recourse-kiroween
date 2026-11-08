@@ -61,6 +61,7 @@ function turnToItem(t: TimelineTurn): TimelineItem {
         agentType: str(d.recipient_agent_type) || null,
         provenance: str(d.provenance) || null,
         authorDisplayName: str(d.human_author_display_name) || null,
+        replyScope: str(d.reply_scope) || null,
         text: str(d.reply_text, "(reply unavailable)"),
       };
     case "waiting":

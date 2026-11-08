@@ -20,6 +20,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from app.models import Base
 
+# A non-substantive reply scope that professional replies may carry (task 8.10 unbuilt).
+SCOPE = "service_information"
 TEST_DB_URL = os.environ.get(
     "TEST_DATABASE_URL",
     "postgresql+psycopg://recourse:recourse@localhost:5433/recourse_test",

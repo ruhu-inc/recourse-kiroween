@@ -19,7 +19,7 @@ from app.llm.factory import get_provider
 from app.llm.mock_provider import MockProvider
 from app.main import create_app
 from app.workers import processor
-from tests.conftest import TEST_DB_URL, requires_pg
+from tests.conftest import SCOPE, TEST_DB_URL, requires_pg
 from tests.conftest import auth_headers as _auth
 
 pytestmark = requires_pg
@@ -161,7 +161,7 @@ async def test_console_published_agents_complete_the_exchange(client):
     review = inbox["reviews"][0]
     ok = await client.post(f"/v1/reviews/{review['review_id']}/approve",
                            headers=_auth(firm_b["sub"]),
-                           json={"approved_content": review["draft_content"]})
+                           json={"reply_scope": SCOPE, "approved_content": review["draft_content"]})
     assert ok.status_code == 200, ok.text
 
     # After approval the job view now returns the approved text with reviewer

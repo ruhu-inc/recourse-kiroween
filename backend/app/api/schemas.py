@@ -423,6 +423,10 @@ class ReviewInboxResponse(BaseModel):
 
 class ApproveReviewRequest(BaseModel):
     approved_content: str
+    # What this reply is for. Only non-substantive scopes are accepted until
+    # conflict screening and substantive consent exist (task 8.10); the server
+    # validates it, so a missing or unknown value is refused.
+    reply_scope: str | None = Field(default=None, max_length=32)
 
 
 class ReviewDecisionResponse(BaseModel):
@@ -475,6 +479,9 @@ class JobStatusView(BaseModel):
     # The real reply text, present only when an answer has actually been sent
     # (automatic release, or after a lawyer approved the exact content).
     reply_text: str | None = None
+    # Non-substantive scope of a professional-authored reply (service_information,
+    # scheduling, intake_question); None for automated replies.
+    reply_scope: str | None = None
     # automated_under_policy | human_reviewed | human_authored
     provenance: str | None = None
     # The responding professional agent's display name and type, and the owner

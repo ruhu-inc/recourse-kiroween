@@ -4,6 +4,8 @@ import { HumanConversation } from "./HumanConversation";
 import { ConnectionsPanel } from "./ConnectionsPanel";
 import {
   api,
+  REPLY_SCOPES,
+  SUBSTANTIVE_UNAVAILABLE,
   type PrivateDraftItem,
   type ReviewItem,
 } from "../lib/api";
@@ -19,6 +21,7 @@ export function ProfessionalConsole() {
   const [conversations, setConversations] = useState<Array<{ thread_id: string }>>([]);
   const [selectedThread, setSelectedThread] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [scopes, setScopes] = useState<Record<string, string>>({});
 
   async function refreshInbox() {
     try {
@@ -45,7 +48,12 @@ export function ProfessionalConsole() {
           setError(review.hold_reason ?? "This response is not available for approval.");
           return;
         }
-        await api.approveReview(review.review_id, review.draft_content);
+        const scope = scopes[review.review_id];
+        if (!scope) {
+          setError("Choose what this reply is for before sending.");
+          return;
+        }
+        await api.approveReview(review.review_id, review.draft_content, scope);
       } else {
         await api.rejectReview(review.review_id);
       }
@@ -72,8 +80,15 @@ export function ProfessionalConsole() {
               {r.content_available
                 ? <div className="review-draft">{r.draft_content}</div>
                 : <p className="muted" role="status">{r.hold_reason ?? "Response access is held."}</p>}
+              <label className="field-label" htmlFor={`scope-${r.review_id}`}>This reply is</label>
+              <select id={`scope-${r.review_id}`} value={scopes[r.review_id] ?? ""}
+                onChange={(e) => setScopes({ ...scopes, [r.review_id]: e.target.value })}>
+                <option value="">Choose a scope…</option>
+                {REPLY_SCOPES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+              </select>
+              <p className="muted small">{SUBSTANTIVE_UNAVAILABLE}</p>
               <div className="review-actions">
-                <button className="primary" disabled={!r.content_available}
+                <button className="primary" disabled={!r.content_available || !scopes[r.review_id]}
                   onClick={() => decide(r, true)}>
                   Approve &amp; send
                 </button>

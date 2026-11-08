@@ -13,7 +13,7 @@ from app.services import review_service, task_projection, thread_control
 from app.services.durable_step import StepRequest, _request_hash
 from app.services.thread_control import ControlRequest
 from app.workers import processor
-from tests.conftest import auth_headers, requires_pg
+from tests.conftest import SCOPE, auth_headers, requires_pg
 from tests.test_api_network import client as client
 from tests.test_model_budget import _work
 
@@ -41,7 +41,8 @@ async def command(session, thread_id, user_id, action, text="", *, request=None)
     if request is None:
         context = await thread_control.context_for_thread(session, thread_id, user_id)
         request = ControlRequest(uuid.uuid4().hex, action, context["revision"],
-                                 context["exchange_hash"], context["originating_message_id"], text)
+                                 context["exchange_hash"], context["originating_message_id"], text,
+                                 reply_scope=SCOPE if action == "human_reply" else None)
     result = await thread_control.decide(session, None, user_id, request, thread_id=thread_id)
     return request, result
 

@@ -27,6 +27,7 @@ from app.services import inbox as inbox_svc
 from app.services import message_budget, task_projection
 from app.services import professional_agent as professional
 from app.services import release_gate as gate
+from app.services import reply_scope as scope_svc
 from app.services import task_service as task_svc
 from app.services.authority import PERM_REVIEW, can_act_for_agent
 from app.services.durable_step import (
@@ -208,7 +209,9 @@ async def _approval_gap(session: AsyncSession, review: HumanReview, content: str
     return None
 
 
-async def _stage_reply(session: AsyncSession, review: HumanReview, content: str) -> str:
+async def _stage_reply(
+    session: AsyncSession, review: HumanReview, content: str, scope: str,
+) -> str:
     msg, _ = await inbox_svc.stage_message(
         session, authenticated_agent_id=review.reviewer_agent_id,
         msg=inbox_svc.OutboundMessage(
@@ -219,6 +222,7 @@ async def _stage_reply(session: AsyncSession, review: HumanReview, content: str)
         ),
     )
     msg.provenance = "human_reviewed"
+    msg.reply_scope = scope
     thread = await session.get(NetworkThread, review.thread_id)
     if thread is not None and thread.matter_id:
         from app.services import inquiry_service
@@ -228,7 +232,8 @@ async def _stage_reply(session: AsyncSession, review: HumanReview, content: str)
                 session, inquiry_id=thread.matter_id, owner_user_id=initiator.owner_user_id,
                 role="event", kind="reply", data={
                     "outcome": "answered", "provenance": "human_reviewed",
-                    "recipient_agent_id": review.reviewer_agent_id, "reply_message_id": msg.id,
+                    "reply_scope": scope, "recipient_agent_id": review.reviewer_agent_id,
+                    "reply_message_id": msg.id,
                 }, commit=False,
             )
     return msg.id
@@ -236,6 +241,7 @@ async def _stage_reply(session: AsyncSession, review: HumanReview, content: str)
 
 async def _decide(
     session: AsyncSession, *, review_id: str, user_id: str, state: str, content: str = "",
+    scope: str | None = None,
 ) -> ReviewOutcome:
     review = await _authorised_review(session, review_id, user_id)
     if review.task_id is None:
@@ -245,7 +251,8 @@ async def _decide(
         await _reviewer(session, review, user_id)
         if (review.state != state or review.decided_by_user_id != user_id
                 or (state == APPROVED and hashlib.sha256(content.encode()).hexdigest()
-                    != review.content_hash)):
+                    != review.content_hash)
+                or (state == APPROVED and await _sent_scope(session, review) != scope)):
             raise ReviewStateError(f"review is {review.state}, not pending")
         step = (await session.execute(select(ApplicationStepCommit).where(
             ApplicationStepCommit.review_id == review.id,
@@ -270,7 +277,8 @@ async def _decide(
         input_hash = _basis(review)
         result_hash = hash_payload({"review_id": review.id, "actor_user_id": user_id,
                                     "state": final_state, "requested_content_hash":
-                                    hashlib.sha256(content.encode()).hexdigest(), "reason": reason})
+                                    hashlib.sha256(content.encode()).hexdigest(), "reason": reason,
+                                    **({"reply_scope": scope} if scope else {})})
 
         async def authorize() -> AuthorityProof:
             current = await session.get(HumanReview, review_id, populate_existing=True)
@@ -321,7 +329,7 @@ async def _decide(
             assert current is not None
             current.state, current.decided_by_user_id = final_state, user_id
             await session.flush()
-            sent = (await _stage_reply(session, current, content)
+            sent = (await _stage_reply(session, current, content, str(scope))
                     if final_state == APPROVED else None)
             current.sent_message_id = sent
             return {"schema": "human-review-commit-v1", "review_id": review_id,
@@ -341,12 +349,23 @@ async def _decide(
     return ReviewOutcome(review_id, snapshot["state"], snapshot["sent_message_id"])
 
 
+async def _sent_scope(session: AsyncSession, review: HumanReview) -> str | None:
+    sent = (await session.get(AgentMessage, review.sent_message_id)
+            if review.sent_message_id else None)
+    return sent.reply_scope if sent is not None else None
+
+
 async def approve(
     session: AsyncSession, *, review_id: str, reviewer_user_id: str, approved_content: str,
+    reply_scope: str | None,
 ) -> ReviewOutcome:
+    # Without conflict screening and substantive consent (task 8.10), an approved draft
+    # may only be delivered under an allowlisted non-substantive scope. Checked before
+    # any lock or state change; a refusal leaves the review pending.
+    scope = scope_svc.require(reply_scope)
     try:
         return await _decide(session, review_id=review_id, user_id=reviewer_user_id,
-                             state=APPROVED, content=approved_content)
+                             state=APPROVED, content=approved_content, scope=scope)
     except (StaleLeaseError, BudgetExhaustedError) as exc:
         await session.rollback()
         raise ReviewStateError("review task changed; reload before deciding") from exc

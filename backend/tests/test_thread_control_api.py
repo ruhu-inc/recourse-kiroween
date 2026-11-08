@@ -43,6 +43,7 @@ async def test_control_api_hides_other_firms_and_attributes_actual_human_reply(r
         context = (await http.get(path, headers=headers)).json()
         return await http.post(path, headers=headers, json={
             "operation_id": uuid.uuid4().hex, "action": action, "text": text,
+            **({"reply_scope": "service_information"} if action == "human_reply" else {}),
             "expected_revision": context["revision"], "exchange_hash": context["exchange_hash"],
             "originating_message_id": context["originating_message_id"],
         })

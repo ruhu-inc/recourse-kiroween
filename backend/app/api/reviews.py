@@ -24,9 +24,9 @@ from app.core.auth import Principal, get_principal
 from app.core.problem import Problem, not_found
 from app.db.session import get_session
 from app.models.network import AgentMessage, HumanReview, NetworkThread, ProfessionalThreadControl
+from app.services import reply_scope, thread_control
 from app.services import review_service as rv
 from app.services import task_service as task_svc
-from app.services import thread_control
 from app.services.authority import PERM_REVIEW, agents_user_can_act_for
 
 router = APIRouter(prefix="/v1", tags=["reviews"])
@@ -39,6 +39,14 @@ class ConversationControlRequest(BaseModel):
     exchange_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
     originating_message_id: str = Field(min_length=1, max_length=32)
     text: str = Field(default="", max_length=12000)
+    reply_scope: str | None = Field(default=None, max_length=32)
+
+
+def _scope_problem(exc: reply_scope.ReplyScopeRequired | reply_scope.ScreeningRequired) -> Problem:
+    """Refuse a reply that is missing a scope, or is substantive/unknown (task 8.10)."""
+    if isinstance(exc, reply_scope.ScreeningRequired):
+        return Problem(409, "screening_required", str(exc))
+    return Problem(422, "reply_scope_required", str(exc))
 
 
 @router.get("/human-conversations")
@@ -100,6 +108,8 @@ async def control_thread(
     try:
         return await thread_control.decide(session, None, principal.user_id,
             thread_control.ControlRequest(**body.model_dump()), thread_id=thread_id)
+    except (reply_scope.ReplyScopeRequired, reply_scope.ScreeningRequired) as exc:
+        raise _scope_problem(exc) from exc
     except (rv.ReviewAuthorityError, task_svc.TaskOwnershipError) as exc:
         raise not_found() from exc
     except (thread_control.ControlConflict, task_svc.TaskStateError) as exc:
@@ -129,6 +139,8 @@ async def control_conversation(
     try:
         return await thread_control.decide(session, review_id, principal.user_id,
                                            thread_control.ControlRequest(**body.model_dump()))
+    except (reply_scope.ReplyScopeRequired, reply_scope.ScreeningRequired) as exc:
+        raise _scope_problem(exc) from exc
     except rv.ReviewAuthorityError as exc:
         raise not_found() from exc
     except task_svc.TaskOwnershipError as exc:
@@ -202,8 +214,10 @@ async def approve_review(
     try:
         outcome = await rv.approve(
             session, review_id=review_id, reviewer_user_id=principal.user_id,
-            approved_content=body.approved_content,
+            approved_content=body.approved_content, reply_scope=body.reply_scope,
         )
+    except (reply_scope.ReplyScopeRequired, reply_scope.ScreeningRequired) as exc:
+        raise _scope_problem(exc) from exc
     except rv.ReviewAuthorityError as exc:
         raise not_found() from exc
     except rv.ReviewStateError as exc:

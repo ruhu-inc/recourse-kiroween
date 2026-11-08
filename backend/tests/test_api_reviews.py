@@ -15,6 +15,7 @@ from app.models.network import AgentMandate, HumanReview
 from app.services import professional_agent as pa
 from app.services import task_service
 from tests.conftest import (
+    SCOPE,  # noqa: E402
     TEST_DB_URL,
     inbound_request,
     personal_agent,
@@ -69,7 +70,7 @@ async def test_review_inbox_and_approve(ctx):
     # Approve the exact draft content.
     r = await client.post(f"/v1/reviews/{review['review_id']}/approve",
                           headers=_auth(lawyer_sub),
-                          json={"approved_content": review["draft_content"]})
+                          json={"reply_scope": SCOPE, "approved_content": review["draft_content"]})
     assert r.status_code == 200, r.text
     assert r.json()["state"] == "approved"
     assert r.json()["sent_message_id"] is not None
@@ -84,7 +85,7 @@ async def test_edited_approval_returns_409(ctx):
     review = (await client.get("/v1/reviews/inbox", headers=_auth(lawyer_sub))).json()["reviews"][0]
     r = await client.post(f"/v1/reviews/{review['review_id']}/approve",
                           headers=_auth(lawyer_sub),
-                          json={"approved_content": "edited text"})
+                          json={"reply_scope": SCOPE, "approved_content": "edited text"})
     assert r.status_code == 409
     assert r.json()["code"] == "review_state"
 

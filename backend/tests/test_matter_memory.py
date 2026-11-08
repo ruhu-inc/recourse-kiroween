@@ -20,7 +20,7 @@ from app.models.inquiry import Fact
 from app.models.network import AgentMandate, HumanReview, MandatePreview
 from app.services.extraction import ExtractedFact, ExtractedFacts
 from app.workers import processor
-from tests.conftest import TEST_DB_URL, requires_pg
+from tests.conftest import SCOPE, TEST_DB_URL, requires_pg
 from tests.conftest import auth_headers as _auth
 from tests.test_api_network_e2e import _console_publish, _preview_and_grant
 
@@ -334,7 +334,8 @@ async def test_correction_invalidates_every_dependent(client):
     # Dependent pending review is invalidated: approval is refused.
     approve = await client.post(f"/v1/reviews/{d['review']['review_id']}/approve",
                                 headers=_auth(d["firm"]["sub"]),
-                                json={"approved_content": d["review"]["draft_content"]})
+                                json={"reply_scope": SCOPE,
+                                      "approved_content": d["review"]["draft_content"]})
     assert approve.status_code == 409
     async with client.maker() as s:
         review = await s.get(HumanReview, d["review"]["review_id"])
@@ -385,7 +386,8 @@ async def test_correction_does_not_touch_other_matters_reviews(client):
         assert (await s.get(AgentMandate, b["unused"])).needs_reconsent is False
     approve = await client.post(f"/v1/reviews/{b['review']['review_id']}/approve",
                                 headers=_auth(b["firm"]["sub"]),
-                                json={"approved_content": b["review"]["draft_content"]})
+                                json={"reply_scope": SCOPE,
+                                      "approved_content": b["review"]["draft_content"]})
     assert approve.status_code == 200, approve.text
 
 
