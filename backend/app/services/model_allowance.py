@@ -139,14 +139,69 @@ async def lock_current(
     return rows, now
 
 
-async def legacy_gap(session: AsyncSession, now: datetime) -> bool:
+async def _identity_key(session: AsyncSession, agent_id: str | None) -> str | None:
+    """Owner scope key of an agent, read without locks."""
+    agent = await session.get(AgentIdentity, agent_id) if agent_id else None
+    if agent is None:
+        return None
+    if agent.owner_user_id:
+        return f"user:{agent.owner_user_id}"
+    return f"organisation:{agent.owner_org_id}" if agent.owner_org_id else None
+
+
+async def _call_scope_keys(session: AsyncSession, call: ModelCall) -> set[str]:
+    """Owner scopes (never the shared platform scope) one open call is accountable to.
+
+    Bound allowance links are authoritative. A legacy or unlinked call is attributed
+    the same way admission derives scopes: the task owner and the owner of the
+    professional agent that served the job.
+    """
+    keys = set((await session.execute(select(ModelAllowance.scope_key).join(
+        ModelCallAllowance, ModelCallAllowance.allowance_id == ModelAllowance.id,
+    ).where(ModelCallAllowance.call_id == call.id))).scalars())
+    task = await session.get(DurableTask, call.task_id)
+    if task is not None:
+        keys.add(f"user:{task.owner_user_id}")
+        keys.add(await _identity_key(session, task.recipient_agent_id) or "")
+    job = await session.get(ProcessingJob, call.job_id)
+    message = (await session.get(AgentMessage, job.message_id)
+               if job is not None and job.message_id else None)
+    if message is not None:
+        keys.add(await _identity_key(session, message.recipient_agent_id) or "")
+    elif job is not None and job.builder_generation_id:
+        from app.models.builder import AgentBuilderDraft, BuilderGeneration
+        from app.models.professional import LawyerProfile
+        generation = await session.get(BuilderGeneration, job.builder_generation_id)
+        draft = await session.get(AgentBuilderDraft, generation.draft_id) if generation else None
+        profile = await session.get(LawyerProfile, draft.profile_id) if draft else None
+        keys.add(await _identity_key(session, profile.agent_id if profile else None) or "")
+    keys.discard("")
+    keys.discard("platform")
+    return keys
+
+
+async def legacy_gap(session: AsyncSession, now: datetime, scope_keys: set[str]) -> bool:
+    """Is unbound, uncertain or disputed usage accountable to any of these owner scopes?
+
+    Only the owner scopes being admitted are considered, so one open record fails
+    closed for its own owners and never halts unrelated users. The shared platform
+    scope is not matched: such a call is already booked against the platform
+    allowance row (or is legacy history older than the daily window). The scan
+    reads the small partial index on non-bound calls.
+    """
     start = datetime.combine(now.astimezone(UTC).date(), time.min, tzinfo=UTC)
-    row = (await session.execute(select(ModelCall.id).where(
+    owners = {key for key in scope_keys if key != "platform"}
+    if not owners:
+        return False
+    calls = (await session.execute(select(ModelCall).where(
         ModelCall.allowance_status != "bound",
         or_(ModelCall.created_at >= start,
             ModelCall.state.in_(("reserved", "uncertain", "usage_disputed"))),
-    ).limit(1))).first()
-    return row is not None
+    ).order_by(ModelCall.id))).scalars().all()
+    for call in calls:
+        if await _call_scope_keys(session, call) & owners:
+            return True
+    return False
 
 
 def exhausted(now: datetime) -> ModelBudgetUnavailable:

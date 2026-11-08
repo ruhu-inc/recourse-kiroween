@@ -294,7 +294,7 @@ async def inspect(
             )
             used = (await counts(session, [row.id])).get(row.id, 0) if row else 0
             epoch = await session.get(MessageBudgetEpoch, EPOCH)
-            incomplete = bool(await unallocated_gap(session)) if epoch else False
+            incomplete = bool(await unallocated_gap(session, key)) if epoch else False
             result: dict[str, Any] = {
                 "scope_key": key,
                 "revision": policy.revision if policy else 0,
@@ -500,12 +500,16 @@ class Allocation:
 async def allocate(session: AsyncSession, context: Context) -> Allocation:
     await epoch(session, context.started_at)
     rows = await lock_rows(session, context)
-    gap = await unallocated_gap(session)
+    gap = await unallocated_gap(session, context.owner_key)
     if gap:
         raise MessageBudgetUnavailable(
             "earlier unallocated message delivery requires investigation", context
         )
     used = await counts(session, [row.id for row in rows])
+    unbound = await unadmitted_today(session, context.period)
+    for row in rows:
+        if row.scope_key == "platform":
+            used[row.id] = used.get(row.id, 0) + unbound
     scopes = []
     try:
         for row in rows:
@@ -623,21 +627,61 @@ async def latch_failure(session: AsyncSession, error: MessageBudgetUnavailable) 
         raise
 
 
-async def unallocated_gap(session: AsyncSession) -> str | None:
-    # Membership in the committed bootstrap snapshot is authoritative. Host
-    # timestamps cannot classify an unguarded write as older history.
+async def unallocated_gap(session: AsyncSession, owner_key: str) -> str | None:
+    """An unadmitted message sent by this owner's agents, if any.
+
+    Membership in the committed bootstrap snapshot is authoritative. Host
+    timestamps cannot classify an unguarded write as older history. The check is
+    scoped to the owner being admitted (indexed on the sender), so one unadmitted
+    message fails closed for its own sender's owner and never halts other users.
+    """
+    kind, _, owner_id = owner_key.partition(":")
+    owner_column = {"user": AgentIdentity.owner_user_id,
+                    "organisation": AgentIdentity.owner_org_id}.get(kind)
+    if owner_column is None or not owner_id:
+        raise MessagePolicyConflict("unsupported sender budget scope")
     return await session.scalar(
         select(AgentMessage.id)
-        .outerjoin(MessageAdmission, MessageAdmission.message_id == AgentMessage.id)
-        .outerjoin(
-            MessageBudgetLegacyMessage, MessageBudgetLegacyMessage.message_id == AgentMessage.id
-        )
         .where(
-            MessageAdmission.message_id.is_(None),
-            MessageBudgetLegacyMessage.message_id.is_(None),
+            AgentMessage.sender_agent_id.in_(
+                select(AgentIdentity.id).where(owner_column == owner_id)
+            ),
             AgentMessage.message_type != "cancel",
+            ~select(MessageAdmission.message_id)
+            .where(MessageAdmission.message_id == AgentMessage.id)
+            .exists(),
+            ~select(MessageBudgetLegacyMessage.message_id)
+            .where(MessageBudgetLegacyMessage.message_id == AgentMessage.id)
+            .exists(),
         )
         .limit(1)
+    )
+
+
+async def unadmitted_today(session: AsyncSession, period: date) -> int:
+    """Unadmitted messages created in this UTC day, by any sender.
+
+    They are not on any allowance row, so they are counted as platform usage:
+    unbound delivery cannot let the shared cap be exceeded, and it does not
+    refuse unrelated senders while the cap still has room.
+    """
+    start = datetime.combine(period, time.min, tzinfo=UTC)
+    return int(
+        await session.scalar(
+            select(func.count())
+            .select_from(AgentMessage)
+            .where(
+                AgentMessage.created_at >= start,
+                AgentMessage.message_type != "cancel",
+                ~select(MessageAdmission.message_id)
+                .where(MessageAdmission.message_id == AgentMessage.id)
+                .exists(),
+                ~select(MessageBudgetLegacyMessage.message_id)
+                .where(MessageBudgetLegacyMessage.message_id == AgentMessage.id)
+                .exists(),
+            )
+        )
+        or 0
     )
 
 

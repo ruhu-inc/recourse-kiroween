@@ -275,10 +275,12 @@ async def test_broken_allocation_keeps_reservations_and_blocks_new_generation(se
     assert current.actual_input_tokens == 10 and current.actual_output_tokens == 3
     platform = (await _rows(session, "platform"))[0]
     assert platform.tokens_reserved == 30 and platform.tokens_used == 0
+    # An unrelated user is unaffected; the owner of the broken call fails closed.
     _, _, another, another_claim = await _work(session)
+    await _reserve(session, another.id, another_claim, key="unrelated")
     maker = async_sessionmaker(session.bind, expire_on_commit=False)
-    wrapped = TaskModelProvider(MockProvider(), sessions=maker, task_id=another.id,
-                                job_id=another_claim.job_id, lease_token=another_claim.lease_token)
+    wrapped = TaskModelProvider(MockProvider(), sessions=maker, task_id=root.id,
+                                job_id=claim.job_id, lease_token=claim.lease_token)
     with pytest.raises(ModelBudgetUnavailable, match="reconciliation"):
         await wrapped.complete(MESSAGES)
 

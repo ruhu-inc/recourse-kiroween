@@ -129,6 +129,9 @@ class AgentMessage(Base, IdMixin, TimestampMixin):
     __tablename__ = "agent_messages"
     __table_args__ = (
         UniqueConstraint("thread_id", "client_message_id", name="uq_thread_msgid"),
+        # Sender-scoped and daily message-admission gap checks.
+        Index("ix_agent_messages_sender_agent_id", "sender_agent_id"),
+        Index("ix_agent_messages_created_at", "created_at"),
     )
     thread_id: Mapped[str] = mapped_column(
         ForeignKey("network_threads.id"), index=True, nullable=False

@@ -187,7 +187,7 @@ async def stage_wait(
     scopes = await scope_snapshot(session, rows)
     if not any(row["messages_admitted"] >= row["max_messages"] for row in scopes):
         return  # An owner may have raised the limit after the rejected transaction.
-    if await budgets.unallocated_gap(session):
+    if await budgets.unallocated_gap(session, error.context.owner_key):
         return  # Do not invent a capacity diagnosis for incomplete accounting.
     task = chain[-1]
     if any(row.expires_at is not None and row.expires_at <= now for row in chain):

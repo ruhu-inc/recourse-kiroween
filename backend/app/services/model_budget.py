@@ -153,7 +153,7 @@ async def _cached_result(
         await model_call_limits.check_daily(session, rows, now, owner_limits)
     except ModelBudgetUnavailable as exc:
         error = exc
-    if await allowances.legacy_gap(session, now):
+    if await allowances.legacy_gap(session, now, {row.scope_key for row in rows}):
         error = ModelBudgetUnavailable("earlier model usage needs aggregate reconciliation")
     await model_admission.guard(
         session, chain, job_id=job_id, lease_token=lease_token, period_time=now,
@@ -255,7 +255,7 @@ async def _reserve(
         owner_limits = await budget_policy.effective_limits(session, shared)
     except budget_policy.BudgetPolicyConflict as exc:
         raise ModelBudgetUnavailable(str(exc)) from exc
-    if await allowances.legacy_gap(session, period_time):
+    if await allowances.legacy_gap(session, period_time, {row.scope_key for row in shared}):
         raise ModelBudgetUnavailable("earlier model usage needs aggregate reconciliation")
     await model_call_limits.check_daily(session, shared, period_time, owner_limits)
     output_cap = allowances.narrow_output(
