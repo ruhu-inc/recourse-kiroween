@@ -168,9 +168,23 @@ async def test_reject_cannot_overtake_an_in_progress_approval(session, monkeypat
 async def test_prepare_only_draft_cannot_be_sent_even_with_human_approval(session):
     lawyer, firm, _, _ = await published_professional(
         session, action_modes={"review_request": "prepare_only"})
-    _, _, _, _, _, review = await _gate(session, firm=firm, lawyer=lawyer)
-    with pytest.raises(rv.ReviewStateError, match="invalidated"):
-        await rv.approve(session, review_id=review.id, reviewer_user_id=lawyer.id,
-                         approved_content=review.draft_content)
-    await session.refresh(review)
-    assert review.state == "invalidated"
+    me = await personal_agent(session)
+    _, inbound = await inbound_request(session, personal=me, professional=firm,
+                                       message_type="review_request", cid="po")
+    reply = await pa.handle_request(session, MockProvider(), inbound=inbound, jurisdiction="j")
+    await session.commit()
+    assert reply.outcome == "prepared_private" and reply.review_id is None
+    review_id, lawyer_id, inbound_id = reply.private_draft_id, lawyer.id, inbound.id
+    review = await session.get(HumanReview, review_id)
+    assert review.state == rv.PREPARED_PRIVATE
+    draft = review.draft_content
+    with pytest.raises(rv.ReviewStateError, match="not pending"):
+        await rv.approve(session, review_id=review_id, reviewer_user_id=lawyer_id,
+                         approved_content=draft)
+    with pytest.raises(rv.ReviewStateError, match="not pending"):
+        await rv.reject(session, review_id=review_id, reviewer_user_id=lawyer_id)
+    review = await session.get(HumanReview, review_id)
+    assert review.state == rv.PREPARED_PRIVATE and review.sent_message_id is None
+    sent = await session.scalar(select(func.count()).select_from(AgentMessage).where(
+        AgentMessage.in_reply_to == inbound_id))
+    assert sent == 0

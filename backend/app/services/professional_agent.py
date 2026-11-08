@@ -6,6 +6,8 @@ planner label, never the message type alone). The gate decides the path:
 
   release_automatic -> generate a scoped reply, attributed 'automated_under_policy'
   route_to_review   -> draft internally but do not send; open an exact review gate
+  prepare_private   -> prepare_only mode: store a private draft for the owning
+                       professional; never transmitted, no review or send path
   decline           -> prohibited action; refuse and explain the permitted step
 
 An automatic (no-human-review) release happens only when every gate check passes:
@@ -47,8 +49,9 @@ class NoPublishedConfigError(RuntimeError):
 class ProfessionalReply:
     message_id: str | None          # set when a reply was sent (automatic)
     review_id: str | None           # set when a review gate was opened
-    outcome: str                    # answered | review_opened | declined | held_for_human
+    outcome: str   # answered | review_opened | prepared_private | declined | held_for_human
     provenance: str | None          # automated_under_policy when answered
+    private_draft_id: str | None = None  # set when a prepare-only draft was stored
 
 
 @dataclass(frozen=True)
@@ -321,7 +324,8 @@ async def apply_prepared(
         msg.provenance = "automated_under_policy"
         await session.flush()
         return ProfessionalReply(msg.id, None, "answered", "automated_under_policy")
-    if prepared.configuration_id:
+    private = decision.decision == gate.PREPARE_PRIVATE
+    if prepared.configuration_id and not private:
         config = await session.get(AgentConfiguration, prepared.configuration_id)
         if config is not None and config.policy_revision:
             from app.services.delegation_runtime import budget_check
@@ -335,10 +339,15 @@ async def apply_prepared(
         configuration_hash=prepared.configuration_hash, input_hash=prepared.input_hash,
         scope_jurisdiction=prepared.jurisdiction, scope_category=prepared.category,
         content_hash=hashlib.sha256(draft.encode()).hexdigest(),
-        draft_content=draft, recipient_agent_id=inbound.sender_agent_id, state="pending",
+        draft_content=draft, recipient_agent_id=inbound.sender_agent_id,
+        # A prepare-only draft is stored as a non-pending row: it never enters the
+        # approval inbox and review_service refuses every decision on it.
+        state="prepared_private" if private else "pending",
     )
     session.add(review)
     await session.flush()
+    if private:
+        return ProfessionalReply(None, None, "prepared_private", None, review.id)
     if prepared.configuration_id:
         from app.services.delegation_followup import schedule_review
         await schedule_review(session, inbound, review)

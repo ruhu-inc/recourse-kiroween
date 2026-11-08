@@ -200,7 +200,7 @@ export interface SendAccepted {
 export interface JobStatus {
   job_id: string;
   state: string; // queued | running | done | failed
-  outcome: string | null; // answered | review_opened | held_for_human | human_answered | declined | failed
+  outcome: string | null; // answered | review_opened | prepared_private | held_for_human | human_answered | declined | failed
   reply_message_id: string | null;
   review_opened: boolean;
   waiting_for_review: boolean;
@@ -224,6 +224,9 @@ export interface ReviewItem {
   state: string;
 }
 
+export interface PrivateDraftItem {
+  review_id: string; reviewer_agent_id: string; draft_content: string; content_hash: string;
+}
 export interface NetworkingProfile { id: string; display_name: string; available: boolean }
 export interface ProfessionalConnection {
   id: string; revision: number; state: "pending" | "accepted" | "declined" | "blocked";
@@ -454,7 +457,7 @@ export const api = {
   publishConfig: (configId: string) =>
     req<AgentConfig>("POST", `/v1/agents/configs/${configId}/publish`),
   reviewInbox: () =>
-    req<{ reviews: ReviewItem[] }>("GET", "/v1/reviews/inbox"),
+    req<{ reviews: ReviewItem[]; private_drafts?: PrivateDraftItem[] }>("GET", "/v1/reviews/inbox"),
   networkingProfiles: () => req<NetworkingProfile[]>("GET", "/v1/connections/profiles"),
   connections: (profileId: string, before?: string) => req<{
     connections: ProfessionalConnection[]; before: string | null;

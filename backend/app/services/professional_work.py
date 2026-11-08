@@ -116,6 +116,7 @@ async def commit_result(
         outcome: dict[str, str | None] = {
             "outcome": reply.outcome, "provenance": reply.provenance,
             "reply_message_id": reply.message_id, "review_id": reply.review_id,
+            "private_draft_id": reply.private_draft_id,
             "step_commit_id": commit_id,
         }
         await processor._record_outcome_turn(session, inbound=current, reply=reply)

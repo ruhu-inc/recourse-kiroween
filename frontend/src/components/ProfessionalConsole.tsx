@@ -4,6 +4,7 @@ import { HumanConversation } from "./HumanConversation";
 import { ConnectionsPanel } from "./ConnectionsPanel";
 import {
   api,
+  type PrivateDraftItem,
   type ReviewItem,
 } from "../lib/api";
 
@@ -12,6 +13,7 @@ import {
 // published config is what the firm agent reasons over (no canned behaviour).
 export function ProfessionalConsole() {
   const [reviews, setReviews] = useState<ReviewItem[]>([]);
+  const [privateDrafts, setPrivateDrafts] = useState<PrivateDraftItem[]>([]);
   const [humanConversations, setHumanConversations] = useState<Array<{ review_id: string | null; thread_id: string }>>([]);
   const [selectedConversation, setSelectedConversation] = useState<string | null>(null);
   const [conversations, setConversations] = useState<Array<{ thread_id: string }>>([]);
@@ -24,6 +26,7 @@ export function ProfessionalConsole() {
         api.reviewInbox(), api.humanConversations(), api.professionalConversations(),
       ]);
       setReviews(r.reviews);
+      setPrivateDrafts(r.private_drafts ?? []);
       setHumanConversations(held.conversations);
       setConversations(threads.conversations);
     } catch (e) {
@@ -90,6 +93,15 @@ export function ProfessionalConsole() {
           Refresh
         </button>
       </section>
+      {privateDrafts.length > 0 && <section className="console-step">
+        <h2>Private drafts</h2>
+        <p className="muted">Prepared under your prepare-only policy. These are never sent to the client and cannot be approved.</p>
+        {privateDrafts.map((d) => (
+          <div key={d.review_id} className="review-card">
+            <div className="review-draft">{d.draft_content}</div>
+          </div>
+        ))}
+      </section>}
       {humanConversations.length > 0 && <section className="console-step">
         <h2>Conversations under your control</h2>
         {humanConversations.map((c, index) => <button className="secondary" key={c.thread_id}

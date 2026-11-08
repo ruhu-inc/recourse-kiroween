@@ -44,6 +44,8 @@ APPROVED = "approved"
 REJECTED = "rejected"
 INVALIDATED = "invalidated"
 PENDING = "pending"
+# prepare_only draft: private to the owning professional, never decidable or sent.
+PREPARED_PRIVATE = "prepared_private"
 
 
 class ReviewAuthorityError(RuntimeError):

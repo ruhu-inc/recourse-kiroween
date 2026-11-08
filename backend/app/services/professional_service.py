@@ -344,10 +344,12 @@ def _simulation_scenarios(config: AgentConfiguration) -> list[dict[str, Any]]:
             })
         else:
             scenarios.append({
-                "name": f"{rtype}:held_for_review",
+                "name": f"{rtype}:" + ("kept_private" if mode == gate.PREPARE_ONLY
+                                       else "held_for_review"),
                 "request_type": rtype, "jurisdiction": in_j, "practice_area": in_p,
                 "request_text": "A substantive question.", "draft_text": "x",
-                "expect": gate.ROUTE_TO_REVIEW,
+                "expect": (gate.PREPARE_PRIVATE if mode == gate.PREPARE_ONLY
+                           else gate.ROUTE_TO_REVIEW),
             })
     # A mandatory global boundary: an unlisted request type is never automatic.
     scenarios.append({

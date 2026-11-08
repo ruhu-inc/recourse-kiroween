@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.schemas import (
     ApproveReviewRequest,
+    PrivateDraftItem,
     ReviewDecisionResponse,
     ReviewInboxResponse,
     ReviewItem,
@@ -161,7 +162,34 @@ async def review_inbox(
             continue  # A role revoked during the read does not expose its records.
         if entry is not None:
             entries.append(ReviewItem(**asdict(entry)))
-    return ReviewInboxResponse(reviews=entries)
+    return ReviewInboxResponse(reviews=entries, private_drafts=await _private_drafts(
+        session, principal.user_id, owned_agents))
+
+
+async def _private_drafts(
+    session: AsyncSession, user_id: str, owned_agents: Any,
+) -> list[PrivateDraftItem]:
+    """Prepare-only drafts for the owning professional. Read-only (no locks) and
+    shown only while the client's task and mandate still permit the work."""
+    rows = (await session.execute(
+        select(HumanReview).where(
+            HumanReview.reviewer_agent_id.in_(owned_agents),
+            HumanReview.state == rv.PREPARED_PRIVATE,
+        ).order_by(HumanReview.created_at.desc(), HumanReview.id).limit(100)
+    )).scalars().all()
+    drafts = []
+    for row in rows:
+        try:
+            if row.task_id is None:
+                continue
+            await task_svc.validate_task(session, row.task_id, permissions=True)
+        except (task_svc.TaskStateError, task_svc.TaskOwnershipError,
+                task_svc.TaskPermissionError):
+            continue
+        drafts.append(PrivateDraftItem(
+            review_id=row.id, reviewer_agent_id=row.reviewer_agent_id,
+            draft_content=row.draft_content, content_hash=row.content_hash))
+    return drafts
 
 
 @router.post("/reviews/{review_id}/approve", response_model=ReviewDecisionResponse)

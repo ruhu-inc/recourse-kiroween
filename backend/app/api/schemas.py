@@ -407,8 +407,18 @@ class ReviewItem(BaseModel):
     state: str
 
 
+class PrivateDraftItem(BaseModel):
+    """A prepare-only draft: visible to the owning professional, never sent.
+    It has no approve/send path."""
+    review_id: str
+    reviewer_agent_id: str
+    draft_content: str
+    content_hash: str
+
+
 class ReviewInboxResponse(BaseModel):
     reviews: list[ReviewItem]
+    private_drafts: list[PrivateDraftItem] = []
 
 
 class ApproveReviewRequest(BaseModel):
@@ -456,7 +466,7 @@ class JobStatusView(BaseModel):
 
     job_id: str
     state: str                   # queued | running | done | failed
-    outcome: str | None          # answered | review_opened | declined | failed
+    outcome: str | None          # answered | review_opened | prepared_private | declined | failed
     reply_message_id: str | None
     review_opened: bool
     # True while a substantive answer is held for a lawyer to review.

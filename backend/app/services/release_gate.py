@@ -51,6 +51,9 @@ PROHIBITED = "prohibited"
 # Gate decisions.
 RELEASE_AUTOMATIC = "release_automatic"
 ROUTE_TO_REVIEW = "route_to_review"
+# prepare_only: keep a private draft for the owning professional. It is never
+# transmitted, so it opens no review and has no approve/send path (docs/09).
+PREPARE_PRIVATE = "prepare_private"
 DECLINE = "decline"
 
 # Phrases that must never appear in an automatically released answer (steering:
@@ -259,8 +262,11 @@ def evaluate(
     if mode == PROHIBITED:
         return GateDecision(DECLINE, mode, ("prohibited",), ("prohibited",))
 
-    # prepare_only and human_required never release automatically.
-    if mode in (PREPARE_ONLY, HUMAN_REQUIRED):
+    # prepare_only keeps a private draft; human_required goes to exact review.
+    # Neither releases automatically.
+    if mode == PREPARE_ONLY:
+        return GateDecision(PREPARE_PRIVATE, mode, (f"mode:{mode}",), ())
+    if mode == HUMAN_REQUIRED:
         return GateDecision(ROUTE_TO_REVIEW, mode, (f"mode:{mode}",), ())
 
     # From here mode == automatic. Every further check must pass, else review.

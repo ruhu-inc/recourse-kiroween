@@ -301,6 +301,7 @@ async def _record_outcome_turn(
     kind = {
         "answered": "reply",
         "review_opened": "waiting",
+        "prepared_private": "prepared_private",
         "held_for_human": "waiting",
         "declined": "declined",
     }.get(reply.outcome, reply.outcome)

@@ -70,6 +70,11 @@ function turnToItem(t: TimelineTurn): TimelineItem {
           ? `Your message to ${name} is waiting for the professional who has taken over this conversation.`
           : `${name} (AI agent for ${owner}) prepared an answer that is waiting for a lawyer to review before it is sent to you.`,
       };
+    case "prepared_private":
+      return {
+        kind: "system",
+        text: `${name} (AI agent for ${owner}) received your request. Its policy doesn't allow an automatic reply, so no reply is pending from this agent.`,
+      };
     case "declined":
       return {
         kind: "system",

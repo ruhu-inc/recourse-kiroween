@@ -7,12 +7,12 @@ import { loadSource } from "./load-source.mjs";
 
 const require = createRequire(import.meta.url);
 
-async function mount(review) {
+async function mount(review, privateDrafts = []) {
   const sent = [];
   let reviews = [review];
   const api = {
     myProfiles: async () => [],
-    reviewInbox: async () => ({ reviews }),
+    reviewInbox: async () => ({ reviews, private_drafts: privateDrafts }),
     humanConversations: async () => ({ conversations: [] }),
     professionalConversations: async () => ({ conversations: [] }),
     approveReview: async (...args) => { sent.push(["approve", ...args]); reviews = []; },
@@ -58,5 +58,21 @@ test("approval sends the exact visible draft and never substitutes a held respon
     assert.equal(approve.props.disabled, false);
     await TestRenderer.act(async () => approve.props.onClick());
     assert.deepEqual(sent, [["approve", "current", "The exact current response."]]);
+  } finally { await TestRenderer.act(async () => view.unmount()); }
+});
+test("a private prepare-only draft is shown to the professional with no send or decide action", async () => {
+  const { view, sent } = await mount({ review_id: "pending", content_available: false,
+    draft_content: null, content_hash: null, hold_reason: "held" },
+  [{ review_id: "private", reviewer_agent_id: "a", draft_content: "Private prepared text.",
+    content_hash: "b".repeat(64) }]);
+  try {
+    const json = JSON.stringify(view.toJSON());
+    assert.match(json, /Private drafts/);
+    assert.match(json, /Private prepared text\./);
+    assert.match(json, /never sent to the client/);
+    // Only the one pending review has actions; the private draft adds none.
+    assert.equal(view.root.findAllByType("button").filter((b) =>
+      b.children.join("") === "Approve & send").length, 1);
+    assert.deepEqual(sent, []);
   } finally { await TestRenderer.act(async () => view.unmount()); }
 });
