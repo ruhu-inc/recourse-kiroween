@@ -1,0 +1,32 @@
+backend/app/db/migrations/versions/1e89af2bba8a_index_agent_messages_by_sender_and_day.py
+  h_137cc690990511 1-34
+backend/app/models/network.py
+  h_137cc690990511 132-134
+backend/app/services/message_budget.py
+  h_137cc690990511 297,503,509-512,630-642,646-648,650-655,661-687
+backend/app/services/model_allowance.py
+  h_137cc690990511 142-191,193-196,200-204
+backend/app/services/model_budget.py
+  h_137cc690990511 156,258
+backend/app/services/task_budget_wait.py
+  h_137cc690990511 190
+backend/tests/test_budget_scoping.py
+  h_137cc690990511 1-96
+backend/tests/test_model_accounting_repair.py
+  h_137cc690990511 128-129,139-140,474-475
+backend/tests/test_model_allowance.py
+  h_137cc690990511 278,280,282-283
+backend/tests/test_model_reconciliation.py
+  h_137cc690990511 226-227
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4ef4251c96d22a4b8eb88f8b1172f3de334946a6",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
