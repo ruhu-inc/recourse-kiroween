@@ -1,0 +1,27 @@
+backend/evidence/local-acceptance-checks-2026-11-08.json
+  s_3f701cdd1276ae::t_896689d69a00c8 13-19,28,94-95
+  s_3f701cdd1276ae::t_0329dc7934c708 3,20-27,47-53,68-69,71-72,109-110,129-130
+  s_3f701cdd1276ae::t_dbe5d15332b79e 1-2,4-12,29-46,54-67,73-92,96-108,131
+  s_3f701cdd1276ae::t_30407aa785d1ab 70,93,111-128
+backend/tests/test_worker_service.py
+  s_3f701cdd1276ae::t_13a9348dac0e9e 617,619-622,624-626
+backend/tests/test_agent_builder.py
+  s_3f701cdd1276ae::t_35c88dcf410faf 3,24-26,29-39,42-44,50-58,63-69,82-93,100-102,107-111,113-118,130-136,143-145,155-159,166-168,188-196,200-205,208-235,238-244,254-256,259-267,269-271,284-290,293-295,301-303,308-310,313-315,321-325,328-332,336-338,340-345,351-355,364-372,375-376,391-393
+  s_3f701cdd1276ae::t_b693262b8de738 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ca59940dc6b455eb64573c5492f58b2ec57a67f4",
+  "prompts": {},
+  "sessions": {
+    "s_3f701cdd1276ae": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a3e2-174e-7ea0-9773-c95e2145c1ab",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
