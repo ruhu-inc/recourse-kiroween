@@ -1,0 +1,24 @@
+backend/app/services/builder_work.py
+  s_3f701cdd1276ae::t_ef495ac27a7e1c 234-237
+backend/evidence/local-acceptance-checks-2026-11-08.json
+  s_3f701cdd1276ae::t_2e7f86bc00a441 3,53-64,78-80,83-90,108-110,115-116,130-135,154-200
+  s_3f701cdd1276ae::t_df834e463c971e 201-202
+backend/evidence/local-live-acceptance-receipts-2026-11-08.json
+  s_3f701cdd1276ae::t_2e7f86bc00a441 1-291
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "17c0a089fe1c9be70ef462bb913641d4946c3099",
+  "prompts": {},
+  "sessions": {
+    "s_3f701cdd1276ae": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a3e2-174e-7ea0-9773-c95e2145c1ab",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
