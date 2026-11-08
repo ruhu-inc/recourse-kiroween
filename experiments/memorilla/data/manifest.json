@@ -1,0 +1,8 @@
+{
+  "synthetic": true,
+  "cases": 24,
+  "development": 12,
+  "evaluation": 12,
+  "sha256": "ddb9f2181c06544f9ced1c5f72b8d72dd65033d3ce9d3d334878d60c0b07800a",
+  "generation": "deterministic fixtures; no model or client data"
+}

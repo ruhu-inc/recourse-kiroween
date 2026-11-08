@@ -1,0 +1,54 @@
+{
+  "name": "recourse-memorilla-spot-20261107",
+  "creationTimestamp": "2026-11-07T09:04:38.438-08:00",
+  "lastStartTimestamp": "2026-11-07T09:05:00.767-08:00",
+  "machineType": "https://www.googleapis.com/compute/v1/projects/ruhu-ai-training/zones/europe-west4-c/machineTypes/a3-highgpu-1g",
+  "guestAccelerators": [
+    {
+      "acceleratorCount": 1,
+      "acceleratorType": "https://www.googleapis.com/compute/v1/projects/ruhu-ai-training/zones/europe-west4-c/acceleratorTypes/nvidia-h100-80gb"
+    }
+  ],
+  "scheduling": {
+    "automaticRestart": false,
+    "instanceTerminationAction": "DELETE",
+    "maxRunDuration": {
+      "nanos": 0,
+      "seconds": "5400"
+    },
+    "onHostMaintenance": "TERMINATE",
+    "preemptible": true,
+    "provisioningModel": "SPOT"
+  },
+  "serviceAccounts": null,
+  "boot_disk_auto_delete": true,
+  "project": "ruhu-ai-training",
+  "zone": "europe-west4-c",
+  "state": "deleted",
+  "synthetic_only": true,
+  "deletion_verified_at": "2026-11-07T17:16:48.301717+00:00",
+  "remaining_experiment_resources": {
+    "instances": [],
+    "disks": []
+  },
+  "runtime_upper_bound_seconds": 707.534717,
+  "conservative_hourly_rate_usd": 8.6,
+  "estimated_cost_upper_bound_usd": 1.74,
+  "cost_note": "List-price estimate including a disk/IP allowance and pending-request allowance; billing invoice not yet available.",
+  "preparatory_services_enabled": {
+    "recourse-513902": [
+      "compute.googleapis.com",
+      "cloudbilling.googleapis.com"
+    ],
+    "ruhu-ai-training": [
+      "cloudbilling.googleapis.com",
+      "oslogin.googleapis.com",
+      "cloudquotas.googleapis.com"
+    ]
+  },
+  "prior_failed_allocations": [
+    "A100 on-demand europe-west4-a: stockout",
+    "A100 on-demand europe-west4-b: configuration unavailable",
+    "H100 Flex-start europe-west4-b: allocation deadline expired with stockout"
+  ]
+}

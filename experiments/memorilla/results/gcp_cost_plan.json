@@ -1,0 +1,356 @@
+{
+  "region": "europe-west4",
+  "machine_type": "a2-ultragpu-1g",
+  "gpu_vcpu_ram_usd_per_hour": 5.535713,
+  "planning_allowance_including_disk_ip_usd_per_hour": 6.0,
+  "maximum_runtime_hours": 2,
+  "approved_pre_tax_budget_usd": 15,
+  "boot_disk_gb": 200,
+  "boot_disk_auto_delete": true,
+  "service_account_attached": false,
+  "source": "Google Cloud Billing Catalog API: services/6F81-5844-456A/skus",
+  "source_skus": [
+    {
+      "name": "services/6F81-5844-456A/skus/5CFD-16B2-4F41",
+      "skuId": "5CFD-16B2-4F41",
+      "description": "Balanced PD Capacity in Netherlands",
+      "category": {
+        "serviceDisplayName": "Compute Engine",
+        "resourceFamily": "Storage",
+        "resourceGroup": "SSD",
+        "usageType": "OnDemand"
+      },
+      "serviceRegions": [
+        "europe-west4"
+      ],
+      "pricingInfo": [
+        {
+          "summary": "",
+          "pricingExpression": {
+            "usageUnit": "GiBy.mo",
+            "displayQuantity": 1,
+            "tieredRates": [
+              {
+                "startUsageAmount": 0,
+                "unitPrice": {
+                  "currencyCode": "USD",
+                  "units": "0",
+                  "nanos": 110000000
+                }
+              }
+            ],
+            "usageUnitDescription": "gibibyte month",
+            "baseUnit": "By.s",
+            "baseUnitDescription": "byte second",
+            "baseUnitConversionFactor": 2787004278374400.0
+          },
+          "currencyConversionRate": 1,
+          "effectiveTime": "2026-11-07T08:00:00Z"
+        }
+      ],
+      "serviceProviderName": "Google",
+      "geoTaxonomy": {
+        "type": "REGIONAL",
+        "regions": [
+          "europe-west4"
+        ]
+      }
+    },
+    {
+      "name": "services/6F81-5844-456A/skus/896E-DB80-1131",
+      "skuId": "896E-DB80-1131",
+      "description": "A2 Instance Core running in Netherlands",
+      "category": {
+        "serviceDisplayName": "Compute Engine",
+        "resourceFamily": "Compute",
+        "resourceGroup": "CPU",
+        "usageType": "OnDemand"
+      },
+      "serviceRegions": [
+        "europe-west4"
+      ],
+      "pricingInfo": [
+        {
+          "summary": "",
+          "pricingExpression": {
+            "usageUnit": "h",
+            "displayQuantity": 1,
+            "tieredRates": [
+              {
+                "startUsageAmount": 0,
+                "unitPrice": {
+                  "currencyCode": "USD",
+                  "units": "0",
+                  "nanos": 34802000
+                }
+              }
+            ],
+            "usageUnitDescription": "hour",
+            "baseUnit": "s",
+            "baseUnitDescription": "second",
+            "baseUnitConversionFactor": 3600
+          },
+          "currencyConversionRate": 1,
+          "effectiveTime": "2026-11-07T08:00:00Z"
+        }
+      ],
+      "serviceProviderName": "Google",
+      "geoTaxonomy": {
+        "type": "REGIONAL",
+        "regions": [
+          "europe-west4"
+        ]
+      }
+    },
+    {
+      "name": "services/6F81-5844-456A/skus/A78A-A063-7D5A",
+      "skuId": "A78A-A063-7D5A",
+      "description": "A2 Instance Ram running in Netherlands",
+      "category": {
+        "serviceDisplayName": "Compute Engine",
+        "resourceFamily": "Compute",
+        "resourceGroup": "RAM",
+        "usageType": "OnDemand"
+      },
+      "serviceRegions": [
+        "europe-west4"
+      ],
+      "pricingInfo": [
+        {
+          "summary": "",
+          "pricingExpression": {
+            "usageUnit": "GiBy.h",
+            "displayQuantity": 1,
+            "tieredRates": [
+              {
+                "startUsageAmount": 0,
+                "unitPrice": {
+                  "currencyCode": "USD",
+                  "units": "0",
+                  "nanos": 4664000
+                }
+              }
+            ],
+            "usageUnitDescription": "gibibyte hour",
+            "baseUnit": "By.s",
+            "baseUnitDescription": "byte second",
+            "baseUnitConversionFactor": 3865470566400
+          },
+          "currencyConversionRate": 1,
+          "effectiveTime": "2026-11-07T08:00:00Z"
+        }
+      ],
+      "serviceProviderName": "Google",
+      "geoTaxonomy": {
+        "type": "REGIONAL",
+        "regions": [
+          "europe-west4"
+        ]
+      }
+    },
+    {
+      "name": "services/6F81-5844-456A/skus/AC33-B5A5-C20F",
+      "skuId": "AC33-B5A5-C20F",
+      "description": "Nvidia Tesla A100 80GB GPU running in Netherlands",
+      "category": {
+        "serviceDisplayName": "Compute Engine",
+        "resourceFamily": "Compute",
+        "resourceGroup": "GPU",
+        "usageType": "OnDemand"
+      },
+      "serviceRegions": [
+        "europe-west4"
+      ],
+      "pricingInfo": [
+        {
+          "summary": "",
+          "pricingExpression": {
+            "usageUnit": "h",
+            "displayQuantity": 1,
+            "tieredRates": [
+              {
+                "startUsageAmount": 0,
+                "unitPrice": {
+                  "currencyCode": "USD",
+                  "units": "4",
+                  "nanos": 325209000
+                }
+              }
+            ],
+            "usageUnitDescription": "hour",
+            "baseUnit": "s",
+            "baseUnitDescription": "second",
+            "baseUnitConversionFactor": 3600
+          },
+          "currencyConversionRate": 1,
+          "effectiveTime": "2026-11-07T08:00:00Z"
+        }
+      ],
+      "serviceProviderName": "Google",
+      "geoTaxonomy": {
+        "type": "REGIONAL",
+        "regions": [
+          "europe-west4"
+        ]
+      }
+    }
+  ],
+  "fallbacks": {
+    "h100_flex_start": {
+      "machine_type": "a3-highgpu-1g",
+      "provisioning_model": "FLEX_START",
+      "published_vm_usd_per_hour": 4.79,
+      "source": "https://cloud.google.com/products/dws/pricing",
+      "max_run_hours": 2,
+      "allocation_wait_minutes": 15
+    },
+    "h100_spot": {
+      "machine_type": "a3-highgpu-1g",
+      "provisioning_model": "SPOT",
+      "gpu_vcpu_ram_usd_per_hour": 8.382826,
+      "conservative_total_usd_per_hour": 8.6,
+      "max_run_hours": 1.5,
+      "conservative_maximum_usd": 12.9,
+      "source_skus": [
+        {
+          "name": "services/6F81-5844-456A/skus/251D-6925-C671",
+          "skuId": "251D-6925-C671",
+          "description": "Spot Preemptible A3 Instance Ram running in Netherlands",
+          "category": {
+            "serviceDisplayName": "Compute Engine",
+            "resourceFamily": "Compute",
+            "resourceGroup": "RAM",
+            "usageType": "Preemptible"
+          },
+          "serviceRegions": [
+            "europe-west4"
+          ],
+          "pricingInfo": [
+            {
+              "summary": "",
+              "pricingExpression": {
+                "usageUnit": "GiBy.h",
+                "displayQuantity": 1,
+                "tieredRates": [
+                  {
+                    "startUsageAmount": 0,
+                    "unitPrice": {
+                      "currencyCode": "USD",
+                      "units": "0",
+                      "nanos": 1399000
+                    }
+                  }
+                ],
+                "usageUnitDescription": "gibibyte hour",
+                "baseUnit": "By.s",
+                "baseUnitDescription": "byte second",
+                "baseUnitConversionFactor": 3865470566400
+              },
+              "currencyConversionRate": 1,
+              "effectiveTime": "2026-11-07T08:00:00Z"
+            }
+          ],
+          "serviceProviderName": "Google",
+          "geoTaxonomy": {
+            "type": "REGIONAL",
+            "regions": [
+              "europe-west4"
+            ]
+          }
+        },
+        {
+          "name": "services/6F81-5844-456A/skus/91F8-8802-95B4",
+          "skuId": "91F8-8802-95B4",
+          "description": "Spot Preemptible A3 Instance Core running in Netherlands",
+          "category": {
+            "serviceDisplayName": "Compute Engine",
+            "resourceFamily": "Compute",
+            "resourceGroup": "CPU",
+            "usageType": "Preemptible"
+          },
+          "serviceRegions": [
+            "europe-west4"
+          ],
+          "pricingInfo": [
+            {
+              "summary": "",
+              "pricingExpression": {
+                "usageUnit": "h",
+                "displayQuantity": 1,
+                "tieredRates": [
+                  {
+                    "startUsageAmount": 0,
+                    "unitPrice": {
+                      "currencyCode": "USD",
+                      "units": "0",
+                      "nanos": 16060000
+                    }
+                  }
+                ],
+                "usageUnitDescription": "hour",
+                "baseUnit": "s",
+                "baseUnitDescription": "second",
+                "baseUnitConversionFactor": 3600
+              },
+              "currencyConversionRate": 1,
+              "effectiveTime": "2026-11-07T08:00:00Z"
+            }
+          ],
+          "serviceProviderName": "Google",
+          "geoTaxonomy": {
+            "type": "REGIONAL",
+            "regions": [
+              "europe-west4"
+            ]
+          }
+        },
+        {
+          "name": "services/6F81-5844-456A/skus/9D2A-5124-7078",
+          "skuId": "9D2A-5124-7078",
+          "description": "Nvidia H100 80GB GPU attached to Spot Preemptible VMs running in Netherlands",
+          "category": {
+            "serviceDisplayName": "Compute Engine",
+            "resourceFamily": "Compute",
+            "resourceGroup": "GPU",
+            "usageType": "Preemptible"
+          },
+          "serviceRegions": [
+            "europe-west4"
+          ],
+          "pricingInfo": [
+            {
+              "summary": "",
+              "pricingExpression": {
+                "usageUnit": "h",
+                "displayQuantity": 1,
+                "tieredRates": [
+                  {
+                    "startUsageAmount": 0,
+                    "unitPrice": {
+                      "currencyCode": "USD",
+                      "units": "7",
+                      "nanos": 637900000
+                    }
+                  }
+                ],
+                "usageUnitDescription": "hour",
+                "baseUnit": "s",
+                "baseUnitDescription": "second",
+                "baseUnitConversionFactor": 3600
+              },
+              "currencyConversionRate": 1,
+              "effectiveTime": "2026-11-07T08:00:00Z"
+            }
+          ],
+          "serviceProviderName": "Google",
+          "geoTaxonomy": {
+            "type": "REGIONAL",
+            "regions": [
+              "europe-west4"
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

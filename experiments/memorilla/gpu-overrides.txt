@@ -1,0 +1,2 @@
+# Upstream's documented PyTorch 2.7 NCCL compatibility override.
+nvidia-nccl-cu12==2.27.3

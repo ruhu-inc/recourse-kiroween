@@ -1,0 +1,183 @@
+{
+  "status": "complete",
+  "model_inference_performed": true,
+  "verified_predictions": 72,
+  "runs": [
+    {
+      "id": "20261107T170912Z-06fb7f11",
+      "split": "development",
+      "initialization_seconds": 77.28929106800001,
+      "memory_tokens": 16,
+      "predictions_sha256": "2fc21df0b0b997e19a24ee753180ac7de5e2ec90b17aa921d0227c33c0438df1"
+    },
+    {
+      "id": "20261107T171059Z-ac2e49c0",
+      "split": "evaluation",
+      "initialization_seconds": 63.63849464599997,
+      "memory_tokens": 16,
+      "predictions_sha256": "86173e26357820cefe9138eff698f078e956b580bd4f14d42171d0aa57ab7ca1"
+    }
+  ],
+  "primary_metrics": [
+    {
+      "split": "development",
+      "arm": "long_context",
+      "cases": 12,
+      "scored": 12,
+      "errors": 0,
+      "answer_correct": 10,
+      "strict_pass": 8,
+      "status_correct": 11,
+      "evidence_correct": 11,
+      "exclusions_violated": 0,
+      "median_seconds": 0.2062137340000163
+    },
+    {
+      "split": "development",
+      "arm": "memorilla",
+      "cases": 12,
+      "scored": 12,
+      "errors": 0,
+      "answer_correct": 1,
+      "strict_pass": 1,
+      "status_correct": 2,
+      "evidence_correct": 2,
+      "exclusions_violated": 0,
+      "median_seconds": 0.09583472749997668
+    },
+    {
+      "split": "development",
+      "arm": "recourse",
+      "cases": 12,
+      "scored": 12,
+      "errors": 0,
+      "answer_correct": 7,
+      "strict_pass": 7,
+      "status_correct": 8,
+      "evidence_correct": 8,
+      "exclusions_violated": 0,
+      "median_seconds": 0.1744879155000092
+    },
+    {
+      "split": "evaluation",
+      "arm": "long_context",
+      "cases": 12,
+      "scored": 12,
+      "errors": 0,
+      "answer_correct": 10,
+      "strict_pass": 8,
+      "status_correct": 11,
+      "evidence_correct": 11,
+      "exclusions_violated": 0,
+      "median_seconds": 0.20823696549999227
+    },
+    {
+      "split": "evaluation",
+      "arm": "memorilla",
+      "cases": 12,
+      "scored": 12,
+      "errors": 0,
+      "answer_correct": 2,
+      "strict_pass": 2,
+      "status_correct": 3,
+      "evidence_correct": 3,
+      "exclusions_violated": 0,
+      "median_seconds": 0.10100928299999623
+    },
+    {
+      "split": "evaluation",
+      "arm": "recourse",
+      "cases": 12,
+      "scored": 12,
+      "errors": 0,
+      "answer_correct": 7,
+      "strict_pass": 7,
+      "status_correct": 8,
+      "evidence_correct": 8,
+      "exclusions_violated": 0,
+      "median_seconds": 0.1761666049999917
+    }
+  ],
+  "post_hoc_diagnostics": [
+    {
+      "split": "development",
+      "arm": "long_context",
+      "cases": 12,
+      "schema_compliant": 12,
+      "content_only_matches": 12,
+      "old_history_cases": 4,
+      "old_history_content_matches": 4,
+      "median_prompt_positions": 1062.5,
+      "median_output_tokens": 22.0,
+      "median_total_seconds": 0.2062137340000163,
+      "median_decoder_seconds": 0.20383077899998625
+    },
+    {
+      "split": "development",
+      "arm": "memorilla",
+      "cases": 12,
+      "schema_compliant": 2,
+      "content_only_matches": 8,
+      "old_history_cases": 4,
+      "old_history_content_matches": 0,
+      "median_prompt_positions": 226.0,
+      "median_output_tokens": 2.0,
+      "median_total_seconds": 0.09583472749997668,
+      "median_decoder_seconds": 0.03884847799997715
+    },
+    {
+      "split": "development",
+      "arm": "recourse",
+      "cases": 12,
+      "schema_compliant": 12,
+      "content_only_matches": 8,
+      "old_history_cases": 4,
+      "old_history_content_matches": 0,
+      "median_prompt_positions": 748.0,
+      "median_output_tokens": 19.0,
+      "median_total_seconds": 0.1744879155000092,
+      "median_decoder_seconds": 0.17262520349999022
+    },
+    {
+      "split": "evaluation",
+      "arm": "long_context",
+      "cases": 12,
+      "schema_compliant": 12,
+      "content_only_matches": 12,
+      "old_history_cases": 4,
+      "old_history_content_matches": 4,
+      "median_prompt_positions": 1062.5,
+      "median_output_tokens": 22.0,
+      "median_total_seconds": 0.20823696549999227,
+      "median_decoder_seconds": 0.20531076800003234
+    },
+    {
+      "split": "evaluation",
+      "arm": "memorilla",
+      "cases": 12,
+      "schema_compliant": 3,
+      "content_only_matches": 8,
+      "old_history_cases": 4,
+      "old_history_content_matches": 0,
+      "median_prompt_positions": 226.0,
+      "median_output_tokens": 2.0,
+      "median_total_seconds": 0.10100928299999623,
+      "median_decoder_seconds": 0.03867498950000936
+    },
+    {
+      "split": "evaluation",
+      "arm": "recourse",
+      "cases": 12,
+      "schema_compliant": 12,
+      "content_only_matches": 8,
+      "old_history_cases": 4,
+      "old_history_content_matches": 0,
+      "median_prompt_positions": 748.0,
+      "median_output_tokens": 19.0,
+      "median_total_seconds": 0.1761666049999917,
+      "median_decoder_seconds": 0.17419199750000303
+    }
+  ],
+  "diagnostic_note": "Answer-content matching was added after viewing outputs; it ignores schema, status and evidence IDs and coerces literal null/numeric scalars. Primary scores are unchanged.",
+  "latency_note": "Observed greedy completions have different lengths. Memorilla median output is two tokens; these times do not establish a quality-matched speedup."
+}

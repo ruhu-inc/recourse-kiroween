@@ -1,0 +1,50 @@
+{
+  "status": "complete",
+  "exit_code": 0,
+  "model_inference_performed": true,
+  "expected_predictions": 36,
+  "recorded_predictions": 36,
+  "model_quality_scores": [
+    {
+      "split": "development",
+      "arm": "long_context",
+      "cases": 12,
+      "scored": 12,
+      "errors": 0,
+      "answer_correct": 10,
+      "strict_pass": 8,
+      "status_correct": 11,
+      "evidence_correct": 11,
+      "exclusions_violated": 0,
+      "median_seconds": 0.2062137340000163
+    },
+    {
+      "split": "development",
+      "arm": "memorilla",
+      "cases": 12,
+      "scored": 12,
+      "errors": 0,
+      "answer_correct": 1,
+      "strict_pass": 1,
+      "status_correct": 2,
+      "evidence_correct": 2,
+      "exclusions_violated": 0,
+      "median_seconds": 0.09583472749997668
+    },
+    {
+      "split": "development",
+      "arm": "recourse",
+      "cases": 12,
+      "scored": 12,
+      "errors": 0,
+      "answer_correct": 7,
+      "strict_pass": 7,
+      "status_correct": 8,
+      "evidence_correct": 8,
+      "exclusions_violated": 0,
+      "median_seconds": 0.1744879155000092
+    }
+  ],
+  "cloud_resources_created": false,
+  "application_modified": false
+}

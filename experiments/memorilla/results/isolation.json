@@ -1,0 +1,24 @@
+{
+  "kiro_evidence_unchanged": true,
+  "protected_files": {
+    "KIRO_USAGE.md": true,
+    ".kiro/specs/public-platform/tasks.meta.json": true,
+    ".kiro/specs/public-platform/implementation-plan.json": true,
+    ".kiro/settings/cli.json": true,
+    "docs/SUBMISSION-DISCLOSURE.md": true,
+    ".kiro/steering/stack.md": true,
+    ".kiro/steering/product.md": true,
+    ".kiro/steering/package-integrity.md": true,
+    ".kiro/steering/opensrc-references.md": true,
+    ".kiro/steering/trust-and-implementation.md": true,
+    ".kiro/hooks/README.md": true
+  },
+  "production_context_sources_unchanged": true,
+  "source_files": {
+    "backend/app/services/conversation_work.py": true,
+    "backend/app/services/inquiry_service.py": true,
+    "backend/app/services/personal_agent.py": true
+  },
+  "tracked_changes_outside_experiment": [],
+  "passed": true
+}

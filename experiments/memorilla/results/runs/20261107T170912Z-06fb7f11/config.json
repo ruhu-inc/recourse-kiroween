@@ -1,0 +1,24 @@
+{
+  "split": "development",
+  "limit": 24,
+  "max_output_tokens": 256,
+  "context_positions": 8192,
+  "timeout_seconds": 900,
+  "case_file_sha256": "ddb9f2181c06544f9ced1c5f72b8d72dd65033d3ce9d3d334878d60c0b07800a",
+  "capture_sha256": "28e97d1df8750934013ad8617a631883f89c6feed7fb03e18b327e3ce6dddcc7",
+  "upstream_lock_sha256": "f4dc08b62bf9222588a1696fd418a0831d7c8227aac75bbd02fd3b9b086cec11",
+  "preflight": {
+    "status": "ready_for_gpu_run",
+    "host": "Linux",
+    "architecture": "x86_64",
+    "gpu": [
+      "NVIDIA H100 80GB HBM3, 81559 MiB, 580.178.04"
+    ],
+    "hardware_ready": true,
+    "reasons": [],
+    "model_inference_performed": false,
+    "model_quality_scores": null,
+    "cloud_resources_created": false,
+    "application_modified": false
+  }
+}

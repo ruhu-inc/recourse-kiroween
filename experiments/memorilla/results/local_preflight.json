@@ -1,0 +1,17 @@
+{
+  "status": "blocked",
+  "host": "Darwin",
+  "architecture": "arm64",
+  "gpu": null,
+  "hardware_ready": false,
+  "reasons": [
+    "published Memorilla/vLLM route requires Linux CUDA",
+    "nvidia-smi unavailable; no CUDA GPU verified",
+    "isolated Memorilla dependency environment not installed",
+    "pinned model artifacts have not been downloaded"
+  ],
+  "model_inference_performed": false,
+  "model_quality_scores": null,
+  "cloud_resources_created": false,
+  "application_modified": false
+}

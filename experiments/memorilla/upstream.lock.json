@@ -1,0 +1,18 @@
+{
+  "repository": "https://github.com/snap-stanford/memorilla.git",
+  "revision": "d8f18891a50bf33c18f04fe5167c22f51e58c9cd",
+  "license": "Apache-2.0",
+  "checkpoint_subfolder": "stage3",
+  "models": {
+    "memory": {"repository": "memorilla/Memorilla-Qwen3-8B", "revision": "f6b15af56aa687861c8d2d03b1cd8f7979881361"},
+    "decoder": {"repository": "Qwen/Qwen3-8B", "revision": "b968826d9c46dd6066d109eabc6255188de91218"},
+    "encoder": {"repository": "Qwen/Qwen3-Embedding-4B", "revision": "5cf2132abc99cad020ac570b19d031efec650f2b"}
+  },
+  "reviewed_on": "2026-11-07",
+  "sources": [
+    "https://github.com/snap-stanford/memorilla",
+    "https://arxiv.org/abs/2610.21375",
+    "https://github.com/snap-stanford/memorilla/blob/d8f18891a50bf33c18f04fe5167c22f51e58c9cd/memorilla/vllm.py",
+    "https://github.com/snap-stanford/memorilla/blob/d8f18891a50bf33c18f04fe5167c22f51e58c9cd/docs/evaluation.md"
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "status": "ready_for_gpu_run",
+  "host": "Linux",
+  "architecture": "x86_64",
+  "gpu": [
+    "NVIDIA H100 80GB HBM3, 81559 MiB, 580.178.04"
+  ],
+  "hardware_ready": true,
+  "reasons": [],
+  "model_inference_performed": false,
+  "model_quality_scores": null,
+  "cloud_resources_created": false,
+  "application_modified": false
+}

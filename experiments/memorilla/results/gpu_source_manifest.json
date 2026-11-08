@@ -1,0 +1,17 @@
+{
+  "synthetic_archive_sha256": "5a111d0f15085d635181ddfe70bbb812db0ca942240f97dbfb9cf3d6c73b9757",
+  "bootstrap_sha256": "e8036f8d745c356f54d3b9d322d0514fc004eef3989c1c8904ea408f545d4112",
+  "sent_source_sha256": {
+    "test_experiment.py": "80102c3a652fcbf98a95873fd306f4b47083c93787e50097966ed430084149e2",
+    "verify_isolation.py": "f22ab5cb53fef46794c47ffb699bf8ace4541b598639a67968832936ae85f907",
+    "policy.py": "dd8af056c34af0d9e59bbc62246cfcbea41cb768b5d2acb9391452c8da3f034c",
+    "run_gpu.py": "fc53b08ec1e1a0807a23da6eb56a8f13175c404b6ccd6adf90e8752c28a8b02a",
+    "evaluate.py": "60b60d64c9e66da770a69e56a1260051d10c63dba1c8140daeac2c3bf15d8ee4",
+    "setup_gpu.py": "b3b190090314da56efd7856c0b0548a7854707c3ddd8bb88d6bc634ee48e0255",
+    "capture_current.py": "568aab15ace7468c06057e998bbe54f0de3058944619c96aa20abc13123ed2f5",
+    "corpus.py": "e8877c651371e98f2c55b69baa4977ff47107618df10fb58ebac4750dfb1fcdb",
+    "preflight.py": "3c91707e17e2df8f7f1f44f1f4f09680ea9fa4eaa234742e0294acd34bb179f8",
+    "data/cases.jsonl": "ddb9f2181c06544f9ced1c5f72b8d72dd65033d3ce9d3d334878d60c0b07800a"
+  },
+  "note": "Comparison protocol sources and fixtures match the exact synthetic archive sent to the VM. Test and reporting helpers were extended after the run; primary scorer and prompts are unchanged."
+}

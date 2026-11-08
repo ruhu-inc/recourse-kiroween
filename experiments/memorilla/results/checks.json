@@ -1,0 +1,183 @@
+{
+  "checked_on": "2026-11-07",
+  "base_commit": "848ecd99ee3959844b532e07c2297f7d5bf33ad7",
+  "context_capture": {
+    "cases": 24,
+    "wrong_owner_checks_passed": 24,
+    "temporary_schemas_remaining": 0
+  },
+  "unittest": {
+    "passed": 27,
+    "failed": 0,
+    "includes_saved_gpu_evidence_verification": true
+  },
+  "ruff": {
+    "lint": "passed",
+    "format": "passed",
+    "select": [
+      "E",
+      "F",
+      "I",
+      "B",
+      "UP"
+    ],
+    "ignore": [
+      "E501"
+    ],
+    "line_length": 100
+  },
+  "specification_package": {
+    "version": "0.6.2",
+    "passed": true,
+    "files_verified": 30
+  },
+  "isolation": {
+    "kiro_evidence_unchanged": true,
+    "protected_files": {
+      "KIRO_USAGE.md": true,
+      ".kiro/specs/public-platform/tasks.meta.json": true,
+      ".kiro/specs/public-platform/implementation-plan.json": true,
+      ".kiro/settings/cli.json": true,
+      "docs/SUBMISSION-DISCLOSURE.md": true,
+      ".kiro/steering/stack.md": true,
+      ".kiro/steering/product.md": true,
+      ".kiro/steering/package-integrity.md": true,
+      ".kiro/steering/opensrc-references.md": true,
+      ".kiro/steering/trust-and-implementation.md": true,
+      ".kiro/hooks/README.md": true
+    },
+    "production_context_sources_unchanged": true,
+    "source_files": {
+      "backend/app/services/conversation_work.py": true,
+      "backend/app/services/inquiry_service.py": true,
+      "backend/app/services/personal_agent.py": true
+    },
+    "tracked_changes_outside_experiment": [],
+    "passed": true
+  },
+  "gpu_inference": {
+    "status": "complete",
+    "performed": true,
+    "verified_predictions": 72,
+    "runtime_errors": 0,
+    "quality_scores": [
+      {
+        "split": "development",
+        "arm": "long_context",
+        "cases": 12,
+        "scored": 12,
+        "errors": 0,
+        "answer_correct": 10,
+        "strict_pass": 8,
+        "status_correct": 11,
+        "evidence_correct": 11,
+        "exclusions_violated": 0,
+        "median_seconds": 0.2062137340000163
+      },
+      {
+        "split": "development",
+        "arm": "memorilla",
+        "cases": 12,
+        "scored": 12,
+        "errors": 0,
+        "answer_correct": 1,
+        "strict_pass": 1,
+        "status_correct": 2,
+        "evidence_correct": 2,
+        "exclusions_violated": 0,
+        "median_seconds": 0.09583472749997668
+      },
+      {
+        "split": "development",
+        "arm": "recourse",
+        "cases": 12,
+        "scored": 12,
+        "errors": 0,
+        "answer_correct": 7,
+        "strict_pass": 7,
+        "status_correct": 8,
+        "evidence_correct": 8,
+        "exclusions_violated": 0,
+        "median_seconds": 0.1744879155000092
+      },
+      {
+        "split": "evaluation",
+        "arm": "long_context",
+        "cases": 12,
+        "scored": 12,
+        "errors": 0,
+        "answer_correct": 10,
+        "strict_pass": 8,
+        "status_correct": 11,
+        "evidence_correct": 11,
+        "exclusions_violated": 0,
+        "median_seconds": 0.20823696549999227
+      },
+      {
+        "split": "evaluation",
+        "arm": "memorilla",
+        "cases": 12,
+        "scored": 12,
+        "errors": 0,
+        "answer_correct": 2,
+        "strict_pass": 2,
+        "status_correct": 3,
+        "evidence_correct": 3,
+        "exclusions_violated": 0,
+        "median_seconds": 0.10100928299999623
+      },
+      {
+        "split": "evaluation",
+        "arm": "recourse",
+        "cases": 12,
+        "scored": 12,
+        "errors": 0,
+        "answer_correct": 7,
+        "strict_pass": 7,
+        "status_correct": 8,
+        "evidence_correct": 8,
+        "exclusions_violated": 0,
+        "median_seconds": 0.1761666049999917
+      }
+    ],
+    "post_hoc_diagnostics": "results/comparison.json"
+  },
+  "gcp_search": {
+    "accessible_projects_checked": 27,
+    "existing_gpu_vms": 2,
+    "gpu_types": [
+      "T4",
+      "L4"
+    ],
+    "both_stopped": true,
+    "resources_started_or_created": false,
+    "services_enabled": false
+  },
+  "artifacts": {
+    "data/cases.jsonl": "ddb9f2181c06544f9ced1c5f72b8d72dd65033d3ce9d3d334878d60c0b07800a",
+    "results/current_context.json": "28e97d1df8750934013ad8617a631883f89c6feed7fb03e18b327e3ce6dddcc7",
+    "results/input_coverage.json": "95ab2126c1b37dea7148013cbe3ec1ed2cd1be4a6b2a853170300317b4597df6",
+    "upstream.lock.json": "f4dc08b62bf9222588a1696fd418a0831d7c8227aac75bbd02fd3b9b086cec11",
+    "results/comparison.json": "df523c63178f1af97451d65aee9ea5ca5718e79830737e69a3bf30a75a771cdd",
+    "results/gcp_run.json": "55ccbfbe6fa364d4453de97155368808ae28cd570ca02d9311e76778d9ab85fa",
+    "results/gpu_source_manifest.json": "0fe285581199b234b9c0722c6c6f1ad7dadd8253bb2208c513fbd3764f6e5a3f",
+    "results/gpu_artifact_inventory.json": "5e8edc1aa8a3bef6d200a46bae607b1dc71bc68a1a57529513c9589e8acee1ad"
+  },
+  "limitations": [
+    "Small paired synthetic stress cases; no legal quality or statistical significance established.",
+    "Primary strict protocol is unchanged; answer-content diagnostic is explicitly post-hoc.",
+    "Different output lengths prevent a quality-matched latency claim.",
+    "No full application suite rerun; production code is unchanged."
+  ],
+  "shell_syntax": "passed",
+  "cloud_cleanup": {
+    "state": "deleted",
+    "remaining_resources": {
+      "instances": [],
+      "disks": []
+    },
+    "estimated_pre_tax_cost_usd": 1.74,
+    "approved_pre_tax_budget_usd": 15,
+    "estimate_not_invoice": true
+  }
+}
