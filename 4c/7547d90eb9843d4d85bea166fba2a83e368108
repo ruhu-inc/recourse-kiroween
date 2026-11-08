@@ -1,0 +1,41 @@
+backend/app/services/release_gate.py
+  s_2db7451bb2befa::t_5faa54cba3b7a0 41,61-64,66-80,83-98,232,234-235,237,254
+backend/tests/legal_assessment_helpers.py
+  s_2db7451bb2befa::t_dce7cb689a24b7 1-199
+backend/tests/open_alvary_helpers.py
+  s_1d4ef1e1b4c7ec::t_d229d7546d138b 1-46
+backend/tests/test_api_network.py
+  s_2db7451bb2befa::t_44afbfa79e3357 341-355
+backend/tests/test_open_alvary_coverage.py
+  s_1d4ef1e1b4c7ec::t_45e6f847a3034d 1-123
+backend/tests/test_open_alvary_egress.py
+  s_1d4ef1e1b4c7ec::t_127286c3a85121 1-83
+backend/tests/test_open_alvary_interpret.py
+  s_1d4ef1e1b4c7ec::t_64cd38fd21002e 1-136
+docs/handoff/open-alvary-agent-prompt.md
+  s_2db7451bb2befa::t_dd2e4bd9db6c7b 1-74
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4c7547d90eb9843d4d85bea166fba2a83e368108",
+  "prompts": {},
+  "sessions": {
+    "s_1d4ef1e1b4c7ec": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14a2b-8b47-7110-baa5-f6a7f38280cd",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    },
+    "s_2db7451bb2befa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1b38d-4402-72d2-978f-3a5f03411c72",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
