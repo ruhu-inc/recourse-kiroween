@@ -1,0 +1,80 @@
+KIRO_USAGE.md
+  h_137cc690990511 26,31
+backend/app/api/inquiries.py
+  h_137cc690990511 101
+backend/app/api/network.py
+  h_137cc690990511 612,625,635,654,663
+backend/app/api/reviews.py
+  h_137cc690990511 27,42-49,111-112,142-143,217,219-220
+backend/app/api/schemas.py
+  h_137cc690990511 426-429,482-484
+backend/app/core/capabilities.py
+  h_137cc690990511 44-52,137
+backend/app/db/migrations/versions/d0db6b1baddb_reply_scope_on_messages_and_control_.py
+  h_137cc690990511 1-37
+backend/app/models/network.py
+  h_137cc690990511 159-160,274
+backend/app/services/reply_scope.py
+  h_137cc690990511 1-43
+backend/app/services/review_service.py
+  h_137cc690990511 30,212-214,225,235-236,244,254-255,280-281,332,352-357,360,362-365,368
+backend/app/services/thread_control.py
+  h_137cc690990511 21,53,243-249,251,290,415,445,484,502,569
+backend/tests/conftest.py
+  h_137cc690990511 23-24
+backend/tests/test_advanced_delegation.py
+  h_137cc690990511 18,480-481
+backend/tests/test_api_network_e2e.py
+  h_137cc690990511 22,164
+backend/tests/test_api_reviews.py
+  h_137cc690990511 18,73,88
+backend/tests/test_matter_memory.py
+  h_137cc690990511 23,337-338,389-390
+backend/tests/test_message_budget.py
+  h_137cc690990511 33,439-440,585-586
+backend/tests/test_model_budget.py
+  h_137cc690990511 19,464
+backend/tests/test_prepare_private.py
+  h_137cc690990511 13,74-75
+backend/tests/test_reply_scope.py
+  h_137cc690990511 1-170
+backend/tests/test_review_service.py
+  h_137cc690990511 15,40,55,65,78,89,98,114,147,184
+backend/tests/test_review_step_ledger.py
+  h_137cc690990511 26,54,56,122,150,171,189,196,229
+backend/tests/test_task_controls.py
+  h_137cc690990511 22-28,180,186
+backend/tests/test_task_tree.py
+  h_137cc690990511 22-28,282
+backend/tests/test_thread_control.py
+  h_137cc690990511 30,51-52,168-169,193-194,242
+backend/tests/test_thread_control_api.py
+  h_137cc690990511 46
+backend/tests/test_thread_control_without_review.py
+  h_137cc690990511 16,44-45
+frontend/src/App.tsx
+  h_137cc690990511 64
+frontend/src/components/HumanConversation.tsx
+  h_137cc690990511 4-5,13,75,86,137-145
+frontend/src/components/MatterTimeline.tsx
+  h_137cc690990511 22-23,39-44,72-74
+frontend/src/components/ProfessionalConsole.tsx
+  h_137cc690990511 7-8,24,51-56,83-89,91
+frontend/src/lib/api.ts
+  h_137cc690990511 270-281,488,492
+frontend/tests/human-conversation.test.mjs
+  h_137cc690990511 10-13,23,92,95,128,152-166
+frontend/tests/review-inbox.test.mjs
+  h_137cc690990511 22-23,58-60,64
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "21b0dcc72199154967c68c523a0c748b3c202a05",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
