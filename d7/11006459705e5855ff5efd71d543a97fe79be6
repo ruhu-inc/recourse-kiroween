@@ -1,0 +1,61 @@
+backend/app/api/documents.py
+  s_1d4ef1e1b4c7ec::t_ea8bf72a435669 20,24,96-104,117,138,198,210,223
+backend/app/api/readings.py
+  s_1d4ef1e1b4c7ec::t_2705b18c74b034 1-274
+backend/app/db/migrations/versions/70205a2383c8_document_readings_and_contract_sets.py
+  s_1d4ef1e1b4c7ec::t_b9ebbe1b4fbefb 1-144
+backend/app/db/migrations/versions/9be991973e47_document_version_jobs.py
+  s_1d4ef1e1b4c7ec::t_98097e997db571 1-70
+backend/app/documents/contract_sets.py
+  s_1d4ef1e1b4c7ec::t_14aceebb40aca1 1-371
+backend/app/documents/docx.py
+  s_1d4ef1e1b4c7ec::t_8c449b0708eed2 53-55,67-72,170,175-176,178-179,188,198,204,226-227,230-267
+backend/app/documents/invalidation.py
+  s_1d4ef1e1b4c7ec::t_7fcc079a78cbbf 1-106
+backend/app/documents/jobs.py
+  s_1d4ef1e1b4c7ec::t_f23e25d0d15864 1-142
+backend/app/documents/readings.py
+  s_1d4ef1e1b4c7ec::t_53fbbd78505e3a 1-427
+backend/app/documents/service.py
+  s_1d4ef1e1b4c7ec::t_2137e785575261 17,163-165,241-243,246,419-420,439-467,470-473
+backend/app/main.py
+  s_1d4ef1e1b4c7ec::t_2febd20310a426 23,67
+backend/app/models/durable.py
+  s_1d4ef1e1b4c7ec::t_730fd335f07fd7 422,425,428,431-434,437-441,460-462
+backend/app/workers/processor.py
+  s_1d4ef1e1b4c7ec::t_1ce4e231759289 247-249,257-268,343-352
+backend/app/workers/service.py
+  s_1d4ef1e1b4c7ec::t_abcf01c1bb3ace 29,38,122,124-127,139-142
+backend/tests/test_documents_jobs.py
+  s_1d4ef1e1b4c7ec::t_ae07ca5ce65029 1-320
+backend/tests/test_documents_readings.py
+  s_7936d1cd23c5b8::t_126d234f497404 1-555
+backend/tests/test_documents_readings_api.py
+  s_1d4ef1e1b4c7ec::t_c0e1fadd7859ef 1-189
+manifest.json
+  s_7936d1cd23c5b8::t_0007eed96e23bb 77-78,107-108
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d711006459705e5855ff5efd71d543a97fe79be6",
+  "prompts": {},
+  "sessions": {
+    "s_1d4ef1e1b4c7ec": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14a2b-8b47-7110-baa5-f6a7f38280cd",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    },
+    "s_7936d1cd23c5b8": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c2b-824a-7022-bb86-0bc2c1b99e22",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
