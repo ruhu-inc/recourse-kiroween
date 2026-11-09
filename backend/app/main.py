@@ -7,6 +7,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from app.api import (
+    advisory,
     builder,
     capabilities,
     connections,
@@ -21,7 +22,9 @@ from app.api import (
     network,
     professional,
     readings,
+    research,
     reviews,
+    screening,
 )
 from app.core.capabilities import log_capabilities
 from app.core.config import get_settings
@@ -65,6 +68,9 @@ def create_app() -> FastAPI:
     app.include_router(message_budget.router)
     app.include_router(documents.router)
     app.include_router(readings.router)
+    app.include_router(research.router)
+    app.include_router(screening.router)
+    app.include_router(advisory.router)
     log_capabilities(settings, component="api")
     return app
 

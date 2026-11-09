@@ -22,6 +22,7 @@ from app.services.extraction import ExtractedFact, ExtractedFacts
 from app.workers import processor
 from tests.conftest import SCOPE, TEST_DB_URL, requires_pg
 from tests.conftest import auth_headers as _auth
+from tests.screening_helpers import api_clear_screening
 from tests.test_api_network_e2e import _console_publish, _preview_and_grant
 
 pytestmark = requires_pg
@@ -288,6 +289,8 @@ async def _dependents(client):
     q = "Do you handle this?"
     # 1. A mandate used once -> a pending review that disclosed 'amount'.
     used = await _preview_and_grant(client, user, me, [firm], inq["id"], ["amount"], question=q)
+    await api_clear_screening(client, client_sub=user, matter_id=inq["id"],
+                              firm_sub=firm["sub"], recipient_agent_id=firm["agent_id"])
     thread = (await client.post("/v1/agent-network/threads", headers=_auth(user), json={
         "initiator_agent_id": me, "recipient_agent_id": firm["agent_id"],
         "matter_id": inq["id"]})).json()["thread_id"]

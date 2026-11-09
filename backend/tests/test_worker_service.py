@@ -38,6 +38,7 @@ from app.workers.auth import (
 from app.workers.service import create_worker_app, get_invoker_verifier
 from tests.conftest import TEST_DB_URL, requires_pg
 from tests.conftest import auth_headers as _auth
+from tests.screening_helpers import api_clear_screening
 from tests.test_api_network_e2e import _console_publish, _preview_and_grant
 
 pytestmark = requires_pg
@@ -132,6 +133,8 @@ async def _matter(api) -> dict:
                        json={"key": k, "value": v, "origin": "user_assertion"})
     mandate = await _preview_and_grant(api, user, me, [firm], inq["id"],
                                        ["topic", "jurisdiction"], question=QUESTION)
+    await api_clear_screening(api, client_sub=user, matter_id=inq["id"],
+                              firm_sub=firm["sub"], recipient_agent_id=firm["agent_id"])
     thread = (await api.post("/v1/agent-network/threads", headers=_auth(user), json={
         "initiator_agent_id": me, "recipient_agent_id": firm["agent_id"],
         "matter_id": inq["id"]})).json()["thread_id"]

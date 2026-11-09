@@ -189,6 +189,11 @@ async def _context(
     messages = messages[:50]
     presented = []
     readable: dict[str, bool] = {}
+    from app.services import screening
+
+    facts_visible = (await screening.substantive_access(
+        session, matter_id=thread.matter_id,
+        recipient_agent_id=thread.recipient_agent_id)).allowed
     for message in reversed(messages):
         from app.services.professional_agent import _question_from, _request_body
 
@@ -210,7 +215,10 @@ async def _context(
             text = _question_from(message)
             facts = _request_body(message).get("facts")
             if isinstance(facts, dict) and facts:
-                text += "\nShared user assertions:\n" + json.dumps(facts, ensure_ascii=False)
+                text += ("\nShared user assertions:\n" + json.dumps(facts, ensure_ascii=False)
+                         if facts_visible else
+                         "\n[Shared facts are withheld until conflict screening is cleared "
+                         "and the client's disclosure consent is current.]")
         if not source_id or not readable.get(source_id, False):
             text = "Access to this message is no longer available."
         author_name = None
@@ -246,10 +254,13 @@ async def _admit(
             or (request.action == "takeover" and request.text != "")
             or (request.action != "takeover" and not request.text.strip())):
         raise ControlConflict("invalid conversation control request")
-    # Replies need a non-substantive scope (task 8.10 is not built). Checked before
-    # any row is created, and again when the operation commits.
+    # A reply scope is validated before any row is created: substantive scopes need a
+    # current cleared screening plus separate client consent (task 8.10). It is checked
+    # again, against live state, when the operation commits.
     if request.action == "human_reply":
-        reply_scope.require(request.reply_scope)
+        await reply_scope.require_for(
+            session, request.reply_scope, matter_id=thread.matter_id,
+            recipient_agent_id=thread.recipient_agent_id)
     elif request.reply_scope is not None:
         raise ControlConflict("a reply scope applies only to replies")
     fields = {k: v for k, v in asdict(request).items() if k != "reply_scope" or v is not None}
@@ -418,7 +429,9 @@ async def _authorize(session: AsyncSession, operation_id: str, result_hash: str)
         if release_gate.resolve_mode(config, origin.message_type) == release_gate.PROHIBITED:
             raise ControlConflict("published policy prohibits this action")
         if operation.action == "human_reply":
-            reply_scope.require(operation.reply_scope)
+            await reply_scope.require_for(
+                session, operation.reply_scope, matter_id=thread.matter_id,
+                recipient_agent_id=agent.id)
             failures = release_gate.output_failures(release_gate.ReleaseContext(
                 request_type=origin.message_type, jurisdiction=jurisdiction, practice_area=category,
                 request_text=professional_agent._request_text(origin),

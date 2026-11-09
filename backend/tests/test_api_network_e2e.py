@@ -21,6 +21,7 @@ from app.main import create_app
 from app.workers import processor
 from tests.conftest import SCOPE, TEST_DB_URL, requires_pg
 from tests.conftest import auth_headers as _auth
+from tests.screening_helpers import api_clear_screening
 
 pytestmark = requires_pg
 
@@ -109,6 +110,12 @@ async def test_console_published_agents_complete_the_exchange(client):
     mandate = await _preview_and_grant(
         client, user, me, [firm_a, firm_b], inq["id"], ["topic", "jurisdiction"],
         question="Do you handle contract reviews?")
+    # Shared client facts reach a firm only after a human clears conflict screening
+    # for that firm and matter (task 8.10); the mandate alone is not enough.
+    for firm in (firm_a, firm_b):
+        await api_clear_screening(
+            client, client_sub=user, matter_id=inq["id"], firm_sub=firm["sub"],
+            recipient_agent_id=firm["agent_id"])
 
     outcomes = {}
     for firm in (firm_a, firm_b):

@@ -174,6 +174,11 @@ async def prepare_request(
         return PreparedReply(config.id, config_hash, input_hash, None, None,
                              gate.GateDecision(gate.DECLINE, mode, ("prohibited",)),
                              jurisdiction, category)
+    if await screening_hold(session, inbound):
+        return PreparedReply(config.id, config_hash, input_hash, None, None,
+                             gate.GateDecision(gate.DECLINE, gate.PROHIBITED,
+                                               ("screening_required",)),
+                             jurisdiction, category)
     handoff = "" if config.policy_revision else await thread_control.handoff(session, thread.id)
     question = _request_text(inbound) + handoff
     if config.policy_revision:
@@ -184,6 +189,26 @@ async def prepare_request(
     decision = evaluate(effective, inbound, result.text, jurisdiction, category)
     return PreparedReply(config.id, config_hash, input_hash, result.text, result.model, decision,
                          jurisdiction, category)
+
+
+def _carries_client_facts(inbound: AgentMessage) -> bool:
+    facts = _request_body(inbound).get("facts")
+    return isinstance(facts, dict) and bool(facts)
+
+
+async def screening_hold(session: AsyncSession, inbound: AgentMessage) -> bool:
+    """True when the request carries client facts but this recipient lacks a current
+    cleared screening AND a separate client disclosure consent for the matter (task
+    8.10). Service queries without client facts are never held."""
+    if not _carries_client_facts(inbound):
+        return False
+    from app.services import screening
+
+    thread = await session.get(NetworkThread, inbound.thread_id)
+    access = await screening.substantive_access(
+        session, matter_id=thread.matter_id if thread else None,
+        recipient_agent_id=inbound.recipient_agent_id)
+    return not access.allowed
 
 
 def _request_text(inbound: AgentMessage) -> str:
@@ -292,6 +317,8 @@ async def validate_prepared(
         if prepared.human_control_revision is not None
         else gate.GateDecision(gate.DECLINE, gate.PROHIBITED, ("prohibited",))
         if gate.resolve_mode(config, inbound.message_type) == gate.PROHIBITED
+        else gate.GateDecision(gate.DECLINE, gate.PROHIBITED, ("screening_required",))
+        if not allow_human_control and await screening_hold(session, inbound)
         else await evaluate_current(
             session, config, inbound, prepared.draft or "", jurisdiction, category
         )

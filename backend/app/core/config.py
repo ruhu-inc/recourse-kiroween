@@ -133,6 +133,18 @@ class Settings(BaseSettings):
     open_alvary_timeout_seconds: float = Field(default=20.0, gt=0, le=120)
     open_alvary_max_attempts: int = Field(default=3, ge=1, le=3)
     open_alvary_requests_per_minute: int = Field(default=60, ge=1, le=100000)
+    # Research plan budgets (docs/10 s4, docs/11): every plan is bounded and stops
+    # with an explicit completion reason; none of these loops or sleeps.
+    research_max_issues: int = Field(default=6, ge=1, le=20)
+    research_max_queries: int = Field(default=12, ge=1, le=200)
+    research_max_reformulations: int = Field(default=2, ge=0, le=10)
+    research_max_expansions: int = Field(default=6, ge=0, le=100)
+    research_max_retrieved_bytes: int = Field(default=1000000, ge=4096, le=100000000)
+    research_retrieve_max_units: int = Field(default=10, ge=1, le=25)
+    research_retrieve_max_bytes: int = Field(default=49152, ge=4096, le=262144)
+    research_deadline_seconds: int = Field(default=86400, ge=60, le=2592000)
+    research_default_wait_seconds: int = Field(default=900, ge=60, le=86400)
+    research_changes_max_pages: int = Field(default=5, ge=1, le=100)
     task_default_lifetime_seconds: int = Field(default=604800, ge=60)
     task_default_max_tokens: int = Field(default=200000, ge=0, le=1000000000)
     task_default_max_model_calls: int = Field(default=100, ge=0, le=1000000)

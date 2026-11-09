@@ -209,6 +209,13 @@ async def _approval_gap(session: AsyncSession, review: HumanReview, content: str
     return None
 
 
+async def _gate_scope(session: AsyncSession, review: HumanReview, scope: str) -> None:
+    thread = await session.get(NetworkThread, review.thread_id)
+    await scope_svc.require_for(
+        session, scope, matter_id=thread.matter_id if thread else None,
+        recipient_agent_id=review.reviewer_agent_id)
+
+
 async def _stage_reply(
     session: AsyncSession, review: HumanReview, content: str, scope: str,
 ) -> str:
@@ -272,6 +279,8 @@ async def _decide(
             lease = await stage_lease(session, task_id, permissions=state == APPROVED)
         except LeaseUnavailableError as exc:
             raise ReviewStateError("task is busy; retry this decision") from exc
+        if state == APPROVED:
+            await _gate_scope(session, review, str(scope))
         reason = await _approval_gap(session, review, content) if state == APPROVED else None
         final_state = INVALIDATED if reason else state
         input_hash = _basis(review)
@@ -284,6 +293,8 @@ async def _decide(
             current = await session.get(HumanReview, review_id, populate_existing=True)
             assert current is not None
             agent = await _reviewer(session, current, user_id)
+            if final_state == APPROVED:
+                await _gate_scope(session, current, str(scope))
             if _basis(current) != input_hash:
                 raise ReviewStateError("review changed before decision")
             if final_state == APPROVED:
@@ -359,10 +370,11 @@ async def approve(
     session: AsyncSession, *, review_id: str, reviewer_user_id: str, approved_content: str,
     reply_scope: str | None,
 ) -> ReviewOutcome:
-    # Without conflict screening and substantive consent (task 8.10), an approved draft
-    # may only be delivered under an allowlisted non-substantive scope. Checked before
-    # any lock or state change; a refusal leaves the review pending.
-    scope = scope_svc.require(reply_scope)
+    # The label must be allowlisted. A substantive label additionally needs a current
+    # cleared screening plus separate client consent (task 8.10), checked against live
+    # state once the reviewer is authorised and again inside the decision step. A
+    # refusal leaves the review pending.
+    scope = scope_svc.label(reply_scope)
     try:
         return await _decide(session, review_id=review_id, user_id=reviewer_user_id,
                              state=APPROVED, content=approved_content, scope=scope)

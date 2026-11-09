@@ -68,9 +68,14 @@ async def grant_test_mandate(
     facts=None,
     max_messages=6,
     question="Do you handle this?",
+    screened=True,
 ):
     """Create a matter (with optional confirmed facts) and an active mandate for
-    `personal_agent`. Tests use this instead of bypassing the mandate check."""
+    `personal_agent`. Tests use this instead of bypassing the mandate check.
+
+    By default each recipient also holds a CURRENT cleared conflict screening for the
+    matter (a human decision recorded directly), so substantive access works. Pass
+    `screened=False` to test the mandate (consent) alone."""
     from app.models.inquiry import Fact, Inquiry
     from app.models.network import AgentMandate
 
@@ -93,7 +98,40 @@ async def grant_test_mandate(
     )
     session.add(mandate)
     await session.commit()
+    if screened:
+        for recipient in recipients:
+            await clear_screening(session, matter_id=inquiry.id,
+                                  owner_user_id=personal_agent.owner_user_id,
+                                  recipient_agent_id=recipient.id)
     return inquiry, mandate
+
+
+async def clear_screening(session, *, matter_id, owner_user_id, recipient_agent_id,
+                          days=30, parties=(("Test Party", "client"),)):
+    """Record a human-cleared screening directly (the HTTP flow is tested separately)."""
+    import uuid as _uuid
+    from datetime import UTC, datetime, timedelta
+
+    from app.models.screening import CLEARED, ConflictScreening, ScreeningConsent
+
+    package = {"purpose": "t", "parties": [[r, n] for n, r in parties]}
+    now = datetime.now(UTC)
+    s = ConflictScreening(
+        matter_id=matter_id, owner_user_id=owner_user_id,
+        recipient_agent_id=recipient_agent_id, client_request_id=_uuid.uuid4().hex,
+        state=CLEARED, package=package, package_hash=_uuid.uuid4().hex + _uuid.uuid4().hex,
+        expires_at=now + timedelta(days=days), decided_by_user_id=owner_user_id,
+        decided_at=now, reason_code="no_conflict_found")
+    session.add(s)
+    await session.flush()
+    consent = ScreeningConsent(screening_id=s.id, grantor_user_id=owner_user_id,
+                               recipient_agent_id=recipient_agent_id,
+                               package_hash=s.package_hash)
+    session.add(consent)
+    await session.flush()
+    s.consent_id = consent.id
+    await session.commit()
+    return s
 
 
 async def published_professional(session, *, action_modes, jurisdictions=("j",),

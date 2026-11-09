@@ -1,0 +1,213 @@
+"""Operator API for advisory category versions and admission receipts (tasks 6.13, 5.13).
+
+Operator-only (404 for everyone else). It can create and edit DRAFTS and record
+approvals; it cannot create an active category in one step. Moving a draft forward
+is a separate explicit transition that checks distinct recorded approvals. Nothing
+here seeds, ships or auto-advances a category (pilot entry 10.7 and activation 10.15
+stay separate human gates).
+"""
+from __future__ import annotations
+
+from typing import Any, Literal, TypeVar
+
+from fastapi import APIRouter, Depends, Query, Request
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.auth import Principal, get_principal
+from app.core.problem import Problem, not_found
+from app.db.session import get_session
+from app.models.advisory import AdviceAdmissionDecision, AdvisoryCategoryApproval
+from app.services import advisory_category as svc
+
+router = APIRouter(prefix="/v1/operator", tags=["operator"])
+
+
+class _Body(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class CategoryFields(_Body):
+    title: str | None = Field(default=None, max_length=200)
+    scope: dict[str, list[str]] | None = None
+    required_facts: list[str] | None = None
+    required_source_classes: list[str] | None = None
+    source_checks: dict[str, bool] | None = None
+    permitted_claim_kinds: list[str] | None = None
+    permitted_recommendation_types: list[str] | None = None
+    prohibited_outputs: list[str] | None = None
+    review_triggers: list[str] | None = None
+    evaluation_evidence: list[str] | None = None
+
+    def fields(self) -> dict[str, Any]:
+        return self.model_dump(exclude_none=True)
+
+
+class CreateBody(CategoryFields):
+    category_key: str = Field(min_length=1, max_length=64)
+
+
+class UpdateBody(CategoryFields):
+    expected_revision: int = Field(ge=1, strict=True)
+
+
+class ApprovalBody(_Body):
+    kind: Literal["pilot_entry", "activation"]
+    statement: str = Field(default="", max_length=500)
+    evidence_refs: list[str] = Field(default_factory=list, max_length=svc.MAX_ITEMS)
+
+
+class TransitionBody(_Body):
+    target: Literal["approved_for_pilot", "active", "suspended", "retired"]
+    reason: str = Field(default="", max_length=200)
+
+
+T = TypeVar("T", bound=BaseModel)
+
+
+async def _parse(request: Request, model: type[T]) -> T:
+    try:
+        return model.model_validate_json(await request.body())
+    except ValidationError as exc:
+        raise Problem(422, "invalid_request", "The request is not valid.") from exc
+
+
+def _operator(principal: Principal) -> None:
+    if not principal.is_operator:
+        raise not_found()
+
+
+def _problem(exc: svc.CategoryError) -> Problem:
+    if isinstance(exc, svc.CategoryNotFound):
+        return not_found()
+    if isinstance(exc, svc.CategoryInvalid):
+        return Problem(422, "category_invalid", str(exc))
+    if isinstance(exc, svc.ApprovalError):
+        return Problem(409, "category_approval", str(exc))
+    return Problem(409, "category_state", str(exc))
+
+
+async def _detail(session: AsyncSession, row: Any) -> dict[str, Any]:
+    approvals = (await session.execute(select(AdvisoryCategoryApproval).where(
+        AdvisoryCategoryApproval.category_version_id == row.id,
+    ).order_by(AdvisoryCategoryApproval.created_at))).scalars()
+    return {**svc.public_view(row), "approvals": [{
+        "id": a.id, "kind": a.kind, "approver_user_id": a.approver_user_id,
+        "current": a.content_hash == row.content_hash, "statement": a.statement,
+        "evidence_refs": a.evidence_refs, "recorded_at": a.created_at.isoformat(),
+    } for a in approvals]}
+
+
+@router.post("/advisory-categories", status_code=201)
+async def create_category(
+    request: Request, principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    _operator(principal)
+    body = await _parse(request, CreateBody)
+    try:
+        row = await svc.create_draft(session, operator_user_id=principal.user_id,
+                                     category_key=body.category_key, fields=body.fields())
+        await session.commit()
+    except svc.CategoryError as exc:
+        await session.rollback()
+        raise _problem(exc) from exc
+    return await _detail(session, row)
+
+
+@router.get("/advisory-categories")
+async def list_categories(
+    state: str | None = Query(default=None, max_length=24),
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    _operator(principal)
+    rows = await svc.list_categories(session, state=state)
+    return {"categories": [svc.public_view(r) for r in rows]}
+
+
+@router.get("/advisory-categories/{category_id}")
+async def get_category(
+    category_id: str, principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    _operator(principal)
+    try:
+        return await _detail(session, await svc.get(session, category_id))
+    except svc.CategoryError as exc:
+        raise _problem(exc) from exc
+
+
+@router.patch("/advisory-categories/{category_id}")
+async def update_category(
+    category_id: str, request: Request, principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    _operator(principal)
+    body = await _parse(request, UpdateBody)
+    try:
+        row = await svc.update_draft(session, category_id=category_id,
+                                     expected_revision=body.expected_revision,
+                                     fields=body.fields())
+        await session.commit()
+    except svc.CategoryError as exc:
+        await session.rollback()
+        raise _problem(exc) from exc
+    return await _detail(session, row)
+
+
+@router.post("/advisory-categories/{category_id}/approvals", status_code=201)
+async def record_approval(
+    category_id: str, request: Request, principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    _operator(principal)
+    body = await _parse(request, ApprovalBody)
+    try:
+        approval = await svc.record_approval(
+            session, approver_user_id=principal.user_id, category_id=category_id,
+            kind=body.kind, statement=body.statement, evidence_refs=body.evidence_refs)
+        await session.commit()
+    except svc.CategoryError as exc:
+        await session.rollback()
+        raise _problem(exc) from exc
+    return {"id": approval.id, "kind": approval.kind, "content_hash": approval.content_hash,
+            "state_changed": False}
+
+
+@router.post("/advisory-categories/{category_id}/transitions")
+async def transition_category(
+    category_id: str, request: Request, principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    _operator(principal)
+    body = await _parse(request, TransitionBody)
+    try:
+        row = await svc.advance(session, category_id=category_id, target=body.target,
+                                reason=body.reason)
+        await session.commit()
+    except svc.CategoryError as exc:
+        await session.rollback()
+        raise _problem(exc) from exc
+    return await _detail(session, row)
+
+
+@router.get("/advice-admissions/{decision_id}")
+async def get_admission(
+    decision_id: str, principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    _operator(principal)
+    d = await session.get(AdviceAdmissionDecision, decision_id)
+    if d is None:
+        raise not_found()
+    return {
+        "id": d.id, "plan_id": d.plan_id, "run_number": d.run_number, "kind": d.kind,
+        "decision": d.decision, "category_key": d.category_key,
+        "category_version": d.category_version, "category_hash": d.category_hash,
+        "predicates": d.predicates, "boundary": d.boundary, "per_issue": d.per_issue,
+        "bound_authority": d.bound_authority, "effective_authority": d.effective_authority,
+        "autonomous_release_enabled": d.autonomous_release_enabled,
+        "input_hash": d.input_hash, "output_hash": d.output_hash, "note": d.note,
+    }

@@ -9,7 +9,8 @@ from app.models.identity import Membership, Organisation, User
 from app.services.professional_service import OwnershipError, PublicationError
 
 PERMISSIONS = frozenset(
-    {"edit", "publish", "review", "intake", "connect", "manage_budget", "manage_team"}
+    {"edit", "publish", "review", "intake", "connect", "manage_budget", "manage_team",
+     "conflict_screen"}
 )
 
 

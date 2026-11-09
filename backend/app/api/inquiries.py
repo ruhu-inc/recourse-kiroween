@@ -323,7 +323,8 @@ async def _conversation_view(
     result = None
     if include_reply and job.state == "done":
         outcome = json.loads(job.outcome or "{}")
-        turn = await session.get(ConversationTurn, outcome.get("reply_turn_id"))
+        turn = (await session.get(ConversationTurn, outcome["reply_turn_id"])
+                if outcome.get("reply_turn_id") else None)
         if (turn is not None and turn.owner_user_id == request.owner_user_id
                 and turn.inquiry_id == request.inquiry_id):
             facts = await svc.current_facts(
@@ -335,7 +336,11 @@ async def _conversation_view(
                                  if f.confirmation_state == svc.CONFIRMED],
                 candidate_facts=[_to_fact_view(f) for f in facts
                                  if f.confirmation_state == svc.CANDIDATE],
+                assessment=(json.loads(turn.data or "{}")
+                            if turn.kind == "legal_assessment" else None),
             )
+            if result.assessment is not None:
+                result.is_legal_authority = bool(result.assessment.get("is_legal_authority"))
     if dispatch_state is None:
         dispatch_state = ("dispatched" if job.dispatched_at else
                           "pending_retry" if job.dispatch_attempts else "not_dispatched")

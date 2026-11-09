@@ -17,6 +17,7 @@ PERM_PUBLISH = "publish"
 PERM_EDIT = "edit"
 PERM_CONNECT = "connect"
 PERM_MANAGE_BUDGET = "manage_budget"
+PERM_SCREEN = "conflict_screen"
 
 
 async def can_act_for_agent(

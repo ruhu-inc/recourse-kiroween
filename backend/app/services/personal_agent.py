@@ -29,6 +29,9 @@ _SYSTEM = (
     "infer governing law from residence, language or device location. Explain "
     "that the user can confirm the suggestion shown in the conversation. Once "
     "jurisdiction is confirmed, do not ask for it again unless the matter changes."
+    " If the user asks what the law says, requires or allows, do not answer it: "
+    "say you have no sourced evidence in this chat and that a sourced research "
+    "check on the matter is how to find out. Never state a legal rule from memory."
 )
 
 

@@ -144,6 +144,39 @@ async def process_job_request(
                else "failed", outcome=outcome.get("outcome"))
 
 
+async def research_reconcile(
+    session: AsyncSession, settings: Settings, *, limit: int,
+) -> dict[str, object]:
+    """Gradual-publication sweep, bounded and failure-isolated: resume expired
+    research waits, re-run evidence-gap plans whose jurisdiction coverage changed
+    and consume the Open Alvary change feed. New jobs are dispatched by the sweep
+    that follows. A failure here never blocks the rest of the reconcile."""
+    from app.research import adapter, changes
+    from app.research import service as research_service
+
+    report: dict[str, object] = {"resumed": 0, "rechecked": 0, "changes": None, "error": None}
+    try:
+        now = await task_service.database_time(session)
+        report["resumed"] = len(await research_service.resume_due(session, now=now, limit=limit))
+        handle = adapter.get_handle()
+        if handle.client is not None:
+            async with handle.client as client:
+                report["rechecked"] = len(await research_service.recheck_gap_plans(
+                    session, client, limit=limit))
+                feed = await changes.consume_changes(
+                    session, client, settings=settings,
+                    now=await task_service.database_time(session))
+                report["changes"] = {
+                    "events": feed.events, "stale": feed.stale, "withdrawn": feed.withdrawn,
+                    "assessments_marked": feed.assessments_marked,
+                    "bootstrapped": feed.bootstrapped}
+    except Exception as exc:  # noqa: BLE001 - recorded; the dispatch sweep must still run
+        await session.rollback()
+        record_failure("worker_step", exc, record_id="research_reconcile")
+        report["error"] = exception_name(exc)
+    return report
+
+
 def create_worker_app() -> FastAPI:
     settings = get_settings()
     require_deployment_settings(settings, "worker")
@@ -194,6 +227,9 @@ def create_worker_app() -> FastAPI:
         projected_steps = await task_projection.reconcile(
             session, limit=(body.limit if body else None) or settings.worker_reconcile_batch_limit,
         )
+        research_report = await research_reconcile(
+            session, settings, limit=(body.limit if body else None)
+            or settings.worker_reconcile_batch_limit)
         if dispatcher is None:
             cap = dispatch_svc.dispatch_capability(settings)
             raise Problem(503, "dispatch_not_configured", cap.detail)
@@ -208,6 +244,7 @@ def create_worker_app() -> FastAPI:
             "expired_tasks": expired_tasks,
             "projected_steps": projected_steps,
             "scheduled_jobs": len(scheduled_jobs),
+            "research": research_report,
         })
 
     from app.core.capabilities import log_capabilities

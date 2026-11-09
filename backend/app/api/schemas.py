@@ -285,6 +285,9 @@ class AgentReplyResponse(BaseModel):
     # Discrete candidate facts the model proposed from this message, awaiting the
     # user's confirm/reject. Never shared until confirmed.
     candidate_facts: list[FactView] = Field(default_factory=list)
+    # Typed research-release reply (research-reply-1) when this turn is a legal
+    # assessment outcome; None for ordinary preparation replies.
+    assessment: dict[str, Any] | None = None
 
 
 class ConversationRequestView(BaseModel):

@@ -18,6 +18,7 @@ from app.models.conversation import ConversationRequest, ConversationTurn
 from app.models.durable import DurableTask, ProcessingJob
 from app.models.identity import AgentIdentity, User
 from app.models.inquiry import Fact
+from app.research import legal_guard
 from app.services import (
     conversation_checkpoint,
     extraction,
@@ -91,6 +92,14 @@ async def require_personal_authority(session: AsyncSession, task: DurableTask) -
     request = (await session.execute(select(ConversationRequest).where(
         ConversationRequest.task_id == task.id,
     ))).scalar_one_or_none()
+    if request is not None:
+        from app.research import service as research_service
+
+        plan = await research_service.plan_for_request(session, request.id)
+        if plan is not None:
+            # A research run is bound to its plan inputs, not to chat history.
+            await research_service.require_authority(session, task, request, plan)
+            return
     if (request is None or request.owner_user_id != task.owner_user_id
             or request.inquiry_id != task.matter_id or task.parent_task_id is not None
             or task.recipient_agent_id is not None or task.max_messages != 0
@@ -174,6 +183,12 @@ async def process(
                if job and job.conversation_request_id else None)
     if request is None:
         raise processor.StaleJobLeaseError("conversation request is not accessible")
+    from app.research import service as research_service
+
+    if await research_service.plan_for_request(session, request.id) is not None:
+        from app.research import runner
+
+        return await runner.run(session, provider, claim)
     request_id, task_id, turn_id = request.id, request.task_id, request.user_turn_id
     matter_id, owner_id = request.inquiry_id, request.owner_user_id
     input_hash = request.context_hash
@@ -270,10 +285,12 @@ async def process(
                     fact=candidate, commit=False,
                 )
                 fact_ids.append(fact_row.id)
+            shown, guarded = legal_guard.guard(reply.text)
             turn = await inquiry_service.add_turn(
                 session, inquiry_id=matter_id, owner_user_id=owner_id,
-                role="agent", text=reply.text,
-                data={"request_id": request_id, "model": reply.model, "is_legal_authority": False},
+                role="agent", text=shown,
+                data={"request_id": request_id, "model": reply.model, "is_legal_authority": False,
+                      "guarded": guarded},
                 commit=False,
             )
             outcome: dict[str, str | None] = {

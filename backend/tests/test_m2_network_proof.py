@@ -25,7 +25,12 @@ from app.services.inquiry_service import (
     current_facts,
 )
 from app.services.lease import acquire_lease
-from tests.conftest import personal_agent, published_professional, requires_pg
+from tests.conftest import (
+    clear_screening,
+    personal_agent,
+    published_professional,
+    requires_pg,
+)
 
 pytestmark = requires_pg
 
@@ -61,6 +66,9 @@ async def test_m2_full_network_proof(session, enable_autonomous_release):
                              matter_id=inquiry.id)
     session.add_all([mandate, task, thread_a, thread_b])
     await session.commit()
+    for firm in (firm_a, firm_b):
+        await clear_screening(session, matter_id=inquiry.id, owner_user_id=me.owner_user_id,
+                              recipient_agent_id=firm.id)
 
     async def request(thread, firm, cid):
         return await send_message(session, authenticated_agent_id=me.id, msg=OutboundMessage(

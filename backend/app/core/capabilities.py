@@ -42,11 +42,14 @@ def _model(model_id: str, settings: Settings) -> dict[str, Any]:
 
 
 def substantive_responses() -> dict[str, Any]:
-    """Fixed state, not a setting: only task 8.10 can change it (no flag defaults on)."""
+    """Fixed state, not a setting. Substantive replies exist only behind the per-matter
+    gate of task 8.10 (current cleared screening plus separate client consent)."""
     from app.services import reply_scope
     return {
-        "state": "blocked", "task": "8.10", "detail": reply_scope.SUBSTANTIVE_BLOCKED,
+        "state": "gated", "task": "8.10", "detail": reply_scope.SUBSTANTIVE_BLOCKED,
         "allowed_reply_scopes": sorted(reply_scope.ALLOWED_SCOPES),
+        "gated_reply_scopes": sorted(reply_scope.SUBSTANTIVE_SCOPES),
+        "requires": ["cleared_conflict_screening", "client_disclosure_consent"],
     }
 
 

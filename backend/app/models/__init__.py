@@ -1,4 +1,9 @@
 """SQLAlchemy models. Importing registers all tables on Base.metadata."""
+from app.models.advisory import (
+                                AdviceAdmissionDecision,
+                                AdvisoryCategoryApproval,
+                                AdvisoryCategoryVersion,
+)
 from app.models.base import Base
 from app.models.builder import (
                                 AgentBuilderDraft,
@@ -82,8 +87,21 @@ from app.models.professional import (
                                 LawyerProfile,
                                 Verification,
 )
+from app.models.research import (
+                                ChangeFeedCursor,
+                                EvidenceSnapshot,
+                                LegalAssessmentRevision,
+                                ResearchIssue,
+                                ResearchPlan,
+                                ResearchQueryRecord,
+)
+from app.models.screening import ConflictScreening, ScreeningConsent, ScreeningEvent
 
 __all__ = [
+    "AdvisoryCategoryVersion", "AdvisoryCategoryApproval", "AdviceAdmissionDecision",
+    "ConflictScreening", "ScreeningConsent", "ScreeningEvent",
+    "ResearchPlan", "ResearchIssue", "ResearchQueryRecord", "EvidenceSnapshot",
+    "LegalAssessmentRevision", "ChangeFeedCursor",
     "AgentSimulationRun", "DelegationExecution", "DelegationGuard", "DelegationFollowup",
     "Base", "AgentBuilderDraft", "BuilderCommand", "BuilderGeneration", "BuilderRequirement",
     "ProfessionalConnection", "ConnectionCommand",
