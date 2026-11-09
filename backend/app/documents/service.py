@@ -14,7 +14,7 @@ from typing import Any
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.documents import states
+from app.documents import invalidation, states
 from app.documents.interfaces import ObjectStorage
 from app.documents.settings import ALLOWED_TYPES, DocumentSettings
 from app.models.documents import (
@@ -160,6 +160,9 @@ async def _store_version(
     states.check_transition(v.state, states.QUARANTINED)
     v.state = states.QUARANTINED
     await session.flush()
+    from app.documents import jobs  # local: jobs imports the pipeline, which imports us
+
+    await jobs.enqueue_version_job(session, v.id)
     return v
 
 
@@ -235,9 +238,12 @@ async def _invalidate_dependents(
     await session.execute(
         update(PrivateDocumentAnchor).where(PrivateDocumentAnchor.id.in_(aq))
         .values(valid=False).execution_options(synchronize_session=False))
+    version_ids = list((await session.execute(vq)).scalars())
+    await invalidation.invalidate_readings(
+        session, document_version_ids=version_ids, reason="document_changed")
     await session.execute(
         update(ExtractionVersion).where(ExtractionVersion.id.in_(eq))
-        .values(status="invalidated", text_content=None)
+        .values(status="invalidated", text_content=None, revision_map=None)
         .execution_options(synchronize_session=False))
 
 
@@ -410,7 +416,8 @@ async def decide_fact(
 async def create_review_scope(
     session: AsyncSession, *, owner_user_id: str, matter_id: str,
     document_version_ids: list[str], settings: DocumentSettings,
-    objective: str | None = None,
+    objective: str | None = None, reading_version_ids: list[str] | None = None,
+    contract_set_version_id: str | None = None,
 ) -> ReviewScope:
     await load_matter(session, matter_id, owner_user_id)
     rows = (await session.execute(
@@ -429,9 +436,41 @@ async def create_review_scope(
         raise DocumentRejected("page_count_unknown")
     if sum(v.page_count or 0 for v in rows) > settings.max_pages_per_review:
         raise DocumentRejected("review_page_limit")
+    reading_ids = set(reading_version_ids or [])
+    missing_schedules: list[str] = []
+    if reading_ids or contract_set_version_id:
+        from app.documents import contract_sets  # local: contract_sets imports this module
+
+        if contract_set_version_id:
+            cs = await contract_sets.load_contract_set(
+                session, owner_user_id=owner_user_id, matter_id=matter_id,
+                set_id=contract_set_version_id)
+            if cs.state != "confirmed":
+                raise DocumentRejected("set_not_current")
+            reading_ids |= {m.reading_version_id
+                            for m in await contract_sets.members_of(session, cs.id)}
+            missing_schedules = [g["label"] for g in cs.gaps
+                                 if g.get("kind") == "missing_schedule"]
+        from app.models.documents import DocumentReadingVersion
+
+        picked = (await session.execute(
+            select(DocumentReadingVersion).where(
+                DocumentReadingVersion.id.in_(reading_ids),
+                DocumentReadingVersion.owner_user_id == owner_user_id,
+                DocumentReadingVersion.matter_id == matter_id,
+            ))).scalars().all()
+        if len(picked) != len(reading_ids):
+            raise DocumentNotFound("reading not accessible")
+        if any(r.state != "confirmed" for r in picked):
+            raise DocumentRejected("reading_not_confirmed")
+        if any(r.document_version_id not in set(document_version_ids) for r in picked):
+            raise DocumentRejected("reading_not_in_scope")
     scope = ReviewScope(
         owner_user_id=owner_user_id, matter_id=matter_id,
-        document_version_ids=sorted(set(document_version_ids)), objective=objective)
+        document_version_ids=sorted(set(document_version_ids)), objective=objective,
+        reading_version_ids=sorted(reading_ids),
+        contract_set_version_id=contract_set_version_id,
+        missing_schedules=missing_schedules)
     session.add(scope)
     await session.flush()
     return scope

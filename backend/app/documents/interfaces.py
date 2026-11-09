@@ -87,7 +87,9 @@ def storage_status(settings: DocumentSettings, environment: str) -> tuple[str, s
     if settings.storage_backend == "none":
         return "blocked", "storage_not_configured"
     if settings.storage_backend == "gcs":
-        return "blocked", "gcs_dependency_decision_needed"
+        if not settings.gcs_bucket:
+            return "blocked", "gcs_bucket_not_configured"
+        return "configured", None
     if environment != "development":
         return "blocked", "local_storage_refused_outside_development"
     if not settings.local_storage_dir:
@@ -99,12 +101,23 @@ def build_storage(settings: DocumentSettings, environment: str) -> ObjectStorage
     state, _ = storage_status(settings, environment)
     if state != "configured":
         return None
+    if settings.storage_backend == "gcs":
+        from app.documents.providers import GcsStorage
+
+        return GcsStorage(settings.gcs_bucket)
     return LocalFilesystemStorage(settings.local_storage_dir)
 
 
-def build_scanner() -> MalwareScanner | None:
-    """No scanner implementation is selected yet: versions stay quarantined."""
-    return None
+def build_scanner(settings: DocumentSettings | None = None) -> MalwareScanner | None:
+    """None when no scanner is configured: versions then stay quarantined."""
+    from app.documents.settings import get_document_settings
+
+    s = settings or get_document_settings()
+    if s.scanner_backend != "clamd":
+        return None
+    from app.documents.providers import ClamdScanner
+
+    return ClamdScanner(s.clamd_host, s.clamd_port, timeout=s.clamd_timeout_seconds)
 
 
 def build_ocr() -> OcrProvider | None:

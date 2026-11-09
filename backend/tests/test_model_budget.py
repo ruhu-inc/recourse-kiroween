@@ -464,3 +464,27 @@ async def test_review_approval_rechecks_current_disclosure_permission(session):
             reply_scope=SCOPE, approved_content=review.draft_content)
     await session.refresh(review)
     assert review.state == "pending" and review.sent_message_id is None
+
+
+async def test_late_settle_after_release_cannot_free_other_calls_holds(session):
+    root, child, claim = await _work(session)
+    root_id = root.id
+    maker = async_sessionmaker(session.bind, expire_on_commit=False)
+    async with maker() as other:
+        first = await model_budget.reserve(
+            other, task_id=child.id, job_id=claim.job_id, lease_token=claim.lease_token,
+            call_key="first", input_hash="h", plan=await _plan())
+    async with maker() as other:
+        second = await model_budget.reserve(
+            other, task_id=child.id, job_id=claim.job_id, lease_token=claim.lease_token,
+            call_key="second", input_hash="h2", plan=await _plan())
+    async with maker() as other:
+        await model_budget.release_unexecuted(other, first.id, error_code="provider_rejected")
+    held = (await session.get(DurableTask, root_id, populate_existing=True)).tokens_reserved
+    assert held == 30  # only the second call still holds capacity
+    async with maker() as other:
+        with pytest.raises((model_budget.ModelBudgetUnavailable, task_service.TaskStateError)):
+            await model_budget.settle(other, first.id, _result())  # late, duplicate answer
+    root = await session.get(DurableTask, root_id, populate_existing=True)
+    assert root.tokens_reserved == 30 and root.tokens_used == 0
+    assert (await session.get(ModelCall, second.id, populate_existing=True)).state == "reserved"

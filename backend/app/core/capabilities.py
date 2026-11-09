@@ -57,7 +57,7 @@ def document_capability(settings: Settings) -> dict[str, Any]:
 
     ds = get_document_settings()
     storage_state, storage_reason = storage_status(ds, settings.environment)
-    scanner_ok = build_scanner() is not None
+    scanner_ok = build_scanner(ds) is not None
     ocr_ok = build_ocr() is not None
     return {
         "state": "blocked" if storage_state != "configured" or not scanner_ok else "configured",
@@ -72,7 +72,8 @@ def document_capability(settings: Settings) -> dict[str, Any]:
         },
         "docx_parser": {"state": "configured", "parser": "stdlib"},
         "pdf_parser": {
-            "state": "blocked", "detail": "dependency decision needed (pypdf not locked)"},
+            "state": "available",
+            "detail": "text-layer PDFs only; pages without text need OCR (not configured)"},
         "limits": ds.limits(),
         "live_access": NOT_VERIFIED,
     }

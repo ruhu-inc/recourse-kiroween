@@ -3,7 +3,7 @@
 Never advances past a missing provider and never fabricates content:
 - no scanner  -> the version stays `quarantined`
 - no storage  -> blocked
-- PDF         -> blocked until a parser dependency decision is made (pypdf is not locked)
+- PDF         -> text layer via pypdf; pages without text are reported missing (no OCR guess)
 - image/OCR   -> without an OCR provider the version is `partial` with an explicit reason
 """
 from __future__ import annotations
@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import logging
 from dataclasses import dataclass
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -23,6 +24,8 @@ from app.documents.interfaces import (
     OcrProvider,
     StorageError,
 )
+from app.documents.pdf import PARSER_VERSION as PDF_PARSER_VERSION
+from app.documents.pdf import PdfRejected, extract_pdf
 from app.documents.settings import ALLOWED_TYPES, DocumentSettings
 from app.models.documents import ExtractionVersion, PrivateDocumentAnchor, PrivateDocumentVersion
 
@@ -97,10 +100,6 @@ async def _extract_step(
         v.state_reason = "storage_not_configured"
         await session.flush()
         return StepResult("blocked", v.state, "storage_not_configured")
-    if v.detected_type == "pdf":
-        v.state_reason = "pdf_parser_dependency_decision_needed"
-        await session.flush()
-        return StepResult("blocked", v.state, v.state_reason)
     try:
         data = await storage.get(v.storage_ref)
     except StorageError:
@@ -111,6 +110,8 @@ async def _extract_step(
         await service.transition(session, v, states.FAILED, reason="integrity_mismatch")
         return StepResult("failed", v.state, v.state_reason)
 
+    if v.detected_type == "pdf":
+        return await _extract_pdf(session, v, data, settings)
     if v.detected_type == "docx":
         return await _extract_docx(session, v, data, settings)
     if v.detected_type in ("png", "jpeg"):
@@ -123,6 +124,7 @@ def _new_extraction(
     v: PrivateDocumentVersion, *, parser: str, ocr_version: str | None, text: str,
     language: str | None, attempted: int, recovered: int, missing: list[int],
     warnings: list[str], status: str, tracked: bool, comments: bool,
+    revision_map: dict[str, Any] | None = None,
 ) -> ExtractionVersion:
     return ExtractionVersion(
         owner_user_id=v.owner_user_id, matter_id=v.matter_id, document_version_id=v.id,
@@ -131,6 +133,7 @@ def _new_extraction(
         language=language, pages_attempted=attempted, pages_recovered=recovered,
         missing_pages=missing, warnings=warnings, status=status,
         has_tracked_changes=tracked, has_comments=comments, text_content=text or None,
+        revision_map=revision_map,
     )
 
 
@@ -153,7 +156,8 @@ async def _extract_docx(
     ext = _new_extraction(
         v, parser=PARSER_VERSION, ocr_version=None, text=ex.text, language=None,
         attempted=0, recovered=0, missing=[], warnings=ex.warnings, status=status,
-        tracked=ex.has_tracked_changes, comments=ex.has_comments)
+        tracked=ex.has_tracked_changes, comments=ex.has_comments,
+        revision_map={"schema": 1, "revisions": ex.revisions})
     session.add(ext)
     await session.flush()
     for b in ex.blocks:
@@ -161,6 +165,37 @@ async def _extract_docx(
             owner_user_id=v.owner_user_id, matter_id=v.matter_id,
             extraction_version_id=ext.id, block_kind=b.kind, block_ref=b.ref,
             byte_start=b.byte_start, byte_end=b.byte_end, quote_hash=b.quote_hash))
+    await service.transition(session, v, target, reason=reason)
+    return StepResult("advanced", v.state, reason)
+
+
+async def _extract_pdf(
+    session: AsyncSession, v: PrivateDocumentVersion, data: bytes, settings: DocumentSettings,
+) -> StepResult:
+    try:
+        ex = extract_pdf(data, settings)
+    except PdfRejected as exc:
+        await service.transition(session, v, states.REJECTED, reason=exc.code)
+        return StepResult("rejected", v.state, exc.code)
+    v.page_count = ex.page_count
+    if ex.partial:
+        target, status, reason = states.PARTIAL, "partial", "pages_without_text_layer"
+    else:
+        # A text layer is not proof it matches the printed page; keep it confirmable.
+        target, status, reason = states.READY, "complete", None
+    ext = _new_extraction(
+        v, parser=PDF_PARSER_VERSION, ocr_version=None, text=ex.text, language=None,
+        attempted=ex.page_count, recovered=ex.page_count - len(ex.missing_pages),
+        missing=ex.missing_pages, warnings=ex.warnings, status=status,
+        tracked=False, comments=False)
+    session.add(ext)
+    await session.flush()
+    for b in ex.blocks:
+        session.add(PrivateDocumentAnchor(
+            owner_user_id=v.owner_user_id, matter_id=v.matter_id,
+            extraction_version_id=ext.id, block_kind="paragraph", block_ref=f"page{b.page}",
+            byte_start=b.byte_start, byte_end=b.byte_end, quote_hash=b.quote_hash,
+            page=b.page))
     await service.transition(session, v, target, reason=reason)
     return StepResult("advanced", v.state, reason)
 

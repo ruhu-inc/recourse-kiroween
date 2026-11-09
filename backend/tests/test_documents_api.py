@@ -148,5 +148,5 @@ async def test_capability_report_documents_blocked(ctx):
     rep = capability_report(get_settings())["capabilities"]["documents"]
     assert rep["malware_scanner"]["state"] == "blocked"
     assert rep["ocr"]["state"] == "blocked"
-    assert rep["pdf_parser"]["state"] == "blocked"
+    assert rep["pdf_parser"]["state"] == "available"
     assert rep["state"] == "blocked"

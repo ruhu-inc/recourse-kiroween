@@ -414,6 +414,10 @@ async def settle(session: AsyncSession, receipt_id: str, result: ModelResult) ->
         return
     if receipt.state == "exceeded":
         raise tasks.TaskStateError("model usage exceeded its authorised reservation")
+    if receipt.state not in ("reserved", "uncertain", "reconciled", "usage_disputed"):
+        # e.g. no_execution: the hold was already returned. A late answer must not
+        # subtract it again from counters that other in-flight calls still use.
+        raise ModelBudgetUnavailable("model reservation is closed; late answer withheld")
     if (type(result.input_tokens) is not int or type(result.output_tokens) is not int
             or not 0 < result.input_tokens <= 1000000000
             or not 0 <= result.output_tokens <= 1000000000
@@ -457,6 +461,12 @@ async def settle(session: AsyncSession, receipt_id: str, result: ModelResult) ->
         raise
     exceeded = (result.input_tokens > receipt.counted_input_tokens
                 or result.output_tokens > receipt.max_output_tokens)
+    if any(row.tokens_reserved < receipt.reserved_tokens
+           or row.cost_reserved_usd_nanos < receipt.reserved_cost_usd_nanos
+           for row in [*chain, *shared]):
+        receipt.state, receipt.error_code = "uncertain", "reservation_counters_invalid"
+        await session.commit()
+        raise ModelBudgetUnavailable("reservation counters are inconsistent; held for repair")
     for task in chain:
         task.tokens_reserved -= receipt.reserved_tokens
         task.cost_reserved_usd_nanos -= receipt.reserved_cost_usd_nanos

@@ -79,6 +79,14 @@ class EvidenceUnit(_Strict):
     warnings: list[str] | None = None  # free text: never branch on it
 
 
+class PackBytes(_Open):
+    """Byte accounting for a pack (observed live: unique, transmitted, budget)."""
+
+    unique: int | None = None
+    transmitted: int | None = None
+    budget: int | None = None
+
+
 class EvidencePack(_Open):
     """oa-evidence-1. Extra pack-level fields (revisions, routes) are kept."""
 
@@ -90,7 +98,7 @@ class EvidencePack(_Open):
     evidence: list[EvidenceUnit] | None = None
     catalogue: Any = None
     next_steps: Any = None
-    bytes: int | None = None
+    bytes: PackBytes | None = None
     applicability: Any = None
 
 

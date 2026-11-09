@@ -382,6 +382,23 @@ async def test_transient_failure_is_retryable_and_releases_the_lease(env, monkey
     assert await _replies(env["maker"]) == 1
 
 
+async def test_temporary_budget_busy_does_not_use_up_attempts(env, monkeypatch):
+    from app.llm.base import ModelBudgetBusy
+
+    m = await _matter(env["api"])
+    job_id = (await _send(env["api"], m)).json()["job_id"]
+
+    async def busy(*args, **kwargs):
+        raise ModelBudgetBusy("other calls hold the capacity", retryable=True)
+
+    monkeypatch.setattr(processor, "process", busy)
+    codes = [(await _post_job(env, job_id, _worker_auth())).status_code
+             for _ in range(processor.MAX_ATTEMPTS + 2)]
+    assert codes == [503] * (processor.MAX_ATTEMPTS + 2)
+    job = await _job(env["maker"], job_id)
+    assert job.state == "queued" and job.attempts == 0 and job.outcome is None
+
+
 async def test_exhausted_attempts_fail_terminally_with_2xx(env, monkeypatch):
     m = await _matter(env["api"])
     job_id = (await _send(env["api"], m)).json()["job_id"]

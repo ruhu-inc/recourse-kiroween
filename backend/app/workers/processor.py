@@ -244,7 +244,9 @@ async def _release_task_lease(session: AsyncSession, claim: Claim) -> None:
     )
 
 
-async def release_after_failure(session: AsyncSession, claim: Claim, *, error: str) -> str | None:
+async def release_after_failure(
+    session: AsyncSession, claim: Claim, *, error: str, refund_attempt: bool = False,
+) -> str | None:
     """Fenced release after a transient failure (outputs already rolled back).
 
     Returns the new state: 'queued' (retryable; the next delivery reclaims it),
@@ -252,6 +254,18 @@ async def release_after_failure(session: AsyncSession, claim: Claim, *, error: s
     superseded (nothing changed). The job is never left holding a completed
     state for work that did not commit."""
     job = await session.get(ProcessingJob, claim.job_id, populate_existing=True)
+    if refund_attempt:
+        # Capacity held by other calls is a temporary wait, not a failed attempt.
+        row = (await session.execute(text(
+            "UPDATE processing_jobs SET state = 'queued', lease_expires_at = NULL, "
+            "  attempts = GREATEST(attempts - 1, 0), error = :error, updated_at = now() "
+            "WHERE id = :id AND lease_token = :tok AND state = 'running' "
+            "  AND lease_expires_at > clock_timestamp() RETURNING state"
+        ), {"error": error, "id": claim.job_id, "tok": claim.lease_token})).first()
+        if row:
+            await _release_task_lease(session, claim)
+        await session.commit()
+        return row[0] if row else None
     if job is not None and job.attempts >= MAX_ATTEMPTS and job.task_fencing_token is not None:
         from app.services.worker_failure import record
 
@@ -326,6 +340,16 @@ async def process(
     job = await session.get(ProcessingJob, claim.job_id, populate_existing=True)
     if job is None:
         raise StaleJobLeaseError(f"job {claim.job_id} no longer exists")
+    if job.kind == "document_version":
+        from app.documents import jobs as document_jobs
+        from app.workers import dispatch
+
+        outcome = await document_jobs.process(session, claim)
+        next_job_id = outcome.pop("next_job_id", None)
+        if next_job_id:
+            # The next stage is committed; wake it after commit (never in the transaction).
+            await dispatch.dispatch_job(session, dispatch.get_dispatcher(), next_job_id)
+        return outcome
     if job.kind == "delegation_followup":
         from app.services import delegation_followup
         return await delegation_followup.process(session, claim)

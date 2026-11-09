@@ -6,7 +6,7 @@ never committed. Model strings and region are config-driven per the stack steeri
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import AwareDatetime, BaseModel, Field, SecretStr, model_validator
+from pydantic import AliasChoices, AwareDatetime, BaseModel, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -24,7 +24,8 @@ class Settings(BaseSettings):
     message_user_daily_max_messages: int = Field(default=200, ge=0, le=1000000)
     message_organisation_daily_max_messages: int = Field(default=1000, ge=0, le=1000000)
     model_config = SettingsConfigDict(
-        env_file=".env", env_file_encoding="utf-8", extra="ignore", hide_input_in_errors=True,
+        env_file=".env", env_file_encoding="utf-8", extra="ignore", populate_by_name=True,
+        hide_input_in_errors=True,
     )
 
     # No "demo" environment (D33/D34): there is one real application.
@@ -125,7 +126,10 @@ class Settings(BaseSettings):
     # Open Alvary REST adapter. The key is server-side only (Authorization
     # header) and never logged; an empty key means the adapter is not configured.
     open_alvary_base_url: str = "https://api.open.alvary.ai/api/v1"
-    open_alvary_api_key: SecretStr = SecretStr("")
+    open_alvary_api_key: SecretStr = Field(
+        default=SecretStr(""),
+        validation_alias=AliasChoices("OPEN_ALVARY_API_KEY", "OPEN_ALVARY_KEY"),
+    )
     open_alvary_timeout_seconds: float = Field(default=20.0, gt=0, le=120)
     open_alvary_max_attempts: int = Field(default=3, ge=1, le=3)
     open_alvary_requests_per_minute: int = Field(default=60, ge=1, le=100000)

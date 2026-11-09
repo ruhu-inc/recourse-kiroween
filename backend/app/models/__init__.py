@@ -20,7 +20,10 @@ from app.models.delegation_runtime import (
                                 DelegationGuard,
 )
 from app.models.documents import (
+                                ContractSetMember,
+                                ContractSetVersion,
                                 DocumentFact,
+                                DocumentReadingVersion,
                                 ExtractionVersion,
                                 PrivateDocument,
                                 PrivateDocumentAnchor,
@@ -108,4 +111,5 @@ __all__ = [
     "AgentWorkflowVersion", "DelegationPolicyVersion",
     "PrivateDocument", "PrivateDocumentVersion", "ExtractionVersion",
     "PrivateDocumentAnchor", "DocumentFact", "ReviewScope",
+    "DocumentReadingVersion", "ContractSetVersion", "ContractSetMember",
 ]

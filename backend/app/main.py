@@ -20,6 +20,7 @@ from app.api import (
     model_usage,
     network,
     professional,
+    readings,
     reviews,
 )
 from app.core.capabilities import log_capabilities
@@ -63,6 +64,7 @@ def create_app() -> FastAPI:
     app.include_router(model_budget.router)
     app.include_router(message_budget.router)
     app.include_router(documents.router)
+    app.include_router(readings.router)
     log_capabilities(settings, component="api")
     return app
 

@@ -25,10 +25,15 @@ class DocumentSettings(BaseSettings):
     max_file_bytes: int = Field(default=20 * MIB, ge=1, le=100 * MIB)
     max_pages_per_file: int = Field(default=100, ge=1, le=1000)
     max_pages_per_review: int = Field(default=200, ge=1, le=5000)
-    # none: blocked. local: development only. gcs: needs google-cloud-storage (not locked).
+    # none: blocked. local: development only. gcs: private bucket in europe-west1 (D38).
     storage_backend: Literal["none", "local", "gcs"] = "none"
     local_storage_dir: str = ""
     gcs_bucket: str = ""
+    # none: every upload stays quarantined. clamd: ClamAV sidecar over TCP (D38).
+    scanner_backend: Literal["none", "clamd"] = "none"
+    clamd_host: str = "127.0.0.1"
+    clamd_port: int = Field(default=3310, ge=1, le=65535)
+    clamd_timeout_seconds: float = Field(default=60.0, gt=0, le=600)
     # Archive expansion limits for DOCX containers.
     zip_max_entries: int = Field(default=1000, ge=1, le=100000)
     zip_max_entry_bytes: int = Field(default=50 * MIB, ge=1)

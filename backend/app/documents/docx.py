@@ -50,6 +50,9 @@ class DocxExtraction:
     has_comments: bool
     warnings: list[str] = field(default_factory=list)
     partial: bool = False
+    # Revision map (docs/11 s4): one entry per tracked change in the body, in
+    # document order, linked to the block it sits in. Metadata is unverified.
+    revisions: list[dict[str, str | None]] = field(default_factory=list)
 
     @property
     def extraction_hash(self) -> str:
@@ -61,6 +64,12 @@ _REVISION_TAGS = {
     W + t for t in ("ins", "del", "moveFrom", "moveTo", "rPrChange", "pPrChange",
                     "sectPrChange", "tblPrChange", "numberingChange")
 }
+_REVISION_KIND = {
+    "ins": "insert", "del": "delete", "moveFrom": "move_from", "moveTo": "move_to",
+    "rPrChange": "format", "pPrChange": "format", "sectPrChange": "format",
+    "tblPrChange": "format", "numberingChange": "format",
+}
+MAX_REVISION_TEXT = 4000
 _SECONDARY = re.compile(r"^word/(footnotes|endnotes|header\d*|footer\d*)\.xml$")
 
 
@@ -158,12 +167,16 @@ def extract_docx(data: bytes, s: DocumentSettings) -> DocxExtraction:
             True for _ in root.iter(W + "commentReference"))
         secondary = sorted(n for n in names if _SECONDARY.match(n))
         secondary_text = False
+        secondary_revisions = False
         for n in secondary:
             sec = _parse(_read(zf, n, s))
             if any((t.text or "").strip() for t in sec.iter(W + "t")):
                 secondary_text = True
+            if any(el.tag in _REVISION_TAGS for el in sec.iter()):
+                secondary_revisions = True
 
-    has_tracked = any(el.tag in _REVISION_TAGS for el in root.iter())
+    body_tracked = any(el.tag in _REVISION_TAGS for el in root.iter())
+    has_tracked = body_tracked or secondary_revisions
     deleted = _inside_deletion(root)
     body = root.find(W + "body")
     if body is None:
@@ -172,6 +185,7 @@ def extract_docx(data: bytes, s: DocumentSettings) -> DocxExtraction:
     blocks: list[Block] = []
     p_idx = 0
     t_idx = 0
+    ref_of: dict[int, str] = {}
 
     def add(kind: str, ref: str, text: str) -> None:
         text = unicodedata.normalize("NFC", text)
@@ -181,11 +195,13 @@ def extract_docx(data: bytes, s: DocumentSettings) -> DocxExtraction:
     for child in body:
         if child.tag == W + "p":
             p_idx += 1
+            ref_of[id(child)] = f"p{p_idx}"
             add("paragraph", f"p{p_idx}", _para_text_skipping(child, deleted))
         elif child.tag == W + "tbl":
             t_idx += 1
             for r, row in enumerate(child.iter(W + "tr"), start=1):
                 for c, cell in enumerate(row.findall(W + "tc"), start=1):
+                    ref_of[id(cell)] = f"t{t_idx}r{r}c{c}"
                     text = "\n".join(_para_text_skipping(p, deleted)
                                      for p in cell.iter(W + "p"))
                     add("table_cell", f"t{t_idx}r{r}c{c}", text)
@@ -207,9 +223,48 @@ def extract_docx(data: bytes, s: DocumentSettings) -> DocxExtraction:
         partial = True
     if has_tracked:
         warnings.append("tracked_changes_present")
+    if secondary_revisions:
+        warnings.append("tracked_changes_in_unextracted_parts")
     if has_comments:
         warnings.append("comments_present")
-    return DocxExtraction(blocks, text, has_tracked, has_comments, warnings, partial)
+    revisions = _revision_map(root, ref_of) if body_tracked else []
+    return DocxExtraction(blocks, text, has_tracked, has_comments, warnings, partial,
+                          revisions)
+
+
+def _revision_map(root: ET.Element, ref_of: dict[int, str]) -> list[dict[str, str | None]]:
+    parent = {child: p for p in root.iter() for child in p}
+    out: list[dict[str, str | None]] = []
+    for el in root.iter():
+        if el.tag not in _REVISION_TAGS:
+            continue
+        local = el.tag[len(W):]
+        if local in ("del", "moveFrom"):
+            raw = "".join((t.text or "") for t in el.iter() if t.tag in (W + "delText", W + "t"))
+        elif local in ("ins", "moveTo"):
+            raw = "".join((t.text or "") for t in el.iter(W + "t"))
+        else:
+            raw = ""
+        node: ET.Element | None = el
+        ref: str | None = None
+        while node is not None:
+            if id(node) in ref_of:
+                ref = ref_of[id(node)]
+                break
+            node = parent.get(node)
+        text = unicodedata.normalize("NFC", raw)
+        out.append({
+            "id": f"rev{len(out) + 1}",
+            "kind": _REVISION_KIND[local],
+            "element": local,
+            "block_ref": ref,
+            "author": el.get(W + "author"),
+            "date": el.get(W + "date"),
+            "text": text[:MAX_REVISION_TEXT],
+            "text_hash": hashlib.sha256(text.encode("utf-8")).hexdigest(),
+            "truncated": "true" if len(text) > MAX_REVISION_TEXT else "false",
+        })
+    return out
 
 
 def _para_text_skipping(p: ET.Element, deleted: set[int]) -> str:

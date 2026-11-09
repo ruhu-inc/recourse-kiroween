@@ -17,10 +17,11 @@ from app.core.auth import Principal, get_principal
 from app.core.config import Settings, get_settings
 from app.core.problem import Problem, not_found
 from app.db.session import get_session
-from app.documents import service
+from app.documents import jobs, service
 from app.documents.interfaces import ObjectStorage, StorageError, build_storage, storage_status
 from app.documents.settings import DocumentSettings, get_document_settings
 from app.models.documents import DocumentFact, ExtractionVersion, PrivateDocument
+from app.workers import dispatch as dispatch_svc
 
 router = APIRouter(prefix="/v1/matters", tags=["documents"])
 
@@ -92,6 +93,15 @@ async def _document_view(session: AsyncSession, doc: PrivateDocument) -> dict[st
     }
 
 
+async def _wake(
+    session: AsyncSession, dispatcher: dispatch_svc.WorkerDispatcher | None, version_id: str,
+) -> None:
+    """Dispatch the committed stage job for a version; never inside the transaction."""
+    job_id = await jobs.pending_dispatch_job_id(session, version_id)
+    if job_id is not None:
+        await dispatch_svc.dispatch_job(session, dispatcher, job_id)
+
+
 def _limits(doc_settings: DocumentSettings) -> dict[str, object]:
     return doc_settings.limits()
 
@@ -104,6 +114,7 @@ async def create_document(
     storage: ObjectStorage | None = Depends(get_storage),
     app_settings: Settings = Depends(get_settings),
     doc_settings: DocumentSettings = Depends(get_document_settings),
+    dispatcher: dispatch_svc.WorkerDispatcher | None = Depends(dispatch_svc.get_dispatcher),
 ) -> dict[str, Any]:
     try:
         await service.load_matter(session, matter_id, principal.user_id)
@@ -124,6 +135,7 @@ async def create_document(
         raise Problem(503, "document_storage_unavailable",
                       "Document storage failed.", retryable=True) from None
     await session.commit()
+    await _wake(session, dispatcher, version.id)
     if dedup:
         response.status_code = 200
     view = await _document_view(session, doc)
@@ -183,6 +195,7 @@ async def replace_document(
     storage: ObjectStorage | None = Depends(get_storage),
     app_settings: Settings = Depends(get_settings),
     doc_settings: DocumentSettings = Depends(get_document_settings),
+    dispatcher: dispatch_svc.WorkerDispatcher | None = Depends(dispatch_svc.get_dispatcher),
 ) -> dict[str, Any]:
     try:
         await service.load_document(
@@ -194,7 +207,7 @@ async def replace_document(
         raise _blocked(doc_settings, app_settings.environment)
     data = await _read_body(request, doc_settings.max_file_bytes)
     try:
-        _, dedup = await service.replace_document(
+        version, dedup = await service.replace_document(
             session, storage, owner_user_id=principal.user_id, matter_id=matter_id,
             document_id=document_id, data=data,
             declared_mime=request.headers.get("content-type"), settings=doc_settings)
@@ -207,6 +220,7 @@ async def replace_document(
         raise Problem(503, "document_storage_unavailable",
                       "Document storage failed.", retryable=True) from None
     await session.commit()
+    await _wake(session, dispatcher, version.id)
     if dedup:
         response.status_code = 200
     doc = await service.load_document(

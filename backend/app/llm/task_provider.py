@@ -122,9 +122,19 @@ class TaskModelProvider:
             else:
                 await asyncio.shield(self._uncertain(reservation.id))
             raise
-        async with self._sessions() as session:
-            await model_budget.settle(session, reservation.id, result)
+        try:
+            await asyncio.shield(self._settle(reservation.id, result))
+        except BaseException:
+            # The provider answered and was paid. If recording that fails or is
+            # cancelled, keep the hold visible for repair instead of leaving a
+            # plain "reserved" receipt that the next attempt cannot classify.
+            await asyncio.shield(self._uncertain(reservation.id))
+            raise
         return self._complete_result(result)
+
+    async def _settle(self, receipt_id: str, result: ModelResult) -> None:
+        async with self._sessions() as session:
+            await model_budget.settle(session, receipt_id, result)
 
     @staticmethod
     def _complete_result(result: ModelResult) -> ModelResult:

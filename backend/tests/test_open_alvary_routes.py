@@ -160,3 +160,19 @@ def test_path_route_hides_ids():
     assert path_route("/citations/SE/Act 1/s 3") == "/citations/{citation}"
     assert path_route("/sources/abc/versions") == "/sources/{id}/versions"
     assert path_route("/coverage") == "/coverage"
+
+
+def test_live_pack_shape_with_byte_accounting_object_parses():
+    """Observed on the live service 2026-11-09: `bytes` is an accounting object."""
+    from app.legal.open_alvary.models import EvidencePack
+
+    pack = EvidencePack.model_validate({
+        "schema_version": "oa-evidence-1", "status": "degraded", "evidence": [],
+        "bytes": {"unique": 0, "transmitted": 0, "budget": 49152},
+        "coverage": {"records_in_scope": 5, "records_with_text": 0, "texts_searched": 0,
+                     "degraded": ["dense:not_configured"], "unsupported": [],
+                     "incomplete_evidence": False, "omitted_units": 0, "notices": []},
+        "catalogue": [], "next_steps": [], "query": {}, "revisions": {},
+    })
+    assert pack.status == "degraded" and pack.bytes.budget == 49152
+    assert pack.bytes.transmitted == 0

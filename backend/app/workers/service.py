@@ -26,7 +26,7 @@ from functools import lru_cache
 from fastapi import Depends, FastAPI, Header, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings, get_settings
 from app.core.deployment import require_deployment_settings
@@ -35,7 +35,7 @@ from app.core.response_headers import PrivateResponseHeaders
 from app.core.telemetry import RequestEvents, exception_name, record_failure
 from app.db.lifecycle import database_lifespan
 from app.db.session import get_session
-from app.llm.base import ModelProvider
+from app.llm.base import ModelBudgetBusy, ModelProvider
 from app.llm.factory import get_provider
 from app.models.durable import ProcessingJob
 from app.services import task_projection, task_service
@@ -119,9 +119,12 @@ async def process_job_request(
         if isinstance(exc, TimeoutError):
             error = "step budget exceeded"
         record_failure("worker_step", exc, record_id=job_id)
+        busy = isinstance(exc, ModelBudgetBusy) and exc.retryable
         try:
-            await session.rollback()
-            state = await processor.release_after_failure(session, claim, error=error)
+            # A cancelled step may leave this session mid-statement: never reuse it.
+            async with async_sessionmaker(session.bind, expire_on_commit=False)() as fresh:
+                state = await processor.release_after_failure(
+                    fresh, claim, error=error, refund_attempt=busy)
         except Exception as release_error:  # noqa: BLE001 - reconcile re-wakes the job
             record_failure("worker_release", release_error, record_id=job_id)
             state = "running"
@@ -133,6 +136,10 @@ async def process_job_request(
             status_code=503,
             content={"result": "retry", "job_id": job_id, "retryable": True, "error": error},
         )
+    if outcome.get("outcome") == "blocked":
+        # A document stage whose provider is unavailable: the job is back in
+        # `queued` (attempt refunded); only the reconcile sweep wakes it again.
+        return _ok("waiting", job_id=job_id, state="queued", reason=outcome.get("reason"))
     return _ok("processed", job_id=job_id, state="done" if outcome.get("outcome") != "failed"
                else "failed", outcome=outcome.get("outcome"))
 
