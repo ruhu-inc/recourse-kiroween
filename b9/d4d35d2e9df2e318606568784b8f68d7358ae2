@@ -1,0 +1,73 @@
+backend/app/api/inquiries.py
+  s_1d4ef1e1b4c7ec::t_cd1cdfaa7b200f 326-327,339-340,342-343
+backend/app/api/research.py
+  s_1d4ef1e1b4c7ec::t_4cbd8a6d36b63d 1-201
+backend/app/api/schemas.py
+  s_1d4ef1e1b4c7ec::t_12f45ffa31c6e4 288-290
+backend/app/core/config.py
+  s_1d4ef1e1b4c7ec::t_6ac3a7efe71846 136-147
+backend/app/db/migrations/versions/de7b22455c9e_research_plans_and_evidence_ledger.py
+  s_1d4ef1e1b4c7ec::t_3fc5a7d542529d 1-248
+backend/app/models/research.py
+  s_1d4ef1e1b4c7ec::t_2331fbd3b89cf0 1-263
+backend/app/research/__init__.py
+  s_1d4ef1e1b4c7ec::t_1aa0385dcfa349 1-3
+backend/app/research/adapter.py
+  s_1d4ef1e1b4c7ec::t_5a507be50fcd94 1-10
+backend/app/research/changes.py
+  s_1d4ef1e1b4c7ec::t_5a0340f2cbb82b 1-212
+backend/app/research/inputs.py
+  s_1d4ef1e1b4c7ec::t_cf5c06f84b0974 1-195
+backend/app/research/ledger.py
+  s_1d4ef1e1b4c7ec::t_0856eb7c97af14 1-167
+backend/app/research/legal_guard.py
+  s_1d4ef1e1b4c7ec::t_5ccaaa841d4a31 1-49
+backend/app/research/planning.py
+  s_1d4ef1e1b4c7ec::t_d3cb78c469910f 1-88
+backend/app/research/queries.py
+  s_1d4ef1e1b4c7ec::t_c824ce04bda1ed 1-128
+backend/app/research/reply.py
+  s_1d4ef1e1b4c7ec::t_b0e7b64cc8312e 1-142
+backend/app/research/retrieval.py
+  s_1d4ef1e1b4c7ec::t_05efd75bdfdeb2 1-424
+backend/app/research/service.py
+  s_1d4ef1e1b4c7ec::t_f586b13af557c3 1-459
+backend/app/services/conversation_work.py
+  s_1d4ef1e1b4c7ec::t_78ecd28b579ae6 21,95-102,186-191,288,291-293
+backend/app/services/personal_agent.py
+  s_1d4ef1e1b4c7ec::t_66728cbe524f37 32-34
+backend/app/workers/service.py
+  s_1d4ef1e1b4c7ec::t_319802fe8d636a 147-179,230-232,247
+backend/tests/research_helpers.py
+  s_1d4ef1e1b4c7ec::t_45362ff96c45c9 1-200
+backend/tests/screening_helpers.py
+  s_1d4ef1e1b4c7ec::t_01269042fa3584 1-36
+backend/tests/test_api_network_e2e.py
+  s_1d4ef1e1b4c7ec::t_acccae9ef463e9 24,113-118
+backend/tests/test_research_api.py
+  s_1d4ef1e1b4c7ec::t_c81ba5b09862cb 1-246
+backend/tests/test_research_documents.py
+  s_1d4ef1e1b4c7ec::t_0c0bfcdb036315 1-115
+backend/tests/test_research_flow.py
+  s_1d4ef1e1b4c7ec::t_4ea32cffd0aef5 1-574
+backend/tests/test_research_migration.py
+  s_1d4ef1e1b4c7ec::t_44645d957cce50 1-51
+backend/tests/test_research_units.py
+  s_1d4ef1e1b4c7ec::t_dc44a0195800eb 1-138
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b9d4d35d2e9df2e318606568784b8f68d7358ae2",
+  "prompts": {},
+  "sessions": {
+    "s_1d4ef1e1b4c7ec": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14a2b-8b47-7110-baa5-f6a7f38280cd",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
