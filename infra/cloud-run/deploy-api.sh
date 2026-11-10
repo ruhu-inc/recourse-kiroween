@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Deploy the public API from infra/cloud-run/api-service.yaml, then run safe checks.
+# Run from any directory with a signed-in gcloud: bash infra/cloud-run/deploy-api.sh
+set -euo pipefail
+
+P=recourse-513902
+R=europe-west1
+HERE="$(cd "$(dirname "$0")" && pwd)"
+
+echo "== Deploying recourse-api"
+gcloud run services replace "$HERE/api-service.yaml" --project="$P" --region="$R"
+
+echo "== Allowing public access (every app route still requires Clerk)"
+gcloud run services add-iam-policy-binding recourse-api --project="$P" --region="$R" \
+  --member=allUsers --role=roles/run.invoker --format=none
+
+U="$(gcloud run services describe recourse-api --project="$P" --region="$R" --format='value(status.url)')"
+echo "== URL: $U"
+
+check() {
+  printf '%-34s %s\n' "$1" "$(curl -s -o /dev/null -w '%{http_code}' "$2")"
+}
+check "healthz (expect 200)" "$U/healthz"
+check "readyz (expect 200)" "$U/readyz"
+check "my-agent, no sign-in (expect 401)" "$U/v1/my-agent"
+check "docs page (expect 404)" "$U/docs"
+echo "== Done. Paste this output back to Kiro."
