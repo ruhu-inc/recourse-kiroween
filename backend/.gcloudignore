@@ -1,0 +1,14 @@
+# Cloud Build uploads only what the image needs. Never upload .env files,
+# tests, local credentials or virtual environments.
+**
+!Dockerfile
+!.dockerignore
+!pyproject.toml
+!uv.lock
+!README.md
+!alembic.ini
+!app/
+!app/**
+**/__pycache__/
+**/*.pyc
+**/.DS_Store

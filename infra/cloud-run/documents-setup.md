@@ -19,8 +19,23 @@ Created in `recourse-513902` on 2026-11-10 by `ijidai@ruhu.ai`:
   Grants: the migrator owns the schema; the API and worker get DML through default
   privileges on objects the migrator creates.
 
-Not done yet: migrations, the app image, the Cloud Run services, the queue, the
-scheduler and the ClamAV sidecar. None of this is task 10.11 evidence until the
+Also done on 2026-11-10:
+
+- Artifact Registry `europe-west1/recourse`. Image built by Cloud Build from commit
+  `cf4e279`: `backend@sha256:068c0f31194fc9df650abd3c2222696adc536436d114b7db824c38724ce11b09`
+  (upload limited by `backend/.gcloudignore`; no `.env` files).
+- Cloud Run job `recourse-migrate` (migrator identity) ran `alembic upgrade head`
+  successfully to `a82cfb907a65`.
+- Cloud Tasks queue `europe-west1/recourse-jobs`; the API and worker accounts may
+  enqueue and act as `recourse-tasks-invoker`.
+- Vertex check (5-token synthetic ping): `gemini-3.8-flash` is **not found in
+  `europe-west1`** for this project; it answers only at location `global`. Per D24
+  this needs an owner decision before any private data is sent; nothing was changed.
+
+Blocked on owner decisions: approved `MODEL_BUDGET_RATES`, `OPERATOR_SUBJECTS`, the
+Vertex location decision above, and how the Cloud Run services reach Bedrock in
+`eu-north-1`. Not done yet: the Cloud Run services, the scheduler and the ClamAV
+sidecar. None of this is task 10.11 evidence until the
 credentialed checks in `README.md` section 6 pass.
 
 ```sh
