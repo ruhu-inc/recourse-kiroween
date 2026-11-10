@@ -103,6 +103,26 @@ def test_litellm_routes_to_configured_regions():
     assert "vertex_location" not in bulk
 
 
+def test_bedrock_uses_google_identity_federation_when_a_role_is_set():
+    """D39: Cloud Run reaches Bedrock with its Google ID token, never a stored key."""
+    from app.core.config import Settings
+    from app.llm.base import ModelRole
+    from app.llm.litellm_provider import LiteLLMProvider
+
+    role = "arn:aws:iam::123456789012:role/recourse-bedrock"
+    provider = LiteLLMProvider(
+        Settings(aws_role_arn=role, aws_web_identity_audience="recourse-aws"))
+    bulk = provider._base_kwargs(provider._model_for(ModelRole.BULK), 0.2)
+    assert bulk["aws_role_name"] == role
+    assert bulk["aws_web_identity_token"] == "oidc/google/recourse-aws"  # noqa: S105 - a lookup path
+    assert bulk["aws_session_name"].startswith("recourse-")
+    assert "aws_access_key_id" not in bulk and "aws_secret_access_key" not in bulk
+    primary = provider._base_kwargs(provider._model_for(ModelRole.PRIMARY), 0.2)
+    assert "aws_role_name" not in primary
+    plain = LiteLLMProvider(Settings())._base_kwargs(provider._model_for(ModelRole.BULK), 0.2)
+    assert "aws_role_name" not in plain and "aws_web_identity_token" not in plain
+
+
 def _budget_settings(model):
     # These are synthetic rate ceilings for adapter tests, not provider prices.
     return Settings(primary_model=model, gcp_project_id="project-test", model_budget_rates={

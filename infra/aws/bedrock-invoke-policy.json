@@ -1,0 +1,39 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "InvokeEuInferenceProfilesOnly",
+      "Effect": "Allow",
+      "Action": [
+        "bedrock:InvokeModel",
+        "bedrock:InvokeModelWithResponseStream",
+        "bedrock:CountTokens"
+      ],
+      "Resource": [
+        "arn:aws:bedrock:eu-north-1:008582146518:inference-profile/eu.anthropic.claude-haiku-5-5",
+        "arn:aws:bedrock:eu-north-1:008582146518:inference-profile/eu.anthropic.claude-sonnet-5-5"
+      ]
+    },
+    {
+      "Sid": "UnderlyingModelsInEuRegionsViaTheEuProfile",
+      "Effect": "Allow",
+      "Action": [
+        "bedrock:InvokeModel",
+        "bedrock:InvokeModelWithResponseStream",
+        "bedrock:CountTokens"
+      ],
+      "Resource": [
+        "arn:aws:bedrock:eu-*::foundation-model/anthropic.claude-haiku-5-5",
+        "arn:aws:bedrock:eu-*::foundation-model/anthropic.claude-sonnet-5-5"
+      ],
+      "Condition": {
+        "StringLike": {
+          "bedrock:InferenceProfileArn": [
+            "arn:aws:bedrock:eu-north-1:008582146518:inference-profile/eu.anthropic.claude-haiku-5-5",
+            "arn:aws:bedrock:eu-north-1:008582146518:inference-profile/eu.anthropic.claude-sonnet-5-5"
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -56,7 +56,7 @@ def test_complete_configuration_is_not_live_verification(component):
     ("gcp_project_id", "", "GCP_PROJECT_ID"),
     ("aws_region", "us-west-2", "AWS_REGION"),
     ("aws_region", "us-east-1", "AWS_REGION"),
-    ("vertex_location", "global", "europe-west1"),
+    ("vertex_location", "us-central1", "VERTEX_LOCATION"),
     ("cloud_tasks_location", "us-central1", "europe-west1"),
     ("test_auth_secret", "private-test-secret", "TEST_AUTH_SECRET"),
     ("worker_dev_auth_secret", "private-worker-secret", "WORKER_DEV_AUTH_SECRET"),
@@ -80,6 +80,31 @@ def test_complete_configuration_is_not_live_verification(component):
 def test_development_or_incomplete_configuration_cannot_start(field, value, expected):
     settings = deployment_settings(**{field: value})
     assert any(expected in issue for issue in deployment_errors(settings, "api"))
+
+
+def test_vertex_model_calls_may_use_global_by_owner_decision_d39():
+    rates = deployment_settings().model_budget_rates
+    rates["vertex_ai/test-primary"] = rates["vertex_ai/test-primary"].model_copy(
+        update={"location": "global"})
+    settings = deployment_settings(vertex_location="global", model_budget_rates=rates)
+    assert deployment_errors(settings, "api") == []
+    # The rate must match the location the calls really use.
+    mismatched = deployment_settings(vertex_location="global")
+    assert any("PRIMARY_MODEL" in issue for issue in deployment_errors(mismatched, "api"))
+
+
+@pytest.mark.parametrize("arn", [
+    "arn:aws:iam::123456789012:role/recourse-bedrock",
+    "",
+])
+def test_bedrock_role_is_optional_but_must_be_a_role_arn(arn):
+    assert deployment_errors(deployment_settings(aws_role_arn=arn), "worker") == []
+
+
+@pytest.mark.parametrize("arn", ["role/recourse", "arn:aws:iam::12:user/x", "arn:aws:s3:::b"])
+def test_malformed_bedrock_role_is_refused(arn):
+    issues = deployment_errors(deployment_settings(aws_role_arn=arn), "worker")
+    assert any("AWS_ROLE_ARN" in issue for issue in issues)
 
 
 def test_default_local_database_is_not_a_deployment_target():

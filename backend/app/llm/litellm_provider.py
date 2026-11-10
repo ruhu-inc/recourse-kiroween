@@ -56,6 +56,8 @@ class LiteLLMProvider:
         self._vertex_project = settings.effective_vertex_project
         self._vertex_location = settings.vertex_location
         self._aws_region = settings.aws_region
+        self._aws_role_arn = settings.aws_role_arn
+        self._aws_audience = settings.aws_web_identity_audience
         self._budget_rates = settings.model_budget_rates
 
     async def plan_completion(
@@ -138,7 +140,16 @@ class LiteLLMProvider:
                 kwargs["vertex_project"] = self._vertex_project
             return kwargs
         if model.startswith("bedrock/"):
-            return {"aws_region_name": self._aws_region}
+            kwargs = {"aws_region_name": self._aws_region}
+            if self._aws_role_arn:
+                # Federation (D39): LiteLLM fetches the Cloud Run identity token
+                # for this audience from the metadata server and assumes the role.
+                kwargs.update(
+                    aws_role_name=self._aws_role_arn,
+                    aws_web_identity_token=f"oidc/google/{self._aws_audience}",
+                    aws_session_name="recourse-bedrock",
+                )
+            return kwargs
         return {}
 
     def _base_kwargs(self, model: str, temperature: float) -> dict[str, Any]:

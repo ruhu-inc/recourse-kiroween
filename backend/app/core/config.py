@@ -62,6 +62,11 @@ class Settings(BaseSettings):
     vertex_project: str = ""
     vertex_location: str = "europe-west1"
     aws_region: str = "eu-north-1"
+    # D39: Cloud Run reaches Bedrock by exchanging its Google ID token for this AWS
+    # role (AssumeRoleWithWebIdentity). Empty -> the ambient AWS credential chain
+    # (local profile). No AWS key is ever stored for a deployed service.
+    aws_role_arn: str = ""
+    aws_web_identity_audience: str = "recourse-aws-bedrock"
 
     # --- Durable worker wakes (D20/D30, decision D35) ---
     # The processing_jobs table is the source of truth; Cloud Tasks only wakes

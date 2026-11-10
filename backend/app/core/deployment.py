@@ -17,6 +17,7 @@ from pydantic import ValidationError
 from app.core.config import Settings, get_settings
 
 Component = Literal["api", "worker"]
+_ROLE_ARN = re.compile(r"arn:aws:iam::\d{12}:role/[A-Za-z0-9+=,.@_/-]{1,512}")
 _SERVICE_ACCOUNT = re.compile(r"[a-z][a-z0-9-]*@[a-z][a-z0-9-]*\.iam\.gserviceaccount\.com")
 
 
@@ -44,8 +45,14 @@ def deployment_errors(settings: Settings, component: Component) -> list[str]:
          "GCP_PROJECT_ID must identify the confirmed Recourse project"),
         (settings.database_connection_mode == "cloud_sql_iam",
          "DATABASE_CONNECTION_MODE must be cloud_sql_iam"),
-        (settings.gcp_region == settings.vertex_location == settings.cloud_tasks_location
-         == "europe-west1", "GCP, Vertex and Cloud Tasks regions must be europe-west1"),
+        (settings.gcp_region == settings.cloud_tasks_location == "europe-west1",
+         "GCP and Cloud Tasks regions must be europe-west1"),
+        # D39: model calls only may use the Vertex global endpoint.
+        (settings.vertex_location in ("europe-west1", "global"),
+         "VERTEX_LOCATION must be europe-west1 or global (D39)"),
+        (not settings.aws_role_arn
+         or bool(_ROLE_ARN.fullmatch(settings.aws_role_arn)),
+         "AWS_ROLE_ARN must be an IAM role ARN"),
         (settings.aws_region == "eu-north-1", "AWS_REGION must be eu-north-1"),
         (not settings.test_auth_secret and not settings.worker_dev_auth_secret,
          "TEST_AUTH_SECRET and WORKER_DEV_AUTH_SECRET must be unset"),

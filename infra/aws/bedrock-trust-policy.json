@@ -1,0 +1,19 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "RecourseCloudRunIdentities",
+      "Effect": "Allow",
+      "Principal": {"Federated": "accounts.google.com"},
+      "Action": "sts:AssumeRoleWithWebIdentity",
+      "Condition": {
+        "StringEquals": {
+          "accounts.google.com:oaud": "recourse-aws-bedrock"
+        },
+        "ForAnyValue:StringEquals": {
+          "accounts.google.com:sub": ["105354768898820985224", "106878999361245503354"]
+        }
+      }
+    }
+  ]
+}
