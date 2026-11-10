@@ -1,0 +1,19 @@
+backend/.gcloudignore
+  s_7936d1cd23c5b8::t_0ff6f23422cbc7 1-14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "444dac581dfae085b9d830207b66a427fde2aee2",
+  "prompts": {},
+  "sessions": {
+    "s_7936d1cd23c5b8": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a14c2b-824a-7022-bb86-0bc2c1b99e22",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
