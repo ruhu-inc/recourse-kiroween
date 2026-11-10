@@ -1,8 +1,27 @@
 # Private document storage and malware scanning (D38)
 
-**Status: prepared, not run.** These steps create live resources in
-`recourse-513902`. Run them from a signed-in `gcloud` session, review each one first,
-and record the date and outcome under task 10.11. Nothing here has been created yet.
+**Status (2026-11-10): section 1 done; section 2 waits for the worker deploy.**
+Created in `recourse-513902` on 2026-11-10 by `ijidai@ruhu.ai`:
+
+- APIs: Cloud Run, SQL Admin, Cloud Tasks, Cloud Scheduler, Artifact Registry,
+  Secret Manager, IAM, IAM Credentials, Cloud Build.
+- Service accounts: `recourse-api`, `recourse-worker`, `recourse-tasks-invoker`,
+  `recourse-scheduler`, `recourse-migrator`.
+- Bucket `gs://recourse-private-documents-recourse-513902` (EUROPE-WEST1, uniform
+  access, public access prevention enforced, versioning on, 7-day soft delete),
+  with `roles/storage.objectUser` for the API and worker accounts only.
+- Secrets in `europe-west1`: `open-alvary-api-key` (accessor: API and worker) and
+  `recourse-pg-postgres-password` (no runtime accessor).
+- Cloud SQL `recourse-pg`: POSTGRES_16, `db-g1-small`, europe-west1, IAM auth on,
+  backups on, deletion protection on, public IP with no authorised networks
+  (reach it only through the Cloud SQL connector). Database `recourse`, pgvector
+  0.8.5. IAM users for the API, worker and migrator accounts, plus the owner.
+  Grants: the migrator owns the schema; the API and worker get DML through default
+  privileges on objects the migrator creates.
+
+Not done yet: migrations, the app image, the Cloud Run services, the queue, the
+scheduler and the ClamAV sidecar. None of this is task 10.11 evidence until the
+credentialed checks in `README.md` section 6 pass.
 
 ```sh
 export PROJECT=recourse-513902
