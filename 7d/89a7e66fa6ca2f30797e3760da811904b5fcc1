@@ -1,0 +1,21 @@
+infra/cloud-run/api-service.yaml
+  s_111717db8230d4::t_3578d69bb38477 13-15
+infra/cloud-run/deploy-api.sh
+  s_111717db8230d4::t_92f9fc08305ef2 14-15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7d89a7e66fa6ca2f30797e3760da811904b5fcc1",
+  "prompts": {},
+  "sessions": {
+    "s_111717db8230d4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "446abec1-f2d2-4ee1-93e9-392f21784e5e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
