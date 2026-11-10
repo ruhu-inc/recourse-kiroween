@@ -1,0 +1,35 @@
+backend/app/core/config.py
+  s_9981f75c011f1b::t_7f25b295de0637 65-69
+backend/app/core/deployment.py
+  s_9981f75c011f1b::t_427e832a87d7d6 20,48-55
+backend/app/llm/litellm_provider.py
+  s_9981f75c011f1b::t_8d399fd7fae276 59-60,143-152
+backend/tests/test_deployment.py
+  s_9981f75c011f1b::t_e206a69e5a6481 59,85-109
+backend/tests/test_llm_provider.py
+  s_4687b7b8cedb32::t_969870aff4a72b 106-125
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bfd7fb7063d33b5c64942ea951a2deb0554e5183",
+  "prompts": {},
+  "sessions": {
+    "s_4687b7b8cedb32": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1057a-c227-7542-84f5-2f311cf11d92",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    },
+    "s_9981f75c011f1b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1c23a-1a12-75e0-9ea9-8744a737d0e4",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
