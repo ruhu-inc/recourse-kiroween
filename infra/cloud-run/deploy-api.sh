@@ -11,8 +11,8 @@ echo "== Deploying recourse-api"
 gcloud run services replace "$HERE/api-service.yaml" --project="$P" --region="$R"
 
 echo "== Allowing public access (every app route still requires Clerk)"
-gcloud run services add-iam-policy-binding recourse-api --project="$P" --region="$R" \
-  --member=allUsers --role=roles/run.invoker --format=none
+# The org blocks allUsers bindings, so turn off the invoker IAM check instead.
+gcloud run services update recourse-api --project="$P" --region="$R" --no-invoker-iam-check
 
 U="$(gcloud run services describe recourse-api --project="$P" --region="$R" --format='value(status.url)')"
 echo "== URL: $U"

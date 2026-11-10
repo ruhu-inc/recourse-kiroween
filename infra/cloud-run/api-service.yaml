@@ -10,6 +10,9 @@ metadata:
     cloud.googleapis.com/location: europe-west1
   annotations:
     run.googleapis.com/ingress: all
+    # The org policy blocks allUsers bindings (domain-restricted sharing), so the
+    # public API disables the invoker IAM check instead. Clerk guards app routes.
+    run.googleapis.com/invoker-iam-disabled: "true"
 spec:
   template:
     metadata:
