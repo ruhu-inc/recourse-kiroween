@@ -1,0 +1,19 @@
+infra/cloud-run/worker-service.yaml
+  s_4687b7b8cedb32::t_e8cf57791a34b2 1-75
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "99ab0a3832292c72d691de6f84069fbc5aa51133",
+  "prompts": {},
+  "sessions": {
+    "s_4687b7b8cedb32": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1057a-c227-7542-84f5-2f311cf11d92",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
