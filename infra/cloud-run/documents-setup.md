@@ -32,10 +32,22 @@ Also done on 2026-11-10:
   `europe-west1`** for this project; it answers only at location `global`. Per D24
   this needs an owner decision before any private data is sent; nothing was changed.
 
-Blocked on owner decisions: approved `MODEL_BUDGET_RATES`, `OPERATOR_SUBJECTS`, the
-Vertex location decision above, and how the Cloud Run services reach Bedrock in
-`eu-north-1`. Not done yet: the Cloud Run services, the scheduler and the ClamAV
-sidecar. None of this is task 10.11 evidence until the
+Later on 2026-11-10 (D39 approved, rates approved):
+
+- Image `backend@sha256:3ec7fe0cbf25bbb394138a1467ee602ecc4f6d78556ff946d751f40ee01e0a52`
+  (commit `bfd7fb7`).
+- `recourse-worker` deployed from `infra/cloud-run/worker-service.yaml`: private
+  (ingress internal, `run.invoker` only for the tasks and scheduler identities),
+  ClamAV 1.4 sidecar pinned by digest, GCS storage, clamd scanning, Vertex `global`,
+  approved budget rates, Open Alvary key from Secret Manager, corpus flag off.
+- `roles/aiplatform.user` for the API and worker identities.
+- Cloud Scheduler `recourse-reconcile` (every minute, OIDC as `recourse-scheduler`).
+  First call returned 200 from the worker, so OIDC, IAM and the IAM database login work.
+- An unauthenticated call to the worker URL is refused (404 at ingress).
+
+Still open: the API service (needs `OPERATOR_SUBJECTS`), the AWS role
+`recourse-bedrock` (Bedrock calls fail until it exists and `AWS_ROLE_ARN` is set),
+Firebase Hosting, and the task 10.11 checks in `README.md` section 6. None of this is task 10.11 evidence until the
 credentialed checks in `README.md` section 6 pass.
 
 ```sh

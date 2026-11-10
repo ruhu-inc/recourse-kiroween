@@ -1,0 +1,75 @@
+# Private worker with a ClamAV sidecar (D30, D35, D38, D39).
+# Deploy: gcloud run services replace infra/cloud-run/worker-service.yaml \
+#   --project=recourse-513902 --region=europe-west1
+# Budget rates: owner-approved 2026-11-10, rounded-up per-token ceilings, expire 2027-02-08.
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  name: recourse-worker
+  labels:
+    cloud.googleapis.com/location: europe-west1
+  annotations:
+    run.googleapis.com/ingress: internal
+spec:
+  template:
+    metadata:
+      annotations:
+        autoscaling.knative.dev/minScale: "0"
+        autoscaling.knative.dev/maxScale: "5"
+        run.googleapis.com/container-dependencies: '{"worker":["clamav"]}'
+        run.googleapis.com/startup-cpu-boost: "true"
+    spec:
+      serviceAccountName: recourse-worker@recourse-513902.iam.gserviceaccount.com
+      timeoutSeconds: 300
+      containerConcurrency: 4
+      containers:
+        - name: worker
+          image: europe-west1-docker.pkg.dev/recourse-513902/recourse/backend@sha256:3ec7fe0cbf25bbb394138a1467ee602ecc4f6d78556ff946d751f40ee01e0a52
+          ports:
+            - containerPort: 8080
+          resources:
+            limits: {cpu: "1", memory: 1Gi}
+          env:
+            - {name: RECOURSE_COMPONENT, value: worker}
+            - {name: ENVIRONMENT, value: staging}
+            - {name: GCP_PROJECT_ID, value: recourse-513902}
+            - {name: DATABASE_CONNECTION_MODE, value: cloud_sql_iam}
+            - {name: CLOUD_SQL_INSTANCE, value: "recourse-513902:europe-west1:recourse-pg"}
+            - {name: CLOUD_SQL_DATABASE, value: recourse}
+            - {name: CLOUD_SQL_IAM_USER, value: recourse-worker@recourse-513902.iam}
+            - {name: CLOUD_SQL_IP_TYPE, value: public}
+            - {name: VERTEX_LOCATION, value: global}
+            - {name: AWS_REGION, value: eu-north-1}
+            - {name: PRIMARY_MODEL, value: vertex_ai/gemini-3.8-flash}
+            - {name: BULK_MODEL, value: bedrock/eu.anthropic.claude-haiku-5-5}
+            - {name: FALLBACK_MODEL, value: bedrock/eu.anthropic.claude-sonnet-5-5}
+            - name: MODEL_BUDGET_RATES
+              value: >-
+                {"vertex_ai/gemini-3.8-flash":{"location":"global","input_usd_nanos_per_token":1500,"output_usd_nanos_per_token":7500,"source":"https://cloud.google.com/vertex-ai/generative-ai/pricing (global, from 2027-01-01; approved 2026-11-10)","valid_until":"2027-02-08T00:00:00Z"},
+                "bedrock/eu.anthropic.claude-haiku-5-5":{"location":"eu-north-1","input_usd_nanos_per_token":550,"output_usd_nanos_per_token":2750,"source":"https://aws.amazon.com/bedrock/pricing/ (long-context tier +10% geo; approved 2026-11-10)","valid_until":"2027-02-08T00:00:00Z"},
+                "bedrock/eu.anthropic.claude-sonnet-5-5":{"location":"eu-north-1","input_usd_nanos_per_token":2200,"output_usd_nanos_per_token":11000,"source":"https://aws.amazon.com/bedrock/pricing/ (list +10% geo; approved 2026-11-10)","valid_until":"2027-02-08T00:00:00Z"}}
+            - {name: WORKER_DISPATCH_MODE, value: cloud_tasks}
+            - {name: CLOUD_TASKS_LOCATION, value: europe-west1}
+            - {name: CLOUD_TASKS_QUEUE, value: recourse-jobs}
+            - {name: WORKER_SERVICE_URL, value: "https://recourse-worker-451200112614.europe-west1.run.app"}
+            - {name: WORKER_TASKS_SERVICE_ACCOUNT, value: recourse-tasks-invoker@recourse-513902.iam.gserviceaccount.com}
+            - {name: WORKER_INVOKER_SERVICE_ACCOUNTS, value: "recourse-tasks-invoker@recourse-513902.iam.gserviceaccount.com,recourse-scheduler@recourse-513902.iam.gserviceaccount.com"}
+            - {name: WORKER_TRUST_CLOUD_RUN_IAM, value: "true"}
+            - {name: DOCUMENTS_STORAGE_BACKEND, value: gcs}
+            - {name: DOCUMENTS_GCS_BUCKET, value: recourse-private-documents-recourse-513902}
+            - {name: DOCUMENTS_SCANNER_BACKEND, value: clamd}
+            - {name: DOCUMENTS_CLAMD_HOST, value: 127.0.0.1}
+            - {name: DOCUMENTS_CLAMD_PORT, value: "3310"}
+            - {name: LIVE_LEGAL_CORPUS_ENABLED, value: "false"}
+            - name: OPEN_ALVARY_API_KEY
+              valueFrom:
+                secretKeyRef: {name: open-alvary-api-key, key: latest}
+        - name: clamav
+          image: docker.io/clamav/clamav@sha256:cbc30de94b6e9b33ac14136ff45306cee02a1f9ae522394a3cc5b9215d1affe9
+          resources:
+            limits: {cpu: "1", memory: 3Gi}
+          startupProbe:
+            tcpSocket: {port: 3310}
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            failureThreshold: 36
