@@ -45,9 +45,21 @@ Later on 2026-11-10 (D39 approved, rates approved):
   First call returned 200 from the worker, so OIDC, IAM and the IAM database login work.
 - An unauthenticated call to the worker URL is refused (404 at ingress).
 
-Still open: the API service (needs `OPERATOR_SUBJECTS`), the AWS role
-`recourse-bedrock` (Bedrock calls fail until it exists and `AWS_ROLE_ARN` is set),
-Firebase Hosting, and the task 10.11 checks in `README.md` section 6. None of this is task 10.11 evidence until the
+2026-11-11 (owner ran the commands from a signed-in terminal):
+
+- `recourse-api` deployed from `infra/cloud-run/api-service.yaml` with the owner's
+  Clerk subject as operator. The org blocks `allUsers` bindings, so the invoker IAM
+  check is disabled on the API only; the worker keeps its IAM check.
+- AWS role `arn:aws:iam::008582146518:role/recourse-bedrock` created with the trust
+  and permission policies in `infra/aws/`; `AWS_ROLE_ARN` set on both services.
+- Firebase Hosting site `recourse-513902` released (`pinTag` removed: Firebase could
+  not tag the Cloud Run service).
+- Checks: `https://recourse-513902.web.app/` 200, `/readyz` 200 through Hosting,
+  `/v1/my-agent` without a token 401, `/v1/coverage` 200.
+
+Still open: the custom domain `recourse.alvary.ai` (no DNS record yet), a real Clerk
+sign-in end to end, a live Bedrock call through federation, and the remaining
+task 10.11 checks in `README.md` section 6. None of this is task 10.11 evidence until the
 credentialed checks in `README.md` section 6 pass.
 
 ```sh
