@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Apply the worker and API service files, then publish the website to Firebase Hosting.
+# Needs a signed-in gcloud and firebase CLI. Run: bash infra/cloud-run/deploy-release.sh
+set -euo pipefail
+
+P=recourse-513902
+R=europe-west1
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+
+echo "== Worker (private, ClamAV sidecar, Bedrock role)"
+gcloud run services replace "$ROOT/infra/cloud-run/worker-service.yaml" --project="$P" --region="$R"
+
+echo "== API (public, Clerk-guarded, Bedrock role)"
+gcloud run services replace "$ROOT/infra/cloud-run/api-service.yaml" --project="$P" --region="$R"
+
+echo "== Building the website with the production Clerk key"
+cd "$ROOT/frontend"
+npm ci --silent
+rm -rf dist
+npx vite build --mode production
+if grep -qE 'pk_test_[A-Za-z0-9]{20,}' dist/assets/*.js; then
+  echo "Refusing to publish: the build contains a development Clerk key." >&2
+  exit 1
+fi
+
+echo "== Linking Firebase to the project (no-op if already linked)"
+firebase projects:addfirebase "$P" >/dev/null 2>&1 || true
+
+echo "== Publishing Firebase Hosting"
+cd "$ROOT"
+firebase deploy --project "$P" --only hosting
+
+U="$(gcloud run services describe recourse-api --project="$P" --region="$R" --format='value(status.url)')"
+check() { printf '%-36s %s\n' "$1" "$(curl -s -o /dev/null -w '%{http_code}' "$2")"; }
+check "API readyz (expect 200)" "$U/readyz"
+check "API my-agent, no sign-in (expect 401)" "$U/v1/my-agent"
+check "Website (expect 200)" "https://$P.web.app/"
+check "Website -> API readyz (expect 200)" "https://$P.web.app/readyz"
+echo "== Done. Paste this output back to Kiro."
