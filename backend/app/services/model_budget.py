@@ -18,6 +18,7 @@ from app.llm.base import ModelBudgetBusy as ModelBudgetBusy
 from app.models.conversation import ConversationRequest
 from app.models.durable import (
     DurableTask,
+    ModelAllowance,
     ModelCall,
     ModelCallAllowance,
     ModelUsageDisputeDecision,
@@ -378,7 +379,9 @@ async def release_unexecuted(session: AsyncSession, receipt_id: str, *, error_co
         receipt.state, receipt.error_code = "uncertain", "allowance_binding_invalid"
         await session.commit()
         return
-    rows = [*chain, *shared]
+    # Annotated: mypy otherwise joins the two row types to their common base,
+    # which has neither counter.
+    rows: list[DurableTask | ModelAllowance] = [*chain, *shared]
     if any(row.tokens_reserved < receipt.reserved_tokens
            or row.cost_reserved_usd_nanos < receipt.reserved_cost_usd_nanos for row in rows):
         receipt.state, receipt.error_code = "uncertain", "reservation_counters_invalid"
@@ -461,9 +464,10 @@ async def settle(session: AsyncSession, receipt_id: str, result: ModelResult) ->
         raise
     exceeded = (result.input_tokens > receipt.counted_input_tokens
                 or result.output_tokens > receipt.max_output_tokens)
+    holders: list[DurableTask | ModelAllowance] = [*chain, *shared]
     if any(row.tokens_reserved < receipt.reserved_tokens
            or row.cost_reserved_usd_nanos < receipt.reserved_cost_usd_nanos
-           for row in [*chain, *shared]):
+           for row in holders):
         receipt.state, receipt.error_code = "uncertain", "reservation_counters_invalid"
         await session.commit()
         raise ModelBudgetUnavailable("reservation counters are inconsistent; held for repair")
