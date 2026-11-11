@@ -1,0 +1,16 @@
+firebase.json
+  h_137cc690990511 3,5-9,14-25,30-35,39-74
+infra/cloud-run/deploy-release.sh
+  h_137cc690990511 30-36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e7a617c8f5c199ead4742e389be09b827b42ac7d",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
