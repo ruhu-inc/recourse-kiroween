@@ -241,6 +241,15 @@ async def _invalidate_dependents(
     version_ids = list((await session.execute(vq)).scalars())
     await invalidation.invalidate_readings(
         session, document_version_ids=version_ids, reason="document_changed")
+    # Assessments that cited a clause of these versions no longer describe the
+    # document the user now has (or no longer has).
+    from app.legal.assessment import DependencyEvent
+    from app.research import dependents
+
+    await dependents.mark_stale(
+        session, matter_id=doc.matter_id,
+        events=[DependencyEvent("document_version_superseded", vid) for vid in version_ids],
+        reason="document_changed", now=datetime.now(UTC))
     await session.execute(
         update(ExtractionVersion).where(ExtractionVersion.id.in_(eq))
         .values(status="invalidated", text_content=None, revision_map=None)
@@ -248,15 +257,18 @@ async def _invalidate_dependents(
 
 
 async def tombstone_document(
-    session: AsyncSession, storage: ObjectStorage | None, *, owner_user_id: str,
-    matter_id: str, document_id: str,
+    session: AsyncSession, *, owner_user_id: str, matter_id: str, document_id: str,
 ) -> None:
+    """Mark the document deleted and invalidate what was derived from it.
+
+    The stored originals are not touched here: bytes cannot be un-deleted if this
+    transaction rolls back. The caller commits, then calls `purge_originals`.
+    """
     doc = await load_document(
         session, owner_user_id=owner_user_id, matter_id=matter_id,
         document_id=document_id, lock=True)
     doc.state = "tombstoned"
     doc.tombstoned_at = datetime.now(UTC)
-    refs = [v.storage_ref for v in await versions_of(session, doc.id) if v.storage_ref]
     await _invalidate_dependents(session, doc)
     await session.execute(
         update(PrivateDocumentVersion).where(PrivateDocumentVersion.document_id == doc.id)
@@ -268,12 +280,42 @@ async def tombstone_document(
         ).values(state="invalidated").execution_options(synchronize_session=False))
     doc.revision += 1
     await session.flush()
-    if storage is not None:
-        for ref in refs:
-            try:
-                await storage.delete(ref)
-            except Exception:  # noqa: BLE001 - never leak provider detail
-                log.warning("document object delete failed document=%s", doc.id)
+
+
+async def purge_originals(
+    session: AsyncSession, storage: ObjectStorage | None, *,
+    document_id: str | None = None, limit: int = 50,
+) -> int:
+    """Delete the stored originals of deleted documents; returns how many went.
+
+    A version keeps its storage reference until its bytes are confirmed gone, so
+    a failed delete is found and retried by the reconcile sweep instead of being
+    logged once and forgotten. Commits its own work.
+    """
+    if storage is None:
+        return 0
+    query = select(PrivateDocumentVersion).where(
+        PrivateDocumentVersion.retention_state == "tombstoned",
+        PrivateDocumentVersion.storage_ref.is_not(None),
+    )
+    if document_id is not None:
+        query = query.where(PrivateDocumentVersion.document_id == document_id)
+    versions = (await session.execute(
+        query.order_by(PrivateDocumentVersion.id).limit(limit)
+        .with_for_update(skip_locked=True).execution_options(populate_existing=True)
+    )).scalars().all()
+    purged = 0
+    for version in versions:
+        assert version.storage_ref is not None
+        try:
+            await storage.delete(version.storage_ref)
+        except Exception:  # noqa: BLE001 - never leak provider detail
+            log.warning("document original delete failed version=%s", version.id)
+            continue
+        version.storage_ref = None
+        purged += 1
+    await session.commit()
+    return purged
 
 
 # --- Fenced transitions -----------------------------------------------------

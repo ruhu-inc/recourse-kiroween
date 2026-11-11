@@ -572,3 +572,101 @@ async def test_logs_never_carry_questions_queries_or_evidence(session, fake, cap
     for secret in ("Acme", "5000", "notice period for ending", "written notice of thirty days",
                    "termination of a services agreement"):
         assert secret not in text
+
+
+# ------------------------------------- changes inside the matter (facts, documents)
+
+
+async def _released(session, fake):
+    fake.publish(unit("a1"))
+    user, matter = await world(session)
+    plan, outcome = await run_new(session, user, matter, ScriptedModel())
+    assert outcome["release_outcome"] == "answer"
+    [row] = await rows(session, LegalAssessmentRevision, plan_id=plan.id)
+    assert row.state == "current"
+    return user, matter, plan, row
+
+
+async def test_correcting_an_applied_fact_marks_the_assessment_stale(session, fake):
+    """A conclusion drawn from a fact's old value must not stay current."""
+    from app.models.inquiry import Fact
+    from app.services import inquiry_service
+
+    user, matter, plan, row = await _released(session, fake)
+    fact = (await session.execute(select(Fact).where(Fact.inquiry_id == matter.id))).scalars().one()
+    payload = dict(row.payload)
+    payload["findings"] = [{**payload["findings"][0], "fact_ids": [fact.id]}]
+    row.payload = payload
+    await session.commit()
+    user_id, matter_id, plan_id, row_id = user.id, matter.id, plan.id, row.id
+
+    await inquiry_service.correct_fact(
+        session, fact_id=fact.id, owner_user_id=user_id, new_value="goods", if_match="1")
+    stale = await session.get(LegalAssessmentRevision, row_id, populate_existing=True)
+    assert stale.state == "stale"
+    assert stale.stale_report["required_actions"] == ["reconfirm_fact_and_reassess"]
+    assert stale.stale_report["summary_stale"] is True
+    current = await session.get(ResearchPlan, plan_id, populate_existing=True)
+    assert (current.state, current.outcome_reason) == ("stale", "fact_corrected")
+    events = list((await session.execute(select(ConversationTurn).where(
+        ConversationTurn.inquiry_id == matter_id,
+        ConversationTurn.kind == "assessment_stale"))).scalars())
+    assert len(events) == 1
+    data = events[0].data
+    assert (json.loads(data) if isinstance(data, str) else data)["assessment_id"] == row_id
+
+
+async def test_correcting_a_fact_no_finding_used_leaves_the_assessment_current(session, fake):
+    from app.models.inquiry import Fact
+    from app.services import inquiry_service
+
+    user, matter, plan, row = await _released(session, fake)
+    fact = (await session.execute(select(Fact).where(Fact.inquiry_id == matter.id))).scalars().one()
+    await inquiry_service.correct_fact(
+        session, fact_id=fact.id, owner_user_id=user.id, new_value="goods", if_match="1")
+    same = await session.get(LegalAssessmentRevision, row.id, populate_existing=True)
+    assert same.state == "current" and same.stale_report is None
+
+
+async def test_a_changed_document_marks_assessments_citing_it_stale(session, fake):
+    from datetime import UTC, datetime
+
+    from app.legal.assessment import DependencyEvent
+    from app.research import dependents
+    from tests.legal_assessment_helpers import assessment, doc_cite, finding
+
+    user, matter, plan, row = await _released(session, fake)
+    cited = assessment(findings=[finding(document_refs=[doc_cite()])])
+    row.payload = cited.model_dump(mode="json")
+    await session.commit()
+    now = datetime.now(UTC)
+    # Another document's version: not a dependency of this assessment.
+    assert await dependents.mark_stale(
+        session, matter_id=matter.id, reason="document_changed", now=now,
+        events=[DependencyEvent("document_version_superseded", "another-version")]) == 0
+    assert await dependents.mark_stale(
+        session, matter_id=matter.id, reason="document_changed", now=now,
+        events=[DependencyEvent("document_version_superseded", "dv1")]) == 1
+    await session.commit()
+    stale = await session.get(LegalAssessmentRevision, row.id, populate_existing=True)
+    assert stale.state == "stale"
+    assert stale.stale_report["overall_action"] == "reextract_and_reassess_reading"
+    current = await session.get(ResearchPlan, plan.id, populate_existing=True)
+    assert (current.state, current.outcome_reason) == ("stale", "document_changed")
+
+
+async def test_an_assessment_that_cannot_be_read_is_not_assumed_unaffected(session, fake):
+    from datetime import UTC, datetime
+
+    from app.legal.assessment import DependencyEvent
+    from app.research import dependents
+
+    user, matter, plan, row = await _released(session, fake)
+    row.payload = {"not": "an assessment"}
+    await session.commit()
+    assert await dependents.mark_stale(
+        session, matter_id=matter.id, reason="fact_corrected", now=datetime.now(UTC),
+        events=[DependencyEvent("fact_corrected", "any")]) == 1
+    await session.commit()
+    stale = await session.get(LegalAssessmentRevision, row.id, populate_existing=True)
+    assert stale.state == "stale" and stale.stale_report["unreadable"] is True

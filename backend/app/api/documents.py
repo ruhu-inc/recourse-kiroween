@@ -179,11 +179,14 @@ async def delete_document(
 ) -> Response:
     try:
         await service.tombstone_document(
-            session, storage, owner_user_id=principal.user_id, matter_id=matter_id,
+            session, owner_user_id=principal.user_id, matter_id=matter_id,
             document_id=document_id)
     except service.DocumentNotFound:
         raise not_found() from None
     await session.commit()
+    # Only now that the deletion is durable. Anything that fails here keeps its
+    # reference and is retried by the worker's reconcile sweep.
+    await service.purge_originals(session, storage, document_id=document_id)
     return Response(status_code=204)
 
 

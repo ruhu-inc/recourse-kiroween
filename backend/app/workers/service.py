@@ -190,6 +190,22 @@ async def research_reconcile(
     return report
 
 
+async def purge_deleted_originals(session: AsyncSession, *, limit: int) -> int | None:
+    """Retry deleting the stored originals of deleted documents. Bounded and
+    failure-isolated: returns None when it could not run, and never blocks the
+    dispatch sweep that follows."""
+    from app.documents import jobs as document_jobs
+    from app.documents import service as document_service
+
+    try:
+        return await document_service.purge_originals(
+            session, document_jobs.build_providers().storage, limit=limit)
+    except Exception as exc:  # noqa: BLE001 - recorded; the dispatch sweep must still run
+        await session.rollback()
+        record_failure("worker_step", exc, record_id="purge_deleted_originals")
+        return None
+
+
 def create_worker_app() -> FastAPI:
     settings = get_settings()
     require_deployment_settings(settings, "worker")
@@ -243,6 +259,9 @@ def create_worker_app() -> FastAPI:
         research_report = await research_reconcile(
             session, settings, limit=(body.limit if body else None)
             or settings.worker_reconcile_batch_limit)
+        purged_originals = await purge_deleted_originals(
+            session, limit=(body.limit if body else None)
+            or settings.worker_reconcile_batch_limit)
         if dispatcher is None:
             cap = dispatch_svc.dispatch_capability(settings)
             raise Problem(503, "dispatch_not_configured", cap.detail)
@@ -258,6 +277,7 @@ def create_worker_app() -> FastAPI:
             "projected_steps": projected_steps,
             "scheduled_jobs": len(scheduled_jobs),
             "research": research_report,
+            "purged_originals": purged_originals,
         })
 
     from app.core.capabilities import log_capabilities

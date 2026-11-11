@@ -95,10 +95,39 @@ class GcsStorage:
         return r.content
 
     async def delete(self, ref: str) -> None:
-        url = f"{_GCS_API}/storage/v1/b/{self._bucket}/o/{self._name(ref)}"
-        r = await self._call("DELETE", url)
-        if r.status_code not in (204, 404) and r.status_code >= 300:
-            raise StorageError(f"object storage refused the delete ({r.status_code})")
+        """Remove every stored generation of the object.
+
+        The bucket keeps object versions, so a plain delete only makes the live
+        object noncurrent and the bytes stay readable indefinitely. Naming each
+        generation deletes it. What remains is the bucket's own soft-delete
+        window, which the platform operator controls and which expires by itself.
+        """
+        name = self._name(ref)
+        base = f"{_GCS_API}/storage/v1/b/{self._bucket}/o"
+        generations: list[str] = []
+        page: str | None = None
+        while True:
+            listing = await self._call("GET", base, params={
+                "prefix": ref, "versions": "true",
+                "fields": "items(name,generation),nextPageToken",
+                **({"pageToken": page} if page else {}),
+            })
+            if listing.status_code >= 300:
+                raise StorageError(f"object storage refused the listing ({listing.status_code})")
+            try:
+                body = listing.json()
+                # A prefix also matches longer names; only this object is ours.
+                generations += [str(item["generation"]) for item in body.get("items", [])
+                                if item.get("name") == ref]
+                page = body.get("nextPageToken")
+            except (ValueError, KeyError, TypeError, AttributeError) as exc:
+                raise StorageError("object storage returned an unreadable listing") from exc
+            if not page:
+                break
+        for generation in generations:
+            r = await self._call("DELETE", f"{base}/{name}", params={"generation": generation})
+            if r.status_code not in (204, 404) and r.status_code >= 300:
+                raise StorageError(f"object storage refused the delete ({r.status_code})")
 
 
 class ScanUnavailable(RuntimeError):

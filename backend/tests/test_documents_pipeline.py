@@ -277,7 +277,7 @@ async def test_ownership_and_matter_isolation(session):
                 session, owner_user_id=owner, matter_id=matter, document_id=doc.id)
         with pytest.raises(service.DocumentNotFound):
             await service.tombstone_document(
-                session, st, owner_user_id=owner, matter_id=matter, document_id=doc.id)
+                session, owner_user_id=owner, matter_id=matter, document_id=doc.id)
     with pytest.raises(service.DocumentNotFound):
         await service.list_documents(session, owner_user_id=u2.id, matter_id=m1.id)
     with pytest.raises(service.DocumentNotFound):
@@ -327,7 +327,9 @@ async def test_tombstone_invalidates_and_stale_job_cannot_resurrect(session):
     fact = await service.propose_fact(
         session, owner_user_id=u.id, matter_id=m.id, anchor_id=anchor.id, assertion="a")
     await service.tombstone_document(
-        session, st, owner_user_id=u.id, matter_id=m.id, document_id=doc.id)
+        session, owner_user_id=u.id, matter_id=m.id, document_id=doc.id)
+    await session.commit()
+    assert await service.purge_originals(session, st, document_id=doc.id) == 1
     await session.refresh(fact)
     await session.refresh(anchor)
     ext = (await session.execute(select(ExtractionVersion))).scalar_one()
@@ -438,3 +440,57 @@ async def test_injection_text_is_stored_verbatim_and_inert(session):
     assert (await session.execute(select(DocumentFact))).first() is None
     versions = (await session.execute(select(PrivateDocumentVersion))).scalars().all()
     assert {x.owner_user_id for x in versions} == {u.id}
+
+
+class FlakyStorage(MemoryStorage):
+    """Deletes fail until `healthy` is set (an object-store outage)."""
+
+    healthy = False
+
+    async def delete(self, ref: str) -> None:
+        if not self.healthy:
+            raise RuntimeError("object storage unavailable")
+        await super().delete(ref)
+
+
+async def test_a_rolled_back_delete_keeps_the_original(session):
+    """Bytes cannot be un-deleted, so nothing is removed before the commit."""
+    u, m = await _user_matter(session)
+    st = MemoryStorage()
+    doc, v, _ = await _upload(session, st, u, m, docx_bytes(para("kept")))
+    await session.commit()
+    user_id, matter_id, doc_id, version_id = u.id, m.id, doc.id, v.id
+    await service.tombstone_document(
+        session, owner_user_id=user_id, matter_id=matter_id, document_id=doc_id)
+    await session.rollback()
+    assert len(st.objects) == 1
+    assert await service.purge_originals(session, st, document_id=doc_id) == 0
+    kept = await session.get(PrivateDocumentVersion, version_id, populate_existing=True)
+    assert kept.retention_state == "retained" and kept.storage_ref in st.objects
+
+
+async def test_a_failed_original_delete_is_retried_until_the_bytes_are_gone(session):
+    u, m = await _user_matter(session)
+    st = FlakyStorage()
+    doc, v1, _ = await _upload(session, st, u, m, docx_bytes(para("first")))
+    v2, _ = await service.replace_document(
+        session, st, owner_user_id=u.id, matter_id=m.id, document_id=doc.id,
+        data=docx_bytes(para("second")), declared_mime=DOCX_MIME, settings=S)
+    await service.tombstone_document(
+        session, owner_user_id=u.id, matter_id=m.id, document_id=doc.id)
+    await session.commit()
+    ids = (v1.id, v2.id)
+    # The store is down: nothing is purged, and nothing is forgotten.
+    assert await service.purge_originals(session, st, document_id=doc.id) == 0
+    assert len(st.objects) == 2
+    for vid in ids:
+        version = await session.get(PrivateDocumentVersion, vid, populate_existing=True)
+        assert version.retention_state == "tombstoned" and version.storage_ref
+    # The reconcile sweep finds them without being told which document.
+    st.healthy = True
+    assert await service.purge_originals(session, st) == 2
+    assert st.objects == {}
+    for vid in ids:
+        version = await session.get(PrivateDocumentVersion, vid, populate_existing=True)
+        assert version.storage_ref is None
+    assert await service.purge_originals(session, st) == 0

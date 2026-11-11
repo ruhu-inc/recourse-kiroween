@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import func, select, true
@@ -285,7 +286,7 @@ async def reject_fact(
 
 
 async def _invalidate_dependents(
-    session: AsyncSession, *, inquiry_id: str, key: str | None
+    session: AsyncSession, *, inquiry_id: str, key: str | None, fact_id: str | None = None,
 ) -> None:
     """Invalidate every artefact that depended on the corrected fact VALUE, in
     the SAME transaction as the correction (no commit here). Raises
@@ -301,7 +302,10 @@ async def _invalidate_dependents(
       - pending HumanReview drafts IN THIS MATTER (review -> thread -> matter)
         whose originating request DISCLOSED this key -> invalidated (cannot be
         approved and sent). Other matters' reviews are never touched;
-      - the derived matter summary -> marked stale.
+      - the derived matter summary -> marked stale;
+      - stored legal assessments with a finding that applied the corrected fact
+        (`fact_id`) -> marked stale, so a conclusion drawn from the old value is
+        no longer presented as current.
     """
     try:
         # 1. Open previews containing the key.
@@ -361,6 +365,16 @@ async def _invalidate_dependents(
         ).scalar_one_or_none()
         if summary is not None:
             summary.stale = True
+
+        # 5. Assessments that applied the corrected fact.
+        if fact_id is not None:
+            from app.legal.assessment import DependencyEvent
+            from app.research import dependents
+
+            await dependents.mark_stale(
+                session, matter_id=inquiry_id,
+                events=[DependencyEvent("fact_corrected", fact_id)],
+                reason="fact_corrected", now=datetime.now(UTC))
     except Exception as exc:  # noqa: BLE001 — any failure rolls back the whole correction
         raise InvalidationError(
             f"dependent records could not be invalidated ({exc.__class__.__name__})"
@@ -432,7 +446,8 @@ async def correct_fact(
         raise StaleRevisionError("fact was corrected concurrently") from exc
     # Invalidate dependents in the SAME transaction; rollback everything on error.
     try:
-        await _invalidate_dependents(session, inquiry_id=old.inquiry_id, key=old.key)
+        await _invalidate_dependents(
+            session, inquiry_id=old.inquiry_id, key=old.key, fact_id=old.id)
     except InvalidationError:
         await session.rollback()
         raise

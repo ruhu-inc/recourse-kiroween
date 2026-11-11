@@ -12,12 +12,14 @@ import re
 import unicodedata
 import zipfile
 import zlib
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from xml.etree import ElementTree as ET  # noqa: S405 (DOCTYPE/ENTITY rejected first)
 
 from app.documents.settings import DocumentSettings
 
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+MC = "{http://schemas.openxmlformats.org/markup-compatibility/2006}"
 PARSER_VERSION = "stdlib-docx-1"
 
 
@@ -135,6 +137,36 @@ def _para_text(p: ET.Element) -> str:
     return "".join(out)
 
 
+def _unwrapped(parent: ET.Element, wanted: frozenset[str]) -> Iterator[ET.Element]:
+    """Children of `parent` with a wanted tag, in document order, looking through
+    the wrappers Word places around them: content controls (`w:sdt`, used by most
+    template-generated contracts), custom XML and alternate content. Nested
+    tables are not entered, so their rows are not mistaken for the outer table's.
+    """
+    for child in parent:
+        if child.tag in wanted:
+            yield child
+        elif child.tag == W + "sdt":
+            content = child.find(W + "sdtContent")
+            if content is not None:
+                yield from _unwrapped(content, wanted)
+        elif child.tag in (W + "customXml", W + "sdtContent"):
+            yield from _unwrapped(child, wanted)
+        elif child.tag == MC + "AlternateContent":
+            # Choice and Fallback are two renderings of the same content: read
+            # the preferred one, or the fallback when the choice holds no text.
+            for branch in (child.find(MC + "Choice"), child.find(MC + "Fallback")):
+                if branch is not None and any(
+                        (t.text or "").strip() for t in branch.iter(W + "t")):
+                    yield from _unwrapped(branch, wanted)
+                    break
+
+
+_BLOCKS = frozenset({W + "p", W + "tbl"})
+_ROWS = frozenset({W + "tr"})
+_CELLS = frozenset({W + "tc"})
+
+
 def _inside_deletion(root: ET.Element) -> set[int]:
     """ids of w:t elements that live under w:del / w:moveFrom (none exist as w:t, but be safe)."""
     skip: set[int] = set()
@@ -192,19 +224,36 @@ def extract_docx(data: bytes, s: DocumentSettings) -> DocxExtraction:
         if text.strip():
             blocks.append(Block(kind, ref, text))
 
-    for child in body:
+    read: set[int] = set()  # w:t elements whose text reached a block
+
+    def mark(p: ET.Element) -> ET.Element:
+        read.update(id(t) for t in p.iter(W + "t"))
+        return p
+
+    for child in _unwrapped(body, _BLOCKS):
         if child.tag == W + "p":
             p_idx += 1
             ref_of[id(child)] = f"p{p_idx}"
-            add("paragraph", f"p{p_idx}", _para_text_skipping(child, deleted))
-        elif child.tag == W + "tbl":
+            add("paragraph", f"p{p_idx}", _para_text_skipping(mark(child), deleted))
+        else:
             t_idx += 1
-            for r, row in enumerate(child.iter(W + "tr"), start=1):
-                for c, cell in enumerate(row.findall(W + "tc"), start=1):
+            for r, row in enumerate(_unwrapped(child, _ROWS), start=1):
+                for c, cell in enumerate(_unwrapped(row, _CELLS), start=1):
                     ref_of[id(cell)] = f"t{t_idx}r{r}c{c}"
-                    text = "\n".join(_para_text_skipping(p, deleted)
+                    # A nested table's text belongs to the cell that holds it.
+                    text = "\n".join(_para_text_skipping(mark(p), deleted)
                                      for p in cell.iter(W + "p"))
                     add("table_cell", f"t{t_idx}r{r}c{c}", text)
+    # The rendering of an alternate-content block that was not read repeats the
+    # one that was; it is accounted for, not missing.
+    for alternate in body.iter(MC + "AlternateContent"):
+        branches = [b for b in alternate if b.tag in (MC + "Choice", MC + "Fallback")]
+        if any(id(t) in read for b in branches for t in b.iter(W + "t")):
+            read.update(id(t) for b in branches for t in b.iter(W + "t"))
+    # Whatever structure holds it, body text that reached no block means this
+    # extraction is not the whole document and must not be reported as such.
+    unread = any((t.text or "").strip() and id(t) not in read and id(t) not in deleted
+                 for t in body.iter(W + "t"))
 
     pieces: list[str] = []
     offset = 0
@@ -218,6 +267,9 @@ def extract_docx(data: bytes, s: DocumentSettings) -> DocxExtraction:
 
     warnings = ["page_numbers_unavailable_for_docx"]
     partial = False
+    if unread:
+        warnings.append("body_content_not_extracted")
+        partial = True
     if secondary_text:
         warnings.append("headers_footers_footnotes_endnotes_not_extracted")
         partial = True

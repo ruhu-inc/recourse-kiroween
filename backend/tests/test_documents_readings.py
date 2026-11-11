@@ -318,7 +318,7 @@ async def test_tombstone_invalidates_readings(session):
     doc, v = await _doc(session, u, m, docx_bytes(para("x")), st)
     r = await _confirmed(session, u, m, doc)
     await service.tombstone_document(
-        session, st, owner_user_id=u.id, matter_id=m.id, document_id=doc.id)
+        session, owner_user_id=u.id, matter_id=m.id, document_id=doc.id)
     await session.refresh(r)
     assert r.state == "invalidated"
     with pytest.raises(service.DocumentNotFound):

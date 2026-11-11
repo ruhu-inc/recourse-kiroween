@@ -86,6 +86,20 @@ key ring in `europe-west1` is approved. Retention for deleted matters follows th
 approved retention policy. Do not add a lifecycle rule that deletes originals
 before that policy is written.
 
+Deleting a document in the application removes every stored generation of each
+of its originals by number, after the deletion has committed. A plain delete
+would only make the object noncurrent, because the bucket keeps versions. A
+delete that fails keeps its storage reference and is retried by the worker's
+reconcile sweep, which reports the count as `purged_originals`. Two things stay
+outside the application:
+
+- The 7-day soft-delete window still applies: a deleted original can be restored
+  by a project administrator for that long, then it is gone.
+- Documents deleted before this behaviour was deployed may have left noncurrent
+  versions in the bucket. Their references were already cleared from the
+  database, so the sweep will not find them. List them with
+  `gcloud storage ls --all-versions gs://$BUCKET` and remove them once.
+
 Grant object access only to the two runtime identities, on this bucket only:
 
 ```sh

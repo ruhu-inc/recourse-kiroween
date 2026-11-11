@@ -118,3 +118,46 @@ async def test_unreachable_scanner_raises_and_unconfigured_scanner_is_none():
         await ClamdScanner("127.0.0.1", 1, timeout=2).scan(b"x")
     assert build_scanner(DocumentSettings()) is None
     assert isinstance(build_scanner(DocumentSettings(scanner_backend="clamd")), ClamdScanner)
+
+
+async def test_gcs_delete_removes_every_generation_of_exactly_this_object():
+    """The bucket keeps versions: a plain delete leaves the bytes behind as a
+    noncurrent version. Each generation is deleted by number."""
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        if request.method == "GET":
+            assert request.url.params["versions"] == "true"
+            assert request.url.params["prefix"] == "m/v1"
+            if "pageToken" not in request.url.params:
+                return httpx.Response(200, json={"nextPageToken": "next", "items": [
+                    {"name": "m/v1", "generation": "111"},
+                    {"name": "m/v10", "generation": "999"},  # a neighbour, not ours
+                ]})
+            assert request.url.params["pageToken"] == "next"
+            return httpx.Response(200, json={"items": [{"name": "m/v1", "generation": "222"}]})
+        return httpx.Response(204)
+
+    await _gcs(handler).delete("m/v1")
+    deletes = [r for r in calls if r.method == "DELETE"]
+    assert [r.url.params["generation"] for r in deletes] == ["111", "222"]
+    assert all(r.url.raw_path.split(b"?")[0].endswith(b"/o/m%2Fv1") for r in deletes)
+
+
+async def test_gcs_delete_of_an_absent_object_is_done_and_failures_are_reported():
+    await _gcs(lambda r: httpx.Response(200, json={})).delete("m/gone")  # nothing stored
+
+    with pytest.raises(StorageError, match="listing"):
+        await _gcs(lambda r: httpx.Response(403, text="secret")).delete("m/v1")
+
+    def refuses_delete(request):
+        if request.method == "GET":
+            return httpx.Response(200, json={"items": [{"name": "m/v1", "generation": "1"}]})
+        return httpx.Response(500, text="secret")
+
+    with pytest.raises(StorageError, match="delete") as caught:
+        await _gcs(refuses_delete).delete("m/v1")
+    assert "secret" not in str(caught.value)
+    with pytest.raises(StorageError):
+        await _gcs(lambda r: httpx.Response(200, json={})).delete("../x")

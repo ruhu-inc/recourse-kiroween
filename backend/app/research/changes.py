@@ -28,11 +28,9 @@ from app.models.research import (
     ChangeFeedCursor,
     EvidenceSnapshot,
     LegalAssessmentRevision,
-    ResearchPlan,
 )
-from app.research import ledger
+from app.research import dependents, ledger
 from app.research.assessing import load_assessment
-from app.services import inquiry_service
 
 _ID_KEYS = ("anchor_id", "source_id", "version_id", "expression_id", "newer_version_id",
             "new_version_id", "previous_version_id")
@@ -109,25 +107,7 @@ async def _propagate(
         staleness = propagate_staleness(assessment, events)
         if not staleness.any_stale:
             continue
-        row.state = "stale"
-        row.stale_report = {
-            "marked_at": now.isoformat(),
-            "stale_finding_ids": sorted(staleness.stale_findings),
-            "stale_issue_ids": list(staleness.stale_issue_ids),
-            "summary_stale": staleness.summary_stale,
-            "review_invalidated": staleness.review_invalidated,
-            "required_actions": list(staleness.required_actions),
-            "overall_action": staleness.overall_action,
-        }
-        plan = await session.get(ResearchPlan, row.plan_id, populate_existing=True)
-        if plan is not None and plan.state == "completed":
-            plan.state = "stale"
-            plan.outcome_reason = "source_changed"
-            await inquiry_service.add_turn(
-                session, inquiry_id=plan.matter_id, owner_user_id=plan.owner_user_id,
-                role="event", kind="assessment_stale", text="",
-                data={"plan_id": plan.id, "assessment_id": row.id,
-                      "action": staleness.overall_action}, commit=False)
+        await dependents.mark_row(session, row, staleness, now=now, reason="source_changed")
         report.assessments_marked += 1
         if row.plan_id not in report.plan_ids:
             report.plan_ids.append(row.plan_id)

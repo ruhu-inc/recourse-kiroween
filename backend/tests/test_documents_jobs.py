@@ -181,7 +181,7 @@ async def test_blocked_ocr_waits_on_extract_stage(session, providers):
 async def test_tombstone_during_pending_job_ends_quietly(session, providers):
     u, m, doc, v = await _upload(session, providers)
     await service.tombstone_document(
-        session, providers["storage"], owner_user_id=u.id, matter_id=m.id, document_id=doc.id)
+        session, owner_user_id=u.id, matter_id=m.id, document_id=doc.id)
     await session.commit()
     out = await _run(session)
     assert out["outcome"] == "stale"

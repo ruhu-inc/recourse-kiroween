@@ -103,3 +103,72 @@ def test_footnotes_make_extraction_partial():
     ex = extract_docx(docx_bytes(para("x"), extra={"word/footnotes.xml": fn}), S)
     assert ex.partial
     assert "headers_footers_footnotes_endnotes_not_extracted" in ex.warnings
+
+
+def _sdt(inner: str) -> str:
+    return ('<w:sdt><w:sdtPr><w:alias w:val="Clause"/></w:sdtPr>'
+            f"<w:sdtContent>{inner}</w:sdtContent></w:sdt>")
+
+
+def _cell(inner: str) -> str:
+    return f"<w:tc>{inner}</w:tc>"
+
+
+def test_clauses_inside_content_controls_are_extracted():
+    """Template-generated contracts keep their clauses in content controls. They
+    were skipped while the extraction still reported the whole document."""
+    body = (para("Preamble") + _sdt(para("Clause 1: term") + _sdt(para("Clause 2: fees")))
+            + "<w:customXml>" + para("Clause 3: notice") + "</w:customXml>" + para("Signature"))
+    ex = extract_docx(docx_bytes(body), S)
+    assert [(b.ref, b.text) for b in ex.blocks] == [
+        ("p1", "Preamble"), ("p2", "Clause 1: term"), ("p3", "Clause 2: fees"),
+        ("p4", "Clause 3: notice"), ("p5", "Signature")]
+    assert not ex.partial and "body_content_not_extracted" not in ex.warnings
+    raw = ex.text.encode("utf-8")
+    assert all(raw[b.byte_start:b.byte_end].decode("utf-8") == b.text for b in ex.blocks)
+
+
+def test_content_controls_around_tables_rows_and_cells_are_looked_through():
+    row = "<w:tr>" + _cell(para("A1")) + _sdt(_cell(para("B1"))) + "</w:tr>"
+    table = "<w:tbl>" + row + _sdt("<w:tr>" + _cell(para("A2")) + "</w:tr>") + "</w:tbl>"
+    ex = extract_docx(docx_bytes(_sdt(table)), S)
+    assert [(b.ref, b.text) for b in ex.blocks] == [
+        ("t1r1c1", "A1"), ("t1r1c2", "B1"), ("t1r2c1", "A2")]
+    assert not ex.partial
+
+
+def test_a_nested_table_is_read_once_inside_its_cell():
+    inner = "<w:tbl><w:tr>" + _cell(para("inner")) + "</w:tr></w:tbl>"
+    outer = ("<w:tbl><w:tr>" + _cell(para("outer") + inner) + _cell(para("beside"))
+             + "</w:tr><w:tr>" + _cell(para("below")) + "</w:tr></w:tbl>")
+    ex = extract_docx(docx_bytes(outer), S)
+    assert [(b.ref, b.text) for b in ex.blocks] == [
+        ("t1r1c1", "outer\ninner"), ("t1r1c2", "beside"), ("t1r2c1", "below")]
+    assert ex.text.count("inner") == 1 and not ex.partial
+
+
+def test_alternate_content_is_read_once():
+    mc = "http://schemas.openxmlformats.org/markup-compatibility/2006"
+    body = (f'<mc:AlternateContent xmlns:mc="{mc}"><mc:Choice Requires="w14">'
+            + para("Clause text") + "</mc:Choice><mc:Fallback>" + para("Clause text")
+            + "</mc:Fallback></mc:AlternateContent>")
+    ex = extract_docx(docx_bytes(body), S)
+    assert [b.text for b in ex.blocks] == ["Clause text"] and not ex.partial
+    # When the preferred rendering holds no text, the fallback is the content.
+    only_fallback = (f'<mc:AlternateContent xmlns:mc="{mc}"><mc:Choice Requires="wps">'
+                     "<w:p/></mc:Choice><mc:Fallback>" + para("Fallback text")
+                     + "</mc:Fallback></mc:AlternateContent>")
+    ex = extract_docx(docx_bytes(only_fallback), S)
+    assert [b.text for b in ex.blocks] == ["Fallback text"] and not ex.partial
+
+
+@pytest.mark.parametrize("unread", [
+    "<w:futureBlock>" + para("text in a structure this reader does not know") + "</w:futureBlock>",
+    "<w:ins><w:r><w:t>a run inserted outside any paragraph</w:t></w:r></w:ins>",
+])
+def test_body_text_that_is_not_read_makes_the_extraction_partial(unread):
+    """Unknown structures are not guessed at, but they are never silently
+    reported as a complete reading either."""
+    ex = extract_docx(docx_bytes(para("Clause 1") + unread), S)
+    assert [b.text for b in ex.blocks] == ["Clause 1"]
+    assert ex.partial and "body_content_not_extracted" in ex.warnings
