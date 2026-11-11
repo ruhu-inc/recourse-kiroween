@@ -1,0 +1,3 @@
+# Playwright output (screenshots under e2e/__screenshots__ are kept)
+test-results/
+playwright-report/

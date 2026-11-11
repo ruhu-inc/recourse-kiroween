@@ -6,6 +6,8 @@
 // never reach this screen because the server only ever puts confirmed facts in
 // the package.
 import type { MandatePreview } from "../lib/api";
+import { factLabel } from "../lib/factLabels";
+import { Avatar } from "./Avatar";
 
 export function DisclosurePreview({
   preview,
@@ -48,16 +50,20 @@ export function DisclosurePreview({
         <div className="disclosure-label">Recipients</div>
         {preview.recipients.map((r) => (
           <div key={r.agent_id} className="disclosure-recipient">
+            <Avatar kind="agent" name={r.display_name} seed={r.agent_id} size="md" />
+            <div className="disclosure-recipient-text">
             <div className="disclosure-recipient-name">
               {r.display_name}{" "}
               <span className={r.verified ? "badge verified" : "badge"}>
                 {r.verified ? "verified" : "unverified"}
               </span>
             </div>
+            {r.handle && <div className="disclosure-recipient-handle">@{r.handle}</div>}
             <div className="muted">AI agent for {r.owner_display_name}</div>
             <div className="muted">
               {r.jurisdictions.join(", ") || "no listed jurisdiction"} ·{" "}
               {r.practice_areas.join(", ") || "no listed practice area"}
+            </div>
             </div>
           </div>
         ))}
@@ -121,7 +127,7 @@ export function DisclosurePreview({
                 checked={sharedKeys.has(f.key)}
                 onChange={() => onToggleFact(f.key)}
               />
-              <span className="fact-key">{f.key}</span>
+              <span className="fact-key">{factLabel(f.key)}</span>
               <span className="fact-value">{f.value}</span>
             </label>
           ))

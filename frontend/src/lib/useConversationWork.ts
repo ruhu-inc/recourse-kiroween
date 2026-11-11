@@ -47,9 +47,11 @@ export function useConversationWork(
 
   function refresh() { setRevision((r) => r + 1); }
 
-  async function submit(message: string) {
-    if (!matterId) throw new Error("Open a matter before sending a message.");
-    const id = matterId;
+  // `forMatter` lets the first message go to a matter created a moment ago,
+  // before this hook has been re-rendered with it.
+  async function submit(message: string, forMatter: string | null = matterId) {
+    if (!forMatter) throw new Error("Open a matter before sending a message.");
+    const id = forMatter;
     if (!retry.current || retry.current.matterId !== id || retry.current.message !== message) {
       retry.current = { matterId: id, message, id: crypto.randomUUID() };
     }

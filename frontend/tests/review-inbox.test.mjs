@@ -73,7 +73,7 @@ test("a private prepare-only draft is shown to the professional with no send or 
     const json = JSON.stringify(view.toJSON());
     assert.match(json, /Private drafts/);
     assert.match(json, /Private prepared text\./);
-    assert.match(json, /never sent to the client/);
+    assert.match(json, /never sent to the person who asked/);
     // Only the one pending review has actions; the private draft adds none.
     assert.equal(view.root.findAllByType("button").filter((b) =>
       b.children.join("") === "Approve & send").length, 1);

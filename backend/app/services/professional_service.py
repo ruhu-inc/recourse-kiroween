@@ -162,6 +162,10 @@ async def create_profile(
         practice_areas=",".join(practice_areas), languages=",".join(languages),
     )
     session.add(profile)
+    await session.flush()
+    # A suggested handle the owner can change freely until publishing (docs/14).
+    from app.services import handle_service
+    await handle_service.reserve_suggested(session, profile, user_id=owner_user_id)
     await session.commit()
     return profile
 
@@ -578,6 +582,12 @@ async def publish_configuration(
             )
         )
     ).scalars().all()
+    # Publishing needs a handle; a pending one becomes active with it (docs/14).
+    from app.services import handle_service
+    try:
+        await handle_service.activate_for_publish(session, profile)
+    except handle_service.HandleRequired as exc:
+        raise PublicationError("choose a handle for this agent before publishing") from exc
     for prev in current:
         prev.status = REVOKED
     config.status = PUBLISHED

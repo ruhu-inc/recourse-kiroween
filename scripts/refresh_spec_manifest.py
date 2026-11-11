@@ -12,6 +12,7 @@ DOCUMENTS = (
     "08-agent-protocol-and-runtime-contracts", "09-professional-autonomy-and-agent-builder",
     "10-legal-research-advice-and-documents", "11-build-readiness-and-enforcement",
     "12-industry-lessons-and-model-improvement",
+    "13-legal-agents-and-professional-coordination",
 )
 STEERING = ("opensrc-references", "package-integrity", "product", "stack", "trust-and-implementation")
 READING_SOURCES = (

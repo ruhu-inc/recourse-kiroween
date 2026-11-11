@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { MessageContent } from "./MessageContent";
+import { Avatar } from "./Avatar";
+import { Skeleton } from "./Skeleton";
 import {
   api, ApiError, REPLY_SCOPES, SUBSTANTIVE_UNAVAILABLE,
   type HumanConversation as Conversation, type HumanControlRequest,
@@ -101,7 +103,9 @@ export function HumanConversation({ reviewId, threadId, onChanged }: {
     }
   }
 
-  if (!conversation) return <p role="status">{error ?? "Loading conversation…"}</p>;
+  if (!conversation) return error
+    ? <p className="error" role="alert">{error}</p>
+    : <section className="console-step"><Skeleton label="Loading conversation" variant="messages" count={3} /></section>;
   const locked = busy || pending !== null;
   const controlling = conversation.mode === "human" && conversation.controlled_by_you;
   return <section className="console-step" aria-label="Professional conversation">
@@ -111,14 +115,21 @@ export function HumanConversation({ reviewId, threadId, onChanged }: {
       : "Agent operation"}</p>
     {error && <p className="error" role="alert">{error}</p>}
     {!conversation.can_reply && <p className="muted">
-      Client access is paused, stopped or needs renewed permission. Messages and replies are held.
+      The person's permission is paused, stopped or needs renewing. Messages and replies are held.
     </p>}
     {conversation.before_message_id && <button className="link-btn" disabled={locked}
       onClick={olderMessages}>Earlier messages</button>}
     <div aria-label="Conversation messages">
       {conversation.messages.map((m) => <div className="review-card" key={m.id}>
-        <strong>{m.role === "client" ? "Client" : m.provenance === "human_authored"
-          ? m.author_display_name ?? "Professional" : "AI assistant"}</strong>
+        <div className="review-card-head">
+          {m.role === "client"
+            ? <Avatar kind="person" name="Enquirer" seed={`client:${conversation.thread_id}`} size="sm" />
+            : m.provenance === "human_authored"
+              ? <Avatar kind="person" name={m.author_display_name ?? "Professional"} size="sm" />
+              : <Avatar kind="agent" name="AI assistant" seed={`agent:${conversation.thread_id}`} size="sm" />}
+          <strong>{m.role === "client" ? "Enquirer" : m.provenance === "human_authored"
+            ? m.author_display_name ?? "Professional" : "AI assistant"}</strong>
+        </div>
         <div className="review-draft">
           {m.role === "client" || m.provenance === "human_authored"
             ? <div className="plain-message">{m.text}</div>
@@ -149,7 +160,7 @@ export function HumanConversation({ reviewId, threadId, onChanged }: {
         onChange={(e) => { setSummary(e.target.value); setApproved(false); }} />
       <label><input type="checkbox" checked={approved} disabled={locked}
         onChange={(e) => setApproved(e.target.checked)} /> I approve this summary of the human exchange.</label>
-      <p className="muted small">Returning control does not resend held responses or widen client permissions.</p>
+      <p className="muted small">Returning control does not resend held responses or widen the person's permissions.</p>
       <button className="secondary"
         disabled={locked || !conversation.can_reply || !summary.trim() || !approved}
         onClick={() => act("resume")}>Return to assistant</button>

@@ -8,8 +8,9 @@
 // room for it beside the conversation, so it is a sheet the user opens from the
 // header (`open` / `onClose`): confirming and correcting facts must be possible
 // on a phone, since only confirmed facts can ever be shared.
-import { useState } from "react";
+import React, { useEffect, useRef, useState, type ReactNode } from "react";
 import type { FactView } from "../lib/api";
+import { factLabel } from "../lib/factLabels";
 
 export function FactsPanel({
   confirmed,
@@ -21,6 +22,7 @@ export function FactsPanel({
   open = false,
   onClose,
   error = null,
+  children,
 }: {
   confirmed: FactView[];
   candidates: FactView[];
@@ -32,10 +34,34 @@ export function FactsPanel({
   onClose?: () => void;
   // Shown inside the sheet, which covers the page's own error line.
   error?: string | null;
+  // Further sections of the matter panel, such as its documents.
+  children?: ReactNode;
 }) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const panel = useRef<HTMLElement | null>(null);
+
+  // As a sheet (phones), the panel is a modal dialog: focus moves in, Tab
+  // stays inside, and closing returns focus to whatever opened it.
+  useEffect(() => {
+    if (!open || typeof document === "undefined") return;
+    const opener = document.activeElement as HTMLElement | null;
+    panel.current?.querySelector<HTMLElement>(".facts-close")?.focus();
+    return () => opener?.focus?.();
+  }, [open]);
+
+  function keepFocusInside(e: React.KeyboardEvent) {
+    if (!open || e.key !== "Tab" || !panel.current) return;
+    const focusable = Array.from(panel.current.querySelectorAll<HTMLElement>(
+      "button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex]:not([tabindex='-1'])",
+    )).filter((el) => el.offsetParent !== null);
+    if (focusable.length === 0) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  }
 
   async function run(id: string, action: () => Promise<void>) {
     setBusyId(id);
@@ -52,8 +78,13 @@ export function FactsPanel({
     <aside
       id="matter-facts"
       className={open ? "facts-panel open" : "facts-panel"}
+      ref={panel}
       aria-label="Matter facts"
-      onKeyDown={(e) => e.key === "Escape" && onClose?.()}
+      {...(open ? { role: "dialog", "aria-modal": true } : {})}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") onClose?.();
+        else keepFocusInside(e);
+      }}
     >
       <div className="panel-title">
         Matter facts
@@ -65,17 +96,59 @@ export function FactsPanel({
       </div>
       {notice && <p className="fact-notice">{notice}</p>}
       {error && <p className="error facts-error" role="alert">{error}</p>}
+      {/* Facts that need a decision come first. */}
+      {candidates.length > 0 && (
+        <>
+          <div className="panel-subtitle">Awaiting your confirmation</div>
+          <p className="muted">
+            Proposed from what you wrote. Not used or shared until you confirm.
+          </p>
+          {candidates.map((f) => (
+            <div key={f.id} className="fact candidate">
+              <span className="fact-key">
+                {factLabel(f.key)}
+                {!f.controlled_key && (
+                  <span className="badge" title="Not a standard field name">
+                    custom
+                  </span>
+                )}
+              </span>
+              <span className="fact-value">{f.value}</span>
+              {f.source_quote && (
+                <span className="fact-quote">&ldquo;{f.source_quote}&rdquo;</span>
+              )}
+              <div className="fact-actions">
+                <button
+                  className="primary"
+                  disabled={busyId === f.id}
+                  onClick={() => run(f.id, () => onConfirm(f))}
+                >
+                  Confirm
+                </button>
+                <button
+                  className="secondary"
+                  disabled={busyId === f.id}
+                  onClick={() => run(f.id, () => onReject(f))}
+                >
+                  Reject
+                </button>
+              </div>
+            </div>
+          ))}
+        </>
+      )}
+      <div className="panel-subtitle">Confirmed</div>
       {confirmed.length === 0 && <p className="muted">No confirmed facts yet.</p>}
       {confirmed.map((f) => (
         <div key={f.id} className="fact">
-          <span className="fact-key">{f.key}</span>
+          <span className="fact-key">{factLabel(f.key)}</span>
           {editingId === f.id ? (
             <>
               <input
                 className="disclosure-input"
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
-                aria-label={`New value for ${f.key}`}
+                aria-label={`New value for ${factLabel(f.key)}`}
               />
               <div className="fact-actions">
                 <button
@@ -113,46 +186,7 @@ export function FactsPanel({
           )}
         </div>
       ))}
-      {candidates.length > 0 && (
-        <>
-          <div className="panel-subtitle">Awaiting your confirmation</div>
-          <p className="muted">
-            Proposed from what you wrote. Not used or shared until you confirm.
-          </p>
-          {candidates.map((f) => (
-            <div key={f.id} className="fact candidate">
-              <span className="fact-key">
-                {f.key}
-                {!f.controlled_key && (
-                  <span className="badge" title="Not a standard field name">
-                    custom
-                  </span>
-                )}
-              </span>
-              <span className="fact-value">{f.value}</span>
-              {f.source_quote && (
-                <span className="fact-quote">&ldquo;{f.source_quote}&rdquo;</span>
-              )}
-              <div className="fact-actions">
-                <button
-                  className="primary"
-                  disabled={busyId === f.id}
-                  onClick={() => run(f.id, () => onConfirm(f))}
-                >
-                  Confirm
-                </button>
-                <button
-                  className="secondary"
-                  disabled={busyId === f.id}
-                  onClick={() => run(f.id, () => onReject(f))}
-                >
-                  Reject
-                </button>
-              </div>
-            </div>
-          ))}
-        </>
-      )}
+      {children}
     </aside>
   );
 }

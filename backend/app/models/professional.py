@@ -5,7 +5,19 @@ Configuration is versioned and immutable once published: edits create a new
 version. Publication requires an authorised professional and valid verification.
 A delegation policy defines action modes per capability.
 """
-from sqlalchemy import ForeignKey, Integer, String, Text, UniqueConstraint
+from datetime import datetime
+
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, IdMixin, RevisionMixin, TimestampMixin
@@ -32,6 +44,50 @@ class LawyerProfile(Base, IdMixin, TimestampMixin, RevisionMixin):
     languages: Mapped[str] = mapped_column(Text, default="en", nullable=False)
     # draft | published | suspended
     publication_state: Mapped[str] = mapped_column(String(32), default="draft", nullable=False)
+    # When the agent's public handle last changed; renames are at most once
+    # every 30 days (docs/14 section 6). Null until the first rename.
+    handle_renamed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True)
+
+
+HANDLE_STATES = ("pending", "active", "previous", "released", "reserved")
+# States whose skeleton nobody else may take.
+HANDLE_HOLDING_STATES = ("pending", "active", "previous", "reserved")
+
+
+class AgentHandle(Base, TimestampMixin, RevisionMixin):
+    """A professional agent's handle and its history (docs/14).
+
+    A row is never re-pointed to a different profile, except a `released` row,
+    which is the only kind that can be claimed again. `previous` rows keep
+    resolving to the agent forever, so a handle that has represented a
+    published agent never names anyone else.
+    """
+
+    __tablename__ = "agent_handles"
+    __table_args__ = (
+        CheckConstraint(
+            "handle ~ '^[a-z](?:[a-z0-9]|-(?=[a-z0-9])){2,29}$'", name="ck_agent_handles_format"),
+        CheckConstraint(
+            "state IN ('pending', 'active', 'previous', 'released', 'reserved')",
+            name="ck_agent_handles_state"),
+        CheckConstraint("state = 'reserved' OR profile_id IS NOT NULL",
+                        name="ck_agent_handles_owner"),
+        Index("uq_agent_handles_skeleton", "skeleton", unique=True,
+              postgresql_where=text("state IN ('pending', 'active', 'previous', 'reserved')")),
+        Index("uq_agent_handles_active_profile", "profile_id", unique=True,
+              postgresql_where=text("state = 'active'")),
+        Index("uq_agent_handles_pending_profile", "profile_id", unique=True,
+              postgresql_where=text("state = 'pending'")),
+    )
+
+    handle: Mapped[str] = mapped_column(String(30), primary_key=True)
+    skeleton: Mapped[str] = mapped_column(String(30), nullable=False)
+    profile_id: Mapped[str | None] = mapped_column(
+        ForeignKey("lawyer_profiles.id"), index=True, nullable=True)
+    owner_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    state: Mapped[str] = mapped_column(String(16), nullable=False)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class Verification(Base, IdMixin, TimestampMixin):

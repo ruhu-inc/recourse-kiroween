@@ -1,0 +1,334 @@
+// Design preview fixtures. Replaces the API client's methods with in-memory
+// data so the real components can be rendered and reviewed without a backend
+// or a Clerk session. Imported only by src/preview/main.tsx (preview.html),
+// which is a dev-only entry and is never part of the production build.
+import type {
+  BuilderView, DocumentFact, MatterDocument, ConversationRequest, FactView, HumanConversation, InquirySummary, MandatePreview,
+  TimelineTurn,
+} from "../lib/api";
+import { api } from "../lib/api";
+
+const delay = <T,>(value: T, ms = 120) =>
+  new Promise<T>((resolve) => setTimeout(() => resolve(structuredClone(value)), ms));
+
+function fact(id: string, key: string, value: string, confirmed: boolean, quote: string | null = null): FactView {
+  return {
+    id, key, value, origin: confirmed ? "user_assertion" : "extracted",
+    confirmation_state: confirmed ? "confirmed" : "candidate", version: 1,
+    source_turn_id: quote ? "t1" : null, source_quote: quote, controlled_key: key !== "deposit_scheme_name",
+  };
+}
+
+const summaries: Record<string, InquirySummary> = {
+  "m-1": {
+    inquiry: {
+      id: "m-1", jurisdiction: "England & Wales", topic: "Tenancy deposit not returned",
+      conversation_language: "en", desired_outcome: "Recover the deposit", status: "open", revision: 4,
+    },
+    confirmed_facts: [
+      fact("f1", "jurisdiction", "England & Wales", true),
+      fact("f2", "tenancy_type", "Assured shorthold tenancy", true),
+      fact("f3", "deposit_amount", "£1,450", true),
+      fact("f4", "tenancy_end_date", "31 August 2026", true),
+    ],
+    open_questions: [
+      fact("c1", "landlord_type", "Letting agency (Marlowe Lettings)", false,
+        "the agency, Marlowe Lettings, has stopped replying to my emails"),
+      fact("c2", "deposit_scheme_name", "Not protected — unknown", false,
+        "I never got any certificate about where the deposit was held"),
+    ],
+  },
+  "m-2": {
+    inquiry: {
+      id: "m-2", jurisdiction: null, topic: "Faulty laptop refund",
+      conversation_language: "en", desired_outcome: null, status: "open", revision: 1,
+    },
+    confirmed_facts: [],
+    open_questions: [
+      fact("j1", "jurisdiction", "Scotland", false, "I bought it from a shop in Glasgow"),
+    ],
+  },
+};
+summaries["m-new"] = {
+  inquiry: { ...summaries["m-2"].inquiry, id: "m-new", topic: null },
+  confirmed_facts: [], open_questions: [],
+};
+
+const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
+
+const turns: Record<string, TimelineTurn[]> = {
+  "m-1": [
+    { id: "t1", seq: 1, role: "user", kind: null, data: {}, created_at: minutesAgo(26 * 60), text:
+      "I moved out of my flat in London at the end of August. The agency, Marlowe Lettings, has stopped replying to my emails and still has my £1,450 deposit. I never got any certificate about where the deposit was held." },
+    { id: "t2", seq: 2, role: "agent", kind: null, data: {}, created_at: minutesAgo(26 * 60 - 1), text:
+      "Thanks — here is what I understand so far and what usually matters next.\n\n" +
+      "**What stands out**\n\n" +
+      "- In England, a deposit for an assured shorthold tenancy generally has to be protected in a government-approved scheme within **30 days**, and you should have received the *prescribed information*.\n" +
+      "- If that did not happen, a tenant may be able to claim compensation of between one and three times the deposit.\n\n" +
+      "**To prepare**\n\n" +
+      "1. Check the three schemes' lookup tools for your deposit.\n" +
+      "2. Keep your tenancy agreement and check-out inventory together.\n" +
+      "3. Note every date you contacted the agency.\n\n" +
+      "Source: [GOV.UK — Tenancy deposit protection](https://www.gov.uk/tenancy-deposit-protection). This is preparation help, not legal advice." },
+    { id: "t3", seq: 3, role: "event", kind: "mandate_granted", text: "", created_at: minutesAgo(48), data: {
+      question: "Do you handle tenancy deposit claims, and what does a consultation involve?",
+      shareable_fact_keys: ["jurisdiction", "tenancy_type", "deposit_amount"],
+    } },
+    { id: "t4", seq: 4, role: "event", kind: "request_sent", text: "", created_at: minutesAgo(47), data: { recipient_display_name: "Hale & Okafor Housing Desk", recipient_agent_id: "r1" } },
+    { id: "t5", seq: 5, role: "event", kind: "reply", text: "", created_at: minutesAgo(45), data: {
+      recipient_display_name: "Hale & Okafor Housing Desk", recipient_agent_id: "r1", recipient_handle: "hale-okafor-housing", responding_owner_display_name: "Hale & Okafor LLP",
+      recipient_agent_type: "firm", provenance: "automated_under_policy", reply_scope: "service_information",
+      reply_text: "Yes — we regularly act on unprotected-deposit claims in England.\n\nA first consultation is **30 minutes, free of charge**, by phone or video. Please have your tenancy agreement and any messages with the agency ready.",
+    } },
+    { id: "t6", seq: 6, role: "event", kind: "waiting", text: "", created_at: minutesAgo(44), data: {
+      recipient_display_name: "Northgate Tenant Law", recipient_agent_id: "r2",
+      responding_owner_display_name: "Priya Raman", outcome: "review",
+    } },
+    { id: "t7", seq: 7, role: "event", kind: "reply", text: "", created_at: minutesAgo(12), data: {
+      recipient_display_name: "Northgate Tenant Law", recipient_agent_id: "r2", responding_owner_display_name: "Northgate Tenant Law",
+      recipient_agent_type: "firm", provenance: "human_authored", human_author_display_name: "Priya Raman",
+      reply_scope: "scheduling",
+      reply_text: "Hello — I can offer a call on Thursday at 10:00 or 14:30. Please bring the tenancy agreement and your check-out report.",
+    } },
+  ],
+  "m-2": [
+    { id: "u1", seq: 1, role: "user", kind: null, data: {}, text:
+      "My laptop stopped charging after five weeks. I bought it from a shop in Glasgow and they say I have to deal with the manufacturer." },
+  ],
+  "m-new": [],
+};
+
+const preview: MandatePreview = {
+  preview_hash: "pv_7f3a", grantee_agent_id: "agent-me", matter_id: "m-1",
+  goal: "Ask whether they handle this and what a consultation involves",
+  question: "Do you handle tenancy deposit claims, and what does a consultation involve?",
+  message_types: ["service_query"],
+  recipients: [
+    { agent_id: "r1", display_name: "Hale & Okafor Housing Desk", agent_type: "firm", owner_display_name: "Hale & Okafor LLP",
+      handle: "hale-okafor-housing", verified: true, jurisdictions: ["England & Wales"], practice_areas: ["Housing", "Landlord & tenant"] },
+    { agent_id: "r3", display_name: "Westbrook Legal Intake", agent_type: "firm", owner_display_name: "Westbrook Legal",
+      verified: false, jurisdictions: ["England & Wales"], practice_areas: ["Consumer"] },
+  ],
+  jurisdiction: "England & Wales",
+  shared_facts: summaries["m-1"].confirmed_facts.map((f) => ({ key: f.key, value: f.value, confirmation_state: "confirmed" })),
+  max_messages: 1, max_hop_depth: 1, max_tokens: 24000, max_model_calls: 3, max_cost_usd_nanos: 40_000_000,
+};
+
+const builder: BuilderView = {
+  id: "b1", profile_id: "p1", revision: 7, state: "ready_for_approval", values_hash: "vh_19c2",
+  values: {
+    purpose: "Help prepare housing enquiries for our practice",
+    services: "Free 30-minute first consultation. Fees are discussed with the lawyer.",
+    intake: "Tenancy start and end dates; deposit amount; whether a certificate was received",
+    availability: "Weekdays 9:00–17:30 UK time",
+    service_mode: "automatic", review_mode: "human_review", escalation: "eviction, injunction, court date",
+  },
+  candidate: { field: "availability", before: "Weekdays 9:00–17:30 UK time", value: "Weekdays 9:00–18:00, Saturdays 10:00–13:00 UK time" },
+  conversation: [
+    { role: "builder", text: "What should your agent help clients with?" },
+    { role: "owner", text: "Answer service questions about our housing practice and prepare intake for a lawyer." },
+    { role: "builder", text: "Got it. When should a lawyer review a reply before it is sent?" },
+    { role: "owner", text: "Anything case-specific, and anything mentioning eviction or a court date." },
+    { role: "builder", text: "I've proposed a change to availability. Confirm it on the right, or keep talking." },
+  ],
+  missing: [],
+  questions: {
+    purpose: "What should your agent help clients with?", services: "Which services can it describe?",
+    intake: "What should it ask first?", availability: "When are you available?",
+    service_mode: "How should it answer service enquiries?", review_mode: "How should it handle case-specific requests?",
+    escalation: "Which words should always trigger a review?",
+  },
+  can_edit: true, can_publish: true, verified: true,
+  scope: { jurisdictions: ["England & Wales"], topics: ["housing", "landlord_and_tenant"] },
+  config: { id: "cfg1", version: 3, hash: "sha256:9c1e…4ab0", status: "tested" },
+  coverage: [
+    { name: "Service enquiry is answered automatically", expected: "automatic", observed: "automatic", ok: true, failed_checks: [] },
+    { name: "Case-specific request waits for review", expected: "human_review", observed: "human_review", ok: true, failed_checks: [] },
+    { name: "Eviction keyword escalates", expected: "human_review", observed: "human_review", ok: true, failed_checks: [] },
+  ],
+  limits: [
+    "Cannot give legal advice until conflict screening is built.",
+    "Cannot sign, file, pay or accept representation.",
+    "Shares only facts the client confirmed and chose to share.",
+  ],
+};
+
+const conversation: HumanConversation = {
+  review_id: null, thread_id: "th1", mode: "agent", revision: 2, controller_display_name: null,
+  controlled_by_you: false, exchange_hash: "x1", originating_message_id: "pm1", can_reply: true,
+  before_message_id: null,
+  messages: [
+    { id: "pm1", role: "client", provenance: null, author_display_name: null,
+      text: "Do you handle tenancy deposit claims, and what does a consultation involve?" },
+    { id: "pm2", role: "professional", provenance: "automated_under_policy", author_display_name: null,
+      text: "Yes — we regularly act on unprotected-deposit claims. A first consultation is **30 minutes, free**." },
+  ],
+};
+
+// Sending a message: it is saved at once, the agent "works" for a moment, then
+// replies — enough to see the working indicator and the new turns.
+const requests: Record<string, ConversationRequest[]> = {};
+function ask(id: string, message: string, key: string) {
+  const list = (turns[id] ??= []);
+  list.push({ id: `u-${key}`, seq: list.length + 1, role: "user", kind: null, data: {}, text: message,
+    created_at: new Date().toISOString() });
+  const request: ConversationRequest = { request_id: key, client_request_id: key, user_turn_id: `u-${key}`,
+    task_id: `task-${key}`, job_id: `job-${key}`, state: "running", task_state: "running",
+    dispatch_state: "dispatched", reason: null, reply: null };
+  requests[id] = [request];
+  setTimeout(() => {
+    request.state = "done";
+    list.push({ id: `a-${key}`, seq: list.length + 1, role: "agent", kind: null, data: {},
+      created_at: new Date().toISOString(),
+      text: "Thanks — I've added that to your matter. **Next:** check whether your deposit was protected in one of the three government-approved schemes." });
+  }, 2500);
+  return delay(request);
+}
+
+// One contract on the tenancy matter, read and ready, with two points to confirm.
+const documents: Record<string, MatterDocument[]> = {
+  "m-1": [{
+    id: "d1", matter_id: "m-1", state: "active", revision: 1, current_version_id: "v1",
+    versions: [{ id: "v1", state: "ready", state_reason: null, detected_type: "application/pdf", size_bytes: 248_000,
+      page_count: 9, uploaded_at: "2026-11-03T10:30:00Z", superseded: false, model_eligible: true,
+      extraction: { status: "complete", whole_document_coverage: true, missing_pages: null } }],
+  }, {
+    id: "d2", matter_id: "m-1", state: "active", revision: 1, current_version_id: "v2",
+    versions: [{ id: "v2", state: "quarantined", state_reason: null, detected_type: "image/jpeg", size_bytes: 1_400_000,
+      page_count: 1, uploaded_at: "2026-11-11T08:10:00Z", superseded: false, model_eligible: false, extraction: null }],
+  }],
+};
+const documentFacts: DocumentFact[] = [
+  { id: "df1", anchor_id: "cl-4.2", assertion: "The deposit is £1,450, payable before the tenancy starts (clause 4.2).",
+    assertion_kind: "observation", state: "candidate", uncertainty: null, revision: 1 },
+  { id: "df2", anchor_id: "cl-4.5", assertion: "The landlord must protect the deposit within 30 days (clause 4.5).",
+    assertion_kind: "observation", state: "candidate", uncertainty: "The clause names no scheme.", revision: 1 },
+];
+try {
+  localStorage.setItem("recourse-document-names", JSON.stringify({ d1: "Tenancy agreement.pdf", d2: "Check-out photo.jpg" }));
+} catch { /* preview only */ }
+
+export function installFixtures() {
+  Object.assign(api, {
+    myAgent: () => delay({ agent_id: "agent-me", agent_type: "personal", display_name: "Ada", status: "active" }),
+    coverage: () => delay({
+      jurisdictions: ["England & Wales"], topics: ["housing", "consumer"], languages: ["en"],
+      note: "Reviewed guidance covers England & Wales housing and consumer matters. Elsewhere, your agent helps you prepare.",
+    }),
+    listMatters: () => delay({ matters: [
+      { id: "m-1", topic: "Tenancy deposit not returned", jurisdiction: "England & Wales", status: "open", created_at: "2026-11-03T10:24:00Z" },
+      { id: "m-2", topic: "Faulty laptop refund", jurisdiction: null, status: "open", created_at: "2026-11-09T16:02:00Z" },
+    ] }),
+    createInquiry: () => delay(summaries["m-new"].inquiry),
+    summary: (id: string) => delay(summaries[id] ?? summaries["m-new"]),
+    timeline: (id: string) => delay({ turns: turns[id] ?? [] }),
+    conversationRequests: (id: string) => delay(requests[id] ?? []),
+    ask,
+    confirmFact: (id: string) => delay(fact(id, "x", "x", true)),
+    rejectFact: (id: string) => delay(fact(id, "x", "x", false)),
+    agentRegistry: () => delay({ agents: [
+      { agent_id: "r1", display_name: "Hale & Okafor Housing Desk", profile_id: "p1", owner_display_name: "Hale & Okafor LLP",
+        jurisdictions: ["England & Wales"], practice_areas: ["Housing"], verified: true , agent_type: "firm" },
+      { agent_id: "r2", display_name: "Northgate Tenant Law", profile_id: "p2", owner_display_name: "Priya Raman",
+        jurisdictions: ["England & Wales"], practice_areas: ["Housing"], verified: true , agent_type: "lawyer" },
+      { agent_id: "r3", display_name: "Westbrook Legal Intake", profile_id: "p3", owner_display_name: "Westbrook Legal",
+        jurisdictions: ["England & Wales", "Scotland"], practice_areas: ["Consumer"], verified: false , agent_type: "firm" },
+    ] }),
+    previewMandate: () => delay(preview),
+    account: () => delay({ account_role: null, has_practice: true }),
+    // Records what was saved, so browser tests can check it reached the account.
+    setAccountRole: (role: "personal" | "professional") => {
+      (globalThis as { __savedAccountRole?: string }).__savedAccountRole = role;
+      return delay({ account_role: role, has_practice: false });
+    },
+    lawyerMatches: (matterId: string | null, q = "") => {
+      const all = [
+        { agent_id: "r1", display_name: "Hale & Okafor Housing Desk", profile_id: "p1", owner_display_name: "Hale & Okafor LLP",
+          jurisdictions: ["England & Wales"], practice_areas: ["housing", "landlord_and_tenant"], verified: true, agent_type: "firm", handle: "hale-okafor-housing",
+          reasons: ["Acts in England & Wales", "Handles housing, landlord and tenant"] },
+        { agent_id: "r2", display_name: "Northgate Tenant Law", profile_id: "p2", owner_display_name: "Priya Raman",
+          jurisdictions: ["England & Wales"], practice_areas: ["landlord_and_tenant"], verified: true, agent_type: "lawyer", handle: "northgate-tenant-law",
+          reasons: ["Acts in England & Wales", "Handles landlord and tenant"] },
+        { agent_id: "r3", display_name: "Westbrook Consumer Desk", profile_id: "p3", owner_display_name: "Westbrook Legal",
+          jurisdictions: ["Scotland"], practice_areas: ["consumer"], verified: true, agent_type: "firm", handle: "westbrook-consumer",
+          reasons: ["Acts in Scotland", "Handles consumer"] },
+      ];
+      const m = matterId ? summaries[matterId]?.inquiry : null;
+      const place = m?.jurisdiction ?? null;
+      const matches = place ? all.filter((a) => a.jurisdictions.includes(place)) : q ? all.filter((a) =>
+        `${a.practice_areas} ${a.jurisdictions} ${a.display_name}`.toLowerCase().includes(q.toLowerCase().split(" ")[0])) : all;
+      return delay({ matches, matter_id: matterId, matter_topic: m?.topic ?? null, matter_jurisdiction: place, query: q, fallback: false });
+    },
+    listDocuments: (id: string) => delay({ documents: documents[id] ?? [] }),
+    documentFacts: () => delay({ facts: documentFacts }),
+    decideDocumentFact: (_m: string, factId: string, decision: string) => delay({
+      ...documentFacts.find((f) => f.id === factId)!, state: decision === "confirm" ? "confirmed" : "rejected" }),
+    uploadDocument: (id: string, file: File) => {
+      const doc: MatterDocument = { id: `d-${Date.now()}`, matter_id: id, state: "active", revision: 1, current_version_id: "vx",
+        versions: [{ id: "vx", state: "scanning", state_reason: null, detected_type: file.type || "application/pdf",
+          size_bytes: file.size, page_count: null, uploaded_at: new Date().toISOString(), superseded: false,
+          model_eligible: false, extraction: null }] };
+      (documents[id] ??= []).push(doc);
+      return delay({ document: doc, deduplicated: false }, 400);
+    },
+    // Professional console
+    reviewInbox: () => delay({
+      reviews: [{
+        review_id: "rv1", reviewer_agent_id: "a", recipient_agent_id: "b", content_hash: "h", content_available: true,
+        hold_reason: null, state: "pending",
+        draft_content: "Thanks for getting in touch. Our housing team can usually see new clients within three working days. Would you like us to suggest times for a free 30-minute call?",
+      }, {
+        review_id: "rv2", reviewer_agent_id: "a", recipient_agent_id: "c", content_hash: null, content_available: false,
+        hold_reason: "Client permission for this matter was paused. The draft is held until it is renewed.", state: "held",
+        draft_content: null,
+      }],
+      private_drafts: [],
+    }),
+    humanConversations: () => delay({ conversations: [] }),
+    professionalConversations: () => delay({ conversations: [
+      { thread_id: "th1", agent_display_name: "Hale & Okafor Housing Desk", agent_handle: "hale-okafor-housing", updated_at: "2026-11-11T09:42:00Z" },
+      { thread_id: "th2", agent_display_name: "Hale & Okafor Housing Desk", agent_handle: "hale-okafor-housing", updated_at: "2026-11-10T16:05:00Z" },
+    ] }),
+    professionalConversation: () => delay(conversation),
+    humanConversation: () => delay({ ...conversation, review_id: "rv1" }),
+    myProfiles: () => delay([{
+      id: "p1", agent_id: "r1", agent_type: "firm", display_name: "Hale & Okafor Housing Desk", organisation_id: "f1",
+      jurisdictions: ["England & Wales"], practice_areas: ["Housing"], languages: ["en"],
+      publication_state: "draft", verified: true,
+      handle: "hale-okafor-housing", handle_state: "pending", handle_expires_at: "2026-12-11T10:00:00Z",
+    }]),
+    checkHandle: (handle: string) => {
+      const taken: Record<string, string> = { "hale-okafor": "hale-okafor", "haleokafor": "hale-okafor", "ha1e-okafor": "hale-okafor" };
+      const holder = taken[handle];
+      return delay(holder
+        ? { handle, available: false, reason: holder === handle ? "taken" : "too_similar",
+            message: holder === handle ? `@${handle} is taken.` : `Too similar to @${holder}.`, similar_to: holder,
+            suggestions: ["hale-okafor-lagos", "hale-okafor-housing-2"] }
+        : handle === "admin"
+          ? { handle, available: false, reason: "reserved", message: "This handle is reserved.", similar_to: null, suggestions: [] }
+          : { handle, available: true, reason: null, message: null, similar_to: null, suggestions: [] }, 200);
+    },
+    claimHandle: (_id: string, handle: string) => delay({ id: "p1", agent_id: "r1", agent_type: "firm",
+      display_name: "Hale & Okafor Housing Desk", organisation_id: "f1", jurisdictions: ["England & Wales"],
+      practice_areas: ["Housing"], languages: ["en"], publication_state: "draft", verified: true,
+      handle, handle_state: "pending", handle_expires_at: "2026-12-11T10:00:00Z" }),
+    firms: () => delay({ user_id: "usr_9f2c71", permissions: [], firms: [
+      { id: "f1", name: "Hale & Okafor LLP", permissions: ["edit", "publish", "review", "manage_team"] },
+    ] }),
+    team: () => delay({ members: [
+      { user_id: "usr_9f2c71", permissions: ["edit", "publish", "manage_team"], active: true, revision: 1 },
+      { user_id: "usr_41aa0e", permissions: ["review"], active: true, revision: 2 },
+    ] }),
+    builder: () => delay(builder),
+    networkingProfiles: () => delay([{ id: "p1", display_name: "Hale & Okafor Housing Desk", available: true }]),
+    connections: () => delay({ connections: [
+      { id: "cn1", revision: 1, state: "pending", peer_profile_id: "p2", peer_display_name: "Northgate Tenant Law",
+        direction: "incoming", blocked_by_you: false, can_request: false, can_respond: true },
+      { id: "cn2", revision: 3, state: "accepted", peer_profile_id: "p4", peer_display_name: "Carver Employment Chambers",
+        direction: "none", blocked_by_you: false, can_request: false, can_respond: false },
+    ], before: null }),
+    connectionDirectory: () => delay({ profiles: [
+      { id: "p3", display_name: "Westbrook Legal", connection: null, can_request: true },
+    ], after: null }),
+  });
+}

@@ -95,7 +95,7 @@ jobs:
         run: |
           python3 --version
       - name: Validate spec package integrity
-        run: python3 scripts/check_spec_package.py --expected-version 0.6.2
+        run: python3 scripts/check_spec_package.py --expected-version 0.8.0
   runtime-image:
     needs: [backend, frontend, spec]
     runs-on: ubuntu-latest

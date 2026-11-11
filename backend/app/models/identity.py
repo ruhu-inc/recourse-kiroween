@@ -5,19 +5,31 @@ distinct persistent identity representing exactly one principal, with its own
 credential, memory partition and inbox. Personal and professional agents never
 share a principal (invariant 9, R09/R10).
 """
-from sqlalchemy import ForeignKey, Index, String, UniqueConstraint, text
+from sqlalchemy import CheckConstraint, ForeignKey, Index, String, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, IdMixin, RevisionMixin, TimestampMixin
 
+ACCOUNT_ROLES = ("personal", "professional")
+
 
 class User(Base, IdMixin, TimestampMixin):
     __tablename__ = "users"
+    __table_args__ = (
+        CheckConstraint("account_role IS NULL OR account_role IN ('personal', 'professional')",
+                        name="ck_users_account_role"),
+    )
 
     # Clerk subject — the external auth identity
     auth_subject: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)
     display_name: Mapped[str] = mapped_column(String(255), nullable=False)
     preferred_language: Mapped[str] = mapped_column(String(16), default="en", nullable=False)
+    # How the person said they use Recourse after signing up: "personal" (their
+    # own matters) or "professional" (a lawyer or firm, who also has their own
+    # matters). Null until they choose. It decides what the app shows first and
+    # grants nothing: professional authority comes only from a verified profile
+    # and explicit firm permissions.
+    account_role: Mapped[str | None] = mapped_column(String(16), nullable=True)
 
 
 class Organisation(Base, IdMixin, TimestampMixin):

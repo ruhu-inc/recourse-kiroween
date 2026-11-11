@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import json as _json
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.schemas import (
@@ -16,6 +16,9 @@ from app.api.schemas import (
     CreateProfileRequest,
     DecideVerificationRequest,
     DraftConfigRequest,
+    HandleCheckResponse,
+    HandleClaimRequest,
+    HandleResolution,
     ProfileResponse,
     SimulationScenarioResult,
     SubmitVerificationEvidenceRequest,
@@ -41,8 +44,20 @@ def _split(v: str) -> list[str]:
 
 
 async def _profile_response(session: AsyncSession, p: LawyerProfile) -> ProfileResponse:
+    from datetime import timedelta
+
+    from app.services import handle_service
     agent = await session.get(AgentIdentity, p.agent_id)
+    handle = await handle_service.current(session, p.id)
+    rename_after = None
+    if handle is not None and handle.state == "active" and p.handle_renamed_at is not None:
+        cooldown = timedelta(days=handle_service.RENAME_COOLDOWN_DAYS)
+        rename_after = (p.handle_renamed_at + cooldown).isoformat()
     return ProfileResponse(
+        handle=handle.handle if handle else None,
+        handle_state=handle.state if handle else None,
+        handle_expires_at=handle.expires_at.isoformat() if handle and handle.expires_at else None,
+        handle_rename_after=rename_after,
         id=p.id, organisation_id=p.organisation_id, agent_id=p.agent_id,
         agent_type=agent.agent_type if agent else "",
         display_name=p.display_name, jurisdictions=_split(p.jurisdictions),
@@ -213,3 +228,105 @@ async def publish_config(
         code = "coverage_required" if "coverage" in str(exc) else "publication_blocked"
         raise Problem(409, code, str(exc)) from exc
     return _config_response(config)
+
+
+# --- Handles (docs/14) -------------------------------------------------------
+
+_CHECKS_PER_MINUTE = 60
+_check_log: dict[str, list[float]] = {}
+
+
+def _check_rate(user_id: str) -> None:
+    """Per-account limit on availability checks, so handles cannot be listed
+    by brute force. Process-local: each instance limits on its own."""
+    import time
+    now = time.monotonic()
+    recent = [t for t in _check_log.get(user_id, []) if now - t < 60]
+    if len(recent) >= _CHECKS_PER_MINUTE:
+        raise Problem(429, "rate_limited", "Too many handle checks. Try again in a minute.")
+    recent.append(now)
+    _check_log[user_id] = recent
+
+
+@router.get("/handles/check", response_model=HandleCheckResponse)
+async def check_handle(
+    handle: str = Query(max_length=64),
+    profile_id: str | None = Query(default=None, max_length=64),
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> HandleCheckResponse:
+    from app.services import handle_service
+    _check_rate(principal.user_id)
+    profile = None
+    if profile_id:
+        try:
+            profile = await svc._owned_profile(session, profile_id, principal.user_id)
+        except svc.OwnershipError as exc:
+            raise not_found() from exc
+    result = await handle_service.check(session, handle, user_id=principal.user_id, profile=profile)
+    return HandleCheckResponse(**result.__dict__)
+
+
+@router.put("/profiles/{profile_id}/handle", response_model=ProfileResponse)
+async def claim_handle(
+    profile_id: str,
+    body: HandleClaimRequest,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> ProfileResponse:
+    """Claim a handle for a draft agent, or rename a published one."""
+    from app.services import handle_service, handles
+    try:
+        profile = await svc._owned_profile(session, profile_id, principal.user_id, lock=True)
+        if profile.publication_state == "published":
+            profile = await svc._owned_profile(
+                session, profile_id, principal.user_id, lock=True, permission=PERM_PUBLISH)
+    except svc.OwnershipError as exc:
+        raise not_found() from exc
+    if body.expected_revision is not None and body.expected_revision != profile.revision:
+        raise Problem(409, "revision_conflict",
+                      "This agent changed since you opened it. Reload and try again.")
+    try:
+        await handle_service.claim(session, profile, body.handle, user_id=principal.user_id)
+    except handles.HandleError as exc:
+        raise Problem(422, exc.code, str(exc)) from exc
+    except handle_service.HandleTaken as exc:
+        detail = (f"@{exc.handle} is taken." if exc.similar_to in (None, exc.handle)
+                  else f"Too similar to @{exc.similar_to}.")
+        raise Problem(409, "handle_taken", detail) from exc
+    except handle_service.RenameTooSoon as exc:
+        raise Problem(429, "rename_too_soon",
+                      "A published agent's handle can change once every 30 days.") from exc
+    except handle_service.PendingLimit as exc:
+        raise Problem(429, "limit_reached",
+                      "You can hold 3 handles for unpublished agents at a time.") from exc
+    profile.revision += 1
+    await session.commit()
+    # The rename timestamp was set by an atomic UPDATE; read it back.
+    await session.refresh(profile)
+    return await _profile_response(session, profile)
+
+
+@router.get("/handles/{handle}", response_model=HandleResolution)
+async def resolve_handle(
+    handle: str,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> HandleResolution:
+    from sqlalchemy import select
+
+    from app.services import handle_service
+    team = set((await session.execute(select(LawyerProfile.id).where(LawyerProfile.agent_id.in_(set(
+        await agents_user_can_act_for(session, principal.user_id, PERM_EDIT)))))).scalars().all())
+    found = await handle_service.resolve(session, handle, team_profile_ids=team)
+    if found is None:
+        raise not_found()
+    if found.profile is None or found.status == "unavailable":
+        return HandleResolution(handle=found.handle, status=found.status)
+    agent = await session.get(AgentIdentity, found.profile.agent_id)
+    return HandleResolution(
+        handle=found.handle, status=found.status, moved_to=found.moved_to,
+        agent_id=found.profile.agent_id, profile_id=found.profile.id,
+        display_name=found.profile.display_name, agent_type=agent.agent_type if agent else None,
+        verified=await svc.is_verified(session, found.profile.id),
+    )

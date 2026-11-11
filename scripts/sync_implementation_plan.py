@@ -59,11 +59,15 @@ def main():
         deps = graph[key]
         require(len(deps) == len(set(deps)), f"Duplicate prerequisite: {key}")
         require(set(deps) <= set(tasks), f"Unknown prerequisite: {key}")
-        require(row["scope"] in {"P0", "deferred"}, f"Unknown scope: {key}")
+        require(row["scope"] in {"P0", "deferred", "P1"}, f"Unknown scope: {key}")
         require((row["scope"] == "deferred") == key.startswith("11."), f"Scope drift: {key}")
+        # Group 12 is the approved post-P0 legal-agent work (milestones M8–M10).
+        require((row["scope"] == "P1") == key.startswith("12."), f"Scope drift: {key}")
         closure(graph, key)
         if row["scope"] == "P0":
-            require(all(tasks[d]["scope"] == "P0" for d in deps), f"P0 gated on deferred work: {key}")
+            require(all(tasks[d]["scope"] == "P0" for d in deps), f"P0 gated on later work: {key}")
+        if row["scope"] == "P1":
+            require(all(tasks[d]["scope"] != "deferred" for d in deps), f"P1 gated on deferred work: {key}")
 
     milestone_records = data["milestones"]
     milestones = {row["id"]: row for row in milestone_records}
@@ -82,9 +86,23 @@ def main():
                 covered.update(closure(graph, task_id))
         return covered
 
-    all_covered = set().union(*(milestone_tasks(key) for key in milestones))
     p0 = {key for key, row in tasks.items() if row["scope"] == "P0"}
+    p1 = {key for key, row in tasks.items() if row["scope"] == "P1"}
+    # A milestone is P0 when all its exit tasks are P0 and P1 when all are P1.
+    # P0 milestones keep their original rule: together they cover exactly the
+    # P0 tasks and depend on nothing later.
+    p0_milestones, p1_milestones = [], []
+    for key, row in milestones.items():
+        scopes = {tasks[task_id]["scope"] for task_id in row["exit_tasks"]}
+        require(scopes in ({"P0"}, {"P1"}), f"Milestone mixes or defers exit scopes: {key}")
+        (p0_milestones if scopes == {"P0"} else p1_milestones).append(key)
+    for key in p0_milestones:
+        require(set(closure(milestone_graph, key)) <= set(p0_milestones), f"P0 milestone gated on later work: {key}")
+    all_covered = set().union(*(milestone_tasks(key) for key in p0_milestones))
     require(all_covered == p0, f"Milestone P0 coverage mismatch: {p0 ^ all_covered}")
+    p1_covered = set().union(set(), *(milestone_tasks(key) for key in p1_milestones))
+    require(p1_covered & p1 == p1, f"Milestone P1 coverage mismatch: {p1 - p1_covered}")
+    require(not any(tasks[key]["scope"] == "deferred" for key in p1_covered), "P1 milestone gated on deferred work")
     early = milestone_tasks("M2")
     require({"3.8", "4.3", "6.7", "7.1", "7.2", "7.5", "8.2"} <= early, "Early network lacks core controls")
     require(not ({"5.6", "5.16", "6.10", "10.15"} & early), "Early network accidentally gated on full research/publication/release work")
@@ -98,6 +116,30 @@ def main():
     require({"10.11", "10.15"} <= closure(graph, "10.6"), "Recording bypasses live integration or category activation")
     require("M7" in closure(milestone_graph, "M5"), "Recording milestone bypasses authorised release")
     require(not ({"10.4", "10.6"} & closure(graph, "10.15")), "Autonomous release wrongly depends on recording")
+    if p1:
+        # Legal agents (M8) follow P0: they reuse the integrated P0 services,
+        # are enabled only after their own evaluation and assisted-pilot
+        # approval, and never wait for the recording.
+        require(set(p1_milestones) == {"M8", "M9", "M10"}, "Legal-agent work must exit through M8, M9 and M10 only")
+        require({"M4", "M6"} <= closure(milestone_graph, "M8"), "Legal agents bypass P0 integration or pilot entry")
+        require("M5" not in closure(milestone_graph, "M8"), "Legal agents wrongly depend on the recording")
+        require({"5.16", "6.7", "8.10"} <= closure(graph, "12.4"), "Legal-agent work lacks the shared pipeline, policy gate or screening")
+        require({"12.6", "12.7", "12.8", "10.12"} <= closure(graph, "12.9"), "Legal-agent evaluation lacks its release, control or dataset prerequisites")
+        require({"12.9", "10.7", "10.11"} <= closure(graph, "12.10"), "Legal-agent enablement bypasses evaluation, pilot approval or live readiness")
+        require(not ({"10.4", "10.6", "10.15"} & closure(graph, "12.10")), "Legal-agent enablement wrongly depends on recording or autonomous activation")
+        # Later catalogue phases: M9 widens what a legal agent reads (bulk
+        # sets, the open web); M10 covers work the professional agent takes
+        # outside the firm (negotiation, filing). Neither is part of the
+        # first enablement, and each has its own evaluation-and-enablement exit.
+        later_phase = {"12.12", "12.13", "12.14", "12.15", "12.16", "12.17"}
+        require(not (later_phase & milestone_tasks("M8")), "First legal-agent enablement wrongly depends on a later catalogue phase")
+        require("M8" in closure(milestone_graph, "M9") and "M8" in closure(milestone_graph, "M10"), "Later catalogue phase bypasses the first enablement")
+        require("12.11" in closure(graph, "12.9"), "First-catalogue evaluation omits tracked-change export")
+        require({"12.10", "12.12", "12.13"} <= closure(graph, "12.14"), "Phase 2 enablement bypasses first enablement or its capabilities")
+        require({"5.15", "6.4"} <= closure(graph, "12.13"), "Open-web research lacks source verification or hostile-content tests")
+        require({"12.10", "12.15", "12.16"} <= closure(graph, "12.17"), "Phase 3 enablement bypasses first enablement or its capabilities")
+        require({"7.5", "8.2", "12.6"} <= closure(graph, "12.15") & closure(graph, "12.16"), "Outward-acting work lacks review, consent or the release path")
+        require(not ({"10.4", "10.6"} & (closure(graph, "12.14") | closure(graph, "12.17"))), "Later catalogue phase wrongly depends on recording")
 
     # Compute waves: topological layers over the prerequisite graph. A task's
     # wave is 1 + the max wave of its prerequisites (0 if it has none).
@@ -126,13 +168,13 @@ def main():
              "The milestone and prerequisite tables below express the task dependency graph: each task lists the tasks that must complete before it, and milestones group exit tasks with their transitive prerequisites. This is the canonical readable view of implementation-plan.json.", "",
              "```json", waves_json, "```", "",
              "## Milestones and exit evidence", "",
-             "Milestones are evidence checkpoints, not dates or barriers to unrelated ready work. Completion includes each listed exit task and its transitive prerequisites. Milestone IDs are stable identifiers, not execution order: M4 integration → M6 pilot entry → M7 authorised activation → M5 recording/submission. Release never depends on making a video.", "",
+             "Milestones are evidence checkpoints, not dates or barriers to unrelated ready work. Completion includes each listed exit task and its transitive prerequisites. Milestone IDs are stable identifiers, not execution order: M4 integration → M6 pilot entry → M7 authorised activation → M5 recording/submission. Release never depends on making a video. M8 (legal agents) follows P0 integration and pilot entry; M9 and M10 are later legal-agent catalogue phases after M8. No P0 task or M0–M7 milestone depends on M8–M10.", "",
              "| Milestone | Milestone prerequisites | Exit tasks | Required evidence |",
              "|---|---|---|---|"]
     for row in milestone_records:
         lines.append(f"| {row['id']} — {row['title']} | {', '.join(row['depends_on']) or 'None'} | {', '.join(row['exit_tasks'])} | {row['acceptance']} |")
     lines += ["", "## Direct task prerequisites", "",
-              "All dependencies are AND prerequisites. None means ready to start subject to the task's permissions and scope. Read the task description above for its deliverable; live deployment always retains the release gates. Deferred rows require separate P1 approval.", "",
+              "All dependencies are AND prerequisites. None means ready to start subject to the task's permissions and scope. Read the task description above for its deliverable; live deployment always retains the release gates. Deferred rows require separate P1 approval. P1 rows are the approved post-P0 legal-agent work of group 12 and exit through M8 (first catalogue), M9 (bulk and open-web work) or M10 (negotiation and filing).", "",
               "| Task | Scope | Must complete first |", "|---|---|---|"]
     for row in records:
         lines.append(f"| {row['id']} | {row['scope']} | {', '.join(row['depends_on']) or 'None'} |")
@@ -150,7 +192,9 @@ def main():
         require(source == updated, "Generated tables stale; run scripts/sync_implementation_plan.py")
     else:
         (SPEC / "tasks.md").write_text(updated)
-    print(f"PASS: {len(p0)} P0 tasks, {len(tasks) - len(p0)} deferred tasks, {len(milestones)} milestones; acyclic, complete and gate-checked.")
+    deferred = len(tasks) - len(p0) - len(p1)
+    later = f" {len(p1)} P1 legal-agent tasks, {len(p1_milestones)} P1 milestones;" if p1 else ""
+    print(f"PASS: {len(p0)} P0 tasks, {deferred} deferred tasks, {len(p0_milestones)} milestones;{later} acyclic, complete and gate-checked.")
 
 
 if __name__ == "__main__":

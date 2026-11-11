@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { Avatar } from "./Avatar";
+import { Skeleton } from "./Skeleton";
 import {
   api, ApiError, type ConnectionAction, type ConnectionDirectoryItem,
   type NetworkingProfile, type ProfessionalConnection,
@@ -122,10 +124,12 @@ export function ConnectionsPanel() {
   const locked = busy || pending !== null;
   return <section className="console-step" aria-label="Professional connections">
     <h2>Professional connections</h2>
-    <p className="muted">Connections share professional relationship status only. Client identities,
+    <p className="muted">Connections share professional relationship status only. The identities of people you act for,
       matters and documents need separate permissions. No messages or notifications are sent outside the app.</p>
     {error && <p className="error" role="alert">{error}</p>}
-    {busy && <p role="status">Loading connection status…</p>}
+    {busy && !connections.length && !directory.length && !error
+      ? <Skeleton label="Loading connection status" variant="cards" count={2} />
+      : busy && <p className="muted small" role="status">Updating connection status…</p>}
     {!profiles.length && !busy && <p>No professional profiles are available for networking.</p>}
     <button className="link-btn" disabled={pending !== null}
       onClick={refreshProfiles}>Refresh professional profiles</button>
@@ -143,7 +147,10 @@ export function ConnectionsPanel() {
       <h3>Invitations and connections</h3>
       {!connections.length && !busy && <p>No invitations or connections.</p>}
       {connections.map((c) => <article className="review-card" key={c.id}>
-        <strong>{c.peer_display_name}</strong>
+        <div className="review-card-head">
+          <Avatar kind="person" name={c.peer_display_name} seed={c.peer_profile_id} size="sm" />
+          <strong>{c.peer_display_name}</strong>
+        </div>
         <p>{c.state === "pending" ? (c.direction === "incoming" ? "Incoming invitation" : "Invitation sent")
           : c.state === "accepted" ? "Connected" : c.state === "declined" ? "Invitation declined" : "Blocked"}</p>
         <div className="review-actions">
@@ -155,7 +162,7 @@ export function ConnectionsPanel() {
           </>}
           {c.can_request && <button className="secondary" disabled={locked}
             onClick={() => act(c.peer_profile_id, "request", c)}>Invite</button>}
-          {!c.blocked_by_you && <button className="secondary" disabled={locked}
+          {!c.blocked_by_you && <button className="secondary danger" disabled={locked}
             onClick={() => act(c.peer_profile_id, "block", c)}>Block</button>}
         </div>
       </article>)}
@@ -169,11 +176,14 @@ export function ConnectionsPanel() {
         <button className="secondary" disabled={locked}>Search</button>
       </form>
       {directory.map((p) => <article className="review-card" key={p.id}>
-        <strong>{p.display_name}</strong>
+        <div className="review-card-head">
+          <Avatar kind="person" name={p.display_name} seed={p.id} size="sm" />
+          <strong>{p.display_name}</strong>
+        </div>
         <div className="review-actions">
           <button className="secondary" disabled={locked || !p.can_request}
             onClick={() => act(p.id, "request", p.connection ?? undefined)}>Invite</button>
-          <button className="secondary" disabled={locked || !!p.connection?.blocked_by_you}
+          <button className="secondary danger" disabled={locked || !!p.connection?.blocked_by_you}
             onClick={() => act(p.id, "block", p.connection ?? undefined)}>Block</button>
         </div>
       </article>)}

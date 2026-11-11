@@ -2,19 +2,24 @@
 
 ## Introduction
 
-This document specifies the requirements for the Recourse — a multi-agent legal network that connects people seeking legal help with verified professional lawyers through persistent, memory-enabled AI agents. The platform supports authenticated peer-to-peer agent coordination, long-term memory with user-controlled fact provenance, and durable task execution that survives session and worker restarts. Professional agents are independently owned, scoped to approved services, and governed by explicit mandates so that no automated action exceeds the authority a user has granted. These requirements cover public entry and coverage, private inquiry management, evidence-backed legal explanation, professional discovery, sharing and consent, operations, and the agent network runtime contracts needed for a production-ready public pilot.
+This document specifies the requirements for the Recourse — a multi-agent legal network that connects people seeking legal help with verified professional lawyers through persistent, memory-enabled AI agents. The platform supports authenticated peer-to-peer agent coordination, long-term memory with user-controlled fact provenance, and durable task execution that survives session and worker restarts. Professional agents are independently owned, scoped to approved services, and governed by explicit mandates so that no automated action exceeds the authority a user has granted. These requirements cover public entry and coverage, private inquiry management, evidence-backed legal explanation, professional discovery, sharing and consent, operations, and the agent network runtime contracts needed for a production-ready public pilot. Requirements 29–38 add a third agent type after P0: legal agents that belong to each lawyer or firm, are supplied and run by the platform, and do legal work for that firm's professional agent, which represents the firm, coordinates and communicates. They are design requirements for milestones M8–M10; no legal agent is built or enabled, and R01–R28 remain the P0 requirements unchanged.
 
 ## Glossary
 
 - **Agent**: An AI-powered software entity that acts on behalf of a principal, maintains stable identity across sessions, and operates within an approved mandate.
 - **Personal Agent**: An agent owned and directed by an individual user, responsible for managing that user's matters, memory, and peer communications.
-- **Professional Agent**: An agent owned and configured by a verified professional (e.g. a lawyer), scoped to that professional's approved services and intake rules.
+- **Professional Agent**: An agent owned and configured by a verified professional (e.g. a lawyer), scoped to that professional's approved services and intake rules. It represents the lawyer or firm: it is the only agent that engages users, the firm's own people and other agents on the firm's behalf. It gets legal work done by a worker — in P0 the built-in legal worker, from M8 the firm's legal agents — and serves the result through the existing gates.
+- **Legal Agent**: An AI work agent of type `legal` that belongs to one lawyer or firm and runs a capability version supplied and run by the platform. It carries out a catalogue task for its firm's professional agent under a work order. It has no client-facing channel, remembers only its own firm's matter work and approved practice knowledge, and has no authority beyond what the professional agent already holds for that matter.
+- **Built-in Legal Worker**: The document 10 research, assessment and document pipeline when it does a P0 professional agent's substantive work. It is the same worker role a legal agent fills from M8; describing it this way changes no P0 criterion.
+- **Capability Version**: The platform-supplied model, prompts, validators, retrieval, extraction and orchestration that a legal agent runs. Evaluation evidence is bound to it, once for all firms.
 - **Matter**: A discrete legal problem or case belonging to a user, comprising facts, documents, inquiries, and related correspondence.
 - **Mandate**: An explicit, user-approved authorisation that defines the recipients, purpose, permitted facts, allowed actions, and budget (time, cost, hops) for an agent or task.
 - **Principal**: The authenticated human or organisation on whose behalf an agent acts and whose identity is bound to every durable record and peer exchange.
 - **Durable Task**: A long-running unit of work whose goal, plan, checkpoint, pending messages, and wake rules are persisted so that execution can resume correctly after interruption without duplicating outward actions.
 - **Delegation Policy**: An immutable owner-approved version defining professional goals, action modes, evidence, tools, disclosure scope, reviewers and operational limits; it does not replace client consent.
 - **Agent Builder**: A private dialogue that converts a professional's confirmed requirements into a structured agent configuration, policy and workflow for simulation and explicit publication.
+- **Legal Work Order**: A typed, versioned request from a professional agent to a legal agent stating task type, instruction, input scope, authority references, output contract, deadline and budget. It creates one child durable task owned by the firm's principal.
+- **Work Product**: The versioned, AI-attributed output of a legal agent. It is private to the firm and reaches a client only as a derived response that passes every existing release gate.
 
 ## Requirements
 
@@ -209,6 +214,8 @@ This document specifies the requirements for the Recourse — a multi-agent lega
 7. WHEN policy is restricted or revoked, THE SYSTEM SHALL block affected pending actions; publication of a broader policy or rollback SHALL NOT silently enlarge an existing task's original authority.
 8. THE SYSTEM SHALL keep client consent, policy publication and exact-response review as distinct grants and reject substitution between their approval types.
 
+Note (0.8.0): the work a professional agent completes under this requirement is carried out by a worker on the professional agent's behalf — in P0 the built-in legal worker of document 10, from M8 the firm's legal agents (R29–R36). This note describes the same behaviour and adds or changes no criterion.
+
 ### Requirement 17: Conversational professional-agent builder
 
 **User Story:** As a lawyer or firm owner, I want to describe what I need, answer questions and refine examples so my agent is built through dialogue without code or prompt engineering.
@@ -366,10 +373,153 @@ This document specifies the requirements for the Recourse — a multi-agent lega
 5. A reviewed assisted pilot SHALL precede automatic substantive activation. A critical incident SHALL suspend the affected category until regression and authorised reactivation. THE SYSTEM SHALL pass B25–B28 without presenting small-set success as general reliability.
 6. Development/tuning data, owner simulations and frozen release data SHALL be separately versioned with fixture-family isolation and exposure tracking. Release failures used for tuning SHALL remain regressions and SHALL NOT be presented as unseen validation; independent fresh holdouts are required for affected capabilities.
 
+### Requirement 29: Legal agents as a distinct agent type
+
+**User Story:** As a professional, I want legal agents of my own that carry out legal work for me, supplied by the platform, and clearly distinct from my representative agent and from a client's agent.
+
+#### Acceptance Criteria
+
+1. THE SYSTEM SHALL register each legal agent as an identity of type `legal` owned by one lawyer or firm principal and running a platform-supplied capability version, with a versioned card stating owner, supplier, task types, capability version and enabled scopes. The card SHALL NOT be a credential, an authority grant or a public discovery listing.
+2. A legal agent SHALL identify itself as AI and as its owning firm's legal agent in every message, work product and console view, with its capability version and platform supply visible to the firm. Client-facing attribution SHALL name the firm. A legal agent SHALL NOT be presented as a lawyer, a human member of the firm or the platform giving legal advice.
+3. A legal agent SHALL have no client-facing channel. It SHALL exchange messages only with its own firm's professional agent on a work order and SHALL NOT message clients, personal agents, other firms or external recipients.
+4. A legal agent's memory SHALL belong to its owning principal: matter work memory readable only on the same matter of the same firm while the authority behind it holds, and practice knowledge only in owner-approved versions. No memory, work product or cached private content SHALL cross firms or carry one matter's client material into another, and platform operators SHALL have no default access.
+5. THE SYSTEM SHALL make its firm's legal agents available to every verified, published professional agent for enabled task types without a separate onboarding step. In the first build THE SYSTEM SHALL accept only platform-supplied capabilities and SHALL refuse a firm-supplied or external one.
+6. Personal, professional and legal agents SHALL remain distinct types. Adding legal agents SHALL NOT merge the principals, memory partitions, inboxes or credentials of independently owned professional agents (R10). Two firms' legal agents SHALL have separate identities, credentials, inboxes and memory even when they run the same capability version.
+
+### Requirement 30: Legal work handoff
+
+**User Story:** As a professional, I want my agent to hand a legal task to a legal agent and get progress, questions, results and failures back reliably.
+
+#### Acceptance Criteria
+
+1. WHEN a verified, published and unsuspended professional agent assigns work, THE SYSTEM SHALL create a versioned LegalWorkOrder with task type, instruction, matter, input scope, authority references, output contract, deadline, expiry and budget, and exactly one child durable task whose owner is the firm's principal and whose executor is the firm's legal agent. THE SYSTEM SHALL record a manifest of the exact versions and hashes used.
+2. Work-order exchanges SHALL use authenticated typed messages (`work_order`, `work_order_update`, clarification, update, result, cancel, receipt, error) bound to sender, recipient, work order and revision, task, parent task and idempotency key. Duplicates SHALL create one task and one budget reservation; forged or mismatched senders SHALL be rejected.
+3. Every legal-agent step SHALL commit through the guarded step ledger with lease fencing (R22). Waiting SHALL persist state without model generation, and restart SHALL resume without duplicate spend or duplicate results.
+4. WHEN a legal agent needs information, it SHALL ask its firm's professional agent only. The professional agent SHALL answer from already authorised material, route the question to an authorised firm human, or ask the client under existing client authority. Clarification rounds SHALL be bounded.
+5. A result SHALL return a versioned LegalWorkProduct with inputs used, evidence, validation results, limits, unresolved issues and usage. Partial and failed outcomes SHALL be explicit with structured reasons; budget or deadline exhaustion SHALL NOT trigger further spend.
+6. Pause, cancellation and expiry of the parent task or work order SHALL propagate to the child task; late results SHALL be archived inert. A legal agent SHALL NOT assign work to another agent.
+7. Instruction text, document content and message content SHALL NOT change the task type, inputs, tools, budget or authority. A narrowing `work_order_update` SHALL apply immediately; a widening one SHALL be evaluated as a new assignment.
+
+### Requirement 31: Inherited authority and data access for legal agents
+
+**User Story:** As a client or professional, I want a legal agent to work only inside the authority my professional's agent already holds for my matter.
+
+#### Acceptance Criteria
+
+1. A legal agent SHALL act only within the intersection of platform constraints, its enabled task-type scope, the instructing professional's current delegation policy, the instructing side's role/matter access, the client's authority, the current conflict-screening grant, the selected readings and the work order's input scope and limits. That authority SHALL be equal to or narrower than the professional agent's own.
+2. A legal agent SHALL read only the matter's material that current authority allows within the work order's scope, including earlier valid work product on that matter and owner-approved practice knowledge. The work order SHALL NOT need to list every document. THE SYSTEM SHALL deny client material from other matters, other firms' material, personal-agent memory, unapproved practice knowledge and uploads still held owner-scoped before screening (R24).
+3. BEFORE every protected read, model call and dispatch by a legal agent, THE SYSTEM SHALL evaluate current authority and persist the decision with the work-order revision.
+4. WHEN client authority, screening, policy, verification, publication, a selected reading or a confirmed fact is revoked, narrowed, expired or changed, THE SYSTEM SHALL block not-started steps, reconcile in-flight steps and invalidate dependent work product. A broader policy published later SHALL NOT enlarge a running work order.
+5. A legal agent SHALL NOT obtain consent, add recipients, fetch arbitrary URLs, send outside the platform, write confirmed facts or client memory, or publish firm knowledge. Facts it extracts SHALL be candidates. It MAY propose a practice-knowledge change, which SHALL take effect only as an owner-approved version. The only web access available to a legal agent SHALL be the governed web-research tool of R37 on an enabled work order.
+6. Legal-source queries made for a work order SHALL be minimised under R19; private document bytes and confidential identifiers SHALL NOT be sent to corpus search.
+7. THE SYSTEM SHALL tell the client once, on the professional's profile and in the sharing preview, that the named professional uses AI legal agents supplied by the platform within the same scope and purpose, SHALL NOT prompt the client per work order, and SHALL enforce a recorded restriction on such processing. A work order is work inside the recipient principal: it SHALL NOT be treated as a new recipient or as delegation, SHALL NOT consume a mandate's hop depth and SHALL NOT enlarge any grant.
+8. Authorised firm members SHALL be able to inspect, correct and remove what the firm's legal agents hold for a matter. Withdrawal of client authority, deletion or correction SHALL make dependent matter work memory unreadable, and a stale checkpoint SHALL NOT restore it (R11). Remembered material SHALL NOT substitute for current authority on any read.
+
+### Requirement 32: Work product and release
+
+**User Story:** As a client, I want anything a legal agent produced to reach me only through the same reviews and checks as any other professional response.
+
+#### Acceptance Criteria
+
+1. Work product SHALL be private to the owning firm's authorised people. Receipt of a result SHALL NOT create or send a client message, and THE SYSTEM SHALL provide no route from a legal agent to a client.
+2. Client-bound content derived from work product SHALL pass, unchanged, the policy action mode, reply scope, advisory-category admission (R23), citation and currentness validation (R19, R21), conflict screening (R24), exact-response review where required (R14), client package authority and fenced dispatch (R22). Calling a legal agent SHALL NOT bypass, satisfy or weaken any of these gates.
+3. THE SYSTEM SHALL ignore any status a legal agent asserts about review, admission, support or release. Application validators SHALL decide on the exact client-bound output.
+4. Automatic release of substantive content derived from legal-agent work SHALL require an active advisory category whose evaluation evidence covers the producing pipeline version: model, prompts, validators, retrieval, extraction and orchestration. Evidence SHALL be bound to that version and not to which agent ran it, so an unchanged covered version keeps its automatic release. Otherwise THE SYSTEM SHALL require exact human review.
+5. Exact-response review (R14) SHALL be the only human approval needed to release content derived from work product, and THE SYSTEM SHALL present that reply together with its work product and evidence in one review. THE SYSTEM SHALL NOT require or offer a separate approval of a work product. Returning work for rework SHALL be feedback that creates a new work-order revision and SHALL NOT approve or release anything; internal use of work product SHALL need no approval.
+6. Attribution SHALL state that content was prepared by the named professional's AI legal agent, alongside the existing automated, exact-reviewed or human-authored provenance, and SHALL NOT imply a review that did not occur. The capability version SHALL be recorded for the firm and for audit.
+7. WHEN an input, source or authority dependency changes, THE SYSTEM SHALL invalidate the dependent work product and every draft, review and pending send derived from it.
+
+### Requirement 33: Legal-work budgets and usage attribution
+
+**User Story:** As a firm owner, I want legal-agent work to spend my approved allowance and to see exactly what each task cost.
+
+#### Acceptance Criteria
+
+1. BEFORE dispatching a work order, THE SYSTEM SHALL reserve its budget atomically from the instructing owner's task and aggregate allowances. WHEN either is insufficient, THE SYSTEM SHALL NOT send the work order.
+2. THE SYSTEM SHALL attribute every model and tool call to the instructing owner, matter, parent task, work order, legal-agent capability version and task type, and show the owner that usage. Platform reporting SHALL be aggregate and SHALL NOT include client content.
+3. Work-order messages SHALL count against the work order's own message limit and SHALL NOT consume the client's mandate message, cost or hop allowance.
+4. WHEN a budget or deadline is exhausted, THE SYSTEM SHALL end the work as partial or expired with the reason recorded. A legal agent SHALL NOT extend its own budget or deadline; an increase SHALL require an authorised human or a policy rule evaluated as widening.
+5. THE SYSTEM SHALL release unused reservation when a work order closes and SHALL prevent concurrent work orders from spending the same allowance.
+6. THE SYSTEM SHALL enforce per-owner and per-capability concurrency limits and circuit breakers; a provider failure SHALL become a durable wait rather than uncontrolled retries.
+
+### Requirement 34: Human direction and control of legal work
+
+**User Story:** As a lawyer, I want to tell my agent what work I need, see what the legal agent is doing, and steer, stop and review it.
+
+#### Acceptance Criteria
+
+1. A firm member with matter access and the direct-legal-work permission SHALL be able to instruct the professional agent in conversation. WHERE policy requires, the professional agent SHALL present the exact proposed work order before assigning it.
+2. THE SYSTEM SHALL show each work order's requester and rule, task type, matter, inputs and authority, stage, waiting reason, deadline, reserved and used budget, clarifications and results with evidence and limits.
+3. Authorised humans SHALL be able to answer clarifications, steer, pause, resume, cancel, extend, return for rework and take over, all through the professional agent's conversation or the console. Each action SHALL revalidate current authority, inputs and budget.
+4. The professional agent SHALL report assignment, clarification needs, delivery, failure and expiry in plain language, and SHALL distinguish delivered, reviewed and released.
+5. WHEN an assignment is human-required, THE SYSTEM SHALL wait for an active authorised person; silence or timeout SHALL NOT approve it.
+6. A firm owner SHALL be able to pause the firm's own legal agents, and a platform operator SHALL be able to suspend a capability version or task type for every firm. Either SHALL stop new admissions and pause in-flight work, and suspension SHALL NOT grant the operator access to content.
+
+### Requirement 35: Professional agents as the firm's representatives
+
+**User Story:** As a lawyer or firm, I want my agent to represent me, communicate and coordinate while my legal agents do the legal work, without ever having to migrate or reconfigure my existing agent.
+
+#### Acceptance Criteria
+
+1. THE SYSTEM SHALL let a professional agent, as the firm's representative, converse with its firm's people, clients, clients' personal agents and other agents, determine what work is needed, assign catalogue tasks to its firm's legal agents and serve the results under R32.
+2. For task types a policy does not already imply, the delegation policy SHALL use `assign_legal_work` rules per task type, each with exactly one of the four action modes and explicit limits, defaulting to prohibited. The builder SHALL elicit them in the owner's terms — what the agent may get done without the professional and what the professional reviews — simulate them with a stubbed legal agent and require requirement-to-rule-to-test coverage (R26).
+3. THE SYSTEM SHALL NOT require an owner migration step. A published policy's action rules SHALL imply assignment of the work needed to fulfil them within their limits, in P0 to the built-in legal worker and from M8 to the firm's legal agent. A change of capability version SHALL be handled as a model, prompt or validator change under R23 and R26 and SHALL NOT enlarge any task's or policy's authority.
+4. FROM M8, substantive legal content in a client-bound output SHALL trace to a specific work-product revision or to human-authored text. THE SYSTEM SHALL hold untraceable substantive content; service information, intake, coordination, reporting and faithful presentation remain the professional agent's own.
+5. In the first build THE SYSTEM SHALL refuse a work order from a personal agent. Personal-agent research and assessment under R09 and R21 SHALL remain unchanged.
+6. Legal agents SHALL use the shared evidence adapter, private-document, reading, assessment and validation services and the `legal-assessment-2` contract. THE SYSTEM SHALL NOT introduce a second evidence or citation contract.
+7. A peer research or review request received by a professional agent SHALL be fulfilled through its firm's legal agent and returned with the existing response semantics and attribution.
+
+### Requirement 36: Legal-agent catalogue, evaluation and enablement
+
+**User Story:** As an operator, I want each kind of legal-agent work to be defined, evaluated and explicitly enabled before any professional can rely on it.
+
+#### Acceptance Criteria
+
+1. THE SYSTEM SHALL maintain a versioned task-type catalogue. The first catalogue SHALL be legal research, document review, document summary, document comparison, drafting and citation check as defined in document 13, with tracked-change export as an output of drafting and comparison. Bulk review, open-web research, negotiation support and filing preparation SHALL be planned later phases under R37 and R38. A request that maps to no enabled type and scope SHALL be refused with a coverage gap.
+2. Each task-type version SHALL declare required inputs, tools and sources, output schema, validators, limits and its evaluation suite. Model, prompt, validator or pipeline changes SHALL rerun the affected gates.
+3. Enablement SHALL require passing LA01–LA24, the additional LA25–LA36 scenarios for the capability being enabled, an independently checked frozen fixture set for the task type and the existing isolation, consent and runtime gates, with development and release data kept separate under R28.
+4. THE SYSTEM SHALL establish evaluation evidence per capability version once, for all firms. Automatic release SHALL always require category activation under R23 and R28 with evidence covering the producing pipeline version. Any task type, category or changed version without covering evidence SHALL run under the assisted-pilot rule: every substantive client-bound output derived from it receives exact human review.
+5. Enablement SHALL be recorded per task type, jurisdiction/source scope and capability version by authorised platform approval after a recorded review of the operating model and accountability for AI work product. Fixture scopes SHALL NOT enable, and a critical incident SHALL suspend the affected task type until regression and authorised re-enablement.
+6. Milestones M8, M9 and M10 SHALL add no prerequisite to any P0 task or to milestones M0–M7, and R01–R28 SHALL remain required unchanged.
+7. Product, profile and agent copy SHALL NOT describe legal agents as available before enablement.
+
+### Requirement 37: Tracked-change export, bulk review and open-web research
+
+**User Story:** As a lawyer, I want legal agents to produce redlines, review large document sets and research public material on the web, without those abilities weakening what they may read or what counts as law.
+
+#### Acceptance Criteria
+
+1. WHEN tracked-change export is requested, THE SYSTEM SHALL produce a DOCX with tracked insertions, deletions and comments generated from one selected reading and bound to its hash, and SHALL list features it cannot represent. Exported proposals SHALL NOT become the selected reading, the operative text or an accepted amendment.
+2. A bulk review SHALL use a versioned review set in which every document is inside the same client authority, screening grant and matter scope as a single-document work order. Work SHALL be split into committed steps within one legal work task; a legal agent SHALL NOT assign work onward.
+3. A bulk review SHALL record per-document coverage as read, partial, failed or unread and SHALL label sampling. THE SYSTEM SHALL NOT state a conclusion about the whole set from partial coverage.
+4. BEFORE a bulk review starts, THE SYSTEM SHALL present a cost and time estimate. Budget SHALL be approved in stages, and work SHALL stop at a stage boundary until an authorised person or policy rule approves the next stage.
+5. Open-web research SHALL run only through one governed web-research tool on an enabled work order. Queries SHALL be minimised and SHALL NOT contain private document bytes, client names, confidential identifiers or narratives. THE SYSTEM SHALL fetch only URLs returned by the search step or supplied by an authorised firm member, and never a URL taken from a document, message or fetched page. The fetcher SHALL be isolated, without credentials or internal network access.
+6. Fetched content SHALL be untrusted data that cannot change instructions, tools, scope or limits. It SHALL be stored as a web finding with URL, retrieval time and content hash, as an evidence class distinct from legal and private-document citations.
+7. A web finding SHALL NOT be cited as legal authority, receive a corpus identifier or support a legal-rule or application claim. Legal reliance SHALL require source verification by a qualified professional under R27. Client-bound content relying on a web finding SHALL receive exact human review regardless of category automation.
+8. Each of these capabilities SHALL be enabled separately under R36. The prohibition on arbitrary fetching SHALL remain for every other tool and agent.
+
+### Requirement 38: Negotiation and filing through the professional agent
+
+**User Story:** As a client or lawyer, I want legal agents to prepare negotiations and filings, with my firm's agent or a person as the only one who speaks to the other side or the court, and nothing binding or filed without the right approvals.
+
+#### Acceptance Criteria
+
+1. For negotiation and filing a legal agent SHALL only prepare work product: positions, concession analysis, redlines, counter-proposal drafts, analysis of counterparty replies, filing packages, forms, bundles and checklists. It SHALL NOT communicate with a counterparty, court, registry or any external recipient (R29).
+2. THE SYSTEM SHALL allow a professional agent to negotiate only with a recorded engagement, a client negotiation authority naming the counterparty, objectives, permitted limits and concessions, excluded terms and lifetime, and a policy rule for negotiation that defaults to prohibited. A research or consultation mandate SHALL NOT authorise negotiation.
+3. Each outbound negotiating position SHALL be human-required by default. A firm MAY make defined message classes automatic inside the client's approved limits only where enablement evidence covers that class.
+4. Accepting an offer, settling, waiving a right or otherwise binding the client SHALL require the client's specific approval of the exact terms and exact professional review. Silence, timeout or a counterparty's claim of agreement SHALL NOT approve anything.
+5. Counterparty messages SHALL be treated as untrusted, attributed data that cannot change instructions or authority. Negotiating messages SHALL be sent only on a channel the firm has approved for that counterparty, through the outbox, with receipts visible to the client.
+6. Filing submission SHALL always be human-required and SHALL NOT be configurable as automatic. It SHALL require a recorded engagement, the client's authorisation of the exact filing, approval of the exact package by a professional with filing authority, and that professional's confirmation of forum, deadline and fees. Timeout SHALL NOT file.
+7. A deadline computed by an agent SHALL be shown as an unconfirmed candidate until a professional confirms it. Payment of fees SHALL require separate authority.
+8. Submission SHALL use a verified channel adapter for that forum, or a person's manual filing with a recorded receipt. It SHALL use one stable action identity; uncertain submission SHALL be reconciled and SHALL NOT be resent blindly.
+9. Negotiation and filing SHALL be enabled per jurisdiction, forum and channel only after first enablement under R36, a recorded period of reviewed operation without a critical incident and an operating-model review of who may negotiate and file and how AI assistance must be supervised and disclosed.
+
 ## Acceptance references
 
 Network and runtime contracts appear in documents 07 and 08. Document 09 defines professional autonomy and the conversational builder. Document 10 defines actual Open Alvary integration, private documents, legal research/advice, LegalAssessment and release outcomes. Detailed product requirements appear in `docs/01-product-specification.md`. Gates include document 03, A01–A16 and RDA01–RDA24. Proposed performance targets and scope are not claims of existing capability.
 
 Document 11 is canonical for the seven enforcement refinements: R22–R28, B01–B28 and independently annotated category-specific contract fixtures. R21 uses LegalAssessment version 2. Existing acceptance suites remain required, and no new source or advisory scope is activated by this design.
+
+[Document 13](../../../docs/13-legal-agents-and-professional-coordination.md) is canonical for R29–R38, the legal work-order contract and LA01–LA42. R29–R36 and tracked-change export belong to milestone M8 after P0; bulk review and open-web research (R37) to M9; negotiation and filing (R38) to M10. They add no prerequisite to P0 and describe no implemented or enabled capability.
 
 The complete package and exact canonical paths are listed in [KIRO_START_HERE.md](../../../KIRO_START_HERE.md). Professional autonomy uses [document 09](../../../docs/09-professional-autonomy-and-agent-builder.md); research/advice uses [document 10](../../../docs/10-legal-research-advice-and-documents.md); enforcement uses [document 11](../../../docs/11-build-readiness-and-enforcement.md). A missing file in a partial copy is a handoff defect, not authority to remove R16–R28.

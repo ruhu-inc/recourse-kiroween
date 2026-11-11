@@ -1,7 +1,7 @@
 {
   "schema_version": "alvary-implementation-plan-1",
-  "foundation_version": "0.6.2",
-  "scope_policy": "All P0 task IDs and R01–R28 remain required. Implement the real application; tests may use fixtures, but the recording must use live integrations after authorised category activation. Group 11 remains separately approved P1+ work.",
+  "foundation_version": "0.8.0",
+  "scope_policy": "All P0 task IDs and R01–R28 remain required. Implement the real application; tests may use fixtures, but the recording must use live integrations after authorised category activation. Group 11 remains separately approved P1+ work. Group 12 is the approved post-P0 legal-agent work (R29–R38, document 13); it exits through M8 (first catalogue), M9 (bulk and open-web work) and M10 (negotiation and filing), adds no prerequisite to any P0 task or M0–M7 milestone, and nothing in it is implemented or enabled by this plan.",
   "tasks": [
     {
       "id": "1.1",
@@ -831,6 +831,160 @@
         "8.6",
         "10.7"
       ]
+    },
+    {
+      "id": "12.1",
+      "scope": "P1",
+      "depends_on": [
+        "3.1",
+        "6.5"
+      ]
+    },
+    {
+      "id": "12.2",
+      "scope": "P1",
+      "depends_on": [
+        "3.2",
+        "3.6",
+        "3.8",
+        "7.3",
+        "12.1"
+      ]
+    },
+    {
+      "id": "12.3",
+      "scope": "P1",
+      "depends_on": [
+        "5.14",
+        "6.7",
+        "8.2",
+        "8.10",
+        "12.2"
+      ]
+    },
+    {
+      "id": "12.4",
+      "scope": "P1",
+      "depends_on": [
+        "5.16",
+        "12.3"
+      ]
+    },
+    {
+      "id": "12.5",
+      "scope": "P1",
+      "depends_on": [
+        "6.7",
+        "12.2"
+      ]
+    },
+    {
+      "id": "12.6",
+      "scope": "P1",
+      "depends_on": [
+        "5.16",
+        "6.13",
+        "7.5",
+        "12.4"
+      ]
+    },
+    {
+      "id": "12.7",
+      "scope": "P1",
+      "depends_on": [
+        "7.7",
+        "12.4",
+        "12.5"
+      ]
+    },
+    {
+      "id": "12.8",
+      "scope": "P1",
+      "depends_on": [
+        "6.11",
+        "6.12",
+        "12.3"
+      ]
+    },
+    {
+      "id": "12.9",
+      "scope": "P1",
+      "depends_on": [
+        "10.12",
+        "12.6",
+        "12.7",
+        "12.8",
+        "12.11"
+      ]
+    },
+    {
+      "id": "12.10",
+      "scope": "P1",
+      "depends_on": [
+        "10.7",
+        "10.11",
+        "12.9"
+      ]
+    },
+    {
+      "id": "12.11",
+      "scope": "P1",
+      "depends_on": [
+        "5.14",
+        "12.4"
+      ]
+    },
+    {
+      "id": "12.12",
+      "scope": "P1",
+      "depends_on": [
+        "12.4",
+        "12.5"
+      ]
+    },
+    {
+      "id": "12.13",
+      "scope": "P1",
+      "depends_on": [
+        "5.15",
+        "6.4",
+        "12.4"
+      ]
+    },
+    {
+      "id": "12.14",
+      "scope": "P1",
+      "depends_on": [
+        "12.10",
+        "12.12",
+        "12.13"
+      ]
+    },
+    {
+      "id": "12.15",
+      "scope": "P1",
+      "depends_on": [
+        "12.6",
+        "12.7",
+        "12.11"
+      ]
+    },
+    {
+      "id": "12.16",
+      "scope": "P1",
+      "depends_on": [
+        "12.6",
+        "12.7"
+      ]
+    },
+    {
+      "id": "12.17",
+      "scope": "P1",
+      "depends_on": [
+        "12.10",
+        "12.15",
+        "12.16"
+      ]
     }
   ],
   "milestones": [
@@ -944,6 +1098,41 @@
         "10.15"
       ],
       "acceptance": "Assisted pilot and current regressions pass; authorised version-bound category activation recorded, monitoring and suspension ready. Limited to approved scope, not unrestricted advice."
+    },
+    {
+      "id": "M8",
+      "title": "Legal agents under professional coordination",
+      "depends_on": [
+        "M4",
+        "M6"
+      ],
+      "exit_tasks": [
+        "12.9",
+        "12.10"
+      ],
+      "acceptance": "Each verified, published lawyer or firm has its own legal agents on a platform-supplied capability; they complete the first catalogue, including tracked-change export, through work orders on the durable task tree, with firm-owned matter memory and no owner migration from the built-in legal worker. LA01–LA25, LA37–LA42 and task-type fixtures pass; work product reaches clients only through the existing release gates, where exact-response review is the one approval that releases and output without covering evaluation evidence is always reviewed. Post-P0: no P0 task or M0–M7 milestone depends on it."
+    },
+    {
+      "id": "M9",
+      "title": "Legal agents: bulk review and open-web research",
+      "depends_on": [
+        "M8"
+      ],
+      "exit_tasks": [
+        "12.14"
+      ],
+      "acceptance": "Bulk review reports per-document coverage with staged budgets and no set-level clearance from partial reading; open-web research runs only through the governed tool with minimised queries, untrusted-content handling and web findings that are never legal authority until professionally verified. LA26–LA30 and fixtures pass; each task type is separately enabled."
+    },
+    {
+      "id": "M10",
+      "title": "Legal agents: negotiation and filing through the professional agent",
+      "depends_on": [
+        "M8"
+      ],
+      "exit_tasks": [
+        "12.17"
+      ],
+      "acceptance": "Legal agents only prepare; the professional agent or a person communicates with a counterparty or forum. Negotiation needs recorded engagement, client negotiation authority and human approval of each outbound position by default; nothing binds without client and exact professional approval. Filing is always human-approved per exact package, with client authorisation, professional-confirmed forum and deadline, a verified channel and reconciled receipts. LA31–LA36 pass; enabled per jurisdiction and channel after an operating-model review."
     }
   ]
 }

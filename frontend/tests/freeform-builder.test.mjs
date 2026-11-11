@@ -7,6 +7,8 @@ import { loadSource } from "./load-source.mjs";
 const require=createRequire(import.meta.url);
 const draft={revision:1,state:"draft",can_edit:true,values:{},candidate:{},coverage:[],requirements:[]};
 const button=(v,name)=>v.root.findAllByType("button").find(n=>n.children.join("")===name);
+// The message box's send button is an icon with an accessible name.
+const send=v=>v.root.findAllByType("button").find(n=>n.props["aria-label"]==="Send");
 async function mount(api, extra={}) {
  const {FreeformBuilder}=loadSource("../src/components/FreeformBuilder.tsx",id=>id==="../lib/api"?{api}:require(id));
  const events={drafts:[],errors:[],confirmed:0,withdrawn:[]};let view;
@@ -17,7 +19,7 @@ async function mount(api, extra={}) {
 }
 async function describe(view){
  await TestRenderer.act(async()=>view.root.findByType("textarea").props.onChange({target:{value:"Prepare intake"}}));
- assert.equal(button(view,"Generate workflow proposal").props.disabled,true);
+ assert.equal(send(view).props.disabled,true);
  await TestRenderer.act(async()=>view.root.findByProps({type:"checkbox"}).props.onChange({target:{checked:true}}));
 }
 test("generation needs explicit budget consent and never confirms itself",async()=>{

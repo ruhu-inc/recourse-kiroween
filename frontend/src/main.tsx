@@ -3,6 +3,10 @@ import ReactDOM from "react-dom/client";
 import { ClerkProvider } from "@clerk/react";
 import { AuthGate } from "./AuthGate";
 import { App } from "./App";
+import { ToastProvider } from "./components/Toast";
+import "@fontsource-variable/inter";
+import "@fontsource-variable/source-serif-4/opsz.css";
+import "@fontsource-variable/jetbrains-mono";
 import "./styles.css";
 
 // Real Clerk authentication only. With no publishable key the app refuses to
@@ -32,9 +36,11 @@ if (!publishableKey) {
   root.render(
     <React.StrictMode>
       <ClerkProvider publishableKey={publishableKey}>
-        <AuthGate>
-          <App />
-        </AuthGate>
+        <ToastProvider>
+          <AuthGate>
+            <App />
+          </AuthGate>
+        </ToastProvider>
       </ClerkProvider>
     </React.StrictMode>
   );

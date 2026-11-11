@@ -5,7 +5,7 @@ leak storage keys or other users' data.
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import AwareDatetime, BaseModel, Field, field_validator
 
@@ -68,6 +68,7 @@ class TimelineTurnView(BaseModel):
     kind: str | None = None      # event subtype for role == event
     data: dict[str, Any] = Field(default_factory=dict)
     seq: int
+    created_at: str | None = None  # ISO 8601; shown as the message time
 
 
 class TimelineResponse(BaseModel):
@@ -103,6 +104,17 @@ class UpdateInquiryRequest(BaseModel):
 
 
 # --- Network and durable-task schemas ---------------------------------------
+class AccountView(BaseModel):
+    # "personal", "professional", or null when not chosen yet.
+    account_role: str | None
+    # Whether the person owns a professional profile (and so has a practice).
+    has_practice: bool
+
+
+class AccountRoleUpdate(BaseModel):
+    account_role: Literal["personal", "professional"]
+
+
 class MyAgentResponse(BaseModel):
     agent_id: str
     agent_type: str
@@ -149,6 +161,8 @@ class DisclosureRecipientView(BaseModel):
     verified: bool
     jurisdictions: list[str]
     practice_areas: list[str]
+    # Shown beside the name where the person approves sharing (docs/14).
+    handle: str | None = None
 
 
 class DisclosureFactView(BaseModel):
@@ -350,6 +364,38 @@ class ProfileResponse(BaseModel):
     languages: list[str]
     publication_state: str
     verified: bool
+    # The agent's handle (docs/14): active once published, pending for a draft.
+    handle: str | None = None
+    handle_state: str | None = None
+    handle_expires_at: str | None = None
+    # When the handle can next be changed, for a published agent.
+    handle_rename_after: str | None = None
+
+
+class HandleClaimRequest(BaseModel):
+    handle: str = Field(max_length=64)
+    expected_revision: int | None = None
+
+
+class HandleCheckResponse(BaseModel):
+    handle: str
+    available: bool
+    reason: str | None = None
+    message: str | None = None
+    similar_to: str | None = None
+    suggestions: list[str] = Field(default_factory=list)
+
+
+class HandleResolution(BaseModel):
+    handle: str
+    # active | moved | unavailable
+    status: str
+    moved_to: str | None = None
+    agent_id: str | None = None
+    profile_id: str | None = None
+    display_name: str | None = None
+    agent_type: str | None = None
+    verified: bool | None = None
 
 
 class SubmitVerificationEvidenceRequest(BaseModel):
@@ -452,6 +498,25 @@ class RegistryAgent(BaseModel):
     jurisdictions: list[str]
     practice_areas: list[str]
     verified: bool
+    # "lawyer" (an individual) or "firm", so clients can filter by who acts.
+    agent_type: str = ""
+    handle: str | None = None
+
+
+class LawyerMatch(RegistryAgent):
+    # Plain reasons this agent was suggested, e.g. "Acts in England & Wales".
+    reasons: list[str] = Field(default_factory=list)
+
+
+class LawyerMatchResponse(BaseModel):
+    matches: list[LawyerMatch]
+    # What the suggestions are based on, so the app can say so.
+    matter_id: str | None = None
+    matter_topic: str | None = None
+    matter_jurisdiction: str | None = None
+    query: str = ""
+    # True when nothing matched and every listed agent is shown instead.
+    fallback: bool = False
 
 
 class AgentRegistryResponse(BaseModel):

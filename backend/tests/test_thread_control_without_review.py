@@ -1,5 +1,6 @@
 """Human control can precede machine review; it never invents a review approval."""
 import uuid
+from unittest.mock import ANY
 
 import pytest
 from sqlalchemy import func, select, update
@@ -138,7 +139,11 @@ async def test_professional_can_discover_and_control_an_unreviewed_conversation(
     assert (await http.get("/v1/professional-conversations", headers=owner_headers)).json() == {
         "conversations": []}
     found = (await http.get("/v1/professional-conversations", headers=headers)).json()
-    assert found["conversations"] == [{"thread_id": thread_id}]
+    assert found["conversations"] == [{"thread_id": thread_id, "agent_display_name": ANY,
+                                       "agent_handle": ANY, "updated_at": ANY}]
+    assert found["conversations"][0]["agent_display_name"]
+    # The professional sees their published agent's handle beside its name (docs/14).
+    assert found["conversations"][0]["agent_handle"]
     context = (await http.get(path, headers=headers)).json()
     assert context["review_id"] is None and context["can_reply"]
     response = await http.post(path, headers=headers, json={
@@ -149,4 +154,6 @@ async def test_professional_can_discover_and_control_an_unreviewed_conversation(
     assert response.status_code == 200, response.text
     assert response.json()["review_id"] is None
     held = (await http.get("/v1/human-conversations", headers=headers)).json()
-    assert held["conversations"] == [{"review_id": None, "thread_id": thread_id, "revision": 1}]
+    assert held["conversations"] == [{"review_id": None, "thread_id": thread_id, "revision": 1,
+                                      "agent_display_name": ANY, "agent_handle": ANY,
+                                      "updated_at": ANY}]

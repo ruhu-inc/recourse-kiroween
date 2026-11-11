@@ -19,12 +19,16 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.schemas import (
+    AccountRoleUpdate,
+    AccountView,
     AgentRegistryResponse,
     CreateTaskRequest,
     DisclosureFactView,
     DisclosureRecipientView,
     GrantMandateRequest,
     JobStatusView,
+    LawyerMatch,
+    LawyerMatchResponse,
     MandatePreviewResponse,
     MandateResponse,
     MessageView,
@@ -76,6 +80,38 @@ async def _owner_display_name(session: AsyncSession, agent: AgentIdentity) -> st
     return await people.owner_name(session, agent)
 
 
+async def _account(session: AsyncSession, user: User) -> AccountView:
+    owns_profile = await session.scalar(
+        select(LawyerProfile.id).where(LawyerProfile.owner_user_id == user.id).limit(1))
+    return AccountView(account_role=user.account_role, has_practice=owns_profile is not None)
+
+
+@router.get("/account", response_model=AccountView)
+async def get_account(
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> AccountView:
+    user = await session.get(User, principal.user_id)
+    if user is None:
+        raise not_found()
+    return await _account(session, user)
+
+
+@router.put("/account/role", response_model=AccountView)
+async def set_account_role(
+    body: AccountRoleUpdate,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> AccountView:
+    """Record how the person uses Recourse. Shapes the app only; grants nothing."""
+    user = await session.get(User, principal.user_id)
+    if user is None:
+        raise not_found()
+    user.account_role = body.account_role
+    await session.commit()
+    return await _account(session, user)
+
+
 @router.get("/my-agent", response_model=MyAgentResponse)
 async def my_agent(
     principal: Principal = Depends(get_principal),
@@ -105,11 +141,7 @@ async def my_agent(
     )
 
 
-@router.get("/agent-registry", response_model=AgentRegistryResponse)
-async def agent_registry(
-    _: Principal = Depends(get_principal),
-    session: AsyncSession = Depends(get_session),
-) -> AgentRegistryResponse:
+async def _registry_agents(session: AsyncSession) -> list[RegistryAgent]:
     # Discover professional agents with a currently-published configuration.
     rows = (
         await session.execute(
@@ -133,11 +165,92 @@ async def agent_registry(
             jurisdictions=[j for j in cfg.allowed_jurisdictions.split(",") if j],
             practice_areas=[p for p in cfg.practice_areas.split(",") if p],
             verified=True,
+            agent_type=agent.agent_type,
         ))
-    return AgentRegistryResponse(agents=agents)
+    from app.services import handle_service
+    handle_of = await handle_service.active_by_agent(session, [a.agent_id for a in agents])
+    for a in agents:
+        a.handle = handle_of.get(a.agent_id)
+    return agents
 
 
-def _package_response(pkg: mandate_svc.DisclosurePackage) -> MandatePreviewResponse:
+@router.get("/agent-registry", response_model=AgentRegistryResponse)
+async def agent_registry(
+    _: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> AgentRegistryResponse:
+    return AgentRegistryResponse(agents=await _registry_agents(session))
+
+
+@router.get("/lawyer-matches", response_model=LawyerMatchResponse)
+async def lawyer_matches(
+    matter_id: str | None = Query(default=None, max_length=64),
+    q: str = Query(default="", max_length=500),
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> LawyerMatchResponse:
+    """Suggest lawyers for one of the person's own matters and/or a search.
+
+    Reads only the caller's own matter. Nothing is shared with any lawyer."""
+    from app.models.conversation import ConversationTurn
+    from app.models.inquiry import Inquiry
+    from app.services import lawyer_matching
+
+    jurisdiction, topic, context = None, None, ""
+    if matter_id:
+        try:
+            facts = await inquiry_svc.current_facts(
+                session, inquiry_id=matter_id, owner_user_id=principal.user_id, confirmed_only=True)
+        except inquiry_svc.OwnershipError as exc:
+            raise not_found() from exc
+        inquiry = await session.get(Inquiry, matter_id)
+        if inquiry is None:
+            raise not_found()
+        jurisdiction, topic = inquiry.jurisdiction, inquiry.topic
+        said = (await session.execute(
+            select(ConversationTurn.text).where(
+                ConversationTurn.inquiry_id == matter_id,
+                ConversationTurn.owner_user_id == principal.user_id,
+                ConversationTurn.role == "user")
+            .order_by(ConversationTurn.created_at.desc()).limit(10))).scalars().all()
+        context = " ".join([topic or "", inquiry.desired_outcome or "",
+                            *(f"{f.key} {f.value}" for f in facts if f.key != "jurisdiction"),
+                            *said])
+    agents = await _registry_agents(session)
+    by_id = {a.agent_id: a for a in agents}
+    # "@handle" is an exact lookup first, following a renamed handle (docs/14).
+    if q.strip().startswith("@"):
+        from app.services import handle_service
+        found = await handle_service.resolve(session, q.strip(), team_profile_ids=set())
+        listed = by_id.get(found.profile.agent_id) if found and found.profile else None
+        if listed is not None:
+            reason = (f"@{found.handle} is now @{found.moved_to}" if found.status == "moved"
+                      else f"Handle @{found.handle}")
+            return LawyerMatchResponse(
+                matches=[LawyerMatch(**listed.model_dump(), reasons=[reason])],
+                matter_id=matter_id, matter_topic=topic, matter_jurisdiction=jurisdiction, query=q)
+    # Handles count as names for word matching.
+    candidates = [lawyer_matching.Candidate(
+        agent_id=a.agent_id,
+        display_name=f"{a.display_name} {(a.handle or '').replace('-', ' ')}",
+        owner_display_name=a.owner_display_name,
+        jurisdictions=a.jurisdictions, practice_areas=a.practice_areas) for a in agents]
+    ranked = lawyer_matching.rank(candidates, jurisdiction=jurisdiction, context=context, query=q)
+    fallback = not ranked and bool(agents)
+    if fallback:
+        ranked = lawyer_matching.rank(candidates, jurisdiction=None, context="", query="")
+    return LawyerMatchResponse(
+        matches=[LawyerMatch(**by_id[m.candidate.agent_id].model_dump(), reasons=m.reasons)
+                 for m in ranked],
+        matter_id=matter_id, matter_topic=topic, matter_jurisdiction=jurisdiction,
+        query=q, fallback=fallback,
+    )
+
+
+def _package_response(
+    pkg: mandate_svc.DisclosurePackage, handle_of: dict[str, str] | None = None,
+) -> MandatePreviewResponse:
+    handle_of = handle_of or {}
     return MandatePreviewResponse(
         preview_hash=pkg.preview_hash, grantee_agent_id=pkg.grantee_agent_id,
         matter_id=pkg.matter_id, goal=pkg.goal, question=pkg.question,
@@ -147,6 +260,7 @@ def _package_response(pkg: mandate_svc.DisclosurePackage) -> MandatePreviewRespo
                 agent_id=r.agent_id, display_name=r.display_name, agent_type=r.agent_type,
                 owner_display_name=r.owner_display_name, verified=r.verified,
                 jurisdictions=list(r.jurisdictions), practice_areas=list(r.practice_areas),
+                handle=handle_of.get(r.agent_id),
             )
             for r in pkg.recipients
         ],
@@ -185,7 +299,9 @@ async def preview_mandate(
         raise not_found() from exc
     except mandate_svc.PreviewError as exc:
         raise Problem(422, "disclosure_invalid", str(exc)) from exc
-    return _package_response(pkg)
+    from app.services import handle_service
+    return _package_response(pkg, await handle_service.active_by_agent(
+        session, [r.agent_id for r in pkg.recipients]))
 
 
 @router.post("/mandates", response_model=MandateResponse, status_code=201)

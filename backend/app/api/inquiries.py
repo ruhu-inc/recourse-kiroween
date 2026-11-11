@@ -86,6 +86,9 @@ async def _enrich_event(session: AsyncSession, data: dict[str, Any]) -> dict[str
             data["responding_owner_display_name"] = await mandate_svc._owner_display_name(
                 session, agent
             )
+            from app.services import handle_service
+            data["recipient_handle"] = (
+                await handle_service.active_by_agent(session, [agent.id])).get(agent.id)
     reply_id = data.get("reply_message_id")
     if reply_id:
         msg = await session.get(AgentMessage, reply_id)
@@ -120,6 +123,7 @@ def _to_turn_view(t: ConversationTurn, data: dict[str, Any] | None = None) -> Ti
             data = {}
     return TimelineTurnView(
         id=t.id, role=t.role, text=t.text, kind=t.kind or None, data=data, seq=t.seq,
+        created_at=t.created_at.isoformat() if t.created_at else None,
     )
 
 

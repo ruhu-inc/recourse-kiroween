@@ -2,7 +2,7 @@
 
 ## Overview
 
-Implement the Recourse as a multi-agent legal network connecting people seeking legal help with verified professional lawyers through persistent, memory-enabled AI agents. The platform is built on a React + Vite frontend, FastAPI on Cloud Run, and Cloud SQL (PostgreSQL + pgvector), with LangGraph for durable agent orchestration and mem0 for long-term memory. Task groups organise ownership and subject matter, not execution order. Follow the explicit prerequisites and M0–M7 milestone exits below. Build and integrate the real application incrementally while preserving every P0 requirement; record it only after the required live checks and release gates. The December 4 2026 submission target is a planning constraint, not evidence that release gates can be skipped or that capacity is sufficient.
+Implement the Recourse as a multi-agent legal network connecting people seeking legal help with verified professional lawyers through persistent, memory-enabled AI agents. The platform is built on a React + Vite frontend, FastAPI on Cloud Run, and Cloud SQL (PostgreSQL + pgvector), with LangGraph for durable agent orchestration and mem0 for long-term memory. Task groups organise ownership and subject matter, not execution order. Follow the explicit prerequisites and M0–M7 milestone exits below. Build and integrate the real application incrementally while preserving every P0 requirement; record it only after the required live checks and release gates. Group 12 and milestones M8–M10 add legal agents after P0 (R29–R38, document 13). Each lawyer or firm owns its legal agents and the platform supplies and runs the capability; in P0 the same worker role is filled by the built-in legal worker, the document 10 pipeline, so no P0 task changes and no owner migration exists. The phases are the first catalogue in M8, bulk review and open-web research in M9, negotiation and filing through the professional agent in M10. They are a design commitment, not implemented or enabled, and no P0 task or M0–M7 milestone depends on them. The December 4 2026 submission target is a planning constraint, not evidence that release gates can be skipped or that capacity is sufficient.
 
 Status: `[x]` means accepted with prerequisite evidence; `[-]` means implementation or validation is in progress. Locally tested work remains in progress while deployment or integration prerequisites are unfinished. `backend/README.md` records implementation evidence and remaining gates; local tests do not establish live service, legal-quality, pilot or release acceptance.
 
@@ -131,17 +131,37 @@ Status: `[x]` means accepted with prerequisite evidence; `[-]` means implementat
 
   - [ ] 11.6 Enable native Alvary workspace handoff only after its destination identity/permission/API contract is verified and separate P1 approval is recorded; preserve P0 manual export. Trace FR14.
 
+- [ ] 12. Legal agents and professional coordination (post-P0, milestones M8–M10)
+  - [ ] 12.1 Provision legal-agent instances of type `legal` owned by each verified, published lawyer or firm principal, running a platform-supplied capability version, with versioned cards (owner, supplier, task types, capability version, enabled scopes) and the versioned task-type catalogue with draft/evaluated/enabled/suspended states. Keep separate identities, credentials, inboxes and memory per firm; no client-facing channel; visible inside the owning firm only. Add firm-owner pause and operator suspension of a capability version. Refuse firm-supplied or external capabilities. Trace R29 and R36.
+  - [ ] 12.2 Implement LegalWorkOrder revisions and the typed `work_order` / `work_order_update` messages alongside the existing clarification, update, result, cancel, receipt and error types. Each work order creates exactly one child durable task (owner: the firm's principal; executor: the firm's legal agent) on the guarded step ledger, with idempotent dispatch, bounded clarification, pause/cancel/expiry propagation and inert late results. Legal agents cannot assign onward. Trace R30.
+  - [ ] 12.3 Implement the `assign_legal_work` policy action with the four action modes and the inherited-authority gate: matter-scoped input scope with a recorded manifest of versions used, client authority, current screening grant, selected readings/contract sets and policy version, evaluated before every protected read, model call and dispatch with an AuthorityDecision bound to the work-order revision. Revocation and narrowing block immediately; later broader policy never enlarges a running work order; pre-screen material stays unreadable. Implement firm-owned memory under document 13 section 16: matter work memory in scope by default on the same matter and never across matters or firms, owner-approved practice knowledge with agent proposals that change nothing until approved, invalidation on withdrawn authority, and inspect/correct/remove controls. Trace R29 and R31.
+  - [ ] 12.4 Build the legal-agent runner for the first catalogue (legal research, document review, document summary, document comparison, drafting, citation check) on the shared Open Alvary adapter, private-document/reading services, LegalAssessment v2 and validators. Return versioned LegalWorkProduct revisions with inputs used, evidence, validation results, limits and explicit partial/failed outcomes. No second evidence or citation contract. Trace R30, R35 and R36.
+  - [ ] 12.5 Reserve each work order's budget atomically from the instructing owner's task and aggregate allowances; attribute every model/tool call to owner, matter, parent task, work order, legal-agent version and task type; release unused reservation on close; keep work-order messages off the client's mandate message, cost and hop allowances; enforce concurrency limits and circuit breakers. Trace R33.
+  - [ ] 12.6 Keep work product private to the instructing professional and route every client-bound artifact derived from it through the existing policy mode, reply scope, category admission, citation/currentness validation, screening, exact-response review, client package authority and fenced dispatch. Record derivation links and AI-preparation attribution; ignore statuses asserted by a legal agent; bind evaluation evidence to the producing pipeline version so an unchanged covered version keeps automatic release and a changed or never-evaluated one is exact-reviewed. Present the exact reply beside its work product and evidence in one review; that exact-response review is the only approval that releases, and returning work for rework is feedback that approves nothing. Trace R32.
+  - [ ] 12.7 Build the professional Legal work view and the professional agent's reporting: instruct through conversation, inspect work orders (inputs, authority, stage, waiting reason, deadline, budget), answer clarifications, steer, pause, resume, cancel, extend, return for rework and take over, each revalidating current authority. Reports distinguish delivered, reviewed and released. Trace R34.
+  - [ ] 12.8 Replace the built-in legal worker with the firm's legal agent behind the same handoff, with no owner migration: existing action rules keep implying the work needed to fulfil them, and the switch is handled as a capability-version change that stales affected simulations and reruns affected gates without enlarging authority. Extend the conversational builder, simulation and requirement coverage with `assign_legal_work` rules for task types a policy does not already imply, asked in the owner's terms (stubbed legal agent in simulation). Add the substantive-content tracing check on client-bound output, fulfilment of peer research/review requests through the firm's legal agent and refusal of personal-agent callers. Trace R35, R17 and R26.
+  - [ ] 12.9 Prepare and run LA01–LA25, LA37–LA42 and independently checked frozen fixtures per task type, including tracked-change export, alongside the existing suites; rerun the affected category gates for any changed pipeline component; keep development and release data separate and report limits. Passing here does not enable legal agents. Trace R36.
+  - [ ] 12.10 Record authorised enablement per task type, jurisdiction/source scope and legal-agent capability version for verified published professional agents, after 12.9, assisted-pilot approval (10.7), live readiness (10.11) and a recorded review of the operating model and accountability for AI work product. Automatic release always needs 10.15 activation whose evidence covers the producing pipeline version; this task does not grant it. Any task type, category or changed version without covering evidence runs under the assisted-pilot rule: every substantive client-bound output receives exact human review. Provide suspension and monitoring. Trace R36.
+  - [ ] 12.11 Add tracked-change export to the first catalogue as an output of drafting and document comparison: a DOCX with tracked insertions, deletions and comments generated from a selected reading and bound to its hash. Proposed changes never become the selected reading or the operative text by themselves, unsupported features are disclosed, and the file is private work product that leaves the firm only through the existing gates. Trace R37 and R25.
+  - [ ] 12.12 (Phase 2, M9) Implement the `bulk_review` task type over a versioned review set: every document under the same manifest authority, work split into committed steps inside one legal work task (no onward assignment), a per-document coverage ledger with read, partial, failed and unread states, labelled sampling, a cost estimate before start and staged budget approvals. No set-level conclusion from partial coverage. Trace R37.
+  - [ ] 12.13 (Phase 2, M9) Implement the `web_research` task type through one governed web-research tool: isolated fetching with no credentials, minimised queries with no private bytes or identifiers, URLs only from search results or an authorised firm member, never from documents, messages or fetched pages. Store results as WebFinding evidence (URL, retrieval time, content hash, rights) that is untrusted data, is never legal authority and needs R27 source verification plus exact review before any legal reliance. Trace R37.
+  - [ ] 12.14 (Phase 2, M9) Run LA26–LA30 and frozen fixtures for bulk review and open-web research, then record separate enablement per task type, scope and capability version under the same conditions as 12.10. Client-bound content relying on a web finding always receives exact human review. Trace R36 and R37.
+  - [ ] 12.15 (Phase 3, M10) Implement negotiation: the `negotiation_support` task type (positions, concession analysis, redlines, counter-proposal drafts, analysis of counterparty replies) and the professional agent's `negotiate` policy action. Require a recorded engagement and a client NegotiationAuthority naming counterparty, objectives, limits, excluded terms and lifetime. Each outbound position is human-required by default; accepting, settling, waiving or binding needs the client's specific approval and exact professional review. Counterparty messages are untrusted data. The legal agent never communicates externally. Trace R38.
+  - [ ] 12.16 (Phase 3, M10) Implement filing: the `filing_preparation` task type (filing package, forms, bundles, checklist) and the professional agent's `submit_filing` action, always human-required. Require a recorded engagement, the client's authorisation of the exact filing, a professional's exact-package approval, professional-confirmed forum, deadline and fees, and a verified channel adapter for that forum or a person's manual filing with a recorded receipt. Agent-computed deadlines are candidates; payment is separate authority; submission is idempotent and uncertain delivery is reconciled, never resent. Trace R38.
+  - [ ] 12.17 (Phase 3, M10) Run LA31–LA36 and fixtures for negotiation and filing, then record enablement per jurisdiction, forum and channel after first enablement (12.10), a period of reviewed operation without a critical incident and an operating-model review of who may negotiate and file and how AI assistance must be supervised and disclosed. Trace R36 and R38.
+
 ## Notes
 
 - Document 12 offers research diagnostics for existing tasks and separately labelled future proposals. It adds no tasks, dependency edges or activation gates; do not begin fine-tuning or preference-learning implementation without an adopted scope/data/budget decision.
 
-- Follow [KIRO_START_HERE.md](../../../KIRO_START_HERE.md) and run `python3 scripts/check_spec_package.py --expected-version 0.6.2` before the initial implementation handoff. Open `recourse` as the project root so `.kiro`, `docs` and `scripts` resolve together. Read requirements/design plus documents 09–11 before implementing their dependent features.
+- Follow [KIRO_START_HERE.md](../../../KIRO_START_HERE.md) and run `python3 scripts/check_spec_package.py --expected-version 0.8.0` before the initial implementation handoff. Open `recourse` as the project root so `.kiro`, `docs` and `scripts` resolve together. Read requirements/design plus documents 09–11 before implementing their dependent features, and document 13 before any group 12 work.
 - [`.kiro/specs/public-platform/implementation-plan.json`](implementation-plan.json) is the canonical prerequisite/milestone model. The generated tables below are its readable view. Run `python3 scripts/sync_implementation_plan.py --check`; after a reviewed graph change, run the script without `--check` to update the tables. Never treat task group numbering as order or a list as permission to parallelise.
 - Start tasks whose direct prerequisites have evidence of completion. Independent ready tasks may proceed concurrently; no milestone requires every task in a numbered group to finish before unrelated work starts. Mark tasks complete only with actual code/test or review evidence. A completed task is not authority to skip an unfinished downstream gate.
 - Implement real services and handlers throughout. Automated tests may use fixtures; builder previews intentionally simulate effects. Neither substitutes for live integrations in the actual application or recording. Credentialed checks (1.3, 5.17, 10.11) gate M4 and the recording. 1.7 starts the Kiro evidence log early and stays an ongoing obligation, reconciled in 10.4.
 - M2 is an early integration of the actual durable agent network, not a separate demo implementation. It does not replace builder, documents, screening, source verification, legal assessment or full P0 acceptance. Test accounts do not acquire live professional verification.
 - Implementing an activation service (6.13), approving assisted-pilot entry (10.7), completing that pilot (10.14) and enabling autonomous advice (10.15) are distinct tasks. This removes a circular build dependency without weakening release gates.
 - No real confidential professional intake before screening (8.10), current client authority and publication; no unreviewed substantive pilot output before 10.15. Native Alvary handoff is already P1 under FR14; P0 manual export and all R01–R28 capabilities remain required.
+- Group 12 (legal agents, R29–R38, document 13) is approved post-P0 work with plan scope `P1`. M8 exits the first catalogue (12.1–12.11); M9 exits bulk review and open-web research (12.12–12.14); M10 exits negotiation and filing through the professional agent (12.15–12.17). M9 and M10 each follow M8 and are independent of each other; the recommended order is M9 then M10 because M10 acts outside the firm. It adds no prerequisite to any P0 task or to M0–M7. P0 professional agents get eligible work done through the built-in legal worker exactly as document 09 specifies; M8 replaces that worker with the firm's legal agent with no owner migration. A 12.x task may start when its direct prerequisites have evidence, but it must not displace P0 work before M5 unless the owner reprioritises. Building the handoff (12.1–12.8), evaluating it (12.9) and enabling it (12.10) are separate; none of them activates automatic substantive advice.
 - The submission date remains a planning target. M5 records the real application after M4 live integration, M6 supervised-pilot approval and M7 authorised category activation, so the required autonomous-advice scene is real. Retain milestone IDs for traceability: execution order is M4 → M6 → M7 → M5. If a required gate is blocked, report it; do not substitute a fixture demo, remove P0 scope or bypass approval. Pilot/release work does not depend on video production.
 - Correcting a failed release candidate reopens affected evidence/tasks. Keep failing cases as regressions, mark tuning exposure and obtain independent fresh held-out coverage. Revalidate downstream milestone receipts when their input hashes change; a completed checkbox is not perpetual authority.
 
@@ -241,6 +261,7 @@ The milestone and prerequisite tables below express the task dependency graph: e
     {
       "id": 10,
       "tasks": [
+        "12.1",
         "3.7",
         "4.2",
         "5.7",
@@ -287,6 +308,7 @@ The milestone and prerequisite tables below express the task dependency graph: e
     {
       "id": 14,
       "tasks": [
+        "12.2",
         "5.4",
         "5.5",
         "5.9",
@@ -298,6 +320,8 @@ The milestone and prerequisite tables below express the task dependency graph: e
     {
       "id": 15,
       "tasks": [
+        "12.3",
+        "12.5",
         "5.10",
         "5.11",
         "5.12",
@@ -307,6 +331,7 @@ The milestone and prerequisite tables below express the task dependency graph: e
     {
       "id": 16,
       "tasks": [
+        "12.8",
         "5.16",
         "5.17",
         "6.4"
@@ -316,6 +341,7 @@ The milestone and prerequisite tables below express the task dependency graph: e
       "id": 17,
       "tasks": [
         "10.11",
+        "12.4",
         "8.6",
         "8.7"
       ]
@@ -323,6 +349,11 @@ The milestone and prerequisite tables below express the task dependency graph: e
     {
       "id": 18,
       "tasks": [
+        "12.11",
+        "12.12",
+        "12.13",
+        "12.6",
+        "12.7",
         "8.8"
       ]
     },
@@ -330,6 +361,9 @@ The milestone and prerequisite tables below express the task dependency graph: e
       "id": 19,
       "tasks": [
         "10.8",
+        "12.15",
+        "12.16",
+        "12.9",
         "8.9"
       ]
     },
@@ -369,13 +403,16 @@ The milestone and prerequisite tables below express the task dependency graph: e
         "11.3",
         "11.4",
         "11.5",
-        "11.6"
+        "11.6",
+        "12.10"
       ]
     },
     {
       "id": 25,
       "tasks": [
-        "10.15"
+        "10.15",
+        "12.14",
+        "12.17"
       ]
     },
     {
@@ -392,7 +429,7 @@ The milestone and prerequisite tables below express the task dependency graph: e
 
 ## Milestones and exit evidence
 
-Milestones are evidence checkpoints, not dates or barriers to unrelated ready work. Completion includes each listed exit task and its transitive prerequisites. Milestone IDs are stable identifiers, not execution order: M4 integration → M6 pilot entry → M7 authorised activation → M5 recording/submission. Release never depends on making a video.
+Milestones are evidence checkpoints, not dates or barriers to unrelated ready work. Completion includes each listed exit task and its transitive prerequisites. Milestone IDs are stable identifiers, not execution order: M4 integration → M6 pilot entry → M7 authorised activation → M5 recording/submission. Release never depends on making a video. M8 (legal agents) follows P0 integration and pilot entry; M9 and M10 are later legal-agent catalogue phases after M8. No P0 task or M0–M7 milestone depends on M8–M10.
 
 | Milestone | Milestone prerequisites | Exit tasks | Required evidence |
 |---|---|---|---|
@@ -404,10 +441,13 @@ Milestones are evidence checkpoints, not dates or barriers to unrelated ready wo
 | M5 — Recorded and submitted real application | M4, M7 | 10.3, 10.4, 10.6, 10.9, 10.12 | Frozen suites and full P0 acceptance pass; record the actual evaluated app after live integration and authorised activation, with labelled sample matters, consenting verified professionals and real receipts. No demo implementation, mock results or approval bypasses. |
 | M6 — Approved assisted-pilot entry | M4 | 10.7 | Live corpus/model/identity access, rights, professionals and retention verified; authorised supervised real-user pilot only, every substantive output reviewed. |
 | M7 — Approved autonomous category release | M6 | 10.14, 10.15 | Assisted pilot and current regressions pass; authorised version-bound category activation recorded, monitoring and suspension ready. Limited to approved scope, not unrestricted advice. |
+| M8 — Legal agents under professional coordination | M4, M6 | 12.9, 12.10 | Each verified, published lawyer or firm has its own legal agents on a platform-supplied capability; they complete the first catalogue, including tracked-change export, through work orders on the durable task tree, with firm-owned matter memory and no owner migration from the built-in legal worker. LA01–LA25, LA37–LA42 and task-type fixtures pass; work product reaches clients only through the existing release gates, where exact-response review is the one approval that releases and output without covering evaluation evidence is always reviewed. Post-P0: no P0 task or M0–M7 milestone depends on it. |
+| M9 — Legal agents: bulk review and open-web research | M8 | 12.14 | Bulk review reports per-document coverage with staged budgets and no set-level clearance from partial reading; open-web research runs only through the governed tool with minimised queries, untrusted-content handling and web findings that are never legal authority until professionally verified. LA26–LA30 and fixtures pass; each task type is separately enabled. |
+| M10 — Legal agents: negotiation and filing through the professional agent | M8 | 12.17 | Legal agents only prepare; the professional agent or a person communicates with a counterparty or forum. Negotiation needs recorded engagement, client negotiation authority and human approval of each outbound position by default; nothing binds without client and exact professional approval. Filing is always human-approved per exact package, with client authorisation, professional-confirmed forum and deadline, a verified channel and reconciled receipts. LA31–LA36 pass; enabled per jurisdiction and channel after an operating-model review. |
 
 ## Direct task prerequisites
 
-All dependencies are AND prerequisites. None means ready to start subject to the task's permissions and scope. Read the task description above for its deliverable; live deployment always retains the release gates. Deferred rows require separate P1 approval.
+All dependencies are AND prerequisites. None means ready to start subject to the task's permissions and scope. Read the task description above for its deliverable; live deployment always retains the release gates. Deferred rows require separate P1 approval. P1 rows are the approved post-P0 legal-agent work of group 12 and exit through M8 (first catalogue), M9 (bulk and open-web work) or M10 (negotiation and filing).
 
 | Task | Scope | Must complete first |
 |---|---|---|
@@ -509,5 +549,22 @@ All dependencies are AND prerequisites. None means ready to start subject to the
 | 11.4 | deferred | 10.7 |
 | 11.5 | deferred | 10.7 |
 | 11.6 | deferred | 8.6, 10.7 |
+| 12.1 | P1 | 3.1, 6.5 |
+| 12.2 | P1 | 3.2, 3.6, 3.8, 7.3, 12.1 |
+| 12.3 | P1 | 5.14, 6.7, 8.2, 8.10, 12.2 |
+| 12.4 | P1 | 5.16, 12.3 |
+| 12.5 | P1 | 6.7, 12.2 |
+| 12.6 | P1 | 5.16, 6.13, 7.5, 12.4 |
+| 12.7 | P1 | 7.7, 12.4, 12.5 |
+| 12.8 | P1 | 6.11, 6.12, 12.3 |
+| 12.9 | P1 | 10.12, 12.6, 12.7, 12.8, 12.11 |
+| 12.10 | P1 | 10.7, 10.11, 12.9 |
+| 12.11 | P1 | 5.14, 12.4 |
+| 12.12 | P1 | 12.4, 12.5 |
+| 12.13 | P1 | 5.15, 6.4, 12.4 |
+| 12.14 | P1 | 12.10, 12.12, 12.13 |
+| 12.15 | P1 | 12.6, 12.7, 12.11 |
+| 12.16 | P1 | 12.6, 12.7 |
+| 12.17 | P1 | 12.10, 12.15, 12.16 |
 
 <!-- END GENERATED IMPLEMENTATION PLAN -->

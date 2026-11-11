@@ -1,5 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import { AgentPresence, type Presence } from "./components/AgentPresence";
+import { Avatar } from "./components/Avatar";
+import { BrandMark } from "./components/BrandMark";
+import { FileText, ListChecks, Menu, RefreshCw, Scale, SquarePen, UserSearch } from "lucide-react";
+import { AppSidebar, type AppView } from "./components/AppSidebar";
+import { LawyerDirectory } from "./components/LawyerDirectory";
+import { Onboarding } from "./components/Onboarding";
+import { accountRole, saveRole, savedRole, type AccountRole } from "./lib/accountRole";
+import { Composer } from "./components/Composer";
+import { EmptyState } from "./components/EmptyState";
+import { MatterDocuments, type PendingUpload } from "./components/MatterDocuments";
+import { useToast } from "./components/Toast";
+import { factLabel } from "./lib/factLabels";
+import { matterTitle } from "./lib/matters";
+import { rememberDocumentName } from "./lib/documentNames";
 import { DisclosurePreview } from "./components/DisclosurePreview";
 import { FactsPanel } from "./components/FactsPanel";
 import { JurisdictionConfirmation } from "./components/JurisdictionConfirmation";
@@ -20,12 +34,27 @@ import {
   type FactView,
   type InquirySummary,
   type MandatePreview,
+  type MatterDocument,
   type MatterItem,
   type MyAgent,
+  type AccountView,
+  type LawyerMatch,
   type RegistryAgent,
   type TimelineTurn,
   waitForJob,
+  ACCEPTED_DOCUMENT_TYPES,
 } from "./lib/api";
+
+// Prompts on the empty chat, in a client's own words. They only fill the
+// message box; nothing is sent until the person sends it.
+const STARTERS = [
+  "Can you review a contract before I sign it?",
+  "My landlord won't return my deposit. What can I do?",
+  "A supplier missed the delivery date in our contract.",
+  "I was dismissed without notice. Is that allowed?",
+];
+
+const BUSY_DOCUMENT = new Set(["uploading", "scanning", "extracting"]);
 
 const DEFAULT_GOAL =
   "Ask whether they handle this and what a consultation involves";
@@ -38,32 +67,40 @@ function str(v: unknown, fallback = ""): string {
 // server-resolved names, owner, provenance and the real reply text, so a reload
 // shows exactly what happened with correct attribution.
 function turnToItem(t: TimelineTurn): TimelineItem {
+  return { ...turnContent(t), at: t.created_at ?? null };
+}
+
+function turnContent(t: TimelineTurn): TimelineItem {
   if (t.role === "user") return { kind: "user", text: t.text };
   if (t.role === "agent") return { kind: "agent", text: t.text };
   if (t.role === "system") return { kind: "system", text: t.text };
   const d = t.data;
   const name = str(d.recipient_display_name, "A professional agent");
   const owner = str(d.responding_owner_display_name, "its owner");
+  const agentId = str(d.recipient_agent_id) || null;
+  const professional = (presence?: Presence) =>
+    ({ name, seed: agentId, kind: "agent" as const, presence });
   switch (t.kind) {
     case "mandate_granted": {
       const keys = Array.isArray(d.shareable_fact_keys)
         ? (d.shareable_fact_keys as string[])
         : [];
       return {
-        kind: "review",
-        reviewer: "You",
+        kind: "consent",
         text:
-          `Mandate approved: ask “${str(d.question)}”, sharing ` +
-          (keys.length ? keys.join(", ") : "no facts") +
+          `You approved asking “${str(d.question)}” and sharing ` +
+          (keys.length ? keys.map((k) => factLabel(k).toLowerCase()).join(", ") : "no facts") +
           ". No payment authority.",
       };
     }
     case "request_sent":
-      return { kind: "system", text: `Request sent to ${name}.` };
+      return { kind: "system", text: `Request sent to ${name}.`, actor: professional() };
     case "reply":
       return {
         kind: "peer",
         sender: name,
+        senderId: agentId,
+        senderHandle: str(d.recipient_handle) || null,
         ownerDisplayName: owner,
         agentType: str(d.recipient_agent_type) || null,
         provenance: str(d.provenance) || null,
@@ -74,6 +111,7 @@ function turnToItem(t: TimelineTurn): TimelineItem {
     case "waiting":
       return {
         kind: "system",
+        actor: professional("waiting"),
         text: str(d.outcome) === "held_for_human"
           ? `Your message to ${name} is waiting for the professional who has taken over this conversation.`
           : `${name} (AI agent for ${owner}) prepared an answer that is waiting for a lawyer to review before it is sent to you.`,
@@ -81,17 +119,23 @@ function turnToItem(t: TimelineTurn): TimelineItem {
     case "prepared_private":
       return {
         kind: "system",
+        actor: professional(),
         text: `${name} (AI agent for ${owner}) received your request. Its policy doesn't allow an automatic reply, so no reply is pending from this agent.`,
       };
     case "declined":
       return {
         kind: "system",
+        actor: professional(),
         text: `${name} declined to answer automatically.`,
       };
-    case "human_control":
-      return { kind: "system", text: str(d.outcome) === "resume"
-        ? `${str(d.human_author_display_name, "A professional")} returned this conversation to the assistant with an approved handoff summary.`
-        : `${str(d.human_author_display_name, "A professional")} took over this conversation. Automated replies are held.` };
+    case "human_control": {
+      const person = str(d.human_author_display_name, "A professional");
+      return { kind: "system",
+        actor: { name: person, seed: person, kind: "person" },
+        text: str(d.outcome) === "resume"
+          ? `${person} returned this conversation to the assistant with an approved handoff summary.`
+          : `${person} took over this conversation. Automated replies are held.` };
+    }
     default:
       return { kind: "system", text: `${name}: ${t.kind ?? "update"}.` };
   }
@@ -112,10 +156,22 @@ export function App() {
   const [factNotice, setFactNotice] = useState<string | null>(null);
   // Narrow screens only: whether the facts sheet is open over the conversation.
   const [factsOpen, setFactsOpen] = useState(false);
-  const [mode, setMode] = useState<"user" | "professional">("user");
+  const [view, setView] = useState<AppView>("chat");
+  const [practiceTab, setPracticeTab] = useState("inbox");
+  const [chosenRole, setChosenRole] = useState<AccountRole | null>(savedRole);
+  const [account, setAccount] = useState<AccountView | null>(null);
+  const [accountChecked, setAccountChecked] = useState(false);
+  // A lawyer's agent picked in Find a lawyer, selected when the contact list opens.
+  const [pendingRecipient, setPendingRecipient] = useState<RegistryAgent | null>(null);
+  // Phones: the navigation is a drawer over the page.
+  const [navOpen, setNavOpen] = useState(false);
+  // Lawyers and firms: how many agents they have and what awaits their review.
+  const [practice, setPractice] = useState<{ agents: number; awaitingReview: number } | null>(null);
+  const [documents, setDocuments] = useState<MatterDocument[]>([]);
+  const [uploads, setUploads] = useState<PendingUpload[]>([]);
   // Contact flow state: the user picks recipients from the real registry, then
   // reviews an exact disclosure preview before anything is granted or sent.
-  const [registry, setRegistry] = useState<RegistryAgent[] | null>(null);
+  const [registry, setRegistry] = useState<LawyerMatch[] | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [preview, setPreview] = useState<MandatePreview | null>(null);
   const [sharedKeys, setSharedKeys] = useState<Set<string>>(new Set());
@@ -125,7 +181,12 @@ export function App() {
   // finishes the same send instead of starting a second one.
   const sendAttempt = useRef<SendAttempt | null>(null);
   const selectedMatter = useRef<string | null>(null);
-  selectedMatter.current = mode === "user" ? summary?.inquiry.id ?? null : null;
+  selectedMatter.current = view === "chat" ? summary?.inquiry.id ?? null : null;
+  // Errors not tied to one control, and outcomes of actions, are notifications.
+  const notify = useToast();
+  useEffect(() => {
+    if (error) notify({ tone: "error", message: error });
+  }, [error, notify]);
   const conversation = useConversationWork(selectedMatter.current,
     async (id) => refreshMatter(id, true));
 
@@ -138,7 +199,59 @@ export function App() {
       .listMatters()
       .then((r) => setMatters(r.matters))
       .catch((e) => setError(String(e)));
+    loadPractice();
+    loadAccount();
   }, []);
+
+  // The role saved on the account. A choice made on this device before the
+  // account could record it is saved now.
+  async function loadAccount() {
+    try {
+      let current = await api.account();
+      const cached = savedRole();
+      if (!current.account_role && cached) current = await api.setAccountRole(cached);
+      if (current.account_role) saveRole(current.account_role);
+      setAccount(current);
+    } catch {
+      // Unavailable: the device's cached choice is used meanwhile.
+    } finally {
+      setAccountChecked(true);
+    }
+  }
+
+  // Anyone can set up a practice; only those with an agent see its counts.
+  async function loadPractice() {
+    try {
+      const profiles = await api.myProfiles();
+      const inbox = profiles.length ? await api.reviewInbox().catch(() => null) : null;
+      setPractice({ agents: profiles.length, awaitingReview: inbox?.reviews.length ?? 0 });
+    } catch {
+      setPractice({ agents: 0, awaitingReview: 0 });
+    }
+  }
+
+  async function reloadMatters() {
+    try { setMatters((await api.listMatters()).matters); } catch (e) { setError(String(e)); }
+  }
+
+  // Documents on the open matter. While one is being scanned or read, check
+  // again every few seconds; a document held for a scan waits without polling.
+  async function loadDocuments(id: string) {
+    try {
+      const { documents: docs } = await api.listDocuments(id);
+      if (selectedMatter.current === id) setDocuments(docs);
+    } catch {
+      // Document storage can be switched off; the panel then shows none.
+      if (selectedMatter.current === id) setDocuments([]);
+    }
+  }
+  const documentsBusy = documents.some((d) => d.versions.some((v) => !v.superseded && BUSY_DOCUMENT.has(v.state)));
+  useEffect(() => {
+    const id = summary?.inquiry.id;
+    if (!id || !documentsBusy) return;
+    const timer = setTimeout(() => loadDocuments(id), 3000);
+    return () => clearTimeout(timer);
+  }, [summary?.inquiry.id, documentsBusy, documents]);
 
   function note(item: TimelineItem) {
     setLocalNotes((n) => [...n, item]);
@@ -165,11 +278,17 @@ export function App() {
     setError(null);
     setFactNotice(null);
     setFactsOpen(false);
+    setNavOpen(false);
+    setView("chat");
     setPresence("thinking");
     try {
       resetContactFlow();
       setLocalNotes([]);
+      setDocuments([]);
+      setUploads([]);
+      selectedMatter.current = id;
       await refreshMatter(id);
+      void loadDocuments(id);
     } catch (e) {
       setError(String(e));
     } finally {
@@ -177,65 +296,78 @@ export function App() {
     }
   }
 
-  async function backToMatters() {
+  // A new chat is an empty conversation; the matter is created by the first
+  // message or document, so an abandoned blank chat leaves nothing behind.
+  function newChat() {
     setFactsOpen(false);
+    setNavOpen(false);
+    setView("chat");
     setSummary(null);
     setServerItems([]);
     setLocalNotes([]);
+    setDocuments([]);
+    setUploads([]);
     resetContactFlow();
     setFactNotice(null);
-    try {
-      setMatters((await api.listMatters()).matters);
-    } catch (e) {
-      setError(String(e));
-    }
+    setError(null);
   }
 
-  async function startMatter() {
-    setFactsOpen(false);
-    setError(null);
-    setPresence("thinking");
-    try {
-      const inq = await api.createInquiry({
-        conversation_language: "en",
-      });
-      resetContactFlow();
-      await refreshMatter(inq.id);
-      setLocalNotes([
-        {
-          kind: "agent",
-          text:
-            coverage && coverage.jurisdictions.length === 0
-              ? "I can help you organise the facts and prepare for a professional. Legal answers aren't available yet — no reviewed jurisdiction is activated. Tell me what happened."
-              : "Tell me what happened, and I'll research it and prepare your questions.",
-        },
-      ]);
-    } catch (e) {
-      setError(String(e));
-    } finally {
-      setPresence("idle");
-    }
+  async function createMatter(): Promise<string> {
+    const inq = await api.createInquiry({ conversation_language: "en" });
+    selectedMatter.current = inq.id;
+    resetContactFlow();
+    setLocalNotes([]);
+    await refreshMatter(inq.id);
+    void reloadMatters();
+    return inq.id;
   }
 
   async function send() {
-    if (!input.trim() || !summary || conversation.pending || presence === "working") return;
-    const id = summary.inquiry.id;
+    if (!input.trim() || conversation.pending || presence === "working") return;
     const text = input.trim();
     setInput("");
     setPresence("working");
     setError(null);
+    let id = summary?.inquiry.id ?? null;
     try {
-      await conversation.submit(text);
+      if (!id) id = await createMatter();
+      await conversation.submit(text, id);
       await refreshMatter(id, true);
-      if (selectedMatter.current === id) setLocalNotes([{
-        kind: "system",
-        text: "Your message is saved. The response is preparation help, not legal authority. " +
-          "Review any suggested facts before they are shared.",
-      }]);
+      void reloadMatters();
     } catch (e) {
-      if (selectedMatter.current === id) { setInput(text); setError(String(e)); }
+      if (!id || selectedMatter.current === id) { setInput(text); setError(String(e)); }
     } finally {
-      if (selectedMatter.current === id) setPresence("idle");
+      if (!id || selectedMatter.current === id) setPresence("idle");
+    }
+  }
+
+  // Attach documents: on an empty chat this starts the matter they belong to.
+  async function attach(files: File[]) {
+    setError(null);
+    let id = summary?.inquiry.id ?? null;
+    const pending = files.map((f) => ({ key: crypto.randomUUID(), name: f.name, type: f.type }));
+    setUploads((u) => [...u, ...pending]);
+    try {
+      if (!id) id = await createMatter();
+      setFactsOpen(false);
+      for (const [i, file] of files.entries()) {
+        try {
+          const { document, deduplicated } = await api.uploadDocument(id, file);
+          rememberDocumentName(document.id, file.name);
+          if (selectedMatter.current === id) note({ kind: "system", text: deduplicated
+            ? `${file.name} was already on this matter.`
+            : `You added ${file.name}. It is checked for safety and read before your agent uses it.` });
+          notify({ tone: "success", message: `${file.name} added to this matter.` });
+        } catch (e) {
+          notify({ tone: "error", title: `${file.name} was not added`, message: String(e).replace(/^Error: /, "") });
+        } finally {
+          setUploads((u) => u.filter((x) => x.key !== pending[i].key));
+        }
+      }
+      await loadDocuments(id);
+    } catch (e) {
+      setUploads((u) => u.filter((x) => !pending.some((p) => p.key === x.key)));
+      setError(String(e));
     }
   }
 
@@ -245,6 +377,7 @@ export function App() {
     const id = summary.inquiry.id;
     try {
       await api.confirmFact(f.id);
+      notify({ tone: "success", message: `${factLabel(f.key)} confirmed.` });
       if (selectedMatter.current === id) {
         setFactNotice(null);
         resetContactFlow();
@@ -260,6 +393,7 @@ export function App() {
     const id = summary.inquiry.id;
     try {
       await api.rejectFact(f.id);
+      notify({ tone: "info", message: `Suggestion removed: ${factLabel(f.key).toLowerCase()}. It will not be used or shared.` });
       if (selectedMatter.current === id) {
         setFactNotice(null);
         await refreshMatter(id, true);
@@ -302,16 +436,13 @@ export function App() {
     setError(null);
     setPresence("thinking");
     try {
-      const { agents } = await api.agentRegistry();
+      // Suggested from this matter, best fit first, each with its reasons.
+      const { matches: agents } = await api.lawyerMatches(summary.inquiry.id);
       setRegistry(agents);
-      if (agents.length === 0) {
-        note({
-          kind: "system",
-          text:
-            "No professional agents are published yet. A lawyer can publish one in " +
-            "the professional console (For lawyers).",
-        });
+      if (pendingRecipient && agents.some((a) => a.agent_id === pendingRecipient.agent_id)) {
+        setSelected(new Set([pendingRecipient.agent_id]));
       }
+      setPendingRecipient(null);
     } catch (e) {
       setError(String(e));
     } finally {
@@ -396,6 +527,9 @@ export function App() {
         question,
       });
       if (selectedMatter.current === matterId) resetContactFlow();
+      notify({ tone: "success", message: total === 1
+        ? `Request sent to ${shown.recipients[0].display_name}.`
+        : `Request sent to ${total} professional agents.` });
       await refreshMatter(matterId, true);
       // Wait for the durable worker; then replay the recorded outcomes.
       const settled = await Promise.all(jobs.map((j) => waitForJob(j)));
@@ -457,106 +591,216 @@ export function App() {
     }
   }
 
-  if (mode === "professional") {
+  // Personal by default for anyone who already has chats; a new account chooses.
+  const role: AccountRole | null = accountRole(account, chosenRole, practice?.agents ?? 0)
+    ?? (matters && matters.length > 0 ? "personal" : null);
+
+  function chooseRole(next: AccountRole) {
+    saveRole(next);
+    setChosenRole(next);
+    setAccount((a) => (a ? { ...a, account_role: next } : a));
+    api.setAccountRole(next).then(setAccount).catch(() => notify({
+      tone: "info", message: "Your choice is kept on this device and will be saved to your account next time.",
+    }));
+    setNavOpen(false);
+    if (next === "professional") { setPracticeTab("agent"); setView("practice"); }
+    else setView("chat");
+  }
+
+  function openPractice(tab?: string) {
+    setNavOpen(false);
+    setFactsOpen(false);
+    if (tab) setPracticeTab(tab);
+    setView("practice");
+  }
+
+  // From Find a lawyer: open the matter with that agent selected, ready for the
+  // person to review what will be shared. A new matter needs its facts first.
+  async function askAgent(target: RegistryAgent, matterId: string | null) {
+    setPendingRecipient(target);
+    if (!matterId) {
+      newChat();
+      setPendingRecipient(target);
+      return;
+    }
+    if (summary?.inquiry.id !== matterId) await openMatter(matterId);
+    setView("chat");
+  }
+  // Open the contact list once the matter is shown, if a lawyer is waiting.
+  useEffect(() => {
+    if (view === "chat" && pendingRecipient && summary?.inquiry.jurisdiction && !registry && !preview) {
+      void openRecipientPicker();
+    }
+  }, [view, pendingRecipient, summary?.inquiry.id, summary?.inquiry.jurisdiction]);
+
+  const needsJurisdiction = summary != null && !summary.inquiry.jurisdiction;
+  const items = [...serverItems, ...localNotes];
+  const busy = Boolean(conversation.pending) || presence === "working";
+  const agentName = agent?.display_name ?? "Your agent";
+  const composerHint = "Enter to send · Shift + Enter for a new line · Your agent can make mistakes, so check important points.";
+  const sidebar = (
+    <AppSidebar
+      matters={matters}
+      selectedId={summary?.inquiry.id ?? null}
+      view={view}
+      role={role ?? "personal"}
+      practiceTab={practiceTab}
+      practice={practice}
+      open={navOpen}
+      onClose={() => setNavOpen(false)}
+      onNewChat={newChat}
+      onOpenMatter={openMatter}
+      onOpenPractice={openPractice}
+      onOpenDirectory={() => { setNavOpen(false); setFactsOpen(false); setView("directory"); }}
+      onSwitchRole={chooseRole}
+      agent={agent && (
+        <AgentPresence
+          name={agent.display_name}
+          presence={conversation.pending?.state === "running" ? "working" :
+            conversation.pending ? "waiting" : presence}
+          detail="Your personal legal agent"
+        />
+      )}
+      coverage={coverage && <details className="coverage-note">
+        <summary>
+          <span className="coverage-title">Coverage</span>
+          {coverage.jurisdictions.length ? coverage.jurisdictions.join(", ") : "No reviewed jurisdiction yet"}
+        </summary>
+        <p>{coverage.note}</p>
+      </details>}
+    />
+  );
+  const mobileBar = (
+    <header className="mobile-bar">
+      <button className="icon-btn" aria-label="Open menu" aria-expanded={navOpen} aria-controls="app-sidebar"
+        onClick={() => setNavOpen(true)}>
+        <Menu size={20} aria-hidden="true" />
+      </button>
+      <BrandMark />
+      <button className="icon-btn" aria-label="New chat" onClick={newChat}>
+        <SquarePen size={18} aria-hidden="true" />
+      </button>
+    </header>
+  );
+
+  if (role === null && matters !== null && practice !== null && accountChecked) {
+    return <Onboarding onChoose={chooseRole} />;
+  }
+
+  if (view === "practice") {
     return (
-      <div className="app app-single">
-        <div className="mode-switch">
-          <button className="link-btn" onClick={() => setMode("user")}>
-            &larr; Back to my agent
-          </button>
-        </div>
-        <ProfessionalConsole />
+      <div className="app app-practice">
+        {mobileBar}
+        {sidebar}
+        <main className="practice">
+          <ProfessionalConsole tab={practiceTab} onTabChange={setPracticeTab} onChanged={loadPractice} />
+        </main>
       </div>
     );
   }
 
-  const needsJurisdiction = summary != null && !summary.inquiry.jurisdiction;
-  const items = [...serverItems, ...localNotes];
-  return (
-    <div className="app">
-      <aside className="sidebar">
-        <div className="brand">Recourse</div>
-        <button className="link-btn" onClick={() => setMode("professional")}>
-          For lawyers &rarr;
-        </button>
-        {summary && (
-          <button className="link-btn" onClick={backToMatters}>
-            &larr; All matters
-          </button>
-        )}
-        {summary && (
-          <button
-            className="link-btn"
-            onClick={() => openMatter(summary.inquiry.id)}
-          >
-            Refresh timeline
-          </button>
-        )}
-        {summary && (
-          <button
-            className="link-btn facts-toggle"
-            aria-expanded={factsOpen}
-            aria-controls="matter-facts"
-            onClick={() => setFactsOpen(true)}
-          >
-            Matter facts
-            {summary.open_questions.length > 0
-              ? ` · ${summary.open_questions.length} to review`
-              : ""}
-          </button>
-        )}
-        {agent && (
-          <AgentPresence
-            name={agent.display_name}
-            presence={conversation.pending?.state === "running" ? "working" :
-              conversation.pending ? "waiting" : presence}
-            detail="Your personal legal agent"
+  if (view === "directory") {
+    return (
+      <div className="app app-practice">
+        {mobileBar}
+        {sidebar}
+        <main className="practice">
+          <LawyerDirectory
+            matters={matters ?? []}
+            currentMatterId={summary?.inquiry.id ?? null}
+            onAsk={(target, matterId) => void askAgent(target, matterId)}
           />
-        )}
-        {coverage && (
-          <div className="coverage-note">
-            <div className="coverage-title">Coverage</div>
-            <p>{coverage.note}</p>
-          </div>
-        )}
-      </aside>
+        </main>
+      </div>
+    );
+  }
+
+  return (
+    <div className={summary ? "app" : "app app-home"}>
+      {mobileBar}
+      {sidebar}
       <main className="matter">
         {!summary ? (
-          <div className="empty-state">
-            <h1>Your legal agent</h1>
-            <p>
-              Describe a problem once. Your agent remembers it, researches it, and
-              can coordinate with professional agents on your behalf — under a
-              mandate you approve.
+          <div className="chat-home">
+            <span className="hero-icon" aria-hidden="true"><Scale size={26} strokeWidth={1.75} /></span>
+            <h1>What can I help you with?</h1>
+            <p className="chat-home-lede">
+              Ask a legal question in your own words, or attach a contract, letter or notice.
+              {" "}{agentName} keeps track of your matter and can contact lawyers' agents for
+              you, but only with your approval.
             </p>
-            {matters && matters.length > 0 && (
-              <div className="matter-list">
-                <h2>Your matters</h2>
-                {matters.map((m) => (
-                  <button
-                    key={m.id}
-                    className="matter-item"
-                    onClick={() => openMatter(m.id)}
-                  >
-                    <span className="matter-title">
-                      {m.topic ?? "Untitled matter"}
-                      {m.jurisdiction ? ` · ${m.jurisdiction}` : ""}
-                    </span>
-                    <span className="muted">
-                      Opened {new Date(m.created_at).toLocaleString()}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )}
-            <button className="primary" onClick={startMatter}>
-              Describe a new problem
-            </button>
-            {error && <p className="error">{error}</p>}
+            <Composer
+              size="lg"
+              value={input}
+              onChange={setInput}
+              onSend={send}
+              onAttach={attach}
+              accept={ACCEPTED_DOCUMENT_TYPES}
+              disabled={busy}
+              label="Message your agent"
+              placeholder="Ask a legal question or describe what happened…"
+              hint={composerHint}
+              autoFocus
+            />
+            {pendingRecipient && <div className="home-notice" role="status">
+              <Avatar kind="agent" name={pendingRecipient.display_name} seed={pendingRecipient.agent_id} size="sm" />
+              <p>Tell your agent what your matter is about first. Once its jurisdiction is confirmed,
+                {" "}{pendingRecipient.display_name} will be ready to contact, and you'll approve what is shared.</p>
+              <button className="link-btn" onClick={() => setPendingRecipient(null)}>Dismiss</button>
+            </div>}
+            {uploads.length > 0 && <p className="muted small" role="status">Adding {uploads.map((u) => u.name).join(", ")}…</p>}
+            <div className="starters" aria-label="Examples">
+              {STARTERS.map((text) => (
+                <button key={text} className="starter" onClick={() => setInput(text)}>{text}</button>
+              ))}
+            </div>
+            {matters && matters.length > 0 && <p className="muted small chat-home-recent">
+              Or pick up where you left off in <b>Chats</b>.
+            </p>}
           </div>
         ) : (
           <>
-            <MatterTimeline items={items} />
+            <header className="chat-header">
+              <div className="chat-header-text">
+                <h1 className="chat-title">{matterTitle(summary.inquiry)}</h1>
+                <p className="chat-meta">
+                  {summary.inquiry.jurisdiction ?? "Jurisdiction not confirmed yet"}
+                  {documents.length > 0 && <> · <FileText size={13} aria-hidden="true" /> {documents.length} {documents.length === 1 ? "document" : "documents"}</>}
+                </p>
+              </div>
+              <div className="chat-header-actions">
+                {!needsJurisdiction && !registry && !preview && (
+                  <button className="secondary" onClick={openRecipientPicker}>
+                    <UserSearch size={16} aria-hidden="true" /> Contact a lawyer
+                  </button>
+                )}
+                <button className="icon-btn" aria-label="Refresh conversation" title="Refresh conversation"
+                  onClick={() => openMatter(summary.inquiry.id)}>
+                  <RefreshCw size={16} aria-hidden="true" />
+                </button>
+                <button
+                  className="secondary facts-toggle"
+                  aria-expanded={factsOpen}
+                  aria-controls="matter-facts"
+                  onClick={() => setFactsOpen(true)}
+                >
+                  <ListChecks size={16} aria-hidden="true" /> Matter facts
+                  {summary.open_questions.length > 0 && (
+                    <span className="tab-count" aria-label={`${summary.open_questions.length} to review`}>
+                      {summary.open_questions.length}
+                    </span>
+                  )}
+                </button>
+              </div>
+            </header>
+            <MatterTimeline
+              items={items}
+              agentName={agent?.display_name}
+              working={presence === "working" || conversation.pending?.state === "running" ||
+                conversation.pending?.state === "queued"
+                ? `${agentName} is preparing a response`
+                : null}
+            />
             {needsJurisdiction && <JurisdictionConfirmation
               key={summary.inquiry.id}
               candidates={summary.open_questions.filter((f) => f.key === "jurisdiction")}
@@ -583,8 +827,15 @@ export function App() {
               <div className="recipient-picker">
                 <h2>Choose who to contact</h2>
                 <p className="muted">
-                  Only verified, published professional agents are listed.
+                  Suggested from this matter, best fit first.
+                  You'll see exactly what would be shared before anything is sent.
                 </p>
+                {registry.length === 0 && (
+                  <EmptyState icon={<UserSearch size={22} />} title="No professional agents yet">
+                    None are published yet. Lawyers and firms can publish one from
+                    their practice (For lawyers and firms, in the menu).
+                  </EmptyState>
+                )}
                 {registry.map((r) => (
                   <label key={r.agent_id} className="recipient-option">
                     <input
@@ -592,10 +843,20 @@ export function App() {
                       checked={selected.has(r.agent_id)}
                       onChange={() => toggleRecipient(r.agent_id)}
                     />
-                    <span className="recipient-name">{r.display_name}</span>
-                    <span className="muted">
-                      AI agent for {r.owner_display_name} ·{" "}
-                      {r.jurisdictions.join(", ") || "—"}
+                    <Avatar kind="agent" name={r.display_name} seed={r.agent_id} size="md" />
+                    <span className="recipient-text">
+                      <span className="recipient-name">
+                        {r.display_name}
+                        {r.handle && <span className="agent-handle">@{r.handle}</span>}
+                        <span className={r.verified ? "badge verified" : "badge"}>
+                          {r.verified ? "verified" : "unverified"}
+                        </span>
+                      </span>
+                      <span className="muted">
+                        AI agent for {r.owner_display_name} ·{" "}
+                        {r.jurisdictions.join(", ") || "—"}
+                      </span>
+                      {r.reasons.length > 0 && <span className="match-reasons-inline">{r.reasons.join(" · ")}</span>}
                     </span>
                   </label>
                 ))}
@@ -620,50 +881,45 @@ export function App() {
               </div>
             ) : (
               <div className="composer">
-                {conversation.pending && <div role="status" aria-live="polite">
+                {conversation.pending && <div className="composer-status" role="status" aria-live="polite">
                   <p>{conversation.pending.state === "paused" ? "Response paused." :
                     conversation.pending.state === "running" ?
-                      "Your agent is preparing a response. You can leave and return to this matter." :
+                      "Your agent is preparing a response. You can leave and return to this chat." :
                       "Your message is saved and waiting to be processed. You can leave and return."}</p>
-                  <button onClick={() => conversation.control(
+                  <button className="link-btn" onClick={() => conversation.control(
                     conversation.pending?.state === "paused" ? "resume" : "pause"
                   ).catch((e) => setError(String(e)))}>
                     {conversation.pending.state === "paused" ? "Resume response" : "Pause response"}
                   </button>
-                  <button onClick={() => conversation.control("cancel").catch((e) => setError(String(e)))}>
+                  <button className="link-btn" onClick={() => conversation.control("cancel").catch((e) => setError(String(e)))}>
                     Cancel response
                   </button>
                 </div>}
-                {conversation.requests[0]?.state === "failed" && <p role="status">
+                {conversation.requests[0]?.state === "failed" && <p className="composer-status" role="status">
                   The response could not be completed. Your message is saved; you can send a new message.
                 </p>}
-                {conversation.error && <div role="alert">
+                {conversation.error && <div className="composer-status" role="alert">
                   <p>Response status could not be refreshed.</p>
-                  <button onClick={conversation.refresh}>Check again</button>
+                  <button className="link-btn" onClick={conversation.refresh}>Check again</button>
                 </div>}
-                <input
+                <Composer
                   value={input}
-                  disabled={Boolean(conversation.pending) || presence === "working"}
-                  placeholder="Tell your agent what happened…"
-                  onChange={(e) => setInput(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && send()}
+                  onChange={setInput}
+                  onSend={send}
+                  onAttach={attach}
+                  accept={ACCEPTED_DOCUMENT_TYPES}
+                  disabled={busy}
+                  label="Message your agent"
+                  placeholder={`Message ${agentName}…`}
+                  hint={composerHint}
                 />
-                <button className="primary" onClick={send}
-                  disabled={Boolean(conversation.pending) || presence === "working" || !input.trim()}>
-                  Send
-                </button>
-                {needsJurisdiction ? (
-                  <p className="muted">
-                    Confirm jurisdiction in the conversation before contacting professional agents.
+                {needsJurisdiction && (
+                  <p className="muted small">
+                    Confirm the jurisdiction above before contacting a lawyer.
                   </p>
-                ) : (
-                  <button className="secondary" onClick={openRecipientPicker}>
-                    Contact professional agents
-                  </button>
                 )}
               </div>
             )}
-            {error && <p className="error">{error}</p>}
           </>
         )}
       </main>
@@ -677,8 +933,14 @@ export function App() {
           onCorrect={correctFact}
           open={factsOpen}
           onClose={() => setFactsOpen(false)}
-          error={error}
-        />
+        >
+          <MatterDocuments
+            matterId={summary.inquiry.id}
+            documents={documents}
+            uploads={uploads}
+            onChanged={() => loadDocuments(summary.inquiry.id)}
+          />
+        </FactsPanel>
       )}
     </div>
   );

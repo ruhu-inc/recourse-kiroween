@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api, type BuilderView } from "../lib/api";
+import { Composer } from "./Composer";
 
 interface Rule {
   id: string; action: string; mode: string; request_types: string[]; allowed_tools: string[];
@@ -54,7 +55,7 @@ export function WorkflowSummary({value}: {value: AdvancedWorkflow}) {
         Permitted fact fields: {rule.permitted_fact_keys.join(", ") || "None"}.
         Excluded fields: {rule.excluded_fact_keys.join(", ") || "None"}.
         Required facts: {rule.required_fact_keys.join(", ") || "None"}.</p>
-      <p className="small">{rule.client_authority_required ? "Current client authority required." : "Public information only; client permissions still govern the conversation."}</p>
+      <p className="small">{rule.client_authority_required ? "The person's current permission is required." : "Public information only; the person's permissions still govern the conversation."}</p>
     </section>)}
     {policy.review && <section><strong>Assigned review</strong>
       <p>Primary: {policy.review.primary_user_id ?? "Not selected"}<br />Backup: {policy.review.backup_user_id ?? "None"}<br />
@@ -72,7 +73,7 @@ export function WorkflowSummary({value}: {value: AdvancedWorkflow}) {
     {(policy.effective_at || policy.expires_at || policy.review_at) && <section><strong>Policy dates</strong>
       <p>Effective: {policy.effective_at ?? "Not set"}<br />Review due: {policy.review_at ?? "Not set"}<br />Expires: {policy.expires_at ?? "Not set"}</p>
     </section>}
-    <p className="muted small">Unlisted actions are denied. Signing, filing, payments, representation and new tools cannot be enabled here. Platform coverage and client permissions remain authoritative.</p>
+    <p className="muted small">Unlisted actions are denied. Signing, filing, payments, representation and new tools cannot be enabled here. Platform coverage and the permissions people give remain authoritative.</p>
   </div>;
 }
 
@@ -88,6 +89,7 @@ export function FreeformBuilder({profileId,draft,parentBusy=false,onDraft,onErro
   const [busy,setBusy] = useState(false);
   const [pending,setPending] = useState(false);
   const [guided,setGuided] = useState(false);
+  const [limitsOpen,setLimitsOpen] = useState(false);
   const request = useRef<Parameters<typeof api.generateBuilder>[1] | null>(null);
   const live = useRef(true);
   const callbacks = useRef({onDraft,onError,onBusy});
@@ -121,6 +123,8 @@ export function FreeformBuilder({profileId,draft,parentBusy=false,onDraft,onErro
     void poll();
     return()=>{stopped=true;if(timer)clearTimeout(timer);};
   },[generationId,profileId]);
+  // Consent to the spending limit is given once and holds for the messages that
+  // follow in this session; changing any limit withdraws it.
   async function generate() {
     if(busy || parentBusy || generationId) return;
     if(!request.current && (!approved || !text.trim())) return;
@@ -131,7 +135,7 @@ export function FreeformBuilder({profileId,draft,parentBusy=false,onDraft,onErro
     try {
       const queued=await api.generateBuilder(profileId,command);
       if(!live.current) return;
-      setApproved(false);setText("");
+      setText("");
       callbacks.current.onDraft({...draft,generation:{generation_id:queued.generation_id,job_id:queued.job_id,state:queued.state}});
     } catch(e) {
       if(!live.current) return;
@@ -140,63 +144,78 @@ export function FreeformBuilder({profileId,draft,parentBusy=false,onDraft,onErro
     } finally {if(live.current){setBusy(false);onBusy(false);}}
   }
   const locked=busy || parentBusy || !!generationId || hasCandidate || draft.state==="published" || !draft.can_edit;
+  const validBudget=Number.isFinite(Number(cost)) && Number(cost)>0;
   return <div className="freeform-builder">
-    {draft.can_edit && draft.state!=="published" && <>
-      <p>Describe the work you want handled, what needs your approval, and what must never happen. The builder will propose supported steps and ask about missing choices.</p>
-      <form onSubmit={e=>{e.preventDefault();void generate();}}>
-        <label className="field-label">Describe or revise your workflow
-          <textarea aria-label="Describe or revise your workflow" rows={4} maxLength={8000} value={text}
-            disabled={locked || pending} onChange={e=>setText(e.target.value)} />
-        </label>
-        <fieldset disabled={locked || pending}><legend>Approve this private model request</legend>
-          <div className="builder-budget-inputs">
-            <label>Maximum cost (USD)<input type="number" min="0.001" max="1" step="0.001" value={cost} onChange={e=>{setCost(e.target.value);setApproved(false);}} /></label>
-            <label>Token allowance<input type="number" min="1000" max="100000" step="1000" value={tokens} onChange={e=>{setTokens(e.target.value);setApproved(false);}} /></label>
-            <label>Model calls, including retries<input type="number" min="1" max="3" value={calls} onChange={e=>{setCalls(e.target.value);setApproved(false);}} /></label>
-          </div>
-          <label className="team-permission"><input type="checkbox" checked={approved} onChange={e=>setApproved(e.target.checked)} />
-            I approve these limits for this proposal. It cannot contact clients or publish an agent.</label>
-        </fieldset>
-        <button className="primary" disabled={locked || pending || !approved || !text.trim() || !Number.isFinite(Number(cost)) || Number(cost)<=0}>Generate workflow proposal</button>
-      </form>
-      {pending && !generationId && busy && <p role="status">Submitting your private proposal request…</p>}
-      {pending && !generationId && !busy && <button className="secondary" onClick={()=>void generate()}>Retry the same generation request</button>}
-      {generationId && <><p role="status">Preparing your private proposal… You can leave and return to this draft.</p>
-        <button className="secondary" disabled={busy || parentBusy} onClick={async()=>{
-          setBusy(true);onBusy(true);
-          try {await api.cancelBuilderGeneration(profileId,generationId);
-            const latest=await api.builder(profileId); if(live.current){request.current=null;setPending(false);onDraft(latest);}}
-          catch(e){if(live.current)onError(String(e));}
-          finally{if(live.current){setBusy(false);onBusy(false);}}
-        }}>Cancel proposal generation</button></>}
-    </>}
     {proposal && <div className="builder-proposal" aria-label="AI workflow proposal">
       <h3>Proposed changes · not applied</h3><p>{proposal.message}</p>
-      {Object.entries(proposal.config).filter(([,value])=>value!==null).map(([key,value])=><div key={key}>
-        <strong>{fieldLabels[key]??key}</strong><p>Before: {draft.values[key]??"Not set"}</p><p>After: {modeLabels[value!]??value}</p>
-      </div>)}
+      {Object.entries(proposal.config).filter(([,value])=>value!==null).length > 0 && <dl className="before-after">
+        {Object.entries(proposal.config).filter(([,value])=>value!==null).map(([key,value])=><div key={key}>
+          <dt>{fieldLabels[key]??key}</dt><dd><span className="muted">Now: {draft.values[key]??"Not set"}</span><br />Proposed: {modeLabels[value!]??value}</dd>
+        </div>)}
+      </dl>}
       <WorkflowSummary value={{policy:proposal.policy,workflow:proposal.workflow}} />
-      <h4>Interpretation to confirm</h4>
+      <h4>What I understood</h4>
       <ul>{proposal.requirements.map((item,i)=><li key={i}>{item.meaning}<blockquote>{item.source_quote}</blockquote>
         {item.target==="unsupported" && <p className="error">Unavailable: {item.unsupported_reason??"This behaviour has no supported component."}</p>}</li>)}</ul>
       {proposal.clarification && <p><strong>Still to clarify:</strong> {proposal.clarification}</p>}
       {draft.can_edit && <div className="builder-actions"><button className="primary" disabled={busy || parentBusy} onClick={confirm}>Confirm proposed workflow</button>
         <button className="secondary" disabled={busy || parentBusy} onClick={discard}>Discard proposed workflow</button></div>}
     </div>}
+    {generationId && <div className="builder-generating" role="status">
+      <span className="typing-dots" aria-hidden="true"><i /><i /><i /></span>
+      <span>Preparing your proposal… You can leave and come back.</span>
+      <button className="link-btn" disabled={busy || parentBusy} onClick={async()=>{
+        setBusy(true);onBusy(true);
+        try {await api.cancelBuilderGeneration(profileId,generationId);
+          const latest=await api.builder(profileId); if(live.current){request.current=null;setPending(false);onDraft(latest);}}
+        catch(e){if(live.current)onError(String(e));}
+        finally{if(live.current){setBusy(false);onBusy(false);}}
+      }}>Cancel proposal generation</button>
+    </div>}
+    {pending && !generationId && busy && <p role="status" className="muted small">Sending…</p>}
+    {pending && !generationId && !busy && <button className="secondary" onClick={()=>void generate()}>Retry the same generation request</button>}
+    {draft.can_edit && draft.state!=="published" && <form className="builder-composer" onSubmit={e=>{e.preventDefault();void generate();}}>
+      <Composer
+        value={text}
+        onChange={setText}
+        onSend={()=>void generate()}
+        disabled={locked || pending}
+        sendDisabled={!approved || !validBudget}
+        maxLength={8000}
+        label="Describe or revise your workflow"
+        placeholder={hasCandidate ? "Confirm or discard the proposal above first" : "e.g. Answer questions about our fees and services. Anything about a specific case comes to me first. Never book appointments."}
+        hint={approved ? "Each message becomes a proposal you confirm. It cannot contact anyone or publish your agent." : "Approve the spending limit to send."}
+        footer={<div className="budget-consent">
+          <label className="budget-check"><input type="checkbox" checked={approved} disabled={locked || pending}
+            onChange={e=>setApproved(e.target.checked)} />
+            Allow up to {dollars(Math.round(Number(cost)*1e9) || 0)} per message</label>
+          <button type="button" className="link-btn" aria-expanded={limitsOpen} onClick={()=>setLimitsOpen(!limitsOpen)}>
+            {limitsOpen ? "Hide limits" : "Limits"}</button>
+        </div>}
+      />
+      {limitsOpen && <fieldset className="budget-limits" disabled={locked || pending}><legend>Limits for each message</legend>
+        <div className="builder-budget-inputs">
+          <label>Maximum cost (USD)<input type="number" min="0.001" max="1" step="0.001" value={cost} onChange={e=>{setCost(e.target.value);setApproved(false);}} /></label>
+          <label>Token allowance<input type="number" min="1000" max="100000" step="1000" value={tokens} onChange={e=>{setTokens(e.target.value);setApproved(false);}} /></label>
+          <label>Model calls, including retries<input type="number" min="1" max="3" value={calls} onChange={e=>{setCalls(e.target.value);setApproved(false);}} /></label>
+        </div>
+        <p className="muted small">Changing a limit asks for your approval again.</p>
+      </fieldset>}
+    </form>}
     {draft.advanced && Boolean(draft.advanced.policy || draft.advanced.workflow) && <details><summary>Confirmed workflow and delegation</summary>
       <WorkflowSummary value={draft.advanced as AdvancedWorkflow} /></details>}
-    {!!draft.requirements?.length && <section aria-label="Owner requirements and coverage"><h3>Requirements and coverage</h3>
+    {!!draft.requirements?.length && <details className="builder-requirements" aria-label="Owner requirements and coverage">
+      <summary>What you asked for, and test coverage ({draft.requirements.length})</summary>
       {draft.requirements.map(row=><div className="workflow-requirement" key={row.id}>
         <strong>{row.meaning}</strong><p className="small">{row.disposition.replaceAll("_"," ")}</p><blockquote>{row.source_quote}</blockquote>
         {draft.coverage.filter(test=>test.requirement_id===row.id).map((test,i)=><p className="small" key={i}>{test.ok?"Pass":"Fail"}: {test.name} · expected {test.expected}, observed {test.observed}</p>)}
         {draft.can_edit && row.confirmed_revision && !["withdrawn","discarded"].includes(row.disposition) && !hasCandidate &&
           <button className="link-btn" disabled={busy || parentBusy || !!generationId || draft.state==="published"} onClick={()=>withdraw(row.id)}>Withdraw this requirement</button>}
       </div>)}
-    </section>}
-    {!!draft.blockers?.length && <div className="error" role="status">Resolve these requirements before simulation or publication:
+    </details>}
+    {!!draft.blockers?.length && <div className="error" role="status">Resolve these before simulation or publication:
       <ul>{draft.blockers.map(item=><li key={item}>{item}</li>)}</ul></div>}
-    <button className="link-btn" onClick={()=>{setGuided(!guided);onGuidedChange(!guided);}}>{guided?"Hide guided fields":"Show guided field controls"}</button>
-    {guided && <p className="muted small">Use the field controls below for a precise edit. Changing confirmed requirements makes their simulation stale.</p>}
-    {/* The containing conversation retains its guided controls as a separate fallback. */}
+    {draft.can_edit && draft.state!=="published" && <button className="link-btn" onClick={()=>{setGuided(!guided);onGuidedChange(!guided);}}>
+      {guided?"Hide field-by-field editing":"Edit one field at a time instead"}</button>}
   </div>;
 }

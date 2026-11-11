@@ -23,6 +23,7 @@ from app.api.schemas import (
 from app.core.auth import Principal, get_principal
 from app.core.problem import Problem, not_found
 from app.db.session import get_session
+from app.models.identity import AgentIdentity
 from app.models.network import AgentMessage, HumanReview, NetworkThread, ProfessionalThreadControl
 from app.services import reply_scope, thread_control
 from app.services import review_service as rv
@@ -55,15 +56,26 @@ async def human_conversations(
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
     allowed = await agents_user_can_act_for(session, principal.user_id, PERM_REVIEW)
-    controls = list((await session.execute(select(ProfessionalThreadControl).join(
+    controls = list((await session.execute(select(
+        ProfessionalThreadControl, AgentIdentity.display_name, AgentIdentity.id,
+    ).join(
         NetworkThread, NetworkThread.id == ProfessionalThreadControl.thread_id,
+    ).join(AgentIdentity, AgentIdentity.id == NetworkThread.recipient_agent_id,
     ).where(ProfessionalThreadControl.controller_user_id == principal.user_id,
             ProfessionalThreadControl.mode == "human",
             NetworkThread.recipient_agent_id.in_(allowed)).order_by(
                 ProfessionalThreadControl.updated_at.desc(),
-            ).limit(100))).scalars()) if allowed else []
+            ).limit(100))).all()) if allowed else []
+    # Only the professional's own agent and the time are listed. Client and
+    # matter details stay inside the conversation, behind its own checks.
+    from app.services import handle_service
+    handle_of = await handle_service.active_by_agent(
+        session, [agent_id for _, _, agent_id in controls])
     return {"conversations": [{"review_id": c.review_id, "thread_id": c.thread_id,
-                               "revision": c.revision} for c in controls]}
+                               "revision": c.revision, "agent_display_name": name,
+                               "agent_handle": handle_of.get(agent_id),
+                               "updated_at": c.updated_at.isoformat()}
+                              for c, name, agent_id in controls]}
 
 
 @router.get("/professional-conversations")
@@ -74,12 +86,19 @@ async def professional_conversations(
     allowed = await agents_user_can_act_for(session, principal.user_id, PERM_REVIEW)
     threads = []
     if allowed:
-        threads = list((await session.execute(select(NetworkThread).where(
+        threads = list((await session.execute(select(
+            NetworkThread, AgentIdentity.display_name,
+        ).join(AgentIdentity, AgentIdentity.id == NetworkThread.recipient_agent_id).where(
             NetworkThread.recipient_agent_id.in_(allowed),
             select(AgentMessage.id).where(AgentMessage.thread_id == NetworkThread.id,
                 AgentMessage.sender_agent_id == NetworkThread.initiator_agent_id).exists(),
-        ).order_by(NetworkThread.updated_at.desc(), NetworkThread.id).limit(100))).scalars())
-    return {"conversations": [{"thread_id": t.id} for t in threads]}
+        ).order_by(NetworkThread.updated_at.desc(), NetworkThread.id).limit(100))).all())
+    from app.services import handle_service
+    handle_of = await handle_service.active_by_agent(
+        session, [t.recipient_agent_id for t, _ in threads])
+    return {"conversations": [{"thread_id": t.id, "agent_display_name": name,
+                               "agent_handle": handle_of.get(t.recipient_agent_id),
+                               "updated_at": t.updated_at.isoformat()} for t, name in threads]}
 
 
 @router.get("/professional-conversations/{thread_id}")

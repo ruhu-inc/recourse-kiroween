@@ -387,6 +387,7 @@ async def test_clients_see_the_profile_name_not_the_owner_account_id(client):
     assert registry.status_code == 200 and firm["sub"] not in registry.text
     listed = next(a for a in registry.json()["agents"] if a["agent_id"] == firm["agent_id"])
     assert listed["owner_display_name"] == "Jane Doe Law"
+    assert listed["agent_type"] in ("lawyer", "firm")
     agent_id = (await client.get("/v1/my-agent", headers=_auth(owner))).json()["agent_id"]
     matter = await _matter_with_jurisdiction(client, owner)
     preview = await client.post("/v1/mandates/preview", headers=_auth(owner), json={
@@ -395,3 +396,44 @@ async def test_clients_see_the_profile_name_not_the_owner_account_id(client):
         "recipient_agent_ids": [firm["agent_id"]], "message_types": ["service_query"]})
     assert preview.status_code == 200 and firm["sub"] not in preview.text
     assert preview.json()["recipients"][0]["owner_display_name"] == "Jane Doe Law"
+
+
+@requires_pg
+async def test_lawyer_matches_use_only_the_callers_own_matter(client):
+    owner = "u_" + uuid.uuid4().hex
+    firm = await _publish_professional(
+        client, name="Lagos Contract Desk", jurisdictions=("lagos",))
+    matter = await _matter_with_jurisdiction(client, owner, jurisdiction="lagos")
+    found = await client.get(
+        "/v1/lawyer-matches", params={"matter_id": matter}, headers=_auth(owner))
+    assert found.status_code == 200
+    body = found.json()
+    assert body["matter_jurisdiction"] == "lagos" and body["fallback"] is False
+    listed = next(m for m in body["matches"] if m["agent_id"] == firm["agent_id"])
+    assert "Acts in lagos" in listed["reasons"]
+    other = "u_" + uuid.uuid4().hex
+    hidden = await client.get(
+        "/v1/lawyer-matches", params={"matter_id": matter}, headers=_auth(other))
+    assert hidden.status_code == 404
+
+
+@requires_pg
+async def test_account_role_is_recorded_per_person_and_grants_nothing(client):
+    person = "u_" + uuid.uuid4().hex
+    first = await client.get("/v1/account", headers=_auth(person))
+    assert first.status_code == 200
+    assert first.json() == {"account_role": None, "has_practice": False}
+    chosen = await client.put(
+        "/v1/account/role", json={"account_role": "professional"}, headers=_auth(person))
+    assert chosen.status_code == 200 and chosen.json()["account_role"] == "professional"
+    # Choosing "professional" is not a practice: no profile, no review inbox access granted.
+    assert chosen.json()["has_practice"] is False
+    again = (await client.get("/v1/account", headers=_auth(person))).json()
+    assert again["account_role"] == "professional"
+    assert (await client.put("/v1/account/role", json={"account_role": "client"},
+                             headers=_auth(person))).status_code == 422
+    other = "u_" + uuid.uuid4().hex
+    assert (await client.get("/v1/account", headers=_auth(other))).json()["account_role"] is None
+    firm = await _publish_professional(client, name="Role Check Firm")
+    owner_account = await client.get("/v1/account", headers=_auth(firm["sub"]))
+    assert owner_account.json()["has_practice"] is True

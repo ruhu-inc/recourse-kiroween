@@ -57,3 +57,12 @@ test("narrow screens can open the facts panel instead of losing it", () => {
   assert.match(block, /\.facts-panel\.open\s*\{[^}]*display:\s*block/);
   assert.match(block, /\.facts-toggle\s*\{[^}]*display:\s*inline/);
 });
+
+test("facts awaiting confirmation come before confirmed facts, with readable names", () => {
+  const { view } = mount({ confirmed: [fact("f1", "tenancy_end_date", "31 August")] });
+  try {
+    const keys = view.root.findAll((n) => n.props.className === "fact-key")
+      .map((n) => n.children.filter((c) => typeof c === "string").join(""));
+    assert.deepEqual(keys, ["Role", "Tenancy end date"]);
+  } finally { TestRenderer.act(() => view.unmount()); }
+});

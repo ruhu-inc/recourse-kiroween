@@ -66,6 +66,8 @@ export interface TimelineTurn {
   kind: string | null;
   data: Record<string, unknown>;
   seq: number;
+  // When it was said (ISO 8601). Older servers may omit it.
+  created_at?: string | null;
 }
 export interface InquirySummary {
   inquiry: Inquiry;
@@ -117,6 +119,21 @@ export interface Profile {
   languages: string[];
   publication_state: string;
   verified: boolean;
+  // docs/14: active once published, pending (held for a while) for a draft.
+  handle?: string | null;
+  handle_state?: "pending" | "active" | null;
+  handle_expires_at?: string | null;
+  handle_rename_after?: string | null;
+}
+export interface HandleCheck {
+  handle: string; available: boolean;
+  reason: "invalid_format" | "reserved" | "taken" | "too_similar" | "limit_reached" | null;
+  message: string | null; similar_to: string | null; suggestions: string[];
+}
+export interface HandleResolution {
+  handle: string; status: "active" | "moved" | "unavailable"; moved_to: string | null;
+  agent_id: string | null; profile_id: string | null; display_name: string | null;
+  agent_type: string | null; verified: boolean | null;
 }
 export interface AgentConfig {
   id: string;
@@ -157,6 +174,23 @@ export interface RegistryAgent {
   jurisdictions: string[];
   practice_areas: string[];
   verified: boolean;
+  // "lawyer" or "firm"; older servers leave it out.
+  agent_type?: string;
+  handle?: string | null;
+}
+
+// How the person uses Recourse, recorded on their account. It shapes the app
+// and grants nothing; `has_practice` is true once they own a professional profile.
+export interface AccountView { account_role: "personal" | "professional" | null; has_practice: boolean }
+
+// A suggested lawyer or firm agent, with the plain reasons it was suggested.
+export interface LawyerMatch extends RegistryAgent { reasons: string[] }
+export interface LawyerMatches {
+  matches: LawyerMatch[];
+  matter_id: string | null; matter_topic: string | null; matter_jurisdiction: string | null;
+  query: string;
+  // Nothing matched, so everyone listed is shown instead.
+  fallback: boolean;
 }
 
 export interface DisclosureRecipient {
@@ -167,6 +201,7 @@ export interface DisclosureRecipient {
   verified: boolean;
   jurisdictions: string[];
   practice_areas: string[];
+  handle?: string | null;
 }
 
 export interface DisclosureFact {
@@ -260,6 +295,16 @@ export interface HumanConversation {
   before_message_id: string | null;
 }
 
+// A conversation in the professional's lists. Only the professional's own
+// receiving agent and the last activity are listed; client and matter details
+// stay inside the conversation.
+export interface ConversationListItem {
+  thread_id: string;
+  agent_display_name?: string;
+  agent_handle?: string | null;
+  updated_at?: string;
+}
+
 export interface HumanControlRequest {
   operation_id: string;
   action: "takeover" | "human_reply" | "resume";
@@ -278,7 +323,7 @@ export const REPLY_SCOPES: Array<{ id: string; label: string }> = [
   { id: "intake_question", label: "Intake question" },
 ];
 export const SUBSTANTIVE_UNAVAILABLE =
-  "Legal advice, assessments and opinions are unavailable until conflict screening and substantive client consent are built (task 8.10).";
+  "Legal advice, assessments and opinions are unavailable until conflict screening and substantive consent from the person are built (task 8.10).";
 
 // Token provider: a component inside ClerkProvider registers a function that
 // returns the current Clerk session token (or null when signed out). The API
@@ -316,11 +361,13 @@ async function req<T>(
   method: string,
   path: string,
   body?: unknown,
-  extraHeaders?: Record<string, string>
+  extraHeaders?: Record<string, string>,
+  signal?: AbortSignal,
 ): Promise<T> {
   const token = await authToken();
   const res = await fetch(path, {
     method,
+    signal,
     cache: "no-store",
     headers: {
       "Content-Type": "application/json",
@@ -338,6 +385,44 @@ async function req<T>(
   }
   return res.json() as Promise<T>;
 }
+// Uploads a file as the raw request body; its type is declared in Content-Type
+// and checked again by the server against the file's own bytes.
+async function upload<T>(path: string, file: Blob): Promise<T> {
+  const token = await authToken();
+  const res = await fetch(path, {
+    method: "POST",
+    cache: "no-store",
+    headers: { "Content-Type": file.type || "application/octet-stream", Authorization: `Bearer ${token}` },
+    body: file,
+  });
+  if (!res.ok) {
+    const problem = await res.json().catch(() => ({ message: res.statusText }));
+    throw new ApiError(res.status, problem.message ?? `upload failed (${res.status})`);
+  }
+  return res.json() as Promise<T>;
+}
+
+// Private documents on a matter (contracts, letters, photos of paperwork). The
+// server never stores the file name, so the app keeps it on this device only.
+export type DocumentState = "uploading" | "quarantined" | "scanning" | "extracting"
+  | "needs_confirmation" | "ready" | "partial" | "rejected" | "failed";
+export interface DocumentVersionView {
+  id: string; state: DocumentState; state_reason: string | null; detected_type: string | null;
+  size_bytes: number; page_count: number | null; uploaded_at: string | null; superseded: boolean;
+  model_eligible: boolean;
+  extraction: { status: string; whole_document_coverage: boolean; missing_pages: number[] | null } | null;
+}
+export interface MatterDocument {
+  id: string; matter_id: string; state: string; revision: number;
+  current_version_id: string | null; versions: DocumentVersionView[];
+}
+export interface DocumentFact {
+  id: string; anchor_id: string | null; assertion: string; assertion_kind: string;
+  state: string; uncertainty: string | null; revision: number;
+}
+export const ACCEPTED_DOCUMENT_TYPES = ".pdf,.docx,.png,.jpg,.jpeg,application/pdf," +
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/png,image/jpeg";
+
 export const api = {
   firms: () => req<{user_id: string; permissions: string[]; firms: Firm[]}>("GET", "/v1/professional/firms"),
   createFirm: (name: string) => req<Firm>("POST", "/v1/professional/firms", {name}),
@@ -361,6 +446,14 @@ export const api = {
   addFact: (id: string, key: string, value: string, origin = "user_assertion") =>
     req<FactView>("POST", `/v1/inquiries/${id}/facts`, { key, value, origin }),
   listMatters: () => req<{ matters: MatterItem[] }>("GET", "/v1/inquiries"),
+  uploadDocument: (matterId: string, file: Blob) =>
+    upload<{ document: MatterDocument; deduplicated: boolean }>(`/v1/matters/${matterId}/documents`, file),
+  listDocuments: (matterId: string) =>
+    req<{ documents: MatterDocument[] }>("GET", `/v1/matters/${matterId}/documents`),
+  documentFacts: (matterId: string, documentId: string) =>
+    req<{ facts: DocumentFact[] }>("GET", `/v1/matters/${matterId}/documents/${documentId}/facts`),
+  decideDocumentFact: (matterId: string, factId: string, decision: "confirm" | "reject") =>
+    req<DocumentFact>("POST", `/v1/matters/${matterId}/document-facts/${factId}/${decision}`),
   timeline: (id: string) =>
     req<{ turns: TimelineTurn[] }>("GET", `/v1/inquiries/${id}/timeline`),
   confirmFact: (factId: string) =>
@@ -435,6 +528,15 @@ export const api = {
     ),
   jobStatus: (jobId: string) =>
     req<JobStatus>("GET", `/v1/agent-network/jobs/${jobId}`),
+  account: () => req<AccountView>("GET", "/v1/account"),
+  setAccountRole: (role: "personal" | "professional") =>
+    req<AccountView>("PUT", "/v1/account/role", { account_role: role }),
+  lawyerMatches: (matterId: string | null, q = "") => {
+    const params = new URLSearchParams();
+    if (matterId) params.set("matter_id", matterId);
+    if (q.trim()) params.set("q", q.trim());
+    return req<LawyerMatches>("GET", `/v1/lawyer-matches?${params}`);
+  },
   agentRegistry: () =>
     req<{ agents: RegistryAgent[] }>("GET", "/v1/agent-registry"),
   thread: (threadId: string) =>
@@ -453,6 +555,15 @@ export const api = {
       { check_type: "bar_membership", evidence_reference: evidenceReference }
     ),
   myProfiles: () => req<Profile[]>("GET", "/v1/profiles/mine"),
+  checkHandle: (handle: string, profileId?: string | null, signal?: AbortSignal) => {
+    const params = new URLSearchParams({ handle });
+    if (profileId) params.set("profile_id", profileId);
+    return req<HandleCheck>("GET", `/v1/handles/check?${params}`, undefined, undefined, signal);
+  },
+  claimHandle: (profileId: string, handle: string) =>
+    req<Profile>("PUT", `/v1/profiles/${profileId}/handle`, { handle }),
+  resolveHandle: (handle: string) =>
+    req<HandleResolution>("GET", `/v1/handles/${encodeURIComponent(handle.replace(/^@/, ""))}`),
   draftConfig: (
     profileId: string,
     body: {
@@ -493,9 +604,9 @@ export const api = {
     ),
   rejectReview: (reviewId: string) =>
     req<{ review_id: string; state: string }>("POST", `/v1/reviews/${reviewId}/reject`),
-  humanConversations: () => req<{ conversations: Array<{ review_id: string | null; thread_id: string }> }>(
+  humanConversations: () => req<{ conversations: Array<ConversationListItem & { review_id: string | null }> }>(
     "GET", "/v1/human-conversations"),
-  professionalConversations: () => req<{ conversations: Array<{ thread_id: string }> }>(
+  professionalConversations: () => req<{ conversations: ConversationListItem[] }>(
     "GET", "/v1/professional-conversations"),
   professionalConversation: (threadId: string, before?: string) => req<HumanConversation>(
     "GET", `/v1/professional-conversations/${threadId}` +

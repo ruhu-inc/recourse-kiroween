@@ -4,6 +4,7 @@ relevant); the only test double is the LLM provider (mock, tests only).
 """
 import asyncio
 import uuid
+from datetime import datetime
 
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
@@ -119,6 +120,8 @@ async def test_timeline_persists_and_matters_are_listed(client):
     assert turns[0]["text"] == MESSAGE
     assert turns[1]["text"]
     assert [t["seq"] for t in turns] == sorted(t["seq"] for t in turns)
+    # Each turn carries its time, so the conversation can show when it was said.
+    assert all(datetime.fromisoformat(t["created_at"]) for t in turns)
 
 
 async def test_other_user_gets_404_and_sees_no_matters(client):

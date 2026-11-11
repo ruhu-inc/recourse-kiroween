@@ -1,6 +1,6 @@
 # Recourse
 
-> A multi-agent legal network where persistent personal legal agents and independently owned lawyer or firm agents converse with people and with each other — researching law, explaining findings, providing source-grounded advice and pursuing authorised goals across sessions through durable tasks and controlled long-term memory.
+> A multi-agent legal network where persistent personal legal agents and independently owned lawyer or firm agents converse with people and with each other — researching law, explaining findings, providing source-grounded advice and pursuing authorised goals across sessions through durable tasks and controlled long-term memory. The specification also defines a third type, legal agents that belong to each lawyer or firm and do the legal work for that firm's professional agent; that part is design only and comes after the first build.
 
 **Kiroween 2026 submission** · Category: Frankenstein (proposed, confirm at submission) · Demo and live deployment pending · [Disclosure](docs/SUBMISSION-DISCLOSURE.md)
 
@@ -28,6 +28,16 @@ for the remaining integration and release gates.
 - **Source-linked guidance** — retrieval filtered to permitted corpus, claim-level citations, coverage gaps returned honestly
 - **Legal research and contract advice** — private PDF/DOCX/page-image review, clause-level evidence, actual Open Alvary retrieval/currentness contracts, fact-specific assessments and opinion drafts with clear release rules
 - **Consent-first sharing** — immutable share packages, recipient + payload-hash bound approval, idempotent delivery
+
+## Specified after P0: legal agents (milestone M8)
+
+Design only. Nothing in this section is built, evaluated or available; see [document 13](docs/13-legal-agents-and-professional-coordination.md).
+
+- **Legal agents that belong to the firm** — each lawyer or firm has its own autonomous work agents for legal research, document and contract review, summaries, comparison, drafting and citation checks; the platform supplies and runs the capability, and the firm owns the agents, their memory of its matters and their work
+- **Professional agents as the firm's representatives** — the only agents that engage users, the firm's people and other agents; they decide what work is needed, hand it to the firm's legal agents as a typed work order and serve the result
+- **Built in, not migrated** — in P0 the same worker role is the existing research and document pipeline, so owners never migrate an agent; every verified, published professional agent gets its legal agents on the same durable task tree, with the firm's own budget and pause, steer and cancel controls
+- **No new authority, no bypass, one approval** — a legal agent works only inside the authority the professional agent already holds for that matter; its output reaches a client only through the existing gates, and the lawyer approves the exact reply once, beside the work it came from
+- **Phased catalogue** — tracked-change export with the first six task types; then bulk review and open-web research; then negotiation and filing, where the legal agent prepares and the professional agent or a person is the only one who speaks to the other side or the court
 
 ## Tech stack
 
@@ -66,11 +76,11 @@ complete specification and Kiro usage record.
 
 ## Start implementation in Kiro
 
-Begin with [KIRO_START_HERE.md](KIRO_START_HERE.md) and run `python3 scripts/check_spec_package.py --expected-version 0.6.2`. This verifies the complete versioned handoff, including documents 09–11 and hidden `.kiro` files. Open `recourse` as the project root. Read the [requirements](.kiro/specs/public-platform/requirements.md), [design](.kiro/specs/public-platform/design.md), [task prerequisites and milestones](.kiro/specs/public-platform/tasks.md), stack steering and documents 09–11. The canonical [implementation plan](.kiro/specs/public-platform/implementation-plan.json) preserves all P0 scope and separates fixture development from live release authority.
+Begin with [KIRO_START_HERE.md](KIRO_START_HERE.md) and run `python3 scripts/check_spec_package.py --expected-version 0.8.0`. This verifies the complete versioned handoff, including documents 09–11 and 13 and hidden `.kiro` files. Open `recourse` as the project root. Read the [requirements](.kiro/specs/public-platform/requirements.md), [design](.kiro/specs/public-platform/design.md), [task prerequisites and milestones](.kiro/specs/public-platform/tasks.md), stack steering and documents 09–11. The canonical [implementation plan](.kiro/specs/public-platform/implementation-plan.json) preserves all P0 scope and separates fixture development from live release authority.
 
 From this project root, run `python3 scripts/sync_implementation_plan.py --check`. After a reviewed dependency change, run the script without `--check` to regenerate the tables in tasks.md. It validates task coverage, acyclicity and milestone/release gates; it does not run application or legal-quality tests.
 
-Start with 1.2, then its ready configuration/scope tasks. Build the real application throughout: M2 integrates the durable agent network, M4 completes full P0 integration with live source/model/identity checks, M6/M7 govern pilot and autonomous activation, and M5 records that evaluated real application afterward. No separate demo implementation or mock runtime outcomes. Keep test doubles in automated tests and action-free builder simulations. Do not remove P0 features to make a milestone pass.
+Start with 1.2, then its ready configuration/scope tasks. Build the real application throughout: M2 integrates the durable agent network, M4 completes full P0 integration with live source/model/identity checks, M6/M7 govern pilot and autonomous activation, and M5 records that evaluated real application afterward. No separate demo implementation or mock runtime outcomes. Keep test doubles in automated tests and action-free builder simulations. Do not remove P0 features to make a milestone pass. M8–M10 (legal agents, group 12) come after P0 and no P0 task depends on them.
 
 ## Project structure
 
@@ -92,6 +102,7 @@ docs/
   10-legal-research-advice-and-documents.md
   11-build-readiness-and-enforcement.md
   12-industry-lessons-and-model-improvement.md
+  13-legal-agents-and-professional-coordination.md
 ```
 
 ## Reading order
@@ -110,6 +121,14 @@ docs/
 11. [`docs/11-build-readiness-and-enforcement.md`](docs/11-build-readiness-and-enforcement.md) — fenced runtime commits, advisory admission, conflict screening, selected readings, builder coverage, lawyer-added sources and omission-sensitive gates
 
 12. [`docs/12-industry-lessons-and-model-improvement.md`](docs/12-industry-lessons-and-model-improvement.md) — sourced industry lessons, research diagnostics, proposed playbooks/preferences and fine-tuning decision/data rules
+
+13. [`docs/13-legal-agents-and-professional-coordination.md`](docs/13-legal-agents-and-professional-coordination.md) — post-P0 legal agents: three agent types, work-order handoff, inherited authority, serving output through existing gates, budgets, human control and acceptance scenarios
+
+Version 0.8.0 applies three owner-approved changes to the legal-agent design (D47–D49). Legal agents belong to each lawyer or firm, with firm-owned memory, on a platform-supplied capability. The handoff is built in from P0 — the existing pipeline is the built-in legal worker — so no owner migrates an agent and evaluation evidence carries forward with an unchanged pipeline. The lawyer approves the exact client reply once; there is no separate work-product sign-off. This rewrites P0 wording without changing any P0 criterion, task or gate. Design only.
+
+Version 0.7.1 records the owner's decision that legal agents should also do bulk review, tracked-change export, open-web research, negotiation and filing, phased rather than all at once. It revises D44, adds D46, FR45–FR46 / R37–R38, LA25–LA36, tasks 12.11–12.17 and milestones M9 and M10, and states the authority, review and safety conditions each capability needs. Work product still reaches a client only through the existing gates. Design only; P0 is unchanged.
+
+Version 0.7.0 specifies legal agents as a third agent type and recasts professional agents as communicators and coordinators. It adds document 13, FR37–FR44 / R29–R36, LA01–LA24, decisions D40–D45, task group 12 and milestone M8. Legal agents are platform-operated, callable only by verified, published professional agents, bounded by the authority that agent already holds, and their output reaches a client only through the existing gates. This is design: no legal agent is built or enabled. P0 scope, R01–R28, all 92 P0 tasks, their dependencies and M0–M7 are unchanged; M8 follows P0.
 
 Version 0.6.2 adds a complete Kiro handoff, root-independent preflight and SHA-256 inventory. It requires the real application and records it after live integration checks and authorised category activation. Labelled sample client data uses normal permissions; no separate demo implementation or account is required. All P0 scope and existing approval gates remain; dependencies now enforce real integration before acceptance and activation before the recording.
 
