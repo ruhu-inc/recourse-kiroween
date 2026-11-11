@@ -60,3 +60,6 @@ Recourse-Platform-Foundation.zip
 
 # TypeScript build cache
 *.tsbuildinfo
+
+# Firebase CLI deploy cache
+.firebase/
