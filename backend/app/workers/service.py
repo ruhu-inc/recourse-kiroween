@@ -105,6 +105,19 @@ async def process_job_request(
             return _ok("already_completed", job)
         if job.attempts >= processor.MAX_ATTEMPTS:
             return _ok("attempts_exhausted", job)
+        if job.state == "queued":
+            if await processor.task_lease_held(session, job_id):
+                # Another job of the same task is running. A 2xx would drop this
+                # wake and leave the job to the slow reconcile sweep, so ask the
+                # queue to deliver it again. 409, not 429/503: this is ordinary
+                # ordering, and those two also make Cloud Tasks slow the queue.
+                return JSONResponse(status_code=409, content={
+                    "result": "task_busy", "job_id": job_id, "state": "queued",
+                    "retryable": True})
+            # The holder may have finished between the two reads.
+            claim = await processor.claim_job(session, job_id)
+    if claim is None:
+        await session.refresh(job)
         return _ok("leased_elsewhere", job)
     try:
         outcome = await asyncio.wait_for(

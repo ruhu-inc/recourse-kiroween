@@ -425,6 +425,11 @@ async def _stop_effects(session: AsyncSession, task: DurableTask, *, paused: boo
     for job in await _jobs(session, task.id):
         if job.state not in ("queued", "running", "paused"):
             continue
+        if paused and job.state == "running":
+            # The pause, not the work, ended this attempt, and its outputs are
+            # fenced out. Counting it would bring a job paused on its last
+            # attempt back as unclaimable, to be failed by the next sweep.
+            job.attempts = max(job.attempts - 1, 0)
         job.state = "paused" if paused else "cancelled"
         job.lease_token += 1
         job.lease_expires_at = None

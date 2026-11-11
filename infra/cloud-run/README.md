@@ -145,6 +145,11 @@ The application sets each task's dispatch deadline to 360 s
 task name is `job-<job_id>-<dispatch_seq>`, so a repeated dispatch of the same
 wake returns `AlreadyExists`, which the app treats as already dispatched.
 Retries are harmless because the worker claims each job under a fenced lease.
+Jobs of one task run one at a time (requests sent to several professionals under
+one permission share a task). A wake that arrives while a sibling job holds the
+task lease is answered `409` with `result: task_busy`, so the queue delivers it
+again with its normal backoff. That is expected ordering, not a failure, which
+is why it is not a `429` or `503` (both also make Cloud Tasks slow the queue).
 If the queue gives up, the reconcile sweep re-wakes the job.
 
 ## 3. Reconcile schedule (Cloud Scheduler)

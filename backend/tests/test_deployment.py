@@ -181,3 +181,34 @@ def test_validation_does_not_disclose_secret_values():
     report = json.loads(result.stdout)
     assert report["live_access"] == "not_verified" and report["release_approved"] is False
     assert "input_value" not in result.stdout
+
+
+def _service_env(name):
+    from pathlib import Path
+
+    import yaml
+
+    path = Path(__file__).resolve().parents[2] / "infra" / "cloud-run" / name
+    container = yaml.safe_load(path.read_text())["spec"]["template"]["spec"]["containers"][0]
+    return {item["name"]: item.get("value") for item in container["env"]}
+
+
+def test_deployed_services_share_rates_that_match_their_model_locations():
+    """The service files are the deployment's rate configuration. A rate whose
+    location differs from the route's, or rates that differ between the API and
+    the worker, would refuse model calls or account them inconsistently."""
+    api, worker = _service_env("api-service.yaml"), _service_env("worker-service.yaml")
+    rates = json.loads(api["MODEL_BUDGET_RATES"])
+    assert rates == json.loads(worker["MODEL_BUDGET_RATES"])
+    for env in (api, worker):
+        for role in ("PRIMARY_MODEL", "BULK_MODEL", "FALLBACK_MODEL"):
+            model = env[role]
+            assert model == api[role]
+            location = (env["VERTEX_LOCATION"] if model.startswith("vertex_ai/")
+                        else env["AWS_REGION"])
+            assert rates[model]["location"] == location, role
+            assert rates[model]["input_usd_nanos_per_token"] > 0
+            assert rates[model]["output_usd_nanos_per_token"] > 0
+            datetime.fromisoformat(rates[model]["valid_until"].replace("Z", "+00:00"))
+    # Settings accept the value exactly as deployed.
+    assert set(Settings(model_budget_rates=rates).model_budget_rates) == set(rates)

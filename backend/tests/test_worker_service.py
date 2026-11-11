@@ -663,3 +663,48 @@ async def test_capability_endpoint_is_operator_only(env):
     r = await api.get("/v1/operator/capabilities", headers=_auth("operator_e2e"))
     assert r.status_code == 200
     assert r.json()["capabilities"]["worker.oidc"]["state"] == "configured"
+
+
+async def test_a_wake_that_loses_the_task_lease_is_retried_not_dropped(env):
+    """Requests to two professionals under one permission share a task, so the
+    second wake arrives while the first job holds the lease. It must come back."""
+    api = env["api"]
+    firms = [await _console_publish(api, name, '{"service_query": "automatic"}')
+             for name in ("Firm A", "Firm B")]
+    user = "user_" + uuid.uuid4().hex
+    me = (await api.get("/v1/my-agent", headers=_auth(user))).json()["agent_id"]
+    inq = (await api.post("/v1/inquiries", headers=_auth(user), json={
+        "topic": "contract", "jurisdiction": "lagos"})).json()
+    for k, v in {"topic": "contract", "jurisdiction": "lagos"}.items():
+        await api.post(f"/v1/inquiries/{inq['id']}/facts", headers=_auth(user),
+                       json={"key": k, "value": v, "origin": "user_assertion"})
+    mandate = await _preview_and_grant(api, user, me, firms, inq["id"],
+                                       ["topic", "jurisdiction"], question=QUESTION)
+    jobs = []
+    for firm in firms:
+        await api_clear_screening(api, client_sub=user, matter_id=inq["id"],
+                                  firm_sub=firm["sub"], recipient_agent_id=firm["agent_id"])
+        thread = (await api.post("/v1/agent-network/threads", headers=_auth(user), json={
+            "initiator_agent_id": me, "recipient_agent_id": firm["agent_id"],
+            "matter_id": inq["id"]})).json()["thread_id"]
+        sent = await _send(api, {"me": me, "user": user, "firm": firm, "thread": thread,
+                                 "mandate": mandate})
+        assert sent.status_code == 202, sent.text
+        jobs.append(sent.json()["job_id"])
+    first, second = jobs
+    async with env["maker"]() as s:
+        tasks = {(await s.get(AgentMessage, (await s.get(ProcessingJob, j)).message_id)).task_id
+                 for j in jobs}
+        assert len(tasks) == 1  # one task, so one lease
+        held = await processor.claim_job(s, first)  # the first job is being processed
+    waiting = await _post_job(env, second, _worker_auth())
+    assert waiting.status_code == 409, waiting.text
+    assert waiting.json() == {"result": "task_busy", "job_id": second, "state": "queued",
+                              "retryable": True}
+    job = await _job(env["maker"], second)
+    assert job.state == "queued" and job.attempts == 0  # waiting is not a failed attempt
+    async with env["maker"]() as s:
+        await processor.process(s, MockProvider(), held)
+    retried = await _post_job(env, second, _worker_auth())
+    assert retried.status_code == 200 and retried.json()["result"] == "processed"
+    assert await _replies(env["maker"]) == 2

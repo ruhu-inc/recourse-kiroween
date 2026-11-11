@@ -20,7 +20,7 @@ from app.llm.base import (
     ModelResult,
     ModelRole,
 )
-from app.llm.failure import no_execution_code
+from app.llm.failure import no_execution_code, transient
 from app.models.durable import ProcessingJob
 from app.services import model_budget
 
@@ -100,6 +100,12 @@ class TaskModelProvider:
         except (ModelBudgetUnavailable, ModelBudgetBusy, ModelPrivacyUnavailable):
             raise
         except Exception as exc:
+            if transient(exc):
+                # Counting runs no inference and holds no reservation yet, so a
+                # throttled or unreachable counter is a wait, not a failed job.
+                raise ModelBudgetBusy(
+                    "provider token counting is temporarily unavailable", retryable=True,
+                ) from exc
             raise ModelBudgetUnavailable("provider token counting failed") from exc
         async with self._sessions() as session:
             reservation = await model_budget.reserve(

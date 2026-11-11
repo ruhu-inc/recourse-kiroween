@@ -389,3 +389,53 @@ async def test_damaged_reservation_counters_are_not_released_or_repaired_by_gues
     await session.rollback()
     assert all(row.tokens_reserved == 30 for row in await _balances(session))
     assert await session.scalar(select(func.count()).select_from(ModelUsageResolution)) == 0
+
+
+async def test_a_released_call_does_not_block_reconciling_its_neighbours(session):
+    """A provider rejection (rate limit, bad request) releases its call as
+    `no_execution`. Every ledger check walks the calls sharing the task tree and
+    the day's allowance rows, so that receipt must count as nothing instead of
+    stopping the operator from resolving a later uncertain call."""
+    root, child, claim = await _work(session)
+    released = await model_budget.reserve(
+        session, task_id=child.id, job_id=claim.job_id, lease_token=claim.lease_token,
+        call_key="rejected", input_hash="h0", plan=await _plan())
+    await model_budget.release_unexecuted(
+        session, released.id, error_code="provider_rate_limited")
+    pending = await model_budget.reserve(
+        session, task_id=child.id, job_id=claim.job_id, lease_token=claim.lease_token,
+        call_key="one", input_hash="h", plan=await _plan())
+    await model_budget.uncertain(session, pending.id, error_code="provider_outcome_unknown")
+    operator = User(auth_subject="usage_operator", display_name="Operational reviewer")
+    session.add(operator)
+    job = await session.get(ProcessingJob, claim.job_id)
+    job.lease_expires_at = await task_service.database_time(session) - timedelta(seconds=1)
+    await session.commit()
+    principal = Principal(operator.id, operator.auth_subject, is_operator=True)
+    states = {r.id: r.state for r in (await session.execute(select(ModelCall))).scalars()}
+    assert states == {released.id: "no_execution", pending.id: "uncertain"}
+
+    command = await _command(session, pending.id, principal)
+    resolved = await usage.resolve(session, pending.id, principal, command)
+    assert resolved.outcome == "reported_usage"
+    for row in await _balances(session):
+        assert row.tokens_used == 13 and row.tokens_reserved == 0
+    untouched = await session.get(ModelCall, released.id, populate_existing=True)
+    assert untouched.state == "no_execution" and untouched.accounted_tokens == 0
+
+
+async def test_a_released_call_with_recorded_usage_still_needs_investigation(session):
+    from app.services import model_allocation
+
+    _, child, claim = await _work(session)
+    released = await model_budget.reserve(
+        session, task_id=child.id, job_id=claim.job_id, lease_token=claim.lease_token,
+        call_key="rejected", input_hash="h0", plan=await _plan())
+    await model_budget.release_unexecuted(
+        session, released.id, error_code="provider_rate_limited")
+    receipt = await session.get(ModelCall, released.id, populate_existing=True)
+    assert model_allocation._charges(receipt) == (0, 0, 0, 0)
+    receipt.accounted_tokens = 5
+    with pytest.raises(usage.UsageStateError, match="conflicting accounted amounts"):
+        model_allocation._charges(receipt)
+    await session.rollback()

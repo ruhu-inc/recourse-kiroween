@@ -7,8 +7,8 @@ import pytest
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from app.llm.base import ModelBudgetUnavailable
-from app.llm.failure import no_execution_code
+from app.llm.base import ModelBudgetBusy, ModelBudgetUnavailable
+from app.llm.failure import no_execution_code, transient
 from app.llm.mock_provider import MockProvider
 from app.llm.task_provider import TaskModelProvider
 from app.models.durable import DurableTask, ModelAllowance, ModelCall, ProcessingJob
@@ -189,3 +189,76 @@ async def test_rate_limit_through_the_worker_requeues_the_job_and_retries(sessio
     assert [r[0] for r in receipts] == ["no_execution", "settled"]
     (task, *_), _ = await _balances(session, child_id)
     assert task.tokens_reserved == 0 and task.tokens_used == receipts[1][1]
+
+
+# --- Token counting: no inference runs, so a throttled counter is only a wait ---
+
+TRANSIENT = [_rate_limit, _timeout, _server_error, _refused, _disconnect,
+             lambda: TimeoutError("slow"), lambda: ConnectionResetError("reset")]
+PERMANENT = [_auth, _bad_request, _not_found, _permission, _context,
+             lambda: KeyError("unexpected counter response")]
+
+
+@pytest.mark.parametrize("make", TRANSIENT)
+def test_throttling_and_outages_are_transient(make):
+    assert transient(make())
+
+
+@pytest.mark.parametrize("make", PERMANENT)
+def test_rejections_and_unknown_errors_are_not_transient(make):
+    assert not transient(make())
+
+
+class CountFails(MockProvider):
+    """The provider's token counter fails `times` times, then works."""
+
+    def __init__(self, error, times=1):
+        super().__init__()
+        self.error, self.times, self.completions = error, times, 0
+
+    async def plan_completion(self, messages, **kwargs):
+        if self.times > 0:
+            self.times -= 1
+            raise self.error
+        return await super().plan_completion(messages, **kwargs)
+
+    async def complete(self, messages, **kwargs):
+        self.completions += 1
+        return await super().complete(messages, **kwargs)
+
+
+async def test_a_throttled_count_is_a_wait_with_nothing_reserved(session):
+    _, child, claim = await _work(session)
+    provider = CountFails(_rate_limit())
+    with pytest.raises(ModelBudgetBusy) as raised:
+        await _wrap(session, child.id, claim, provider).complete(MESSAGES)
+    assert raised.value.retryable and provider.completions == 0
+    assert await _receipts(session) == []
+
+
+async def test_a_rejected_count_still_stops_the_call(session):
+    _, child, claim = await _work(session)
+    with pytest.raises(ModelBudgetUnavailable, match="token counting failed"):
+        await _wrap(session, child.id, claim, CountFails(_auth())).complete(MESSAGES)
+    assert await _receipts(session) == []
+
+
+async def test_a_throttled_count_through_the_worker_keeps_the_job_and_its_attempts(session):
+    """Before this, one failed count recorded the job as permanently failed."""
+    _, child, claim = await _work(session)
+    maker = async_sessionmaker(session.bind, expire_on_commit=False)
+    provider = CountFails(_rate_limit())
+    async with maker() as other:
+        with pytest.raises(ModelBudgetBusy):
+            await processor.process(other, provider, claim)
+    # What the worker service does with a retryable wait.
+    async with maker() as other:
+        state = await processor.release_after_failure(
+            other, claim, error="ModelBudgetBusy", refund_attempt=True)
+    assert state == "queued"
+    job = await session.get(ProcessingJob, claim.job_id, populate_existing=True)
+    assert job.attempts == 0 and job.state == "queued"
+    retry = await processor.claim_job(session, claim.job_id)
+    outcome = await processor.process(session, provider, retry)
+    assert outcome["outcome"] in ("review_opened", "answered", "prepared_private", "declined")
+    assert [r[0] for r in await _receipts(session)] == ["settled"]

@@ -114,6 +114,31 @@ async def claim_job(
     return await _take_lease(session, job_id, now)
 
 
+async def task_lease_held(session: AsyncSession, job_id: str) -> bool:
+    """True while this queued job only waits for a sibling's live task lease.
+
+    Jobs for one task run one at a time: requests sent to several professionals
+    under one permission share a task, so the second wake usually arrives while
+    the first job still holds the lease. That wake must be retried, not dropped.
+    A stopped, cancelled or budget-waiting task is not "busy": its jobs are woken
+    again by whatever resumes it."""
+    row = (await session.execute(text(
+        "SELECT 1 FROM processing_jobs j "
+        " LEFT JOIN conversation_requests r ON j.conversation_request_id = r.id "
+        " LEFT JOIN agent_messages m ON j.message_id = m.id "
+        " LEFT JOIN builder_generations b ON j.builder_generation_id = b.id "
+        " LEFT JOIN delegation_followups d ON j.delegation_followup_id = d.id "
+        " LEFT JOIN agent_messages f ON d.origin_message_id = f.id "
+        " JOIN durable_tasks t "
+        "   ON t.id = COALESCE(r.task_id, m.task_id, b.task_id, f.task_id) "
+        "WHERE j.id = :id AND j.state = 'queued' AND j.attempts < :max "
+        "  AND t.cancel_requested = false AND t.budget_wait_id IS NULL "
+        "  AND t.lease_expires_at > clock_timestamp()"
+    ), {"id": job_id, "max": MAX_ATTEMPTS})).first()
+    await session.rollback()
+    return row is not None
+
+
 async def _take_lease(session: AsyncSession, job_id: str, now: datetime) -> Claim | None:
     task_token = task_revision = None
     job = await session.get(ProcessingJob, job_id, populate_existing=True)

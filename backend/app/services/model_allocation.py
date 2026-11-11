@@ -237,6 +237,14 @@ def _charges(receipt: ModelCall, *, allow_disputed: bool = False) -> tuple[int, 
                 "unresolved usage already has conflicting accounted amounts"
             )
         return receipt.reserved_tokens, receipt.reserved_cost_usd_nanos, 0, 0
+    if receipt.state == "no_execution":
+        # Released because the provider rejected the call before running it: the
+        # hold went back to every counter and nothing was used. It still appears
+        # in every ledger it was admitted to, where it must add nothing rather
+        # than stop the reconciliation of the calls around it.
+        if receipt.accounted_tokens != 0 or receipt.accounted_cost_usd_nanos != 0:
+            raise usage.UsageStateError("released usage has conflicting accounted amounts")
+        return 0, 0, 0, 0
     accounted_states = ("settled", "exceeded", "reconciled")
     if receipt.state in accounted_states or (allow_disputed and receipt.state == "usage_disputed"):
         if (

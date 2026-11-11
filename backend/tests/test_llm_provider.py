@@ -254,3 +254,38 @@ async def test_inference_disables_hidden_retries_and_preserves_unknown_usage(mon
     assert result.finish_reason == "stop"
     assert calls[0]["max_tokens"] == 25 and calls[0]["num_retries"] == 0
     assert calls[0]["vertex_location"] == "europe-west1"
+
+
+@pytest.mark.parametrize(("status", "waits"), [
+    (429, True), (503, True), (500, True), (400, False), (403, False), (None, False),
+])
+async def test_a_throttled_count_is_a_wait_and_a_rejected_one_is_not(monkeypatch, status, waits):
+    """The counter reports API failures in its result. Throttling and outages
+    are retried later; a request the provider rejects stays a hard stop."""
+    monkeypatch.setenv("LITELLM_LOCAL_MODEL_COST_MAP", "True")
+    from litellm.utils import ProviderConfigManager
+
+    from app.llm.base import ModelBudgetBusy
+    from app.llm.litellm_provider import LiteLLMProvider
+
+    class Counter:
+        def should_use_token_counting_api(self, provider):
+            return True
+
+        async def count_tokens(self, **kwargs):
+            return SimpleNamespace(total_tokens=0, error=True, status_code=status,
+                                   tokenizer_type="gemini", model_used="gemini-3.8-flash",
+                                   count_source="provider")
+
+    monkeypatch.setattr(ProviderConfigManager, "get_provider_model_info",
+                        lambda **kwargs: SimpleNamespace(get_token_counter=lambda: Counter()))
+    provider = LiteLLMProvider(_budget_settings("vertex_ai/gemini-3.8-flash"))
+    call = provider.plan_completion([ChatMessage(role="user", content="A question")],
+                                    role=ModelRole.PRIMARY, max_tokens=100)
+    if waits:
+        with pytest.raises(ModelBudgetBusy) as raised:
+            await call
+        assert raised.value.retryable
+    else:
+        with pytest.raises(ModelBudgetUnavailable):
+            await call

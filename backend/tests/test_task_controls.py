@@ -220,3 +220,34 @@ async def test_cancellation_during_model_call_rolls_back_late_review_and_timelin
         assert (await other.execute(select(func.count()).select_from(AgentMessage).where(
             AgentMessage.task_id == task_id, AgentMessage.message_type == "result",
         ))).scalar_one() == 0
+
+
+async def test_a_job_paused_on_its_last_attempt_can_still_run_after_resume(session):
+    """A pause ends an attempt that did nothing wrong. Counting it left a job
+    paused on its final attempt unclaimable, to be failed by the next sweep."""
+    from sqlalchemy import text
+
+    personal, _, _, _, task, _, _, job = await _linked_task(session)
+    task_id, owner_id, job_id = task.id, personal.owner_user_id, job.id
+    task.state = "waiting_for_agent"
+    await session.commit()
+    # Two earlier attempts failed; the third and last is running.
+    await session.execute(text("UPDATE processing_jobs SET attempts = :n WHERE id = :id"),
+                          {"n": processor.MAX_ATTEMPTS - 1, "id": job_id})
+    await session.commit()
+    claim = await processor.claim_job(session, job_id)
+    await session.refresh(job)
+    assert claim is not None and job.attempts == processor.MAX_ATTEMPTS
+    await task_service.pause(session, task_id=task_id, owner_user_id=owner_id)
+    await session.refresh(job)
+    assert job.state == "paused" and job.attempts == processor.MAX_ATTEMPTS - 1
+    # A job paused while only queued had no attempt in flight to give back.
+    await task_service.resume(session, task_id=task_id, owner_user_id=owner_id)
+    await task_service.pause(session, task_id=task_id, owner_user_id=owner_id)
+    await session.refresh(job)
+    assert job.attempts == processor.MAX_ATTEMPTS - 1
+    await task_service.resume(session, task_id=task_id, owner_user_id=owner_id)
+    resumed = await processor.claim_job(session, job_id)
+    assert resumed is not None and resumed.lease_token > claim.lease_token
+    outcome = await processor.process(session, MockProvider(), resumed)
+    assert outcome["outcome"] == "review_opened"

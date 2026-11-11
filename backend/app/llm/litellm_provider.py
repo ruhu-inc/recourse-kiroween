@@ -21,7 +21,15 @@ from typing import Any, TypeVar
 from pydantic import BaseModel, ValidationError
 
 from app.core.config import Settings
-from app.llm.base import ChatMessage, CompletionPlan, ModelBudgetUnavailable, ModelResult, ModelRole
+from app.llm.base import (
+    ChatMessage,
+    CompletionPlan,
+    ModelBudgetBusy,
+    ModelBudgetUnavailable,
+    ModelResult,
+    ModelRole,
+)
+from app.llm.failure import transient_status
 from app.llm.privacy import private_options, private_sdk
 
 T = TypeVar("T", bound=BaseModel)
@@ -111,6 +119,12 @@ class LiteLLMProvider:
         allowed_sources = {"gemini"} if provider == "vertex_ai" else {
             "bedrock_api", "bedrock_mantle_api",
         }
+        if (count is not None and count.error
+                and transient_status(getattr(count, "status_code", None))):
+            # The counter reports a throttled or unavailable API in its result
+            # rather than raising. Nothing ran: wait and count again.
+            raise ModelBudgetBusy(
+                "provider token counting is temporarily unavailable", retryable=True)
         if (count is None or count.error or count.tokenizer_type not in allowed_sources
                 or count.model_used != model_id or count.total_tokens <= 0
                 or count.count_source not in (None, "provider")):

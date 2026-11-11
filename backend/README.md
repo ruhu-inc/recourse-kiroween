@@ -65,10 +65,18 @@ verified; no mock responses or invented rate ceilings are substituted.
 bounds for the configured European routes. Google rates use standard non-global
 pricing; Haiku 5.5 includes its higher long-context tier. AWS credits and cache
 discounts do not reduce these ceilings. The review and exact AWS pricing SKUs
-are in `evidence/model-budget-prices-2026-11-06.json`. Apply the JSON as
-`MODEL_BUDGET_RATES` to each intended runtime environment; it is not automatically
-loaded from that file. Current local settings expire on 2026-11-13 and must be
-reviewed again before renewal. Production configuration remains separate.
+are in `evidence/model-budget-prices-2026-11-06.json`. The file is the dated
+record of that local review and is not loaded automatically. Its entries expire
+on 2026-11-13; renewing them needs a fresh price review, not a later date.
+
+Do not apply this file to the deployed services. They take their rates from the
+`MODEL_BUDGET_RATES` value in `infra/cloud-run/api-service.yaml` and
+`worker-service.yaml` (owner-approved 2026-11-10, valid until 2027-02-08), where
+Gemini is priced for the Vertex `global` endpoint under D39. This file still
+prices it for `europe-west1`, so admission would refuse the primary model for a
+location mismatch. `tests/test_deployment.py` checks that both service files
+carry the same rates and that each configured model's rate matches its location.
+After 2027-02-08 every model call is refused until reviewed rates are deployed.
 
 Live checks found an additional access constraint: the selected Haiku/Sonnet
 5.5 routes cannot currently supply exact input counts in Stockholm. AWS's

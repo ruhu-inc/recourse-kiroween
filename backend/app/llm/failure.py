@@ -22,6 +22,34 @@ _DEFINITIVE = (
 )
 
 
+# A provider that is throttling, overloaded or briefly unreachable.
+_TRANSIENT_STATUS = frozenset({408, 429, 500, 502, 503, 504})
+_TRANSIENT_NAMES = (
+    "Timeout", "RateLimitError", "ServiceUnavailableError", "InternalServerError",
+    "BadGatewayError", "APIConnectionError", "ConnectError", "ConnectionError",
+)
+
+
+def transient_status(status_code: int | None) -> bool:
+    return status_code in _TRANSIENT_STATUS
+
+
+def transient(exc: BaseException) -> bool:
+    """True when a failed provider call is worth repeating later.
+
+    Used only for calls that do no billable work (token counting), where a retry
+    cannot repeat an execution. Rejections that a retry cannot fix (credentials,
+    permissions, unknown model, malformed request) and anything unrecognised are
+    not transient."""
+    for item in _chain(exc):
+        if transient_status(getattr(item, "status_code", None)):
+            return True
+        names = {cls.__name__ for cls in type(item).__mro__}
+        if any(marker in name for name in names for marker in _TRANSIENT_NAMES):
+            return True
+    return False
+
+
 def _chain(exc: BaseException) -> Iterator[BaseException]:
     seen: list[BaseException] = []
     pending: list[BaseException | None] = [exc]
