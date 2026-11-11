@@ -1,0 +1,69 @@
+backend/app/research/changes.py
+  s_41595b1f3b8662::t_6b37e7b7f12966 32,110
+backend/tests/test_documents_jobs.py
+  s_41595b1f3b8662::t_f54acc0c9c1fd5 184
+backend/app/research/dependents.py
+  s_41595b1f3b8662::t_6b37e7b7f12966 1-31,34-77
+  s_41595b1f3b8662::t_aa8400c5c220e0 32-33
+backend/tests/test_documents_readings.py
+  s_41595b1f3b8662::t_f54acc0c9c1fd5 321
+backend/app/documents/docx.py
+  s_41595b1f3b8662::t_00dc63e44698f9 156-162,247-252
+  s_41595b1f3b8662::t_2ec238d7a536ba 15,22,140-155,163-169,227-233,237-238,240-241,243-244,253-256,270-272
+backend/tests/test_documents_pipeline.py
+  s_88c1fc9e9ee405::t_81acd2fcdcd850 443-496
+  s_41595b1f3b8662::t_f54acc0c9c1fd5 280,330-332
+infra/cloud-run/documents-setup.md
+  s_41595b1f3b8662::t_079ecd4e8d06b3 89-102
+backend/tests/test_documents_pdf.py
+  s_41595b1f3b8662::t_df6839ef693255 33,35-36
+  s_41595b1f3b8662::t_cc23c7cb0f8fc3 1-32,34,37-72
+backend/tests/test_documents_docx.py
+  s_41595b1f3b8662::t_724df5c87a6470 109-110
+  s_41595b1f3b8662::t_61eb6c95b5c72f 106-108,111-156,163-174
+  s_41595b1f3b8662::t_00dc63e44698f9 157-162
+backend/app/api/documents.py
+  s_41595b1f3b8662::t_ca80e202b45262 182,187-189
+backend/tests/test_documents_providers.py
+  s_88c1fc9e9ee405::t_81acd2fcdcd850 121-163
+backend/app/workers/service.py
+  s_41595b1f3b8662::t_ca80e202b45262 193-208,262-264,280
+backend/app/documents/service.py
+  s_41595b1f3b8662::t_6b37e7b7f12966 244-252
+  s_41595b1f3b8662::t_ca80e202b45262 260,262-266,283-318
+backend/app/documents/pdf.py
+  s_41595b1f3b8662::t_724df5c87a6470 99,106
+  s_41595b1f3b8662::t_d16a37a7afdadc 12,15,20-28,60-98,100-105,107-110,118-119
+backend/app/services/inquiry_service.py
+  s_41595b1f3b8662::t_aa8400c5c220e0 20
+  s_41595b1f3b8662::t_6b37e7b7f12966 289,305-308,368-377,449-450
+backend/app/documents/providers.py
+  s_41595b1f3b8662::t_ca80e202b45262 98-130
+backend/tests/test_research_flow.py
+  s_41595b1f3b8662::t_37d65add727bf1 614-616
+  s_41595b1f3b8662::t_aa8400c5c220e0 575-613,617-672
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c1cd8a15035c244a1bfa69e09f0d560649b2c610",
+  "prompts": {},
+  "sessions": {
+    "s_41595b1f3b8662": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4d74bcb5-d6bf-48cc-b8a6-d3dce76ea434",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    },
+    "s_88c1fc9e9ee405": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "682a597a-0988-4a01-818f-e4e0bb6e4fb0",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
