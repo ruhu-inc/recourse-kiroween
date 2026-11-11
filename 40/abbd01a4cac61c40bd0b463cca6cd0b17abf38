@@ -1,0 +1,14 @@
+infra/cloud-run/deploy-release.sh
+  h_137cc690990511 5,19-22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "40abbd01a4cac61c40bd0b463cca6cd0b17abf38",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
