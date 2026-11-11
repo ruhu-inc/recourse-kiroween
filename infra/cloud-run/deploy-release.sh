@@ -2,6 +2,7 @@
 # Apply the worker and API service files, then publish the website to Firebase Hosting.
 # Needs a signed-in gcloud and firebase CLI. Run: bash infra/cloud-run/deploy-release.sh
 set -euo pipefail
+trap 'echo "Release stopped at line $LINENO (exit $?)." >&2' ERR
 
 P=recourse-513902
 R=europe-west1
@@ -15,7 +16,10 @@ gcloud run services replace "$ROOT/infra/cloud-run/api-service.yaml" --project="
 
 echo "== Building the website with the production Clerk key"
 cd "$ROOT/frontend"
-npm ci --silent
+# A private cache avoids a root-owned ~/.npm (EACCES) breaking the install.
+NPM_CACHE="$(mktemp -d)"
+npm ci --cache "$NPM_CACHE" --no-audit --no-fund
+rm -rf "$NPM_CACHE"
 rm -rf dist
 npx vite build --mode production
 if grep -qE 'pk_test_[A-Za-z0-9]{20,}' dist/assets/*.js; then
