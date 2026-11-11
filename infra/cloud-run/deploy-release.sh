@@ -31,8 +31,10 @@ echo "== Linking Firebase to the project and making sure the site exists"
 if ! firebase projects:list 2>/dev/null | grep -q "$P"; then
   firebase projects:addfirebase "$P"
 fi
-if ! firebase hosting:sites:list --project "$P" 2>/dev/null | grep -q "$P"; then
-  firebase hosting:sites:create "$P" --project "$P"
+# The default site already exists once Firebase is linked; create it only if the
+# Hosting API reports it missing. Never prompt.
+if ! firebase hosting:sites:get "$P" --project "$P" >/dev/null 2>&1; then
+  firebase hosting:sites:create "$P" --project "$P" --non-interactive
 fi
 
 echo "== Publishing Firebase Hosting"
