@@ -1,0 +1,14 @@
+firebase.json
+  h_137cc690990511 43,50,57,64
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cb3d768ba15b6d5eae7244d83f92aa5f6c3bb718",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
