@@ -3,6 +3,11 @@
 // quote it was drawn from so the user can judge it, and is never shared until
 // confirmed. A correction sends the fact version it was based on (If-Match); a
 // conflict is reported by the parent, which refetches the latest facts.
+//
+// On a wide screen the panel is a fixed column. On a narrow one there is no
+// room for it beside the conversation, so it is a sheet the user opens from the
+// header (`open` / `onClose`): confirming and correcting facts must be possible
+// on a phone, since only confirmed facts can ever be shared.
 import { useState } from "react";
 import type { FactView } from "../lib/api";
 
@@ -13,6 +18,9 @@ export function FactsPanel({
   onConfirm,
   onReject,
   onCorrect,
+  open = false,
+  onClose,
+  error = null,
 }: {
   confirmed: FactView[];
   candidates: FactView[];
@@ -20,6 +28,10 @@ export function FactsPanel({
   onConfirm: (fact: FactView) => Promise<void>;
   onReject: (fact: FactView) => Promise<void>;
   onCorrect: (fact: FactView, newValue: string) => Promise<void>;
+  open?: boolean;
+  onClose?: () => void;
+  // Shown inside the sheet, which covers the page's own error line.
+  error?: string | null;
 }) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
@@ -37,9 +49,22 @@ export function FactsPanel({
   }
 
   return (
-    <aside className="facts-panel">
-      <div className="panel-title">Matter facts</div>
+    <aside
+      id="matter-facts"
+      className={open ? "facts-panel open" : "facts-panel"}
+      aria-label="Matter facts"
+      onKeyDown={(e) => e.key === "Escape" && onClose?.()}
+    >
+      <div className="panel-title">
+        Matter facts
+        {onClose && (
+          <button className="link-btn facts-close" onClick={onClose}>
+            Back to conversation
+          </button>
+        )}
+      </div>
       {notice && <p className="fact-notice">{notice}</p>}
+      {error && <p className="error facts-error" role="alert">{error}</p>}
       {confirmed.length === 0 && <p className="muted">No confirmed facts yet.</p>}
       {confirmed.map((f) => (
         <div key={f.id} className="fact">

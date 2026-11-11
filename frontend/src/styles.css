@@ -119,6 +119,8 @@ body {
 /* Facts panel */
 .facts-panel { background: var(--panel); border-left: 1px solid var(--border); padding: 20px 16px; overflow-y: auto; }
 .panel-title { font-weight: 600; margin-bottom: 14px; }
+/* The facts sheet controls exist only where the panel is not a column. */
+.facts-toggle, .facts-close, .facts-error { display: none; }
 .panel-subtitle { font-size: 11px; text-transform: uppercase; color: var(--muted); margin: 18px 0 8px; letter-spacing: 0.5px; }
 .fact { display: flex; flex-direction: column; gap: 2px; padding: 10px; background: var(--panel-2); border-radius: 8px; margin-bottom: 8px; }
 .fact.candidate { opacity: 0.7; border: 1px dashed var(--border); background: transparent; }
@@ -134,7 +136,14 @@ body {
   .sidebar { min-width: 0; flex-direction: row; align-items: center; flex-wrap: wrap; gap: 10px; padding: 12px 16px; }
   .sidebar .agent-presence { margin-left: auto; }
   .coverage-note { flex-basis: 100%; min-width: 0; margin-top: 0; }
+  /* No room for a third column: the facts panel becomes a sheet opened from
+     the header, so facts can still be confirmed and corrected on a phone. */
   .facts-panel { display: none; }
+  .facts-panel.open { display: block; position: fixed; inset: 0; z-index: 20; border-left: 0; }
+  .facts-toggle { display: inline; }
+  .facts-panel .panel-title { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .facts-close { display: inline; }
+  .facts-error { display: block; }
   .timeline { padding: 16px; }
   .timeline .msg { max-width: 100%; }
   .timeline .msg-user { max-width: 90%; }

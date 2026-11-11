@@ -117,3 +117,25 @@ test("a manager without configuration permissions can still open their firm team
   try {assert.ok(button(view,"Save team permissions")); assert.match(JSON.stringify(view.toJSON()),/Example Firm/);}
   finally {await TestRenderer.act(async()=>view.unmount());}
 });
+
+test("after an uncertain outcome no other button can resend the stored action", async () => {
+  const sent=[]; let lose=true;
+  const current=value({missing:[], state:"ready_for_approval", config:{id:"c",version:2,hash:"b".repeat(64)}});
+  const view=await mount({builder:async()=>current, builderAction:async (_id, body)=>{
+    sent.push(body); if(lose){lose=false;throw new TypeError("network");} return {...current,revision:2};
+  }});
+  try {
+    await TestRenderer.act(async () => button(view,"Review and publish").props.onClick());
+    await TestRenderer.act(async () => button(view,"Publish tested version").props.onClick());
+    assert.deepEqual(sent.map(body => body.action), ["publish"]);
+    // A different action must not go out as the stored publish, or at all.
+    await TestRenderer.act(async () => button(view,"Run simulation").props.onClick());
+    assert.deepEqual(sent.map(body => body.action), ["publish"]);
+    assert.match(view.root.findByProps({role:"alert"}).children.join(""), /Retry it or reload/);
+    // Reloading drops the stored action; the next click is the action chosen.
+    await TestRenderer.act(async () => button(view,"Reload saved draft").props.onClick());
+    await TestRenderer.act(async () => button(view,"Run simulation").props.onClick());
+    assert.deepEqual(sent.map(body => body.action), ["publish","simulate"]);
+    assert.notEqual(sent[0].operation_id, sent[1].operation_id);
+  } finally {await TestRenderer.act(async () => view.unmount());}
+});

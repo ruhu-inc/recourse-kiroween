@@ -7,6 +7,13 @@ import { MatterTimeline, type TimelineItem } from "./components/MatterTimeline";
 import { ProfessionalConsole } from "./components/ProfessionalConsole";
 import { useConversationWork } from "./lib/useConversationWork";
 import {
+  isPreviewChanged,
+  keptSelection,
+  sendConfirmed,
+  sentCount,
+  type SendAttempt,
+} from "./lib/contactSend";
+import {
   ApiError,
   api,
   type Coverage,
@@ -103,6 +110,8 @@ export function App() {
   const [input, setInput] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [factNotice, setFactNotice] = useState<string | null>(null);
+  // Narrow screens only: whether the facts sheet is open over the conversation.
+  const [factsOpen, setFactsOpen] = useState(false);
   const [mode, setMode] = useState<"user" | "professional">("user");
   // Contact flow state: the user picks recipients from the real registry, then
   // reviews an exact disclosure preview before anything is granted or sent.
@@ -112,6 +121,9 @@ export function App() {
   const [sharedKeys, setSharedKeys] = useState<Set<string>>(new Set());
   const [goalInput, setGoalInput] = useState(DEFAULT_GOAL);
   const [questionInput, setQuestionInput] = useState("");
+  // Progress of the confirmation in flight, so confirming again after a failure
+  // finishes the same send instead of starting a second one.
+  const sendAttempt = useRef<SendAttempt | null>(null);
   const selectedMatter = useRef<string | null>(null);
   selectedMatter.current = mode === "user" ? summary?.inquiry.id ?? null : null;
   const conversation = useConversationWork(selectedMatter.current,
@@ -140,6 +152,7 @@ export function App() {
   }
 
   function resetContactFlow() {
+    sendAttempt.current = null;
     setRegistry(null);
     setSelected(new Set());
     setPreview(null);
@@ -151,6 +164,7 @@ export function App() {
   async function openMatter(id: string) {
     setError(null);
     setFactNotice(null);
+    setFactsOpen(false);
     setPresence("thinking");
     try {
       resetContactFlow();
@@ -164,6 +178,7 @@ export function App() {
   }
 
   async function backToMatters() {
+    setFactsOpen(false);
     setSummary(null);
     setServerItems([]);
     setLocalNotes([]);
@@ -177,6 +192,7 @@ export function App() {
   }
 
   async function startMatter() {
+    setFactsOpen(false);
     setError(null);
     setPresence("thinking");
     try {
@@ -352,64 +368,92 @@ export function App() {
     });
   }
 
-  // Step 4: on explicit confirmation, re-preview with exactly the chosen facts
-  // (so the hash binds the user's selection), grant the mandate from that hash,
-  // then open a thread ON THIS MATTER and send the real request to each
-  // recipient. Outcomes are recorded server-side and replayed from the timeline.
+  // Step 4: on explicit confirmation, rebuild the package with exactly the
+  // chosen facts (so the hash binds the user's selection). It is granted only if
+  // it still matches what this screen showed; otherwise the current details are
+  // shown and the user confirms again. Then a thread is opened ON THIS MATTER
+  // and the request sent to each recipient, once. Outcomes are recorded
+  // server-side and replayed from the timeline.
   async function confirmAndSend() {
     if (!summary || !agent || !preview) return;
+    const matterId = summary.inquiry.id;
+    const question = questionInput.trim();
+    if (!question) {
+      setError("Type the question you want to ask before sending.");
+      return;
+    }
+    const shown = preview;
+    const total = shown.recipients.length;
     setError(null);
     setPresence("working");
-    const matterId = summary.inquiry.id;
     try {
-      const chosenKeys = Array.from(sharedKeys);
-      const question = questionInput.trim();
-      if (!question) {
-        setError("Type the question you want to ask before sending.");
-        return;
-      }
-      const confirmed = await api.previewMandate({
-        grantee_agent_id: agent.agent_id,
-        matter_id: matterId,
-        goal: goalInput.trim() || preview.goal,
+      const jobs = await sendConfirmed(api, sendAttempt, {
+        agentId: agent.agent_id,
+        matterId,
+        shown,
+        chosenKeys: Array.from(sharedKeys),
+        goal: goalInput.trim() || shown.goal,
         question,
-        recipient_agent_ids: preview.recipients.map((r) => r.agent_id),
-        message_types: preview.message_types,
-        requested_fact_keys: chosenKeys,
       });
-      const mandate = await api.grantMandate(confirmed.preview_hash);
-      const jobs: string[] = [];
-      for (const r of confirmed.recipients) {
-        const thread = await api.openThread(agent.agent_id, r.agent_id, matterId);
-        // A unique id per user action, so a second contact to the same firm is a
-        // new request rather than a dedup/conflict.
-        const sent = await api.sendMessage(agent.agent_id, {
-          thread_id: thread.thread_id,
-          client_message_id: crypto.randomUUID(),
-          recipient_agent_id: r.agent_id,
-          message_type: "service_query",
-          purpose: confirmed.goal,
-          payload: confirmed.question,
-          mandate_id: mandate.id,
-          disclosed_fact_keys: chosenKeys,
-        });
-        if (sent.job_id) jobs.push(sent.job_id);
-      }
-      resetContactFlow();
-      await refreshMatter(matterId);
+      if (selectedMatter.current === matterId) resetContactFlow();
+      await refreshMatter(matterId, true);
       // Wait for the durable worker; then replay the recorded outcomes.
       const settled = await Promise.all(jobs.map((j) => waitForJob(j)));
-      await refreshMatter(matterId);
-      if (settled.some((s) => s.state !== "done" && s.state !== "failed")) {
+      await refreshMatter(matterId, true);
+      if (selectedMatter.current === matterId
+        && settled.some((s) => s.state !== "done" && s.state !== "failed")) {
         note({
           kind: "system",
           text: "Some requests are still being processed. Reload the matter to see their replies.",
         });
       }
     } catch (e) {
-      setError(String(e));
+      if (selectedMatter.current !== matterId) return;
+      if (isPreviewChanged(e)) {
+        await showCurrentPreview(matterId, shown);
+        return;
+      }
+      const sent = sentCount(sendAttempt.current);
+      setError(sent > 0
+        ? `${String(e)} — ${sent} of ${total} requests were sent. Confirm again to send the rest; nothing is sent twice.`
+        : String(e));
+      // Show what did go out, so the next step is not a guess.
+      if (sent > 0) refreshMatter(matterId, true).catch(() => undefined);
     } finally {
       setPresence("idle");
+    }
+  }
+
+  // Something the user was shown is no longer true. Redraw the preview from live
+  // state and leave the decision with them: nothing was granted or sent.
+  async function showCurrentPreview(matterId: string, shown: MandatePreview) {
+    if (!agent) return;
+    try {
+      const current = await api.summary(matterId);
+      const pv = await api.previewMandate({
+        grantee_agent_id: agent.agent_id,
+        matter_id: matterId,
+        goal: goalInput.trim() || shown.goal,
+        question: questionInput.trim(),
+        recipient_agent_ids: shown.recipients.map((r) => r.agent_id),
+        message_types: shown.message_types,
+        requested_fact_keys: current.confirmed_facts.map((f) => f.key),
+      });
+      if (selectedMatter.current !== matterId) return;
+      setSummary(current);
+      setPreview(pv);
+      setSharedKeys((ticked) => keptSelection(shown, pv, ticked));
+      setError(
+        "Nothing was sent. A fact, a recipient or a limit changed after this preview " +
+        "was opened. It now shows the current details: review them and confirm again."
+      );
+    } catch (e) {
+      if (selectedMatter.current !== matterId) return;
+      resetContactFlow();
+      setError(
+        "Nothing was sent. The details changed after the preview was opened and it " +
+        `could not be rebuilt: ${String(e)}`
+      );
     }
   }
 
@@ -446,6 +490,19 @@ export function App() {
             onClick={() => openMatter(summary.inquiry.id)}
           >
             Refresh timeline
+          </button>
+        )}
+        {summary && (
+          <button
+            className="link-btn facts-toggle"
+            aria-expanded={factsOpen}
+            aria-controls="matter-facts"
+            onClick={() => setFactsOpen(true)}
+          >
+            Matter facts
+            {summary.open_questions.length > 0
+              ? ` · ${summary.open_questions.length} to review`
+              : ""}
           </button>
         )}
         {agent && (
@@ -618,6 +675,9 @@ export function App() {
           onConfirm={confirmFact}
           onReject={rejectFact}
           onCorrect={correctFact}
+          open={factsOpen}
+          onClose={() => setFactsOpen(false)}
+          error={error}
         />
       )}
     </div>

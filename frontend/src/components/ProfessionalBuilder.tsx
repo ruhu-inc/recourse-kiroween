@@ -126,8 +126,16 @@ export function AgentConversation({ profile, onChanged }: { profile: Profile; on
   useEffect(() => {
     if (history.current) history.current.scrollTop = history.current.scrollHeight;
   }, [draft?.revision]);
-  async function command(action: BuilderAction["action"], requirementId?: string) {
+  // An action whose outcome is unknown (the request or its response was lost) is
+  // kept in `pending` so it can be repeated under the same operation id. Only an
+  // explicit retry may send it: any other button would otherwise resend that
+  // stored action in place of the one the person just chose.
+  async function command(action: BuilderAction["action"], requirementId?: string, retry = false) {
     if (!draft || busy) return;
+    if (pending.current && !retry) {
+      setError("Your last action may not have reached the server. Retry it or reload the saved draft before doing anything else.");
+      return;
+    }
     setBusy(true); setError("");
     const request = pending.current ?? { action, expected_revision: draft.revision,
       operation_id: crypto.randomUUID(), ...(action === "say" ? { field, text } : {}),
@@ -237,7 +245,7 @@ export function AgentConversation({ profile, onChanged }: { profile: Profile; on
         </label>
         <button className="secondary" disabled={busy || !evidence.trim()}>Submit evidence for review</button>
       </form>}
-      {pending.current && !busy && <button className="primary" onClick={() => command(pending.current!.action)}>Retry pending operation</button>}
+      {pending.current && !busy && <button className="primary" onClick={() => command(pending.current!.action, undefined, true)}>Retry pending operation</button>}
     </>}
   </div>;
 }
