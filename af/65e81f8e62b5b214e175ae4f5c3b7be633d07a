@@ -1,0 +1,33 @@
+frontend/src/App.tsx
+  s_41595b1f3b8662::t_576ecc2ac7dbb0 9-15,113-114,124-126,155,167,181,195,371-376,379-386,390-395,398-399,402-404,411-421,427-459,495-507,678-680
+frontend/src/components/FactsPanel.tsx
+  s_41595b1f3b8662::t_98d93fc0bb42c8 6-10,21-23,31-34,52-65,67
+frontend/src/components/ProfessionalBuilder.tsx
+  s_41595b1f3b8662::t_12f5a636df3661 129-133,135-138,248
+frontend/src/lib/contactSend.ts
+  s_41595b1f3b8662::t_a201b204e7aac1 1-193
+frontend/src/styles.css
+  s_41595b1f3b8662::t_08df98d61582a9 122-123,139-140,142-146
+frontend/tests/contact-send.test.mjs
+  s_41595b1f3b8662::t_1e23aa7428811b 1-149
+frontend/tests/facts-panel.test.mjs
+  s_41595b1f3b8662::t_b87965cd99d894 1-59
+frontend/tests/professional-builder.test.mjs
+  s_41595b1f3b8662::t_ff1e3d2a6264e2 120-141
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "af65e81f8e62b5b214e175ae4f5c3b7be633d07a",
+  "prompts": {},
+  "sessions": {
+    "s_41595b1f3b8662": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4d74bcb5-d6bf-48cc-b8a6-d3dce76ea434",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
