@@ -353,3 +353,45 @@ async def test_thread_cannot_be_opened_to_a_personal_agent_and_ids_are_not_probe
     strip = {"correlation_id"}
     assert {k: v for k, v in personal.json().items() if k not in strip} == {
         k: v for k, v in unknown.json().items() if k not in strip}
+
+
+async def test_professional_owner_cannot_post_replies_through_the_send_route(client):
+    """A professional agent's reply needs review, human control or its published
+    policy. The send route must not store its owner's text as a delivered reply."""
+    owner = "u_" + uuid.uuid4().hex
+    firm = await _publish_professional(client)
+    agent_id = (await client.get("/v1/my-agent", headers=_auth(owner))).json()["agent_id"]
+    matter = await _matter_with_jurisdiction(client, owner)
+    thread = (await client.post("/v1/agent-network/threads", headers=_auth(owner), json={
+        "initiator_agent_id": agent_id, "recipient_agent_id": firm["agent_id"],
+        "matter_id": matter})).json()
+    url = f"/v1/agent-network/messages?acting_agent_id={firm['agent_id']}"
+    for message_type in ("result", "task_update", "cancel"):
+        refused = await client.post(url, headers=_auth(firm["sub"]), json={
+            "thread_id": thread["thread_id"], "client_message_id": "forged_" + message_type,
+            "recipient_agent_id": agent_id, "message_type": message_type,
+            "purpose": "unreviewed advice", "payload": '{"text": "You should sue."}'})
+        assert refused.status_code == 403, refused.text
+        assert refused.json()["code"] == "professional_send_not_allowed"
+    seen = await client.get(f"/v1/agent-network/threads/{thread['thread_id']}",
+                            headers=_auth(owner))
+    assert seen.status_code == 200 and seen.json()["messages"] == []
+
+
+async def test_clients_see_the_profile_name_not_the_owner_account_id(client):
+    """A first sign-in knows only the account id. The registry and the consent
+    preview must name the professional, and never expose that id."""
+    owner = "u_" + uuid.uuid4().hex
+    firm = await _publish_professional(client, name="Jane Doe Law")
+    registry = await client.get("/v1/agent-registry", headers=_auth(owner))
+    assert registry.status_code == 200 and firm["sub"] not in registry.text
+    listed = next(a for a in registry.json()["agents"] if a["agent_id"] == firm["agent_id"])
+    assert listed["owner_display_name"] == "Jane Doe Law"
+    agent_id = (await client.get("/v1/my-agent", headers=_auth(owner))).json()["agent_id"]
+    matter = await _matter_with_jurisdiction(client, owner)
+    preview = await client.post("/v1/mandates/preview", headers=_auth(owner), json={
+        "grantee_agent_id": agent_id, "matter_id": matter, "goal": "compare",
+        "question": "Do you handle this?",
+        "recipient_agent_ids": [firm["agent_id"]], "message_types": ["service_query"]})
+    assert preview.status_code == 200 and firm["sub"] not in preview.text
+    assert preview.json()["recipients"][0]["owner_display_name"] == "Jane Doe Law"

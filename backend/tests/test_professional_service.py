@@ -26,12 +26,16 @@ async def _pro(session):
     return u, a
 
 
-def _draft(name="Firm agent") -> svc.ConfigDraft:
-    return svc.ConfigDraft(
-        display_name=name, allowed_jurisdictions=["configured_jurisdiction"],
-        practice_areas=["services_contract"], approved_services="Contract review and consultation",
+def _draft(label="", **overrides) -> svc.ConfigDraft:
+    """A configuration for the "X" / ["j"] / ["p"] profile these tests create.
+    Publication requires the profile's verified name and scope; `label` only
+    makes one version's content differ from another's."""
+    fields = dict(
+        display_name="X", allowed_jurisdictions=["j"], practice_areas=["p"],
+        approved_services=f"Contract review and consultation {label}".strip(),
         action_modes='{"service_query": "automatic", "review_request": "human_required"}',
     )
+    return svc.ConfigDraft(**{**fields, **overrides})
 
 
 async def _verify(session, profile_id):
@@ -258,3 +262,39 @@ async def test_simulation_runs_real_gate_scenarios(session):
     assert record.scenarios_total > 0
     assert record.result == "passed"
     assert record.config_hash == svc.compute_content_hash(config)
+
+
+@pytest.mark.parametrize("overrides, reason", [
+    ({"display_name": "Another Chambers"}, "name"),
+    ({"allowed_jurisdictions": ["j", "elsewhere"]}, "jurisdictions"),
+    ({"allowed_jurisdictions": []}, "jurisdictions"),
+    ({"practice_areas": ["unverified_area"]}, "practice areas"),
+    ({"practice_areas": []}, "practice areas"),
+])
+async def test_publication_keeps_the_verified_name_and_scope(session, overrides, reason):
+    """Clients see the published name and scope beside "verified": a configuration
+    written outside the builder cannot publish a different identity."""
+    u, a = await _pro(session)
+    profile = await svc.create_profile(session, owner_user_id=u.id, agent_id=a.id, display_name="X",
+                                       jurisdictions=["j"], practice_areas=["p"], languages=["en"])
+    await _verify(session, profile.id)
+    config = await svc.draft_configuration(session, profile_id=profile.id, owner_user_id=u.id,
+                                           agent_id=a.id, draft=_draft(**overrides))
+    await svc.simulate_configuration(session, config_id=config.id, owner_user_id=u.id)
+    with pytest.raises(svc.PublicationError, match=reason):
+        await svc.publish_configuration(session, config_id=config.id, owner_user_id=u.id)
+    assert await svc.published_configuration(session, profile.id) is None
+
+
+async def test_an_agent_may_serve_part_of_the_verified_scope(session):
+    u, a = await _pro(session)
+    profile = await svc.create_profile(session, owner_user_id=u.id, agent_id=a.id, display_name="X",
+                                       jurisdictions=["j", "k"], practice_areas=["p", "q"],
+                                       languages=["en"])
+    await _verify(session, profile.id)
+    config = await svc.draft_configuration(
+        session, profile_id=profile.id, owner_user_id=u.id, agent_id=a.id,
+        draft=_draft(display_name="X assistant", allowed_jurisdictions=["k"]))
+    await svc.simulate_configuration(session, config_id=config.id, owner_user_id=u.id)
+    published = await svc.publish_configuration(session, config_id=config.id, owner_user_id=u.id)
+    assert published.status == svc.PUBLISHED

@@ -57,17 +57,20 @@ def target_value(target: str, values: dict[str, Any], advanced: dict[str, Any]) 
     return policy.get(target)
 
 
-async def confirm_proposal(
-    session: AsyncSession,
-    draft: AgentBuilderDraft,
-    candidate: dict[str, Any],
-    user_id: str,
-) -> None:
-    proposal = WorkflowProposal.model_validate(candidate["proposal"])
-    values, advanced = json.loads(draft.values), json.loads(draft.advanced)
+_GUIDED_MODES = {
+    "service_mode": ("service_query", "capability_query"),
+    "review_mode": ("review_request", "research_request"),
+}
+
+
+def _with_proposal(
+    values: dict[str, Any], advanced: dict[str, Any], proposal: WorkflowProposal
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The draft choices as they would stand once this proposal is confirmed."""
+    values, advanced = dict(values), dict(advanced)
     config_patch = proposal.config.model_dump(exclude_none=True)
     values.update({key: builder.interpret(key, value) for key, value in config_patch.items()})
-    policy = {
+    advanced["policy"] = {
         **advanced.get("policy", {}),
         **{
             key: value
@@ -78,9 +81,68 @@ async def confirm_proposal(
             if value is not None
         },
     }
-    advanced["policy"] = policy
     if proposal.workflow is not None:
         advanced["workflow"] = proposal.workflow.model_dump()
+    return values, advanced
+
+
+def _rule_modes(advanced: dict[str, Any]) -> dict[str, str]:
+    rules = (advanced.get("policy") or {}).get("rules") or []
+    return {kind: rule["mode"] for rule in rules for kind in rule["request_types"]}
+
+
+def _guided_modes(values: dict[str, Any]) -> dict[str, Any]:
+    return {kind: values.get(field) for field, kinds in _GUIDED_MODES.items() for kind in kinds}
+
+
+def relaxed_prohibitions(
+    values: dict[str, Any], advanced: dict[str, Any], proposal: WorkflowProposal
+) -> list[str]:
+    """Request types the owner prohibited that a model proposal would allow.
+
+    The generation prompt asks the model to preserve prohibitions, but a prompt
+    is not a control: confirming a proposal applies its whole patch. A proposal
+    may add or tighten behaviour; it may never turn an explicit "prohibited"
+    (a guided choice or a policy rule) into anything else. Request types that
+    were merely never configured are not prohibitions and stay proposable.
+    """
+    before_rules, before_guided = _rule_modes(advanced), _guided_modes(values)
+    prohibited = {
+        kind for kind in get_args(RequestType)
+        if before_rules.get(kind, before_guided.get(kind)) == "prohibited"
+    }
+    new_values, new_advanced = _with_proposal(values, advanced, proposal)
+    after_rules, after_guided = _rule_modes(new_advanced), _guided_modes(new_values)
+    # Mirrors configured_draft: once rules exist, anything they omit is denied.
+    after = (
+        {**dict.fromkeys(get_args(RequestType), "prohibited"), **after_rules}
+        if after_rules else after_guided
+    )
+    relaxed = {kind for kind in prohibited if after.get(kind) not in (None, "prohibited")}
+    # A guided prohibition must also survive as written, or a later proposal that
+    # drops the rules shadowing it would bring the weaker value into force.
+    relaxed |= {
+        kind for kind, mode in before_guided.items()
+        if mode == "prohibited" and after_guided.get(kind) != "prohibited"
+    }
+    return sorted(kind.replace("_", " ") for kind in relaxed)
+
+
+async def confirm_proposal(
+    session: AsyncSession,
+    draft: AgentBuilderDraft,
+    candidate: dict[str, Any],
+    user_id: str,
+) -> None:
+    proposal = WorkflowProposal.model_validate(candidate["proposal"])
+    current_values, current_advanced = json.loads(draft.values), json.loads(draft.advanced)
+    relaxed = relaxed_prohibitions(current_values, current_advanced, proposal)
+    if relaxed:
+        raise profiles.PublicationError(
+            "this proposal would allow " + ", ".join(relaxed) + ", which you prohibited. "
+            "Discard it; a prohibition can only be changed by you in the guided questions"
+        )
+    values, advanced = _with_proposal(current_values, current_advanced, proposal)
     rows = await requirements(session, draft)
     proposed_ids = set(candidate["requirement_ids"])
     if {row.id for row in rows if row.generation_id == candidate["generation_id"]} != proposed_ids:

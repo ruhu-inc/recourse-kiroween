@@ -80,7 +80,7 @@ async def _draft(session):
         languages=["en"])
     config = await profiles.draft_configuration(session, profile_id=profile.id,
         owner_user_id=user.id, agent_id=agent.id, draft=profiles.ConfigDraft(
-            display_name="Fixture", allowed_jurisdictions=["j"], practice_areas=["p"],
+            display_name="Fixture professional", allowed_jurisdictions=["j"], practice_areas=["p"],
             approved_services="Service catalogue", action_modes='{"service_query":"automatic"}'))
     return user, agent, profile, config
 

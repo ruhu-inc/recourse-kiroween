@@ -247,6 +247,25 @@ async def decide_verification(
     return record
 
 
+def _require_verified_identity(profile: LawyerProfile, config: AgentConfiguration) -> None:
+    """Clients see the published name and scope beside a "verified" badge, so they
+    must be the ones the operator verified on the profile, on every publishing
+    path. An agent may serve fewer jurisdictions or practice areas, never others."""
+    names = {profile.display_name.strip(), profile.display_name.strip() + " assistant"}
+    if config.display_name.strip() not in names:
+        raise PublicationError("the agent's name must be the verified profile's name")
+    for label, configured, verified in (
+        ("jurisdictions", config.allowed_jurisdictions, profile.jurisdictions),
+        ("practice areas", config.practice_areas, profile.practice_areas),
+    ):
+        chosen = {v.strip() for v in configured.split(",") if v.strip()}
+        allowed = {v.strip() for v in verified.split(",") if v.strip()}
+        if not chosen or not chosen <= allowed:
+            raise PublicationError(
+                f"the agent's {label} must come from the verified profile"
+            )
+
+
 async def draft_configuration(
     session: AsyncSession, *, profile_id: str, owner_user_id: str,
     agent_id: str, draft: ConfigDraft, commit: bool = True,
@@ -510,6 +529,7 @@ async def publish_configuration(
         raise PublicationError(f"cannot publish from status {config.status}")
     if not await is_verified(session, profile.id):
         raise PublicationError("profile is not verified")
+    _require_verified_identity(profile, config)
     if config.policy_revision or config.policy_hash or config.workflow_hash:
         if builder is None:
             raise PublicationError(

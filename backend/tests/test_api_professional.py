@@ -50,7 +50,7 @@ async def _make_profile_and_agent(client, sub):
                                        "practice_areas": ["p"], "languages": ["en"]})).json()
     agent = (await client.get("/v1/my-agent", headers=_auth(sub))).json()
     config = (await client.post(f"/v1/agents/{profile['id']}/versions", headers=_auth(sub),
-                                json={"agent_id": agent["agent_id"], "display_name": "A",
+                                json={"agent_id": agent["agent_id"], "display_name": "Firm",
                                       "allowed_jurisdictions": ["j"], "practice_areas": ["p"],
                                       "approved_services": "x",
                                       "action_modes": "{}"})).json()
@@ -146,7 +146,7 @@ async def test_publish_with_stale_coverage_refused_then_ok(client):
     agent = (await client.get("/v1/my-agent", headers=_auth(sub))).json()
     # A new version with changed content: its hash has no coverage yet.
     v2 = (await client.post(f"/v1/agents/{profile['id']}/versions", headers=_auth(sub),
-                            json={"agent_id": agent["agent_id"], "display_name": "A2",
+                            json={"agent_id": agent["agent_id"], "display_name": "Firm",
                                   "allowed_jurisdictions": ["j"], "practice_areas": ["p"],
                                   "approved_services": "a different scope entirely",
                                   "action_modes": "{}"})).json()

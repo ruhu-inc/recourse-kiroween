@@ -33,10 +33,11 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
-from app.models.identity import AgentIdentity, Organisation, User
+from app.models.identity import AgentIdentity
 from app.models.inquiry import Fact, Inquiry
 from app.models.network import AgentMandate, MandatePreview
 from app.models.professional import LawyerProfile
+from app.services import people
 from app.services import professional_service as prof_svc
 from app.services.inquiry_service import _load_owned
 
@@ -113,13 +114,7 @@ async def _owner_display_name(session: AsyncSession, agent: AgentIdentity) -> st
     """The accountable principal's display name, shown to the user so the reply
     always names who stands behind the professional agent (steering: every
     public agent identifies as AI and names its owner)."""
-    if agent.owner_org_id:
-        org = await session.get(Organisation, agent.owner_org_id)
-        return org.name if org else "Unknown organisation"
-    if agent.owner_user_id:
-        user = await session.get(User, agent.owner_user_id)
-        return user.display_name if user else "Unknown owner"
-    return "Unknown owner"
+    return await people.owner_name(session, agent)
 
 
 async def _resolve_recipient(

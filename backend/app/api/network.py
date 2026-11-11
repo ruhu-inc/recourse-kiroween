@@ -43,7 +43,7 @@ from app.core.problem import Problem, not_found
 from app.db.session import get_session
 from app.models.conversation import ConversationRequest
 from app.models.durable import DurableTask, ProcessingJob
-from app.models.identity import AgentIdentity, Organisation, User
+from app.models.identity import AgentIdentity, User
 from app.models.network import (
     AgentInboxReceipt,
     AgentMandate,
@@ -57,7 +57,7 @@ from app.models.professional import AgentConfiguration, LawyerProfile
 from app.services import inbox as inbox_svc
 from app.services import inquiry_service as inquiry_svc
 from app.services import mandate_service as mandate_svc
-from app.services import message_budget
+from app.services import message_budget, people
 from app.services import task_service as task_svc
 from app.workers import dispatch as dispatch_svc
 from app.workers import processor
@@ -73,13 +73,7 @@ async def _owned_agent(session: AsyncSession, agent_id: str, user_id: str) -> Ag
 
 
 async def _owner_display_name(session: AsyncSession, agent: AgentIdentity) -> str:
-    if agent.owner_org_id:
-        org = await session.get(Organisation, agent.owner_org_id)
-        return org.name if org else "Unknown organisation"
-    if agent.owner_user_id:
-        user = await session.get(User, agent.owner_user_id)
-        return user.display_name if user else "Unknown owner"
-    return "Unknown owner"
+    return await people.owner_name(session, agent)
 
 
 @router.get("/my-agent", response_model=MyAgentResponse)
@@ -462,7 +456,18 @@ async def send_peer_message(
     the reconcile sweep re-dispatches it. `dispatch_state` reports honestly
     whether a wake was sent, failed, or dispatch is not configured.
     """
-    await _owned_agent(session, acting_agent_id, principal.user_id)
+    acting = await _owned_agent(session, acting_agent_id, principal.user_id)
+    if acting.agent_type != "personal":
+        # A professional agent's replies reach a client only through the paths that
+        # carry their own authority: an approved review, a human reply under
+        # conversation control, or the published policy applied by the worker.
+        # This route would otherwise store caller-written content as a reply with
+        # no review, reply scope or output check.
+        raise Problem(
+            403, "professional_send_not_allowed",
+            "professional replies are sent through review, human reply or the "
+            "agent's published policy",
+        )
     thread = await session.get(NetworkThread, body.thread_id)
     jurisdiction = None
     category = None
@@ -637,9 +642,8 @@ async def job_status(
                 reply_text = _reply_text(sent.payload)
                 reply_scope = sent.reply_scope
                 provenance = sent.provenance or "human_reviewed"
-                if review.decided_by_user_id:
-                    reviewer = await session.get(User, review.decided_by_user_id)
-                    reviewer_display_name = reviewer.display_name if reviewer else None
+                reviewer_display_name = await people.acting_person_name(
+                    session, review.decided_by_user_id)
         elif review is not None and review.state == "pending":
             waiting_for_review = True
 
@@ -652,11 +656,11 @@ async def job_status(
             ThreadControlOperation.result_message_id == human_reply.id,
         ))).scalar_one_or_none()
         if operation:
-            author = await session.get(User, operation.actor_user_id)
             reply_id, reply_text = human_reply.id, _reply_text(human_reply.payload)
             reply_scope = human_reply.reply_scope
             provenance = "human_authored"
-            reviewer_display_name = author.display_name if author else None
+            reviewer_display_name = await people.acting_person_name(
+                session, operation.actor_user_id)
             outcome, waiting_for_review = "human_answered", False
 
     return JobStatusView(

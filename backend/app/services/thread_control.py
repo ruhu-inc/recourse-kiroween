@@ -8,7 +8,7 @@ from sqlalchemy import select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.durable import ApplicationStepCommit, AuthorityDecision, DurableTask
-from app.models.identity import AgentIdentity, Membership, User
+from app.models.identity import AgentIdentity, Membership
 from app.models.inquiry import Inquiry
 from app.models.network import (
     AgentMandate,
@@ -18,7 +18,7 @@ from app.models.network import (
     ProfessionalThreadControl,
     ThreadControlOperation,
 )
-from app.services import message_budget, reply_scope, task_projection, task_service
+from app.services import message_budget, people, reply_scope, task_projection, task_service
 from app.services.authority import PERM_REVIEW, can_act_for_agent
 from app.services.durable_step import (
     AuthorityProof,
@@ -223,19 +223,20 @@ async def _context(
             text = "Access to this message is no longer available."
         author_name = None
         if message.provenance == "human_authored":
-            author_name = await session.scalar(select(User.display_name).join(
-                ThreadControlOperation, ThreadControlOperation.actor_user_id == User.id,
-            ).where(ThreadControlOperation.result_message_id == message.id))
+            author_name = await people.acting_person_name(session, await session.scalar(
+                select(ThreadControlOperation.actor_user_id).where(
+                    ThreadControlOperation.result_message_id == message.id)))
         presented.append({"id": message.id, "sender_agent_id": message.sender_agent_id,
                           "provenance": message.provenance,
                           "author_display_name": author_name,
                           "role": "client" if message.sender_agent_id == thread.initiator_agent_id
                           else "professional", "text": text})
-    controller = (await session.get(User, current.controller_user_id) if current else None)
+    controller_name = await people.acting_person_name(
+        session, current.controller_user_id if current else None)
     return {"review_id": review.id if review else None, "thread_id": thread.id,
             "mode": current.mode if current else "agent",
             "revision": current.revision if current else 0,
-            "controller_display_name": controller.display_name if controller else None,
+            "controller_display_name": controller_name,
             "controlled_by_you": bool(current and current.controller_user_id == user_id),
             "exchange_hash": await exchange_hash(session, thread.id),
             "originating_message_id": (latest.id if latest else

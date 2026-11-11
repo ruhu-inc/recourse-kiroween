@@ -286,3 +286,105 @@ async def test_builder_only_response_cap_cannot_be_used_for_a_client_task(sessio
     with pytest.raises(ModelBudgetUnavailable, match="private job"):
         await provider.complete(MESSAGES)
     assert not list((await session.execute(select(ModelCall))).scalars())
+
+
+def _rule(kind, mode):
+    return {
+        "id": f"{kind}_rule", "action": "respond", "request_types": [kind], "mode": mode,
+        "allowed_tools": [], "recipient_scope": "current_authorised_participant",
+        "recipient_agent_ids": [], "channels": ["agent_thread"], "required_fact_keys": [],
+        "required_checks": [], "data_classes": ["approved_catalogue"],
+        "client_authority_required": False, "permitted_fact_keys": [],
+        "excluded_fact_keys": [],
+    }
+
+
+def _proposal(config=None, rules=None):
+    from app.services.builder_contract import WorkflowProposal
+
+    return WorkflowProposal.model_validate({
+        "message": "Proposed", "config": config or {},
+        "policy": {} if rules is None else {"rules": rules},
+        "requirements": [{"meaning": "m", "source_quote": "q", "target": "intake"}],
+    })
+
+
+@pytest.mark.parametrize("values, advanced, proposed, relaxed", [
+    # The reported case: an unrelated request comes back with a weaker review mode.
+    ({"review_mode": "prohibited"}, {},
+     _proposal({"intake": "What happened?", "review_mode": "human_required"}),
+     ["research request", "review request"]),
+    ({"service_mode": "prohibited"}, {}, _proposal({"service_mode": "automatic"}),
+     ["capability query", "service query"]),
+    # Policy rules replace the guided modes, so a new rule can relax one too.
+    ({"review_mode": "prohibited"}, {},
+     _proposal(rules=[_rule("review_request", "human_required")]),
+     ["review request"]),
+    ({}, {"policy": {"rules": [_rule("review_request", "prohibited")]}},
+     _proposal(rules=[_rule("review_request", "prepare_only")]), ["review request"]),
+    # Rules that omit a prohibited type still deny it; the prohibition is kept.
+    ({}, {"policy": {"rules": [_rule("review_request", "prohibited")]}},
+     _proposal(rules=[_rule("service_query", "automatic")]), []),
+    # Never-configured behaviour is not a prohibition and stays proposable.
+    ({}, {}, _proposal({"review_mode": "human_required"}), []),
+    ({"review_mode": "prohibited"}, {}, _proposal({"intake": "What happened?"}), []),
+    ({"review_mode": "prohibited"}, {}, _proposal({"review_mode": "prohibited"}), []),
+    ({"review_mode": "human_required"}, {}, _proposal({"review_mode": "prohibited"}), []),
+])
+def test_only_the_owner_can_relax_a_prohibition(values, advanced, proposed, relaxed):
+    from app.services import builder_policy
+
+    assert builder_policy.relaxed_prohibitions(values, advanced, proposed) == relaxed
+
+
+async def _prohibit_reviews(client, headers, profile, draft):
+    from tests.test_agent_builder import act, complete
+
+    draft = await complete(client, headers, profile, draft)
+    candidate = (await act(client, headers, profile, draft, "say", field="review_mode",
+                           text="prohibited")).json()
+    draft = (await act(client, headers, profile, candidate, "confirm")).json()
+    assert draft["values"]["review_mode"] == "prohibited"
+    return draft
+
+
+async def test_a_generated_proposal_cannot_relax_a_prohibition(client, session):
+    headers, profile, draft = await setup(client)
+    draft = await _prohibit_reviews(client, headers, profile, draft)
+    queued = await generate(client, headers, profile, draft)
+    content = proposal()
+    content["config"] = {"intake": "What happened?", "review_mode": "human_required"}
+    claim = await processor.claim_job(session, queued["job_id"])
+    result = await processor.process(session, ProposalProvider(content), claim)
+    assert result["outcome"] == "failed"
+    job = await session.get(ProcessingJob, queued["job_id"], populate_existing=True)
+    assert job.state == "failed" and "prohibited" in job.error
+    row = await session.get(AgentBuilderDraft, draft["id"], populate_existing=True)
+    assert json.loads(row.candidate) == {}
+    assert json.loads(row.values)["review_mode"] == "prohibited"
+
+
+async def test_confirming_a_stored_proposal_cannot_relax_a_prohibition(client, session):
+    """The same rule holds at confirmation, whatever put the proposal there."""
+    from tests.test_agent_builder import act
+
+    headers, profile, draft = await setup(client)
+    draft = await _prohibit_reviews(client, headers, profile, draft)
+    queued = await generate(client, headers, profile, draft)
+    claim = await processor.claim_job(session, queued["job_id"])
+    await processor.process(session, ProposalProvider(proposal()), claim)
+    row = await session.get(AgentBuilderDraft, draft["id"], populate_existing=True)
+    candidate = json.loads(row.candidate)
+    candidate["proposal"]["config"]["review_mode"] = "human_required"
+    row.candidate = json.dumps(candidate)
+    await session.commit()
+    draft = (
+        await client.get(f"/v1/professional/profiles/{profile['id']}/builder", headers=headers)
+    ).json()
+    refused = await act(client, headers, profile, draft, "confirm")
+    assert refused.status_code == 409, refused.text
+    assert "prohibited" in refused.json()["message"]
+    await session.refresh(row)
+    assert json.loads(row.values)["review_mode"] == "prohibited"
+    discarded = await act(client, headers, profile, draft, "discard")
+    assert discarded.status_code == 200, discarded.text

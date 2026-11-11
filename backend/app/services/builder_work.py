@@ -333,6 +333,26 @@ async def process(
         assert request is not None
         if any(r.source_quote not in request.narrative for r in proposal.requirements):
             raise task_service.TaskPermissionError("model requirement quote is not from the owner")
+        current = await session.get(AgentBuilderDraft, request.draft_id)
+        assert current is not None
+        from app.services import builder_policy
+
+        try:
+            relaxed = builder_policy.relaxed_prohibitions(
+                json.loads(current.values), json.loads(current.advanced), proposal
+            )
+        except profiles.PublicationError as exc:
+            raise task_service.TaskPermissionError(
+                "model proposal is not a usable change: " + str(exc)
+            ) from exc
+        if relaxed:
+            # The prompt asks for this; the server enforces it before the owner
+            # is ever shown a proposal that weakens what they prohibited.
+            raise task_service.TaskPermissionError(
+                "The proposal would have allowed " + ", ".join(relaxed) + ", which you "
+                "prohibited, so it was not kept. Change a prohibition yourself in the "
+                "guided questions."
+            )
         # Store the complete validated proposal only in the guarded application transaction.
         payload = proposal.model_dump(mode="json", exclude_unset=True)
         result_hash = hash_payload(payload)

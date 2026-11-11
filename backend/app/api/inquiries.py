@@ -41,10 +41,10 @@ from app.core.problem import Problem, conflict, not_found
 from app.db.session import get_session
 from app.models.conversation import ConversationRequest, ConversationTurn
 from app.models.durable import DurableTask, ProcessingJob
-from app.models.identity import AgentIdentity, User
+from app.models.identity import AgentIdentity
 from app.models.inquiry import Fact, Inquiry
 from app.models.network import AgentMessage, ThreadControlOperation
-from app.services import conversation_work, task_service
+from app.services import conversation_work, people, task_service
 from app.services import inquiry_service as svc
 from app.services import mandate_service as mandate_svc
 from app.services import professional_service as prof_svc
@@ -103,11 +103,11 @@ async def _enrich_event(session: AsyncSession, data: dict[str, Any]) -> dict[str
                 operation = (await session.execute(select(ThreadControlOperation).where(
                     ThreadControlOperation.result_message_id == msg.id,
                 ))).scalar_one_or_none()
-                author = await session.get(User, operation.actor_user_id) if operation else None
-                data["human_author_display_name"] = author.display_name if author else None
+                data["human_author_display_name"] = await people.acting_person_name(
+                    session, operation.actor_user_id if operation else None)
     elif data.get("human_author_user_id"):
-        author = await session.get(User, data["human_author_user_id"])
-        data["human_author_display_name"] = author.display_name if author else None
+        data["human_author_display_name"] = await people.acting_person_name(
+            session, data["human_author_user_id"])
     return data
 
 

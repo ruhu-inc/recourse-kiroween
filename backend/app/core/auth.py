@@ -115,7 +115,8 @@ async def get_principal(
     ).scalar_one_or_none()
     if user is None:
         await session.execute(
-            insert(User).values(auth_subject=subject, display_name=subject[:255])
+            # The subject is an account id, not a name: never store it as one.
+            insert(User).values(auth_subject=subject, display_name="")
             .on_conflict_do_nothing(index_elements=[User.auth_subject])
         )
         await session.commit()
