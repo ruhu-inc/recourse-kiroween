@@ -40,32 +40,28 @@
         "source": "/v1",
         "run": {
           "serviceId": "recourse-api",
-          "region": "europe-west1",
-          "pinTag": true
+          "region": "europe-west1"
         }
       },
       {
         "source": "/v1/**",
         "run": {
           "serviceId": "recourse-api",
-          "region": "europe-west1",
-          "pinTag": true
+          "region": "europe-west1"
         }
       },
       {
         "source": "/healthz",
         "run": {
           "serviceId": "recourse-api",
-          "region": "europe-west1",
-          "pinTag": true
+          "region": "europe-west1"
         }
       },
       {
         "source": "/readyz",
         "run": {
           "serviceId": "recourse-api",
-          "region": "europe-west1",
-          "pinTag": true
+          "region": "europe-west1"
         }
       },
       {
