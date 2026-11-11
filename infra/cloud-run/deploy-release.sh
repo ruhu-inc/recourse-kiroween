@@ -27,8 +27,13 @@ if grep -qE 'pk_test_[A-Za-z0-9]{20,}' dist/assets/*.js; then
   exit 1
 fi
 
-echo "== Linking Firebase to the project (no-op if already linked)"
-firebase projects:addfirebase "$P" >/dev/null 2>&1 || true
+echo "== Linking Firebase to the project and making sure the site exists"
+if ! firebase projects:list 2>/dev/null | grep -q "$P"; then
+  firebase projects:addfirebase "$P"
+fi
+if ! firebase hosting:sites:list --project "$P" 2>/dev/null | grep -q "$P"; then
+  firebase hosting:sites:create "$P" --project "$P"
+fi
 
 echo "== Publishing Firebase Hosting"
 cd "$ROOT"
