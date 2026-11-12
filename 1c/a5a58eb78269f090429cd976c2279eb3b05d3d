@@ -1,0 +1,71 @@
+.kiro/specs/consent-and-agent-network/tasks.md
+  s_93d1a58bb872d7::t_105cdb491722a7 74,88,92,188
+.kiro/specs/durable-runtime/design.md
+  s_d30846922b5d36::t_652fc7a48a2de9 430,445
+.kiro/specs/durable-runtime/requirements.md
+  s_f30f6f86b3c172::t_15c3853a624a12 23,78,493-494
+.kiro/specs/legal-research/design.md
+  s_d30846922b5d36::t_d0b99062c2a331 390
+.kiro/specs/legal-research/requirements.md
+  s_d90a66921064d4::t_502ddaf22cc1e4 17,26,357,381-382,386,390
+.kiro/specs/private-documents/design.md
+  s_d30846922b5d36::t_cda9b5870b21d9 402,421
+.kiro/specs/private-documents/tasks.md
+  s_d30846922b5d36::t_f40e9ab0ab748b 88-90,168-169,176
+.kiro/specs/professional-agent-builder/requirements.md
+  s_d90a66921064d4::t_408c0d9fef2879 16-17,25,69,336,373,375
+.kiro/specs/professional-agent-builder/tasks.md
+  s_d90a66921064d4::t_0a38afd7a46964 66-67,87,115,143
+.kiro/specs/roadmap/design.md
+  s_93d1a58bb872d7::t_73abb192c93ffa 12,66,70,89,97-98,100-101,105,108-115,117,123-148,166,191,248-260,395,421,447,460,462,480,485,489-490,500,502,504,506,508,514,533-538,542,551,571-573,575,591,600-603,620,632-633,639-643,693-698,722,741,744,770,781,787,803,805-813,828
+.kiro/specs/roadmap/tasks.md
+  s_93d1a58bb872d7::t_641c6a94f3158a 5,35,40-41,56,88,104-105,115,189-190,195
+.kiro/specs/screening-and-consultation/requirements.md
+  s_d90a66921064d4::t_0ac1a337385494 1-350
+.kiro/specs/usage-budgets/design.md
+  s_d30846922b5d36::t_5bf32eb54f99a1 360-361
+.kiro/specs/usage-budgets/requirements.md
+  s_d90a66921064d4::t_749c90090b24f3 24,395,398
+.kiro/specs/usage-budgets/tasks.md
+  s_d90a66921064d4::t_ec4bea76b13bc7 64,108
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1ca5a58eb78269f090429cd976c2279eb3b05d3d",
+  "prompts": {},
+  "sessions": {
+    "s_93d1a58bb872d7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "598ddfac-294f-4de2-853d-ceb4cc57becf",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    },
+    "s_d30846922b5d36": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ed7b373d-40b0-4880-b8f0-b0d17cff1ea5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    },
+    "s_d90a66921064d4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "de70b908-9481-46aa-8445-1f8582e35029",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    },
+    "s_f30f6f86b3c172": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ebeb9ea0-5f34-4514-aa48-8d147ae3ad07",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
