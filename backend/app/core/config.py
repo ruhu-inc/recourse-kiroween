@@ -53,8 +53,8 @@ class Settings(BaseSettings):
     # LLM provider: "litellm" (default, model-agnostic) or "mock" (dev/test only)
     llm_provider: str = "litellm"
     primary_model: str = "vertex_ai/gemini-3.8-flash"
-    bulk_model: str = "bedrock/anthropic.claude-haiku-5-5"
-    fallback_model: str = "bedrock/anthropic.claude-sonnet-5-5"
+    bulk_model: str = "bedrock/eu.anthropic.claude-haiku-5-5"
+    fallback_model: str = "bedrock/eu.anthropic.claude-sonnet-5-5"
     # Provider routing passed to LiteLLM. Vertex AI calls go to europe-west1
     # (D24); Bedrock defaults to eu-north-1 (D37). An empty vertex_project falls
     # back to gcp_project_id. Configured names do not prove model availability

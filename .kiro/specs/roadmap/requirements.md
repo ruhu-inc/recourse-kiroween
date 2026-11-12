@@ -624,7 +624,7 @@ This is the roadmap's index. It repeats no options: each question's options and 
 | Public identifiers in tracked files (AWS account, project id, Clerk subject) | operations Q7 | Owner deferred. |
 | Pinned dependencies and actions | operations Q12 | |
 | Kiro hooks | operations Q13 | None exist; the README is stale. |
-| Steering drift: AWS region and Vertex `global` | durable Q3, operations Q14 | Same drift; steering handoff S4. Owner: operations Q14 and task 10.1 (C15). |
+| Steering drift: AWS region and Vertex `global` | durable Q3, operations Q14 | Decided 2026-11-12 (D50): steering uses `eu-north-1`, EU profiles and Vertex `global`; done in commit 4a88c95. Same drift; steering handoff S4. Owner: operations Q14 and task 10.1 (C15). |
 | LangGraph and the saver: record a decision or build | durable Q2 | Steering handoff S5. |
 | Migration job and service image digests | operations Q15 | |
 
@@ -644,4 +644,4 @@ This is the roadmap's index. It repeats no options: each question's options and 
 | Sharing files and excerpts in P0 | screening Q13 | `private-documents` Requirement 28. |
 | Facts stored at the recipient before the gate | screening Q14 | |
 Two screening questions are merged into rows above and not repeated here: Q10 (direct client chat) is in theme 5, and Q12 (screening read audit and retention) is in theme 4.
-Every question in the thirteen feature specs appears in one row above (screening Q10 and Q12 appear only in the rows they merge into). Counts: identity 9, matters 13, personal 11, consent 11, durable 13, budgets 11, research 15, documents 14, builder 12, runtime 19, presence 15, operations 15, screening 14 (172 in all). The roadmap adds RM1 to RM6.
+Every question in the thirteen feature specs appears in one row above (screening Q10 and Q12 appear only in the rows they merge into). Counts: identity 9, matters 13, personal 11, consent 11, durable 13, budgets 11, research 15, documents 14, builder 12, runtime 19, presence 15, operations 15, screening 14 (172 in all; operations Q14 was decided on 2026-11-12 and stays in the index as a decided row, so 171 are open). The roadmap adds RM1 to RM6.

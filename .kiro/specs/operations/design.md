@@ -365,7 +365,7 @@ Status values: **Built** (code does it), **Partial** (code does part of it), **N
 | 20.10 | Built | `workers/service.py:262` raises 503 `dispatch_not_configured` | none |
 | 21.1 to 21.3, 21.5, 21.6, 21.9 | Built | `deployment.py:48` to `:56`; `infra/aws/*.json`; service files use `eu.anthropic.*` | The AWS policy files have no test. Live federation is unverified. |
 | 21.4 | Built | `stack.md`; model calls go through LiteLLM (`durable-runtime` owns it) | none |
-| 21.7 | Not built | `stack.md:12, 25, 26, 28` and `opensrc-references.md:68` say `us-east-1` | Task 10. Open question 14. |
+| 21.7 | Built | Steering says `eu-north-1` for AWS and Vertex `global` for model calls (commit 4a88c95; D50, Open question 14 decided 2026-11-12) | none |
 | 21.8 | Partial | D39 says the privacy notice must say it; no notice exists | Task 13. |
 | 22.1 to 22.4, 22.7 | Built | `firebase.json`; `deploy-release.sh` | The custom domain `recourse.alvary.ai` has no DNS record (`documents-setup.md`). |
 | 22.5 | Built | `deploy-release.sh` `pk_test_` guard | none |

@@ -126,9 +126,9 @@ The public-identifier question (the AWS account ID, the GCP project ID, the oper
     - Decide the rule, then re-run `recourse-migrate` on the digest the services use and record it in the release record.
     - _Requirements: 17.9_
     - _Old task: 1.5_
-- [ ] 10. Steering drift
-  - [ ] 10.1 Annotate the stale region lines (blocked: open question 14)
-    - Add a one-line "Superseded by D37 and D39" note under each `us-east-1` line in `.kiro/steering/stack.md` (lines 12, 25, 26, 28) and `opensrc-references.md` (line 68), and in the old `public-platform/design.md` where it names the region. Do not rewrite the line.
+- [x] 10. Steering drift
+  - [x] 10.1 Annotate the stale region lines (done: open question 14 decided 2026-11-12)
+    - Closed by the owner's decision (D50, 2026-11-12): the steering lines were updated to `eu-north-1` in commit 4a88c95 instead of annotated. Original text: add a one-line "Superseded by D37 and D39" note under each `us-east-1` line in `.kiro/steering/stack.md` (lines 12, 25, 26, 28) and `opensrc-references.md` (line 68), and in the old `public-platform/design.md` where it names the region. Do not rewrite the line.
     - This is the one task that annotates the region drift (conflict C15); `durable-runtime` has no copy. Run `scripts/refresh_spec_manifest.py`, regenerate the reading editions as `KIRO_START_HERE.md` says, run `check_spec_package.py`, and record the edit in `KIRO_USAGE.md`.
     - _Requirements: 21.7, 34.5_
     - _Old task: 1.4_
@@ -206,7 +206,7 @@ The public-identifier question (the AWS account ID, the GCP project ID, the oper
 - Task 4.1 touches both app factories. `durable-runtime` owns the worker routes; the handlers change only the error body.
 - Tasks 6.1 to 6.3 add keys to the report. `legal-research` and `usage-budgets` ask for them, so agree names with their tasks before merging.
 - Task 7 follows the 2026-11-08 review, item 12. The review did not fetch the Error Reporting format page, so task 7.4 checks grouping on a real deployment.
-- Task 10.1 edits steering files. Do it only with the owner's say-so, because D37 says the snapshots stay as prior evidence. The package check needs a refreshed manifest afterwards.
+- Task 10.1 is done: the owner decided (D50) that steering uses `eu-north-1`, and commit 4a88c95 made the edit.
 - Tasks 12.2 and 12.3 need the owner's credentials and a deployed service. They are the evidence the `roadmap` spec's task 10.11 gate reads, not the gate itself.
 - The old task 1.6 (public repository) and 1.7 (Kiro usage write-up) are `roadmap`. Only the hooks (task 14) are here.
 - Task 11.4 answers `personal-agent` task 10.7. `.github/workflows/ci.yml` belongs to this spec.

@@ -44,7 +44,7 @@ BULK_MODEL      = "bedrock/eu.anthropic.claude-haiku-5-5"
 FALLBACK_MODEL  = "bedrock/eu.anthropic.claude-sonnet-5-5"
 ```
 
-Source: D37 (Stockholm) and D39 (Vertex `global` for model calls, EU Bedrock `eu.` profiles; the two Claude models have no in-Region endpoint in eu-north-1). These strings are set by deployment env vars; the code defaults in `backend/app/core/config.py` omit the `eu.` prefix.
+Source: D37 (Stockholm) and D39 (Vertex `global` for model calls, EU Bedrock `eu.` profiles; the two Claude models have no in-Region endpoint in eu-north-1). These strings are set by deployment env vars; the code defaults in `backend/app/core/config.py` use the same `eu.` profile strings.
 Gemini calls → GCP credits. Claude calls → AWS credits. Model strings live in config, never hardcoded in business logic.
 
 ## Agent framework
