@@ -10,7 +10,7 @@ No task here enables live research, activates a category or approves a pilot as 
     - _Old task: 5.3_
   - [ ] 1.2 Add the control that starts a sourced check (blocked: open question 1)
     - Depends on 1.1. Per the answer: a button on the matter or an accept step on the agent's offer. Collect the question and the date, or a recorded omission. Do not show the control when the adapter is `blocked` per the coverage block.
-    - Until this exists, `personal-agent` task for `GUARDED_TEXT` removes the promise (Requirement 24.8).
+    - Until this exists, `personal-agent` task 3.1 changes `GUARDED_TEXT` so it does not promise the check (Requirement 24.8).
     - _Requirements: 24.1, 24.8_
     - _Old task: 5.3_
   - [ ] 1.3 Show plan state, outcomes and the `ask_user` input
@@ -30,8 +30,8 @@ No task here enables live research, activates a category or approves a pilot as 
     - _Requirements: 24.1 to 24.8_
     - _Old task: 5.3_
 - [ ] 2. Make scope and policy changes reach answers
-  - [ ] 2.1 Mark assessments and plans stale on a scope change (blocked: open question 2)
-    - Add a `scope_changed` kind to `DependencyEvent` and its action. In `inquiry_service.update_inquiry`, when the jurisdiction or topic changed, call `dependents.mark_stale` for the matter and mark its completed plans stale, in the same transaction.
+  - [ ] 2.1 Mark plans stale on a scope change (blocked: open question 2)
+    - Depends on `matters-and-memory` task 2.2, which adds the `scope_changed` kind to `DependencyEvent` and calls `dependents.mark_stale` from `update_inquiry`. Here: add the plan-side function that task calls, so the matter's completed plans become stale in the same transaction. Add no second event kind.
     - _Requirements: 8.8, 16.11_
     - _Old task: 5.4_
   - [ ] 2.2 Compare the plan's jurisdiction with the matter's (blocked: open question 2)
@@ -91,7 +91,7 @@ No task here enables live research, activates a category or approves a pilot as 
     - _Requirements: 19.11, 22.7_
     - _Old task: 6.13_
   - [ ] 6.2 Require an approver permission (blocked: open question 6)
-    - In `advisory_category.record_approval`, require the permission chosen in the answer, and record the approver's scope on the approval.
+    - In `advisory_category.record_approval`, require the permission chosen in the answer, and record the approver's scope on the approval. This is the activation approver only; the publication sign-off is `professional-agent-builder` task 10.2.
     - _Requirements: 19.11, 21.5_
     - _Old task: 6.13_
   - [ ] 6.3 Add the missing category fields (blocked: open question 7)
@@ -112,7 +112,7 @@ No task here enables live research, activates a category or approves a pilot as 
     - _Old task: 5.13_
 - [ ] 7. Connect research to professional agents (blocked: open question 10)
   - [ ] 7.1 Offer admission and recheck as services
-    - Define the call a professional release gate makes: evaluate admission for a prepared reply under the firm's narrower policy, and recheck the cited units. Agree it with `professional-agent-runtime`.
+    - Define and build the call a professional release gate makes: evaluate admission for a prepared reply under the firm's narrower policy, and recheck the cited units. `professional-agent-runtime` task 7.2 only calls it.
     - _Requirements: 21.1, 21.3_
     - _Old task: 5.16_
   - [ ] 7.2 Accept a firm's narrower authority
@@ -175,7 +175,7 @@ No task here enables live research, activates a category or approves a pilot as 
     - _Requirements: 26.2_
     - _Old task: 5.17_
   - [ ] 10.3 Record live readiness evidence (blocked: credential)
-    - Depends on 10.2. Record entitlements, coverage, sampled retrieved and anchored text, permitted reuse, the reviewer-approved launch questions and the provider model ids and region. Store the evidence with the existing evidence files.
+    - Depends on 10.2. Record entitlements, coverage, sampled retrieved and anchored text, permitted reuse, the reviewer-approved launch questions and the provider model ids and region. Write the evidence as a dated file in the format of `operations` Requirement 24 (task 12.1); `roadmap` task 4.2 reads it for the M4 gate (conflict C18).
     - _Requirements: 26.3, 26.5_
     - _Old task: 10.11_
   - [ ] 10.4 Add the legal corpus to the capability report
@@ -199,28 +199,11 @@ No task here enables live research, activates a category or approves a pilot as 
     - Start with properties 3, 4, 6, 9 and 12, which need no new behaviour.
     - _Requirements: 4.5, 10.4, 13.6, 13.8, 15.1, 19.5_
     - _Old task: 5.9_
-- [ ] 12. Roadmap: datasets, gates, pilot and activation (roadmap)
-  - [ ] 12.1 Prepare the datasets (blocked: open question 8)
-    - Version separately: development cases, owner simulations, the frozen 60-case legal release set, the runtime, autonomy and research suites, and at least 30 category contracts with independently checked `ExpectedIssueSets`. Freeze split and family ids, thresholds and exposure rules before any legal tuning.
-    - _Requirements: 22.1, 22.2, 22.6_
-    - _Old task: 10.12_
-  - [ ] 12.2 Run RDA01 to RDA24 and the category gates
-    - Depends on 12.1, 10.3, 3.1, 4.2 and 1.4. Run the research and document scenarios, evaluate missed material issues, contrary evidence, anchor fidelity, recommendation support and release decisions, and report per category and issue family.
-    - _Requirements: 22.3, 22.4, 26.6_
-    - _Old task: 10.10_
-  - [ ] 12.3 Review development questions with a qualified reviewer (blocked: open question 8)
-    - Depends on 12.1. Use the approved scope and the development split only. Keep the frozen release cases untouched.
-    - _Requirements: 22.6_
-    - _Old task: 5.5_
-  - [ ] 12.4 Run the assisted pilot and approve activation (roadmap; separate human steps)
-    - Depends on 12.2 and 6.4. Pilot entry and activation are two approvals by distinct people, each bound to the category's content hash. A critical incident suspends the category.
-    - _Requirements: 22.5, 26.7_
-    - _Old task: 10.7, 10.14, 10.15_
 ## Notes
 - Tasks marked "(blocked: open question N)" wait on an answer in `requirements.md`, section "Open questions". Tasks marked "(blocked: credential)" wait on an Open Alvary credential.
 - Old task IDs (the `_Old task:` lines) refer to the retired `public-platform` spec. Old tasks 5.1, 5.2, 5.8 to 5.10, 5.12 and 5.13 are largely built; only their gaps appear here. Old task 5.16 (integration of admission, screening, readings and added sources into assessment v2) is split between groups 7 and 9 and the screening part belongs to `screening-and-consultation`.
 - Old task 5.11 (viewers) splits: the legal evidence viewer and assessment presentation are group 1; the private document viewer belongs to `private-documents`.
-- Group 12 mirrors the `roadmap` gates and is listed so that Requirement 22 and 26 have an owner. The datasets are never inputs to prompt or phrasing tuning (steering: evaluation reference boundary).
+- Datasets, scenario runs, the assisted pilot and activation are owned by `roadmap` (conflict C16): tasks 3.1 to 3.6 (datasets), 3.2 and 3.3 (topic choice and development-question review, which was this spec's old task 12.3), 4.2 (live checks), 5.2 to 5.5 (scenario runs) and 6.1 to 6.3 (approvals). Requirements 22 and 26.6 to 26.7 are met there; this spec builds the typed evidence and category fields (6.1 to 6.5), the live-check scripts (10.1 to 10.5) and the labelled tests (11.1 to 11.3). The datasets are never inputs to prompt or phrasing tuning (steering: evaluation reference boundary).
 - Do not call the live Open Alvary API from automated tests or from this spec's drafting. Tasks 10.1 and 10.2 are run by the owner or with the owner's credential.
 - This spec's tasks must not depend on group 12 of the old plan (legal agents R29 to R38).
 ## Task Dependency Graph
@@ -256,8 +239,7 @@ Tasks in a wave can start once every task in earlier waves they depend on is com
         "10.5",
         "11.1",
         "11.2",
-        "11.3",
-        "12.1"
+        "11.3"
       ]
     },
     {
@@ -274,8 +256,7 @@ Tasks in a wave can start once every task in earlier waves they depend on is com
         "7.2",
         "7.3",
         "9.2",
-        "10.2",
-        "12.3"
+        "10.2"
       ]
     },
     {
@@ -293,14 +274,7 @@ Tasks in a wave can start once every task in earlier waves they depend on is com
       "id": 3,
       "tasks": [
         "1.6",
-        "9.5",
-        "12.2"
-      ]
-    },
-    {
-      "id": 4,
-      "tasks": [
-        "12.4"
+        "9.5"
       ]
     }
   ]

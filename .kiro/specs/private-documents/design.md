@@ -399,7 +399,7 @@ Status values: **Built** (code does it), **Partial** (code does part of it), **N
 | 27.1 to 27.4, 27.7, 27.8 | Built | `research/inputs.py:134` `document_context` (bounded anchors, confirmed readings only); `test_research_documents.py` | none |
 | 27.5, 27.6 | Built (other spec) | `legal-research` | none |
 | 28.1, 28.2, 28.5, 28.7 | Built | Every document route filters on the owner; no other principal can reach a document | By absence of a sharing path. |
-| 28.3, 28.4, 28.6 | Not built (future) | No path shares a file or an excerpt | `consent-and-agent-network`, `screening-and-consultation`. |
+| 28.3, 28.4, 28.6 | Not built | No path shares a file or an excerpt | Owned by `screening-and-consultation` Requirement 22 and task 9; `consent-and-agent-network` supplies the recipient. |
 | 29.1 to 29.7 | Built | `core/capabilities.py:56` `document_capability`; `test_capability_report_documents_blocked` | none |
 | 30.1 to 30.4, 30.6, 30.8, 30.9 | Built | `MatterDocuments.tsx`; `App.tsx:239` `loadDocuments`, `:248` | No test. |
 | 30.5 | Partial | `MatterDocuments.tsx` `partial` entry: "Some pages could not be read. Your agent uses the rest." | The text does not list pages and says "uses the rest" for an image with nothing recovered. |
@@ -418,7 +418,7 @@ Status values: **Built** (code does it), **Partial** (code does part of it), **N
 8. **Views.** `docs/11` offers four views. For a DOCX with tracked changes the code can render only `proposed_changes_applied`, with all revisions selected. It refuses the others as `view_not_renderable`.
 9. **Review scope.** `docs/10` has `POST /v1/inquiries/{id}/research-tasks` with selected documents. The code has `ReviewScope` and a service function, no client route, and research takes `review_scope_id`.
 10. **Pages.** `docs/10` sets 100 pages per file and 200 per review. DOCX has no page count, so the review limit cannot apply to it.
-11. **Problem shape.** The sibling spec writes the error as `{status, code, detail, retryable}`. The code in `app/core/problem.py` returns `{code, message, retryable, correlation_id}`. This spec uses the code.
+11. **Problem shape.** The sibling spec writes the error as `{status, code, detail, retryable}`. The code in `app/core/problem.py` returns `{code, message, retryable, correlation_id}`. This spec uses the code. The consent spec's text has since been corrected to the code's shape (roadmap conflict C17, resolved).
 12. **Task state.** Old tasks 5.6, 5.7, 5.14 and 6.4 are unticked in the old `tasks.md` although most of their work exists. This spec's `tasks.md` lists only what remains.
 13. **Tracked-change export and file comparison.** `docs/11` defers them. They stay out of this spec. Safe handling of revision-bearing input (R25.1, R25.5) is in scope and mostly built.
 14. **Out of scope here.** The old R19 and R21 (research and assessment), R22 (fenced commits), R24 (screening) and R06 (sharing) belong to other specs. This spec keeps R20.7 as a negative rule (Requirement 28).

@@ -280,7 +280,7 @@ Status values: **Built** (code does it), **Partial** (code does part of it), **N
 | 10.5 | Built | `personal_agent.py` system prompt | none |
 | 10.6 | Built | `explain(has_sources=False)` is the only call | none |
 | 11.1, 11.2 | Built | `conversation_work.py:182` to `:186`; `inquiries.py:392` `include_reply` | Plan creation is `legal-research`. |
-| 11.3 | Not built | no call to `/v1/matters/{id}/research` anywhere in `frontend/src` (grep: only `FreeformBuilder.tsx` mentions research as a message type) | The guard text promises a check the client cannot start. Open question 2. Steering: product.md (complete user journeys). |
+| 11.3 | Not built | no call to `/v1/matters/{id}/research` anywhere in `frontend/src` (grep: only `FreeformBuilder.tsx` mentions research as a message type) | The guard text promises a check the client cannot start. The control is owned by `legal-research` (Open question 1, task 1.2); this spec's task 3.1 fixes the text. Steering: product.md (complete user journeys). |
 | 11.4 | Partial | A `legal_assessment` turn renders as an agent message via `MessageContent` | No source viewer. Assigned to `legal-research`. |
 | 11.5 | Not built | `GUARDED_TEXT` says "I can run a sourced research check" | Same as 11.3. |
 | 12.1 to 12.6 | Built | `inquiry_service.py:173` to `:225` | Rules for what the history holds are `matters-and-memory`. |

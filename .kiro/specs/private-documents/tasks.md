@@ -85,9 +85,9 @@ This list holds only work that remains. Everything the code already does (see "C
     - Per the answer, run `extract_pdf` and `extract_docx` under a CPU and memory limit. A parse that hits the limit rejects the version with a content-free reason such as `parse_limit`.
     - _Requirements: 9.3, 10.5, 11.1_
     - _Old task: 5.6_
-- [ ] 7. Retention and deletion policy (blocked: open question 5)
-  - [ ] 7.1 Write and apply the policy
-    - Write the retention policy for replaced and deleted originals, backups, the soft-delete window and audit records. Apply it: purge replaced originals as the policy says, and add a bucket lifecycle rule only after the policy exists. Update `infra/cloud-run/documents-setup.md` (`operations`).
+- [ ] 7. Apply the retention policy to documents (blocked: open question 5)
+  - [ ] 7.1 Apply the policy
+    - The policy (classes, periods, backup window) is written by `operations` task 13.1; do not write a second one. Once it exists, apply it to replaced and deleted originals, the soft-delete window and audit records: purge replaced originals as the policy says, and add a bucket lifecycle rule only after the policy exists. Update `infra/cloud-run/documents-setup.md` (owned by `operations`).
     - _Requirements: 5.6, 23.10_
     - _Old task: 5.7_
   - [ ] 7.2 Tell the client what deleting means
@@ -165,15 +165,15 @@ This list holds only work that remains. Everything the code already does (see "C
     - Run a scan or extract stage and a replace or delete in two real sessions. Assert one outcome, no deadlock and no write from the stale stage. Needs task 1.3.
     - _Requirements: 9.7, 9.9, 24.6_
     - _Old task: 5.7_
-  - [ ] 10.7 Run the upload-to-opinion journey (RDA24)
-    - From the app: attach a DOCX with tracked changes, confirm a reading, add a schedule and a contract set, create a scope, start research, open a citation, change the reading and see the assessment go stale, then delete the document. Needs the app tasks and tasks 1.1, 2.2 and 3.1.
+  - [ ] 10.7 Script the upload-to-opinion journey (RDA24)
+    - Build the journey as an automated test; `roadmap` task 5.3 runs it and records the result. From the app: attach a DOCX with tracked changes, confirm a reading, add a schedule and a contract set, create a scope, start research, open a citation, change the reading and see the assessment go stale, then delete the document. Needs the app tasks and tasks 1.1, 2.2 and 3.1.
     - _Requirements: 19.6, 22.8, 24.3, 32.1, 32.2, 32.3, 32.4, 32.5, 32.7_
     - _Old task: 5.14_
 ## Notes
 - Tasks marked "(blocked: open question N)" wait on an answer in `requirements.md`, section "Open questions".
 - Old task IDs (the `_Old task:` lines) refer to the retired `public-platform` spec. Old tasks 5.6, 5.7, 5.14 and 6.4 are unticked there although most of their work exists.
 - Tasks 1.1 and 1.2 are the two places where the code is behind the trust and product rules for readings, so they do not wait on an owner decision.
-- Tasks 10.1 and 10.7 are the roadmap gates for RDA11 and RDA24. The other RDA scenarios and their status are in `design.md`, "Roadmap gates".
+- Tasks 10.1 and 10.7 build the tests for RDA11 and RDA24; `roadmap` task 5.3 runs them (conflict C16). The other RDA scenarios and their status are in `design.md`, "Roadmap gates".
 - Tracked-change export and file comparison stay deferred (`docs/11` section 4).
 - Task 5 must not be started before the owner approves a provider and its data handling (D38 item 4, D24).
 ## Task Dependency Graph

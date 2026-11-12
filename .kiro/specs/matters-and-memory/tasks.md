@@ -19,7 +19,7 @@ This list holds only work that remains. Everything the code already does (see "C
     - _Requirements: 5.9, 13.8_
     - _Old task: 2.2, 5.4_
   - [ ] 2.2 Mark assessments stale on a jurisdiction or topic change (blocked: open question 9)
-    - Depends on the answer. Option (a): add a scope-change event kind in `app/legal/assessment/freshness.py`, build the event in `update_inquiry` and call `dependents.mark_stale` inside the same transaction. Check that the research flow retrieves sources again before it produces new guidance.
+    - This task owns the one `DependencyEvent` change for a scope change (decided in the roadmap's conflict C4): the new kind in `app/legal/assessment/freshness.py`, built in `update_inquiry`, with `dependents.mark_stale` called inside the same transaction. `legal-research` tasks 2.1 and 2.2 add the plan side (stale plans, the jurisdiction comparison at run and recheck) and add no second event kind. Check that the research flow retrieves sources again before it produces new guidance.
     - Add a test in `test_research_flow.py` style: change the jurisdiction, assert the assessment is `stale` and the `assessment_stale` event exists.
     - _Requirements: 6.5, 6.6_
     - _Old task: 2.2, 5.4_

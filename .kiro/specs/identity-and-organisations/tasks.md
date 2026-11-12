@@ -35,12 +35,12 @@ This list holds only work that remains. Everything the code already does (see "C
     - Add a test that each violation is refused.
     - _Requirements: 8.2, 8.3_
     - _Old task: 3.1_
-  - [ ] 3.2 Decide what a non-active agent or organisation means and how it is set (blocked: open question 5)
-    - Add the route or operator action that writes `status`, in the spec that owns it (`operations`). Here: make `my_agent` return 404 or a clear state for a non-active personal agent, and add a test that `can_act_for_agent` and `_owned_agent` refuse a non-active agent and organisation.
+  - [ ] 3.2 Decide what a non-active agent or organisation means for the code that reads it (blocked: open question 5)
+    - The route that sets an agent's state is owned by `professional-presence` tasks 4.1 to 4.3, and the pause-aware check by its task 4.5. Here: make `my_agent` return 404 or a clear state for a non-active personal agent, add a route for an organisation's status if Open question 5 asks for one, and add a test that `can_act_for_agent` and `_owned_agent` refuse a non-active agent and organisation.
     - _Requirements: 8.6, 15.2, 15.4_
     - _Old task: 3.1_
-  - [ ] 3.3 Remove or drive the agent `verification_state` (blocked: open question 9)
-    - If removed: drop the column and the `demo_only` writes in `network_setup`, with a migration. If kept: write it from verification decisions in `professional-presence`, and read it nowhere as proof.
+  - [ ] 3.3 Apply the `verification_state` decision to the column (blocked: open question 9)
+    - Owned by `professional-presence` task 8.1, which decides and, if the column is driven, writes it from verification decisions. Here: if the column is removed, drop it and the `demo_only` writes in `network_setup`, with a migration; if kept, read it nowhere as proof.
     - _Requirements: 8.8_
     - _Old task: 3.1_
 - [ ] 4. Decisions that change identity behaviour
@@ -48,9 +48,9 @@ This list holds only work that remains. Everything the code already does (see "C
     - Option (a): edit the steering stack file and docs/06 to say that firms and permissions are application tables. Option (b) or (c): read the Clerk organisation and role claims in `_verify_clerk`, map them, and test the mapping. Record the choice in docs/06.
     - _Requirements: 11.1, 11.2, 11.3, 13.1_
     - _Old task: 2.1_
-  - [ ] 4.2 Build the signed-out entry (blocked: open question 2)
-    - Per the answer: show coverage and a description before sign-in in `AuthGate`, or change old R01.1. If a public page is built, it uses only `GET /v1/coverage` and static text, and issues no request that needs a token.
-    - _Requirements: 17.9_
+  - [ ] 4.2 Link the signed-out page to professional onboarding (blocked: open question 2)
+    - The signed-out page is built by `personal-agent` task 5.1. Here: make its "For lawyers and firms" entry land in the onboarding of Requirement 18, and keep the sign-in screen of Requirement 17 unchanged. No other work in this spec.
+    - _Requirements: 17.9, 18.3_
     - _Old task: 2.4_
   - [ ] 4.3 Settle the per-agent credential and the personal agent card (blocked: open question 3)
     - Either remove "credential" from the requirement and docstring in `models/identity.py`, or add the credential design. Decide whether the personal agent needs a card endpoint.
@@ -68,8 +68,8 @@ This list holds only work that remains. Everything the code already does (see "C
     - Per the answer: keep the member-ID form, or add an invitation flow and show names in the list. Update `FirmTeam` text and Requirement 19.2 to match.
     - _Requirements: 13.4, 19.2, 19.5_
     - _Old task: 2.1_
-  - [ ] 4.7 Decide how operators are managed (blocked: open question 8)
-    - Per the answer: document the redeploy step in `infra/cloud-run/README.md`, or add an operators table with an audit trail and read it in `get_principal`.
+  - [ ] 4.7 Apply how operators are managed (blocked: open question 8)
+    - The decision is `operations` Open question 11, and the audit table is `operations` task 15.1. Here: read the operator list from wherever the answer puts it in `get_principal`; if the answer is the setting, document the redeploy step in `infra/cloud-run/README.md`.
     - _Requirements: 5.1, 5.2, 5.3_
     - _Old task: 1.4_
 - [ ] 5. Frontend tests for sign-in and account
@@ -104,7 +104,8 @@ This list holds only work that remains. Everything the code already does (see "C
 - Old task IDs (the `_Old task:` lines) refer to the retired `public-platform` spec.
 - The account and personal-agent routes sit in `api/network.py`, and the firm routes sit in `api/builder.py`. Moving them into an `api/identity.py` file would help, but it is not required by any requirement and has no task here.
 - Task 1.2 and task 3.3 touch tables that `professional-presence` owns. Agree each change with that spec before editing.
-- Task 3.2 splits across two specs: `operations` owns the route that sets a status; this spec owns how the rest of the code reads it.
+- Task 3.2 splits across two specs: `professional-presence` owns the route that sets an agent's state; this spec owns how the rest of the code reads it and the organisation status.
+- Task 4.7 (operator list) follows `operations` Open question 11 and task 15.
 ## Task Dependency Graph
 Tasks in a wave can start once every task in earlier waves they depend on is complete. Blocked tasks stay in the graph and still wait on their open question.
 ```json

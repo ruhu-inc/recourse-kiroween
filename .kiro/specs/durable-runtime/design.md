@@ -427,7 +427,7 @@ These are acceptance scenarios from `docs/11` section 8, not executed tests. Old
 | B04 | durable-runtime | 11, 13, 29 | Duplicate id with changed content: `test_lease_guards.py::test_same_input_hash_cannot_mask_changed_step_or_action_intent`. Provider-acceptance race: none |
 | B05 | professional-agent-builder / legal-research | 10 (authority proof) | none |
 | B06, B07, B08 | legal-research (admission) | 9, 10 | none; B08 releases only independent findings through one guarded commit |
-| B09 to B12 | screening-and-consultation (future) | 6 (invalidate pending disclosures), 25 | none; screening is not built |
+| B09 to B12 | `screening-and-consultation`: B09 its Requirement 10; B10 its Requirements 5, 8, 12; B11 its Requirement 12 and Open question 2; B12 its Requirement 9 | `durable` 6 (invalidate pending disclosures), 25 | `test_conflict_screening.py` exists (38 tests) and carries no B label; `screening-and-consultation` task 1.5 labels them |
 | B13 to B16 | private-documents | 25 (selected reading rechecked at commit), 6 (invalidate dependents) | none |
 | B17 to B20 | professional-agent-builder | none | none |
 | B21 to B24 | legal-research | 25 (source freshness), 14 | none |
@@ -442,6 +442,6 @@ These are acceptance scenarios from `docs/11` section 8, not executed tests. Old
 7. **Budget in the step.** docs/11 step 3 reserves capacity in the step's transaction. The code charges message cost in the step and reserves model capacity in separate sessions, so a rolled-back step keeps a paid or uncertain call on record. Requirement 9.1 and 27 state this.
 8. **Heartbeat.** The audit mentions a lease heartbeat. There is none. The step budget is shorter than the lease instead (Requirement 8.5).
 9. **Region.** stack.md says AWS `us-east-1`. D37 and D39 say `eu-north-1`, EU inference profiles and Vertex `global`. This spec states the later decisions (Open question 3).
-10. **Error body.** The sibling spec `consent-and-agent-network` describes the problem body as `{status, code, detail, retryable}`. `app/core/problem.py` produces `{code, message, retryable, correlation_id}`, with the status in the HTTP status line. This spec uses the real shape.
+10. **Error body.** The sibling spec `consent-and-agent-network` describes the problem body as `{status, code, detail, retryable}`. `app/core/problem.py` produces `{code, message, retryable, correlation_id}`, with the status in the HTTP status line. This spec uses the real shape. The consent spec's text has since been corrected to the code's shape (roadmap conflict C17, resolved).
 11. **Old task ticks.** The old `tasks.md` leaves 3.3 to 3.8 unchecked although most of it is built. This spec's `tasks.md` lists only work that remains.
 12. **Old R10.5, R12 and R22 split.** R12 and R22 are here. R10.5's "explain the limit" text and the client's view of a stopped task belong to `consent-and-agent-network` and `personal-agent`. The stop and its reason are here.

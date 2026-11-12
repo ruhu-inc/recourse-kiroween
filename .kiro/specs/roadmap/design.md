@@ -9,7 +9,7 @@ The design has six parts:
 1. **Milestones.** M0 to M7 restated against the feature specs, with exit items, the tasks that feed them and today's status.
 2. **Cross-spec dependencies.** A layered table of which spec builds on which, the task-level edges that matter, and the overlaps and conflicts between specs.
 3. **Release gates.** Procedures for live readiness, datasets, the scenario suites, pilot entry, pilot completion, activation, the recording and the submission.
-4. **Backlog and handoffs.** Legal agents, deferred group 11, the two future specs and the steering list.
+4. **Backlog and handoffs.** Legal agents, deferred group 11, the `screening-and-consultation` hand-ins, the `operations` hand-ins and the steering list.
 5. **Evidence.** The record formats, and the current state of every gate.
 6. **Old spec trace.** Every old acceptance criterion and every old task id mapped to a new home, or marked MISSING.
 
@@ -63,11 +63,11 @@ Feature spec tasks are written `spec N.M` (for example `durable 8.1`). Roadmap t
 
 | Milestone | Exit items (old ids) | Feature spec tasks that feed them | Gates on the path |
 |---|---|---|---|
-| **M0** Configured workspace and CI | 1.2, 1.4, 1.5, 1.6, 1.7 | `operations 1` (a deployed container never runs as development), `operations 9` (infrastructure as files, release record, true README), `operations 11` (CI: task graph, tracked-file check), `operations 14` (hooks); `durable 5.2`; `roadmap 1.2` (records the M0 evidence); `roadmap 7.2` (public repository, usage log) | none |
+| **M0** Configured workspace and CI | 1.2, 1.4, 1.5, 1.6, 1.7 | `operations 1` (a deployed container never runs as development), `operations 9` (infrastructure as files, release record, true README), `operations 11` (CI: tracked-file check, pinned actions, browser specs; the task-graph step is `roadmap 2.1`), `operations 14` (hooks); `roadmap 1.2` (records the M0 evidence); `roadmap 7.2` (public repository, usage log) | none |
 | **M1** Isolated durable runtime | 2.3, 3.7 | `identity 6.1`; `matters 9.1`; `durable 7.1 to 7.6`, `durable 8.1 to 8.3`; `budgets 2.4` (load test) | B01 to B04 as one check (Requirement 10) |
 | **M2** Working durable agent network | 4.6, 6.5, 7.2, 7.4, 7.5, 7.6 | 4.6: `matters 8.5, 9.3`, `durable 7.3`. 6.5: `presence 4.1 to 4.8`, `runtime 4.1, 4.2`, `builder 6.1`, `identity 3.2`. 7.2: built (`test_m2_network_proof.py`). 7.4: `consent 7.1, 7.2`. 7.5: `runtime 2, 3, 9, 10, 11`. 7.6: `consent 9`, `durable 7.2` | A07 to A15 as they become buildable |
 | **M3** Builder and policy controls | 6.11, 6.12, 6.13 | 6.11: `builder 2, 6, 12`. 6.12: `builder 4, 11.3`. 6.13: `research 6.1 to 6.5`, `builder 10.2`, `runtime 7` | A01 to A06, A14, B05 to B08, B17 to B20 |
-| **M4** Full P0 feature integration | 8.11, 7.7, 9.2, 9.3, 5.4, 2.4, 5.17, 10.11 | 8.11: needs `screening-and-consultation` plus `research 5, 7, 9`, `documents 2, 3, 4, 9`, `runtime 7`. 7.7: `personal 8`, `presence 5.1`, `consent 4.5`. 9.2: `presence 9.1`. 9.3: `presence 4, 6, 7`. 5.4: `research 2`, `matters 2.2`. 2.4: `personal 4, 5, 9`, `matters 5`. 5.17 and 10.11: `operations 12.1 to 12.3` (format and the checks), `research 10`, `roadmap 4` | Requirement 5 in full; RDA01 to RDA24 and B09 to B16, B21 to B24 on the build |
+| **M4** Full P0 feature integration | 8.11, 7.7, 9.2, 9.3, 5.4, 2.4, 5.17, 10.11 | 8.11: needs `screening 1 to 8` and `screening 11` (the journey; its groups 9 and 10 wait on its Q13 and Q10) plus `research 5, 7, 9`, `documents 2, 3, 4, 9`, `runtime 7`. 7.7: `personal 8`, `presence 5.1`, `consent 4.5`. 9.2: `presence 9.1`. 9.3: `presence 4, 6, 7`. 5.4: `research 2`, `matters 2.2`. 2.4: `personal 4, 5, 9`, `matters 5`. 5.17 and 10.11: `operations 12.1 to 12.3` (format and the shared checks), `research 10` and `durable 8.1, 8.2` (run theirs in that format), `roadmap 4` | Requirement 5 in full; RDA01 to RDA24 and B09 to B16, B21 to B24 on the build |
 | **M6** Approved assisted-pilot entry | 10.7 | `operations 13.1 to 13.5` (retention classes, backup test, provider record, privacy notice, incident exercise; old 9.4), `operations 16` (alerts); `roadmap 5.6, 5.7`; `roadmap 6.1` | Requirements 7 to 12, 14, 15 |
 | **M7** Approved autonomous category release | 10.14, 10.15 | `roadmap 6.2, 6.3`; `research 6.1 to 6.5`; `runtime 7`; `matters` topic decision (`matters 5.4`) | Requirements 6, 10 (B25 to B28), 12, 16 |
 | **M5** Recorded and submitted | 10.3, 10.4, 10.6, 10.9, 10.12 | `roadmap 3.x, 5.7, 5.6, 7.1 to 7.4` | Requirements 6, 11, 12, 17, 18, 19 |
@@ -86,7 +86,7 @@ Layers. A spec in a layer needs the specs above it for its own tasks to finish. 
 | 2 | `private-documents`, `personal-agent`, `consent-and-agent-network` | Documents and readings; the client conversation; consent and the network |
 | 3 | `legal-research`, `professional-agent-builder` | Research and category admission; the builder and policy publication |
 | 4 | `professional-agent-runtime` | Release gate, review and takeover use the published policy, admission and `substantive_access` |
-| 5 | `screening-and-consultation` (future) | Consultation, screening and delivery sit on the runtime |
+| 5 | `screening-and-consultation` | Consultation, screening and delivery sit on the runtime |
 | across | `operations` | Deploys and checks every layer. Its tasks 12 and 13 produce the evidence M4 and M6 read |
 
 Edges between specs. "Needs" means the first spec's task must have evidence before the second can finish.
@@ -94,52 +94,58 @@ Edges between specs. "Needs" means the first spec's task must have evidence befo
 | From (needs) | To | Reason |
 |---|---|---|
 | `identity` 3.2 (what a non-active agent means) | `presence` 4.1 to 4.8 | Pause and suspension store a state that identity must define |
-| `presence` 4.5 (one "may this agent act now" check) | `runtime` 4.1, `builder` 6.1 | The worker and the builder's pause control call the same check |
+| `presence` 4.5 (one "may this agent act now" check) | `runtime` 4.1 | The worker and the API call the same check. `builder` 6.1 only narrows a policy version and does not call it |
+| `presence` Q4 (the one rule for queued work) | `consent` 4.4, `runtime` Q12 | A stopped agent and a revoked mandate use one rule |
 | `presence` 1.2 (refuse new requests to an unlisted agent) | `consent` (registry, matching) | A lapsed verification must reach every surface |
-| `matters` 5.4 and its topic decision (`matters` Q5) | `runtime` 16.1, `consent` Q8, `research` 6.6 | The category used for gating comes from the matter's topic; the app never sets it |
-| `matters` 2.2 and `research` 2.1 | `research` 2.2 to 2.4 | One scope-change trigger and one staleness rule |
+| `matters` 5.4 and its topic decision (`matters` Q5) | `runtime` 16.1, `research` 6.6 | The category used for gating comes from the matter's topic; the app never sets it |
+| `matters` 2.2 (the `scope_changed` event and the trigger) | `research` 2.1 to 2.4 | One scope-change trigger; research adds the plan side |
 | `documents` 2.2 (review scope route), 3.1 (anchor route) | `research` (research over documents), `documents` 9.6, 9.9 | Research cannot receive a scope or open an anchor today |
 | `documents` 1.1 (readings mark assessments stale) | `research` 2.4, RDA16, B15 | Dependent invalidation on a reading change |
 | `research` 6.1 to 6.5 (typed evidence, approver, category fields) | `builder` 10.2, M3, M7 | Publication sign-off and activation both read category evidence |
-| `research` 7.1 to 7.3 (admission and recheck as services) | `runtime` 7.x | Professional release calls them; both specs list the work |
+| `research` 7.1 to 7.3 (admission and recheck as services) | `runtime` 7.x | Professional release calls them; research builds them and runtime wires them in |
 | `research` 9 (lawyer-added sources) | `builder` 10.2, `presence` (verified professionals), `runtime` | Needs a professional role for source verification |
 | `durable` 3 (outbox dispatcher) | `screening-and-consultation`, email through SES, any referral or calendar effect | The first external effect needs a fenced dispatcher |
-| `runtime` (exposes `substantive_access`) | `screening-and-consultation` | The gate reads the screening and consent state |
-| `usage-budgets` (reservation, ancestry) | `legal-agents` backlog (R33) | Work-order budgets extend it |
-| `operations` 12 (live readiness evidence) | M4, `roadmap 4.3` | The format and the checks of `operations` Requirements 24 and 25 |
+| `screening` 1 (supplies `substantive_access`, the gate) | `runtime` 14, `documents` 28.4 | Every substantive read, reply and delivery reads the screening and consent state |
+| `identity` (the `conflict_screen` permission) | `screening` 3.3, 4.2 | Who may decide a screening |
+| `consent` mandate rules (Req 6 to 8, Q1) | `screening` 1.4 | The consent half of the gate reads the mandate until Q1 is answered |
+| `consent` 8.2 (direct chat, `consent` Q6) | `screening` 10.1 | The direct entry path |
+| `operations` capability report, `operations` 13.1 (retention) | `screening` 5.8, 4.4 | The consultation capability entry; the class for screening records |
+| `documents` readings, `research` recheck | `screening` 8.1 | The contract-to-opinion package binds their ids |
+| `usage-budgets` (reservation, ancestry) | `legal-agents` backlog (R33, R37.4) | Work-order budgets extend it; the roadmap holds them (C13) |
+| `operations` 12 (format and shared live checks), `research` 10, `durable` 8.1, 8.2 | M4, `roadmap 4.2, 4.3` | One evidence format (`operations` Requirement 24); each spec runs its own checks; the roadmap collects them (C18) |
 | `operations` 13 (retention, provider record, incident exercise) | M6, `roadmap 6.1` | Approvals the pilot needs |
-| `operations` 15 (operator action record) | `presence` 4.3, 5.5, 6.2, 2.3 | Operator suspension, handle actions, report actions and verification decisions write to one table |
+| `operations` 15 (operator action record) | `presence` 4.3, 5.5, 6.2, 2.3, 7.1; `identity` 4.7 | Operator suspension, handle actions, report actions and verification decisions write to one table |
 | `operations` 1 (fail closed) | any real-user data | A revision without `ENVIRONMENT` skips every check today |
 | every spec's scenario tests | `roadmap 5.x` | The roadmap runs the suites; the specs build the behaviour and the tests |
 
 ### Overlaps and conflicts
 
-Each row is a place where two or more specs list the same change, or give different owners for the same requirement. The roadmap proposes an owner. The owner decides (RM5). Until then, the other spec's task references this row and does not build the change twice.
+Each row is a place where two or more specs listed the same change, or gave different owners for the same requirement. The roadmap proposed an owner. The owner then told the builder to apply the proposed owner for every row (RM5), and where the roadmap gave none, to pick the spec whose code path implements the behaviour. All 22 rows are resolved in the feature specs; the table stays as history and the Resolution column records the decision. The owner's decision numbers in `docs/06-research-and-decisions.md` are still to be written (roadmap task 2.2). In each non-owning spec, the duplicate requirement or task is replaced by a one-line reference to the owner.
 
-| # | Item | Specs and tasks | Proposed owner | Notes |
-|---|---|---|---|---|
-| C1 | Agent pause, suspension and queued work | `presence` Req 27 to 29, tasks 4.x, Q2, Q4, Q11; `runtime` task 4, Q12; `builder` Q3, task 6.1; `identity` Q5, task 3.2; `consent` Q2 (revoke) | `presence` for the agent state and the operator action; `runtime` reads it; `builder` 6.1 narrows a policy version only | `operations` Req 32.5 now leaves suspension to `presence`; `identity` and `builder` text still names `operations`. The worker rule for queued work must be one rule across revoke and stop. |
-| C2 | Reports, support access, data requests | `presence` Req 30 to 32, tasks 6, 7, Q7, Q8, Q11; `identity` hands old R08.1 to `operations`; `operations` Req 32.5 hands them back | `presence` for all four; `operations` supplies the record (Req 32) and the retention rule they follow | `presence` Q8 offered a move to `operations`; `operations` declines. Needs the owner's yes. |
-| C3 | Start a sourced research check | `personal` task 3, Q2; `research` task 1.2, Q1 | `research` task 1 | Same control and same question. |
-| C4 | Scope change marks assessments stale | `matters` task 2.2, Q9; `research` tasks 2.1, 2.2, Q2 | `matters` 2.2 triggers; `research` 2.1 to 2.4 own plan staleness | One `DependencyEvent` change. |
-| C5 | Matter topic, and a missing category | `matters` Q5, `consent` Q8, `personal` Q11, `runtime` Q13 | `matters` task 5.4 | Four questions; blocks automatic release. |
-| C6 | Direct client chat with a professional | `consent` Q6 and task 8.2; `personal` Q10 | `consent` task 8.2 | Old R09.4. |
-| C7 | Signed-out page | `identity` Q2, task 4.2; `personal` Q1, task 5 | `personal` task 5 | Same page. |
-| C8 | Agent `verification_state` | `identity` Q9, task 3.3; `presence` Q12, task 8.1 | `presence` task 8.1 | The profile is the source of truth. |
-| C9 | Category admission for professional release | `runtime` Q1, task 7; `research` Q10, task 7 | `research` task 7.1 builds services; `runtime` task 7 uses them | Both specs list the decision and the work. |
-| C10 | Sign-off and approval for categories | `builder` Q5, task 10.2; `research` Q6, task 6.2 | decide jointly | Publication sign-off and activation approval may need different people. |
-| C11 | Showing the client why work stopped | `personal` Q3, tasks 2.1, 2.2; `consent` task 5.1, 5.2; `budgets` Q6, task 4.3; `runtime` Q4, Q9, task 2 | `personal` 2.1 for the words; others write events | One map from reason code to plain words. |
-| C12 | Retention and deletion | `matters` Q3, `documents` Q5, task 7, `presence` Q8, `operations` Req 29, Q8, task 13 | `operations` Req 29 | One policy; `matters` and `documents` follow it. Also old task 9.4. |
-| C13 | R33 legal-work budgets | `durable` Req 2 trace: "belongs to `usage-budgets`"; `budgets` Introduction and design: "go to `roadmap`" | roadmap backlog (Requirement 20) | Contradictory ownership. `budgets` also writes "R38" where the old spec has the staged-budget rule in R37.4. |
-| C14 | Operator list and audit | `identity` Q8 = `operations` Q11; `presence` Q9 = `operations` Q10; `presence` Q5 (queue); `budgets` Q3 (owner screen) | `operations` Req 32 and task 15 | The questions are already the same; only the answer is missing. |
-| C15 | Steering drift | `durable` Q2, Q3, tasks 5.1, 5.2; `operations` Q14, task 10.1 | `operations` 10.1 annotates the region lines; `durable` 5.2 duplicates it; LangGraph stays a steering handoff | Steering says LangGraph and `us-east-1`. |
-| C16 | Scenario ownership | `research` task 12 and `documents` tasks 10.1, 10.7 list roadmap gates; `durable` task 8.3 runs B01 to B04 | roadmap runs; specs build the tests | `research` task 12 repeats roadmap Requirements 6, 9, 10, 15, 16. Keep one copy (the roadmap). |
-| C17 | Problem body shape | `consent` design describes `{status, code, detail, retryable}`; `durable` design Differences 10 says `app/core/problem.py` returns `{code, message, retryable, correlation_id}` | `consent` fixes its text | A spec error, not a code defect. |
-| C18 | Live check ownership | `operations` Req 24, 25, task 12; `research` task 10; `durable` task 8; `documents-setup.md` live scan; README section 6 | `operations` 12 owns format and the shared checks; `research` 10 and `durable` 8 run theirs and report in that format; `roadmap 4.x` owns the gate | Evidence for one gate is spread over four specs. |
-| C19 | Kiro hooks and usage record | `operations` Req 34, task 14, Q13; roadmap Req 19.4, 19.7; old 1.7 | `operations` 14 for hooks and log upkeep; roadmap builds the write-up | `operations` traces R15.5 as "the record itself is roadmap" and also requires it. |
-| C20 | Repository integrity | `operations` Req 27; roadmap Req 19.1, 19.2; old 1.6 | `operations` 27 owns the check; roadmap owns making the repository public | |
-| C21 | CI validates the old plan | `operations` Req 23.4 and task 11.1 add `sync_implementation_plan.py --check` to the `spec` job; roadmap Req 23 retires that script | roadmap `tasks 2.1` ports the job and the test | Both specs change the same CI job. |
-| C22 | Evidence format | `operations` Req 24 (dated JSON); roadmap `EvidenceRecord` | roadmap extends `operations` Req 24; no second format | Resolved by this design. |
+| # | Item | Specs and tasks | Proposed owner | Notes | Resolution |
+|---|---|---|---|---|---|
+| C1 | Agent pause, suspension and queued work | `presence` Req 27 to 29, tasks 4.x, Q2, Q4, Q11; `runtime` task 4, Q12; `builder` Q3, task 6.1; `identity` Q5, task 3.2; `consent` Q2 (revoke) | `presence` for the agent state and the operator action; `runtime` reads it; `builder` 6.1 narrows a policy version only | `operations` Req 32.5 now leaves suspension to `presence`; `identity` and `builder` text still names `operations`. The worker rule for queued work must be one rule across revoke and stop. | **Resolved.** `presence` owns the agent state and the operator action (Req 27 to 29, tasks 4.1 to 4.8). `runtime` applies the effect on work (Req 32, tasks 3, 4). `builder` Q3 and task 6.1 now cover narrowing and rollback only. `identity` Q5 and task 3.2 keep organisations, accounts and the reading side. One rule for queued work: `presence` Q4; `consent` Q2 and task 4.4, and `runtime` Q12, follow it. Files: identity, builder, presence, consent, runtime. |
+| C2 | Reports, support access, data requests | `presence` Req 30 to 32, tasks 6, 7, Q7, Q8, Q11; `identity` hands old R08.1 to `operations`; `operations` Req 32.5 hands them back | `presence` for all four; `operations` supplies the record (Req 32) and the retention rule they follow | `presence` Q8 offered a move to `operations`; `operations` declines. Needs the owner's yes. | **Resolved.** `presence` owns reports, support access, data requests and suspension (Req 30 to 32, tasks 6, 7). `operations` Req 32 keeps only the operator action record and applies it to their actions; its Req 29 sets the retention they follow. `presence` Q8 no longer offers a move to `operations`; its Q11 is decided. Files: presence, identity, operations (already consistent). |
+| C3 | Start a sourced research check | `personal` task 3, Q2; `research` task 1.2, Q1 | `research` task 1 | Same control and same question. | **Resolved.** `research` owns the control and the question (Req 24.1, task 1.2, Q1). `personal` Req 11.3 and Q2 point to it; `personal` tasks 3.2 and 3.3 are removed (research 1.1, 1.2, 1.5 cover them) and `personal` task 3.1 keeps the guard-text fix. Files: personal, research. |
+| C4 | Scope change marks assessments stale | `matters` task 2.2, Q9; `research` tasks 2.1, 2.2, Q2 | `matters` 2.2 triggers; `research` 2.1 to 2.4 own plan staleness | One `DependencyEvent` change. | **Resolved.** `matters` 2.2 and Q9 own the one `scope_changed` event kind and the call in `update_inquiry`. `research` 2.1 is reduced to the plan-side function that call uses; 2.2 (compare the plan's jurisdiction at run and recheck) stays in `research`. Research Q2 is decided with matters Q9. Files: matters, research. |
+| C5 | Matter topic, and a missing category | `matters` Q5, `consent` Q8, `personal` Q11, `runtime` Q13 | `matters` task 5.4 | Four questions; blocks automatic release. | **Resolved.** `matters` Q5 and task 5.4 own it, including what a missing category does at the gate. `consent` Q8, `personal` Q11 and `runtime` Q13 are now references; `runtime` task 16 aligns its two gate paths once Q5 is answered. Files: matters, consent, personal, runtime. |
+| C6 | Direct client chat with a professional | `consent` Q6 and task 8.2; `personal` Q10 | `consent` task 8.2 | Old R09.4. | **Resolved.** `consent` Q6 and task 8.2 own it. `personal` Q10 and `screening-and-consultation` Q10 and Req 23 point to it. The `screening-and-consultation` file was outside this edit and already points to `consent` Q6. Files: consent, personal. |
+| C7 | Signed-out page | `identity` Q2, task 4.2; `personal` Q1, task 5 | `personal` task 5 | Same page. | **Resolved.** `personal` Q1 and task 5 own the page. `identity` Q2 and Req 17.9 point to it; `identity` task 4.2 is reduced to the onboarding link. Files: identity, personal. |
+| C8 | Agent `verification_state` | `identity` Q9, task 3.3; `presence` Q12, task 8.1 | `presence` task 8.1 | The profile is the source of truth. | **Resolved.** `presence` Q12 and task 8.1 own the decision. `identity` Q9 points to it; `identity` task 3.3 only applies the answer to the column. Files: identity, presence. |
+| C9 | Category admission for professional release | `runtime` Q1, task 7; `research` Q10, task 7 | `research` task 7.1 builds services; `runtime` task 7 uses them | Both specs list the decision and the work. | **Resolved.** `research` Q10 and task 7.1 own the question and build the services. `runtime` Q1 points to Q10; `runtime` task 7 now calls the services once the answer is known. Files: research, runtime. |
+| C10 | Sign-off and approval for categories | `builder` Q5, task 10.2; `research` Q6, task 6.2 | decide jointly | Publication sign-off and activation approval may need different people. | **Resolved (owner's choice made for this edit; the roadmap gave none).** Two grants, two questions: `builder` Q5 and task 10.2 own the publication sign-off for a firm's agent; `research` Q6 and task 6.2 own the activation approver. Each cross-references the other. Files: builder, research. |
+| C11 | Showing the client why work stopped | `personal` Q3, tasks 2.1, 2.2; `consent` task 5.1, 5.2; `budgets` Q6, task 4.3; `runtime` Q4, Q9, task 2 | `personal` 2.1 for the words; others write events | One map from reason code to plain words. | **Resolved.** `personal` Q3 and task 2.1 own the one mapping from reason code to plain words. `consent` tasks 5.1 and 5.2, `budgets` Q6 and task 4.3, and `runtime` Q4 and Q9 write events with a reason code and use that mapping. Files: personal, consent, budgets, runtime. |
+| C12 | Retention and deletion | `matters` Q3, `documents` Q5, task 7, `presence` Q8, `operations` Req 29, Q8, task 13 | `operations` Req 29 | One policy; `matters` and `documents` follow it. Also old task 9.4. | **Resolved.** `operations` Req 29 and task 13.1 own the one policy. `matters` Q3, `documents` Q5 and `presence` Q8 follow it; `documents` task 7 now applies the policy and no longer writes one. Files: operations, matters, documents, presence. |
+| C13 | R33 legal-work budgets | `durable` Req 2 trace: "belongs to `usage-budgets`"; `budgets` Introduction and design: "go to `roadmap`" | roadmap backlog (Requirement 20) | Contradictory ownership. `budgets` also writes "R38" where the old spec has the staged-budget rule in R37.4. | **Resolved.** The roadmap holds R33 and R37.4 as backlog (Req 20.3). `durable` Req 2 trace now says so; `budgets` text now says R37.4 where it wrote R38 (requirements, design, tasks). Files: durable, budgets. |
+| C14 | Operator list and audit | `identity` Q8 = `operations` Q11; `presence` Q9 = `operations` Q10; `presence` Q5 (queue); `budgets` Q3 (owner screen) | `operations` Req 32 and task 15 | The questions are already the same; only the answer is missing. | **Resolved.** `operations` Req 32, task 15.1, Q10 and Q11 own the operator list and the action record. `identity` Q8 and task 4.7, and `presence` Q9 and task 5.5, use them. `presence` Q5 stays with `presence` (the verification queue is its own code). `budgets` Q3 stays with `budgets` (the owner's budget write is not the operator list). Files: operations, identity, presence, budgets. |
+| C15 | Steering drift | `durable` Q2, Q3, tasks 5.1, 5.2; `operations` Q14, task 10.1 | `operations` 10.1 annotates the region lines; `durable` 5.2 duplicates it; LangGraph stays a steering handoff | Steering says LangGraph and `us-east-1`. | **Resolved.** `operations` task 10.1 and Q14 own the region annotation. `durable` task 5.2 is removed and `durable` Q3 points to `operations` Q14; `durable` Q2 and task 5.1 (the LangGraph decision record) stay, with the steering edit as the roadmap handoff S5. Files: operations, durable. |
+| C16 | Scenario ownership | `research` task 12 and `documents` tasks 10.1, 10.7 list roadmap gates; `durable` task 8.3 runs B01 to B04 | roadmap runs; specs build the tests | `research` task 12 repeats roadmap Requirements 6, 9, 10, 15, 16. Keep one copy (the roadmap). | **Resolved.** The roadmap runs the gates. `research` group 12 is removed (its Notes point to roadmap tasks 3, 4.2, 5 and 6). `documents` task 10.7 and `durable` task 8.3 now say they build the test the roadmap runs. Files: research, documents, durable. |
+| C17 | Problem body shape | `consent` design describes `{status, code, detail, retryable}`; `durable` design Differences 10 says `app/core/problem.py` returns `{code, message, retryable, correlation_id}` | `consent` fixes its text | A spec error, not a code defect. | **Resolved before this edit.** The `consent` design already gives the flat shape `{code, message, retryable, correlation_id}`. The notes in `durable`, `runtime`, `documents`, `budgets` and `operations` that called the consent text wrong now say it was corrected. Files: those five designs. |
+| C18 | Live check ownership | `operations` Req 24, 25, task 12; `research` task 10; `durable` task 8; `documents-setup.md` live scan; README section 6 | `operations` 12 owns format and the shared checks; `research` 10 and `durable` 8 run theirs and report in that format; `roadmap 4.x` owns the gate | Evidence for one gate is spread over four specs. | **Resolved.** `operations` Req 24, 25 and task 12 own the format and the shared checks; new Req 25.8 names who runs which. `research` task 10 and `durable` tasks 8.1, 8.2 run theirs and write in that format. `roadmap` 4.2 collects them and owns the gate. The document bucket and scanner checks are `operations` 12.3. Files: operations, research, durable. |
+| C19 | Kiro hooks and usage record | `operations` Req 34, task 14, Q13; roadmap Req 19.4, 19.7; old 1.7 | `operations` 14 for hooks and log upkeep; roadmap builds the write-up | `operations` traces R15.5 as "the record itself is roadmap" and also requires it. | **Resolved.** `operations` Req 34 and task 14 own the hooks and the upkeep of the usage log. `roadmap` Req 19.4 and 19.7 build the write-up from them. Files: operations, roadmap. |
+| C20 | Repository integrity | `operations` Req 27; roadmap Req 19.1, 19.2; old 1.6 | `operations` 27 owns the check; roadmap owns making the repository public | | **Resolved.** `operations` Req 27 owns the check (`.kiro`, licence, secrets). `roadmap` Req 19.1 owns making the repository public. Files: operations, roadmap. |
+| C21 | CI validates the old plan | `operations` Req 23.4 and task 11.1 add `sync_implementation_plan.py --check` to the `spec` job; roadmap Req 23 retires that script | roadmap `tasks 2.1` ports the job and the test | Both specs change the same CI job. | **Resolved.** `roadmap` task 2.1 owns the task-graph step of the `spec` job and the port of its test. `operations` Req 23.4 defers to it; `operations` task 11.1 is removed. Files: operations, roadmap. |
+| C22 | Evidence format | `operations` Req 24 (dated JSON); roadmap `EvidenceRecord` | roadmap extends `operations` Req 24; no second format | Resolved by this design. | **Resolved.** `roadmap` extends `operations` Req 24 in task 1.1; no second format. Decided in this design. Files: roadmap. |
 
 ### Scenario families
 
@@ -157,7 +163,7 @@ The roadmap runs these suites. Each row says which feature spec carries the beha
 | A13 | `budgets`, `runtime` | `runtime` 17; `builder` 7.13 | No concurrent test of the `delegation_guards` lock |
 | A14 | `runtime`, `builder` | `runtime` 15.4 to 15.9; `builder` 18.4 to 18.6 | No test publishes a broader policy mid-task |
 | A15 | `consent`, `runtime` | `runtime` 27, 30, 32, 34.4; `consent` 10 | Tests exist |
-| A16 | all + `screening-and-consultation` | whole journey | Nearest: `test_m2_network_proof.py::test_m2_full_network_proof` |
+| A16 | all + `screening` 24 (its task 11) | whole journey | Nearest: `test_m2_network_proof.py::test_m2_full_network_proof` |
 
 **RDA01 to RDA24 (docs/10 section 9)**
 
@@ -182,7 +188,7 @@ The roadmap runs these suites. Each row says which feature spec carries the beha
 |---|---|---|---|
 | B01 to B04 | `durable` | B01: 8, 9, 11. B02: 11, 14. B03: 6, 13. B04: 11, 13, 29 | B01, B02 executed as unit tests; B03, B04 have no dispatcher to test |
 | B05 to B08 | `research` (admission), `builder`, `runtime` | B05: `research` 19.7, 19.10. B06: 20.1, 20.5. B07: 20.4. B08: 20.6, 20.9 | Named tests for B05 to B07; B08 partial |
-| B09 to B12 | `screening-and-consultation` (future) | `durable` 6, 25; `runtime` 14 | `test_conflict_screening.py` exists with no spec and no labels |
+| B09 to B12 | `screening`: B09 its 10; B10 its 5, 8, 12; B11 its 12 and Q2; B12 its 9 | `durable` 6, 25; `runtime` 14 | `test_conflict_screening.py` (38 tests) exists with no B label until `screening` task 1.5; B11 not built |
 | B13 to B16 | `documents` | 11, 17 to 21, 25 | Detection and readings yes; assessments not invalidated on a reading change |
 | B17 to B20 | `builder` | 13.6, 14.1, 14.7, 14.12 | B17 test exists; B18 no test |
 | B21 to B24 | `research` | 23.1 to 23.7 | None; lawyer-added sources not built |
@@ -239,22 +245,19 @@ Scenarios: LA01 to LA42. Note the old tasks.md says LA25 to LA36 cover M9 and M1
 
 **Deferred group 11.** 11.1 more jurisdictions and topics (after source gates, needs 10.15); 11.2 French, Portuguese, Spanish (after language evaluation, needs 10.15); 11.3 push-to-talk and speech (needs 10.7); 11.4 matter referrals and calendar (needs 10.7; `consent` Q3); 11.5 billing and payments (needs 10.7); 11.6 native Alvary handoff (needs 8.6 and 10.7; P0 manual export stays).
 
-**Future `screening-and-consultation` spec.** Summarised from the handoffs in `professional-agent-runtime`, `professional-presence`, `legal-research`, `private-documents` and `durable-runtime`:
-
-| Piece | Old source | Handed over by |
-|---|---|---|
-| Professional accepts, declines or asks for information on a consultation request | R07.1 | `presence` Introduction; `runtime` Introduction |
-| Enquiry-to-consultation workflow for direct chat and personal-agent entry | R18.1, old tasks 8.7, 8.8 | `runtime` Req 12, tasks note |
-| Demonstration steps: automatic explanation, strategy review, durable wait, exact release, final client package, professional decision, accurate terminal status | R18.2, old task 8.11 | `runtime` Req 12 |
-| Conflict screening: recipient-specific states, party-package revisions, human decisions, field and role scope, expiry, the screener's inbox | R24.1 to R24.5, old task 8.10 | `runtime` Req 14.9; `research` Introduction |
-| Minimal and substantive disclosure with named-recipient consent; owner-scoped early uploads | R24.2, R24.3 | `documents` Req 28 |
-| Final client package and exact recipient-approved share | R06.1, R06.2 applied to a consultation package; old task 8.1 for the final package | `runtime` Req 12 |
-| P0 manual export with recipient and source rights | old task 8.6 | no spec names it (MISSING) |
-| Sharing files and excerpts with a recipient | R20.7, `documents` 28.3, 28.4, 28.6 | `documents` |
-| Contract-to-opinion workflow with recipient-approved professional review and version-bound release | old task 8.9 | no spec names it fully (MISSING in part) |
-| Scenarios | B09 to B12, A16 | `durable` B-table |
-| Existing code | `app/services/screening.py`, `app/api/screening.py`, `app/models/screening.py`, migration `a82cfb907a65`, `tests/test_conflict_screening.py`, `tests/screening_helpers.py` | built without a spec |
-
+**`screening-and-consultation` (drafted).** The spec exists. Where each piece listed by the earlier handoffs now lives (requirement numbers are that spec's; `task` is its task group):
+| Piece | Old source | Where it lives | State |
+|---|---|---|---|
+| Professional accepts, declines or asks for information on a consultation request | R07.1 | Req 17; task 5.5, 6.2 | Not built |
+| Enquiry-to-consultation workflow for direct chat and personal-agent entry | R18.1, old tasks 8.7, 8.8 | Req 14, 17, 23; tasks 5, 10 (direct entry blocked on its Q10 and `consent` Q6) | Not built |
+| Demonstration steps: automatic explanation, strategy review, durable wait, exact release, final client package, professional decision, accurate terminal status | R18.2, old task 8.11 | Req 14, 15, 17, 18, 24; task 11 (the journey), run by roadmap 5.2 and 5.3 | Not built |
+| Conflict screening: recipient-specific states, party-package revisions, human decisions, field and role scope, expiry, the screener's inbox | R24.1 to R24.5, old task 8.10 | Req 1 to 13; tasks 1 to 4 | Built in part (`app/services/screening.py`, `app/api/screening.py`, `app/models/screening.py`, migration `a82cfb907a65`); gaps are its tasks |
+| Minimal and substantive disclosure with named-recipient consent; owner-scoped early uploads | R24.2, R24.3 | Req 2, 3, 10, 11, 12 | Built in part; Q1 and Q2 open |
+| Final client package and exact recipient-approved share | R06.1, R06.2, old task 8.1 | Req 15; task 5.3 | Not built |
+| P0 manual export with recipient and source rights | old task 8.6 | Req 20; task 7 (blocked on its Q11) | Not built |
+| Sharing files and excerpts with a recipient | R20.7, `documents` 28.3, 28.4, 28.6 | Req 22; task 9 (blocked on its Q13) | Not built |
+| Contract-to-opinion workflow with recipient-approved professional review and version-bound release | old task 8.9 | Req 21; task 8 | Not built |
+| Scenarios | B09 to B12, A16 | task 1.5 labels the existing tests; task 11 supplies the journey; the roadmap runs them (5.2, 5.4) | Not run |
 **`operations` (drafted).** The roadmap reads these parts and does not restate them:
 
 | Piece | Where | Roadmap use |
@@ -389,7 +392,7 @@ For any id in old R01.1 to R38.9 and old tasks 1.1 to 12.17, the trace table has
 **Validates: Requirements 23.1, 23.2**
 
 ### Property 9: Index completeness
-For any open question in any of the twelve feature specs, the index in `requirements.md` lists it in exactly one row, with its spec and number.
+For any open question in any of the thirteen feature specs, the index in `requirements.md` lists it in exactly one row, with its spec and number.
 
 **Validates: Requirements 24.1, 24.2**
 
@@ -415,7 +418,7 @@ The roadmap has little code. Its checks are scripts and reviews.
 
 - A script that reads `tasks.md` and verifies Property 7: acyclic, ids exist, order of waves. It replaces `scripts/sync_implementation_plan.py --check` for this spec; the CI `spec` job and `test_spec_plan.py` must move with it (conflict C21).
 - A script that reads the trace table and the old spec and verifies Property 8.
-- A script that reads the index and the twelve specs and verifies Property 9.
+- A script that reads the index and the thirteen specs and verifies Property 9.
 - A script that reads `backend/evidence/gates/` and the status table and verifies Properties 1, 2, 5 and 6.
 - A scenario-marker convention: every test that exercises an A, RDA or B scenario carries its id, so the table in "Scenario families" can be generated and the gate runs by id. `research` task 11.1 starts this; the roadmap extends it to all specs.
 
@@ -441,7 +444,7 @@ No milestone is Met today.
 | M1 | Not met | Local tests: `test_lease_guards.py`, `test_durable_step.py`, `test_private_step_ledger.py`, `test_professional_step_ledger.py`, `test_restart_recovery.py`, `test_task_controls.py`, `test_worker_service.py` | 2.3: `identity 6.1` route walk and `matters 9.1` not done. 3.7: `durable 8.1 to 8.3` (restart and browser closure on the deployed worker; B01 to B04 as one check) not run; `infra/cloud-run/README.md` section 6 is marked NOT RUN. The worker is now deployed, so these can run |
 | M2 | Partly met | `backend/tests/test_m2_network_proof.py::test_m2_full_network_proof` (one personal and two professional principals, locally); review, takeover and forged-sender rejection are built (`runtime`, `consent` designs) | 4.6: long-term memory is Not built in `matters` (Req 20 to 24); 6.5: pause and suspension Not built (`presence` Req 27 to 29); 7.4: follow-ups Blocked (`consent` Q7); live proof on the deployed system not done |
 | M3 | Partly met | Builder with requirement coverage, action-free simulation and explicit publication are built (`builder` design; `backend/evidence/local-professional-builder-checks-2026-11-07.json`, with its stated limits) | 6.11: no restrict, pause or rollback control (`builder` task 6); 6.13: no typed evidence record or approver permission (`research` tasks 6.1, 6.2); B17 to B20 have no recorded run |
-| M4 | Blocked | Large parts of the P0 workflows are built and tested locally | Open Alvary credential not supplied (`research` task 10 blocked: credential; the corpus flag is off on the worker); `screening-and-consultation` has no spec and `operations` tasks 12 and 13 are not done; the reader, scope, anchor and reviewer paths are Not built (`documents` Req 32, `research` Req 24); OCR provider not approved (`documents` Q1); Vertex model not served in `europe-west1`, answered at `global` under D39 |
+| M4 | Blocked | Large parts of the P0 workflows are built and tested locally | Open Alvary credential not supplied (`research` task 10 blocked: credential; the corpus flag is off on the worker); `screening-and-consultation` is specified but its consultation, export and journey tasks (5 to 8, 11) are not built, and `operations` tasks 12 and 13 are not done; the reader, scope, anchor and reviewer paths are Not built (`documents` Req 32, `research` Req 24); OCR provider not approved (`documents` Q1); Vertex model not served in `europe-west1`, answered at `global` under D39 |
 | M6 | Not met | none | Depends on M4; retention, provider handling and incident procedures not approved; no professional approver named (RM1) |
 | M7 | Not met | The category gate and a suspension mechanism exist in code (`research` Req 19, 22 partly) | Depends on M6; `research` tasks 6.x; topic decision (C5); no category template or reviewed fixtures |
 | M5 | Not met | none | Depends on M4 and M7. Rules review `backend/evidence/kiroween-rules-review-2026-11-06.json` is `in_progress`; category `Frankenstein` is "conditional"; submission period closes 2026-12-04T22:00Z in that record |
@@ -454,9 +457,9 @@ No milestone is Met today.
 | 5 | Live readiness | Not met | `operations` Req 25 Not built (task 12); `infra/cloud-run/documents-setup.md` (2026-11-11): Hosting and API reachable; Vertex `gemini-3.8-flash` "not found in `europe-west1`", answers at `global` (D39); Bedrock role `recourse-bedrock` created, no live call; Open Alvary only a public metadata probe on 2026-11-05 (`open-alvary-public-metadata-2026-11-05.json`). Local Gemini checks 2026-11-07/08 are not deployed evidence. Section 6 of the Cloud Run README is "NOT RUN" |
 | 6 | Datasets | Not started | No manifest, split, thresholds or exposure log exist; topic and jurisdiction not chosen (RM2) |
 | 7 | 60 + 24 | Not started | The 60 cases cannot be written before RM2; the 24 have no case list |
-| 8 | A01 to A16 | Not run | Most scenarios have mapped tests (see tables above); none is labelled or run as a gate; A16 needs `screening-and-consultation` |
+| 8 | A01 to A16 | Not run | Most scenarios have mapped tests (see tables above); none is labelled or run as a gate; A16 needs `screening-and-consultation` task 11 |
 | 9 | RDA01 to RDA24 | Not run | Partial coverage; RDA12 Blocked (no OCR); RDA18 and RDA24 Not built |
-| 10 | B01 to B28 | Not run | B01 and B02 have executed unit tests; B03, B04 have no dispatcher; B09 to B12 have tests (`test_conflict_screening.py`) but no spec; B21 to B28 have none |
+| 10 | B01 to B28 | Not run | B01 and B02 have executed unit tests; B03, B04 have no dispatcher; B09 to B12 have tests (`test_conflict_screening.py`) with no B label (`screening` task 1.5); B21 to B28 have none |
 | 11 | Builder validation | Not run | Only the local builder checks of 2026-11-07, with limits recorded |
 | 12 | No critical failures | Not verified | No formal review. Known open: the unowned items in "Overlaps and conflicts" |
 | 13 | Accessibility and low-bandwidth | Partly done | Automated: axe scans of 8 screens, keyboard specs, 22 screenshots against the preview (`docs/design-system.md`, `frontend/e2e/`). Manual: screen-reader passes, 200% zoom, real clients and low-bandwidth are listed there as "Not yet covered" |
@@ -474,17 +477,17 @@ No milestone is Met today.
 2. The old `tasks.md` shows only 1.2 and 1.4 as `[x]`. Many tasks are built in code and unchecked. The feature specs list only the remaining work.
 3. `KIRO_USAGE.md` is headed "Last updated: 2026-11-05" but contains a 2026-11-08 entry.
 4. `infra/cloud-run/README.md` still says "Status: deployment not verified" and "No Recourse cloud resource has been created", while `documents-setup.md` records resources created on 2026-11-10 and 2026-11-11. The README is stale (`operations` task 9.3).
-5. The `usage-budgets` and `durable-runtime` text give opposite owners for R33.
+5. The `usage-budgets` and `durable-runtime` text gave opposite owners for R33; both now say the roadmap (conflict C13, resolved).
 6. `backend/evidence/` holds only dated local, Gemini and rules-review records. No file records a deployed live check.
 
 ## Differences from the old spec
 
-1. **Role.** The old spec held requirements, design and tasks for the whole product. This spec holds only the plan, the gates and the backlog. Product behaviour is in the twelve feature specs.
+1. **Role.** The old spec held requirements, design and tasks for the whole product. This spec holds only the plan, the gates and the backlog. Product behaviour is in the thirteen feature specs.
 2. **Milestones kept.** M0 to M7 keep their ids, dependencies and order (M4 → M6 → M7 → M5). Their exit tasks are now restated against feature spec tasks. The old `implementation-plan.json` is not copied; the graph is in `tasks.md`.
 3. **Gates become requirements.** The old tasks 1.3, 5.17, 10.1 to 10.15 were tasks. Here they are Requirements 5 to 19 and roadmap tasks 3 to 7, because they are not built features.
 4. **Status is recorded.** The old plan had `[x]` only for 1.2 and 1.4. This design states each milestone's status with evidence and says "not verified" where nothing exists.
-5. **Conflicts are listed.** The old plan had one task list and could not show two specs claiming one change. This design lists 22.
-6. **One missing spec named.** Old group 8 (consultation, screening, export) has no feature spec; `screening-and-consultation` is named for it (Requirement 21). Old tasks 1.5 and 9.4 now sit in `operations`.
+5. **Conflicts are listed and resolved.** The old plan had one task list and could not show two specs claiming one change. This design lists 22, all resolved in the feature specs.
+6. **The missing spec now exists.** Old group 8 (consultation, screening, export) is carried by `screening-and-consultation` (Requirement 21 here tracks it). Old tasks 1.5 and 9.4 sit in `operations`.
 7. **Legal agents stay backlog.** The old group 12 had 17 tasks with dependencies. They are kept as backlog with the same milestones M8 to M10, and their old graph is not re-created until the owner reprioritises.
 8. **Steering handoff.** The design system and drift items were not in the old plan.
 9. **One question index.** The old plan had no list of open questions; each new spec has its own. Requirement 24 merges them.
@@ -494,21 +497,21 @@ No milestone is Met today.
 
 This section answers one question: where did each thing in `.kiro/specs/public-platform/` go? The owner reviews it before the old spec is deleted (Requirement 23).
 
-How it was made. The criterion table lists all 222 acceptance criteria of old R01 to R38 (counted from `public-platform/requirements.md`). The "Carried by" column is built from the `_Traces to old spec_` lines in the twelve feature specs. A reference that only says a criterion "belongs to" another spec is not counted as carrying it. The task table lists all 115 task ids in the old `implementation-plan.json` (1.1 to 12.17, including deferred group 11 and the legal-agent tasks). Its "New home" column comes from the `old tasks` lines in the feature specs and from the roadmap's own tasks. I did not run a script that checks the claims against the code; where a status says "Built", the evidence is the feature spec's own "Current state and gaps" table.
+How it was made. The criterion table lists all 222 acceptance criteria of old R01 to R38 (counted from `public-platform/requirements.md`). The "Carried by" column is built from the `_Traces to old spec_` lines in the thirteen feature specs. A reference that only says a criterion "belongs to" another spec is not counted as carrying it. The task table lists all 115 task ids in the old `implementation-plan.json` (1.1 to 12.17, including deferred group 11 and the legal-agent tasks). Its "New home" column comes from the `old tasks` lines in the feature specs and from the roadmap's own tasks. I did not run a script that checks the claims against the code; where a status says "Built", the evidence is the feature spec's own "Current state and gaps" table.
 
-Spec names are short: `identity`, `matters`, `personal`, `consent`, `presence`, `builder`, `runtime`, `durable`, `budgets`, `research`, `documents`, `operations`. A number is a requirement of that spec. `roadmap N` is a requirement of this spec. Task ids in the task table are `spec task N.M`.
+Spec names are short: `identity`, `matters`, `personal`, `consent`, `presence`, `builder`, `runtime`, `durable`, `budgets`, `research`, `documents`, `operations`, `screening`. A number is a requirement of that spec. `roadmap N` is a requirement of this spec. Task ids in the task table are `spec task N.M`.
 
-Status words. **Carried**: a feature spec requirement states it. **Roadmap**: this spec states it. **Backlog**: scheduled nowhere; roadmap Requirement 20. **Handoff only**: a spec names a future spec as owner and nothing carries it yet. **MISSING**: no spec, backlog entry or gate carries it.
+Status words. **Carried**: a feature spec requirement states it. **Roadmap**: this spec states it. **Backlog**: scheduled nowhere; roadmap Requirement 20. **Handoff only**: a spec names another spec as owner and nothing carries it yet (no row uses it after the screening spec was drafted). **MISSING**: no spec, backlog entry or gate carries it.
 
-Result for criteria. No criterion is MISSING. Eight are handoff-only or backlog because `screening-and-consultation` has no spec: R07.1, R18.1, R18.2 and R24.1 to R24.5 (for R24, screening code and tests exist but no spec describes them; `runtime` Requirement 14 only reads `substantive_access`). R18.5, R18.6 and R15.2 are carried by the roadmap alone. Two criteria are carried differently from how they were written: R12.1 (`durable` Differences 2) and R01.3 (the `matters` trace line omits it).
+Result for criteria (re-checked after the conflicts were resolved and `screening-and-consultation` was added). No criterion is MISSING. R07.1, R18.1, R18.2 and R24.1 to R24.5 now have a home in `screening-and-consultation` (Requirements 17, 14 and 23, 14 to 18 and 24, and 1 to 13); R24 is built in part (screening code and 38 tests exist and the spec describes them), the rest is not built. R18.5, R18.6 and R15.2 are carried by the roadmap alone. R33.1 to R33.6 and R37.4 are roadmap backlog with one owner (conflict C13). Two criteria are carried differently from how they were written: R12.1 (`durable` Differences 2) and R01.3 (the `matters` trace line omits it). Screening also carries distinct parts of R05.5, R06.1 to R06.4, R09.4, R13.3, R13.4, R14.1, R14.3, R16.8, R18.3, R18.4, R20.7, R22.4 and R22.5; each is listed in that row.
 
-Result for tasks. MISSING: 8.6 (P0 manual export) and, in part, 8.9 (the recipient-approved professional review and version-bound release of an assessment). Tasks 8.4, 8.7, 8.8, 8.10 and 8.11 are backlog or partly built with no spec for the consultation side.
+Result for tasks (re-checked the same way). MISSING: none. Old task 8.6 (P0 manual export) now has a home in `screening` Requirement 20 and task 7 (blocked on its Q11). Old task 8.9 (contract-to-opinion review and version-bound release) now has a home in `screening` Requirement 21 and task 8, with the RDA24 test in `documents` task 10.7. One thing for the owner to judge: `research` Requirements 14.9 and 15.7 say a `lawyer_review` outcome has no reviewer path (RDA21), and only `screening` Requirement 21.3 describes a professional's review of an assessment; no `professional-agent-runtime` requirement or task builds a reviewer path for an assessment held for review. Old tasks 8.1, 8.3, 8.4, 8.5, 8.7, 8.8, 8.10 and 8.11 are split between `consent`, `runtime`, `durable` and `screening` as their rows say. Old tasks 1.1, 1.4, 5.5 and 6.5 were repointed because a task they named was merged or removed (`research` 12.x, `durable` 5.2).
 
 ### Acceptance criteria R01 to R38
 
 | Old criterion | Gist | Carried by (new spec, requirement) | Status | Note |
 |---|---|---|---|---|
-| R01.1 | When a visitor opens the app, provide guidance, lawyer discovery and prof | identity 7, 17, 18; personal 16 | Carried; entry open | `identity` Q2, `personal` Q1 (signed-out page). |
+| R01.1 | When a visitor opens the app, provide guidance, lawyer discovery and prof | identity 7, 17, 18; personal 16 | Carried; entry open | `personal` Q1 owns the signed-out page (C7); `identity` Q2 points to it. |
 | R01.2 | When a jurisdiction or topic is unsupported, state the coverage gap and o | personal 15, 16 | Carried |  |
 | R01.3 | Store conversation language independently from jurisdiction and source la | matters 1; consent 16; personal 15, 16 | Carried | The `matters` trace line omits R01.3; its Req 1.5 keeps language and jurisdiction apart. |
 | R02.1 | When a signed-in user creates an inquiry, bind it to that authenticated o | consent 6; documents 1; identity 1, 2, 3, 17, 20; matters 1, 2, 17 | Carried |  |
@@ -527,16 +530,16 @@ Result for tasks. MISSING: 8.6 (P0 manual export) and, in part, 8.9 (the recipie
 | R05.2 | When a professional previews a configuration, prevent real external actio | builder 8, 9, 15, 19 | Carried |  |
 | R05.3 | When an agent starts, identify the AI and its professional owner. | identity 16; presence 21; runtime 10 | Carried |  |
 | R05.4 | When asked to exceed approved scope, decline or escalate. | runtime 5, 7, 11, 13, 14 | Carried |  |
-| R05.5 | Not infer professional engagement from an AI conversation. | runtime 12 | Carried |  |
-| R06.1 | Before delivery, show the recipient and exact package for approval. | consent 5, 6, 7, 8, 20, 21 | Carried |  |
-| R06.2 | When recipient or package changes, require renewed approval. | consent 7, 8, 11, 20 | Carried |  |
-| R06.3 | When delivery is retried, reuse the action identity and prevent duplicate | consent 20 | Carried |  |
-| R06.4 | When delivery is pending, not label it accepted, booked or engaged. | consent 23, 24, 25; personal 14 | Carried |  |
-| R07.1 | Allow the assigned professional to accept, decline or request information | roadmap 21 (screening-and-consultation) | Handoff only | Named in runtime and presence Introductions. No spec carries it; the future spec must. |
+| R05.5 | Not infer professional engagement from an AI conversation. | runtime 12; screening 18 | Carried | Terminal status of a consultation request (screening 18). |
+| R06.1 | Before delivery, show the recipient and exact package for approval. | consent 5, 6, 7, 8, 20, 21; screening 3, 14, 15, 20, 21, 22 | Carried | Applied to screening, consultation, export, review and sharing packages. |
+| R06.2 | When recipient or package changes, require renewed approval. | consent 7, 8, 11, 20; screening 3, 15 | Carried | Applied to screening and consultation packages. |
+| R06.3 | When delivery is retried, reuse the action identity and prevent duplicate | consent 20; screening 3, 16 | Carried | Retry of a screening request and of consultation delivery. |
+| R06.4 | When delivery is pending, not label it accepted, booked or engaged. | consent 23, 24, 25; personal 14; screening 13, 16, 18 | Carried | Pending consultation delivery is not accepted, booked or engaged. |
+| R07.1 | Allow the assigned professional to accept, decline or request information | screening 17 | Carried | Professional accepts, declines or asks for information. Not built. |
 | R07.2 | Allow professional connection requests, acceptance, decline and blocking. | presence 22, 23, 24, 26 | Carried |  |
 | R07.3 | When a connection is accepted, grant no access to private client records. | consent 17; presence 25 | Carried |  |
 | R07.4 | Before a matter referral, obtain recipient-specific sharing authority. | consent 17 | Carried as open question | `consent` Q3. |
-| R08.1 | Support profile reporting, agent suspension and accountable support acces | identity 5, 6; operations 32; presence 5, 6, 8, 10, 20, 28, 29, 30, 31, 32 | Carried; owner split open | Suspension, reports, support access, data requests: `presence`; the operator record: `operations` 32. See conflicts C1, C2. |
+| R08.1 | Support profile reporting, agent suspension and accountable support acces | identity 5, 6; operations 32; presence 5, 6, 8, 10, 20, 28, 29, 30, 31, 32 | Carried | Resolved (C1, C2): `presence` owns suspension, reports, support access and data requests; the operator record is `operations` 32. |
 | R08.2 | Keep public legal sources separate from private inquiry indexes. | documents 23, 27; operations 29, 30 | Carried |  |
 | R08.3 | Pass legal-source, privacy, consent and retry gates before public pilot. | operations 15, 16, 33 | Carried + roadmap gate | Alerts and tested failures: `operations` 33; the gate before pilot is roadmap 14, 15. |
 | R08.4 | Isolate test fixtures and label planned integrations; the recorded applic | documents 29; identity 2; operations 1, 4, 7, 26 | Carried + roadmap gate | Fixture isolation is checked by roadmap 14 before any recording. |
@@ -545,7 +548,7 @@ Result for tasks. MISSING: 8.6 (P0 manual export) and, in part, 8.9 (the recipie
 | R09.1 | Maintain stable agent identity independently from chat sessions, tasks an | identity 8, 9; personal 3, 21 | Carried |  |
 | R09.2 | Support source-grounded research, explanation and advice within approved | personal 1, 10, 18, 20 | Carried |  |
 | R09.3 | When a user returns in a new session, retrieve relevant authorised matter | matters 3, 15, 17, 21; personal 12, 13, 23 | Carried |  |
-| R09.4 | Support direct conversation between users and professional agents as well | consent 17 | Carried as open question | `consent` Q6; `personal` Q10. No decision yet. |
+| R09.4 | Support direct conversation between users and professional agents as well | consent 17; screening 23 | Carried as open question | `consent` Q6 owns it (`personal` Q10 and `screening` Q10 point to it). `screening` 23 applies the same workflow once a direct path exists. No decision yet. |
 | R10.1 | Demonstrate one personal agent exchanging messages with two independently | consent 12, 13, 17; identity 8, 9, 10, 21 | Carried + roadmap gate | M2 evidence and the recording show two independent professionals (roadmap 2, 18). |
 | R10.2 | EVERY peer exchange SHALL bind authenticated sender, recipient, purpose,… | consent 12, 13, 15 | Carried |  |
 | R10.3 | When a professional response is returned, identify its owner, sources, ad | consent 21, 23, 24, 25; identity 16; personal 13, 14, 20, 21; presence 21; runtime 9, 10, 31 | Carried |  |
@@ -565,11 +568,11 @@ Result for tasks. MISSING: 8.6 (P0 manual export) and, in part, 8.9 (the recipie
 | R12.6 | When a task is paused, cancelled or expired, suppress unauthorised future | consent 10, 22; durable 3, 5, 6, 8, 17, 18, 20, 22, 24; personal 9, 19 | Carried |  |
 | R13.1 | Present a plain-language plan with named recipients, purpose, permitted f | consent 6, 8, 21, 22; durable 5 | Carried |  |
 | R13.2 | When a peer clarification falls inside an active mandate, THE SYSTEM MAY… | consent 19 | Carried as open question | `consent` Req 19 is Blocked on Q7. |
-| R13.3 | When a request requires new sensitive information or authority, wait for | consent 15, 19 | Carried; follow-up part open | `consent` Q7. |
-| R13.4 | Prevent self-renewal of expired authority and delegation that enlarges pe | consent 8; durable 2, 5, 6, 25 | Carried |  |
-| R14.1 | When a lawyer reviews a response, bind the review to exact content, sourc | consent 25; personal 13; runtime 22, 23, 24, 26, 28, 31 | Carried |  |
+| R13.3 | When a request requires new sensitive information or authority, wait for | consent 15, 19; screening 11, 15 | Carried; follow-up part open | `consent` Q7. New sensitive information at the consultation step. |
+| R13.4 | Prevent self-renewal of expired authority and delegation that enlarges pe | consent 8; durable 2, 5, 6, 25; screening 19 | Carried | No self-renewal in the consultation exception branches. |
+| R14.1 | When a lawyer reviews a response, bind the review to exact content, sourc | consent 25; personal 13; runtime 22, 23, 24, 26, 28, 31; screening 17, 21 | Carried | Consultation decision and review of an assessment bound to exact versions. |
 | R14.2 | When a lawyer takes over, pause competing substantive agent replies. | consent 23; runtime 3, 27, 28, 30, 31 | Carried |  |
-| R14.3 | When reviewed text is edited, invalidate its prior review. | runtime 24, 25 | Carried |  |
+| R14.3 | When reviewed text is edited, invalidate its prior review. | runtime 24, 25; screening 19 | Carried | An edit invalidates the package approval and review. |
 | R14.4 | When control returns to the agent, preserve the attributed human exchange | consent 23; runtime 29 | Carried |  |
 | R15.1 | Implement one real application; the submission recording SHALL use its de | operations 1, 7, 22, 23, 26 | Carried + roadmap | Deployment integrity: `operations` 26, 23. Recording: roadmap 18. |
 | R15.2 | Published professional agents shown in the recording SHALL belong to… | roadmap 18 | Roadmap |  |
@@ -585,7 +588,7 @@ Result for tasks. MISSING: 8.6 (P0 manual export) and, in part, 8.9 (the recipie
 | R16.5 | When a mandatory review condition applies, wait for an active assigned pr | identity 11, 15; runtime 20, 23, 24, 25 | Carried |  |
 | R16.6 | Reserve task and aggregate message/cost capacity atomically and prevent a | budgets 2, 3, 5, 10, 13, 15, 24; durable 27; runtime 17 | Carried | Reservation is `budgets`; `durable` only states the task limits. |
 | R16.7 | When policy is restricted or revoked, block affected pending actions; pub | builder 7, 18; identity 13; runtime 3, 15, 19, 25 | Carried |  |
-| R16.8 | Keep client consent, policy publication and exact-response review as dist | builder 16; runtime 14, 18, 24, 28 | Carried |  |
+| R16.8 | Keep client consent, policy publication and exact-response review as dist | builder 16; runtime 14, 18, 24, 28; screening 11 | Carried | Substantive consent is separate from screening consent. |
 | R17.1 | Begin with an open question about desired work, reuse confirmed profile d | builder 11, 20 | Carried |  |
 | R17.2 | Maintain a live plain-language draft with requirement provenance, unresol | builder 11, 12, 13, 20 | Carried |  |
 | R17.3 | When an owner refines the agent through chat, show a behavioural diff and | builder 9, 18 | Carried |  |
@@ -594,10 +597,10 @@ Result for tasks. MISSING: 8.6 (P0 manual export) and, in part, 8.9 (the recipie
 | R17.6 | Support individual and firm ownership, separating draft editing, policy p | builder 16; identity 7, 11, 12, 13, 14, 15, 19; presence 2 | Carried |  |
 | R17.7 | Use supported configuration components and tools only; builder text SHALL | builder 12 | Carried |  |
 | R17.8 | Changes to a live agent SHALL create a new draft, preserve history and use… | builder 1, 2, 3, 11, 17, 18; identity 13 | Carried |  |
-| R18.1 | Implement document 09's enquiry-to-consultation workflow for both direct | roadmap 21 (screening-and-consultation) | Handoff only | `runtime` Req 12 refers to it; not carried by a spec. |
-| R18.2 | The demonstration SHALL include autonomous eligible explanations, a… | roadmap 18, 21 | Roadmap + handoff | Recording content in roadmap 18; the consultation steps go to screening-and-consultation. |
-| R18.3 | Preserve independent principals, credentials, inboxes and memory for the | runtime 33 | Carried |  |
-| R18.4 | Correction, review rejection, absent reviewers, expiry, uncertain delivery,… | runtime 25, 34 | Carried |  |
+| R18.1 | Implement document 09's enquiry-to-consultation workflow for both direct | screening 14, 17, 23; runtime 12 (the automated half) | Carried | Both entry paths. Direct entry waits on `consent` Q6. Not built. |
+| R18.2 | The demonstration SHALL include autonomous eligible explanations, a… | screening 14, 15, 17, 18, 24; roadmap 18 | Carried + roadmap | Consultation steps: `screening` 24 and task 11. Recording content and when it runs: roadmap 18. |
+| R18.3 | Preserve independent principals, credentials, inboxes and memory for the | runtime 33; screening 23 | Carried | Separate firms on both entry paths. |
+| R18.4 | Correction, review rejection, absent reviewers, expiry, uncertain delivery,… | runtime 25, 34; screening 19 | Carried | Consultation exception branches; the runtime branches stay in runtime 25, 34. |
 | R18.5 | Pass document 09's A01–A16 scenarios in addition to the existing legal | roadmap 6, 7, 8 | Roadmap |  |
 | R18.6 | Report correctly completed autonomous workflows, failures/abandonment, pl | roadmap 17 | Roadmap |  |
 | R19.1 | Implement document 10's authenticated server-side REST adapter for covera | operations 8, 9, 25; research 1, 2, 26 | Carried + roadmap gate | Contract verification before live use: roadmap 5. |
@@ -614,7 +617,7 @@ Result for tasks. MISSING: 8.6 (P0 manual export) and, in part, 8.9 (the recipie
 | R20.4 | Distinguish extracted contract assertions from confirmed events and indep | documents 16 | Carried |  |
 | R20.5 | Uploaded content SHALL NOT grant tools/permissions, trigger external… | documents 8, 22, 26, 27 | Carried |  |
 | R20.6 | When a document or extraction is replaced, corrected or deleted, invalida | documents 5, 23, 24, 32 | Carried |  |
-| R20.7 | Sharing files/excerpts with a professional or another agent SHALL require… | documents 15, 28 | Carried |  |
+| R20.7 | Sharing files/excerpts with a professional or another agent SHALL require… | documents 15, 28; screening 20, 22 | Carried | Export rights and sharing a file or an excerpt with a recipient. |
 | R21.1 | Follow document 10's workflow from scope/fact confirmation and private-do | research 7, 8, 9, 10, 16, 17, 24 | Carried |  |
 | R21.2 | Research SHALL use explicit issue/source requirements, dates/jurisdiction,… | research 7, 8, 9, 10 | Carried |  |
 | R21.3 | Use the strict `legal-assessment-2` contract and link document observatio | research 12, 13 | Carried |  |
@@ -626,18 +629,18 @@ Result for tasks. MISSING: 8.6 (P0 manual export) and, in part, 8.9 (the recipie
 | R22.1 | Every application step SHALL use a single transaction for the guarded task… | durable 8, 9, 10, 12, 15, 16, 17, 18, 25, 27 | Carried |  |
 | R22.2 | Use stable step/action IDs and reject a reused identity with changed inpu | durable 10, 11, 12 | Carried |  |
 | R22.3 | Graph checkpoints SHALL be reconstructible projections of the committed… | durable 14, 20, 31 | Carried |  |
-| R22.4 | Dispatch SHALL use its own conditional fenced claim and current… | durable 13, 18, 21, 29 | Carried |  |
-| R22.5 | Revocation SHALL block not-started actions and accurately report/reconcile… | durable 8, 13, 24, 32 | Carried + roadmap gate | B01–B04 run in roadmap 10. |
+| R22.4 | Dispatch SHALL use its own conditional fenced claim and current… | durable 13, 18, 21, 29; screening 16 | Carried | Consultation delivery uses the fenced dispatch. |
+| R22.5 | Revocation SHALL block not-started actions and accurately report/reconcile… | durable 8, 13, 24, 32; screening 16, 19 | Carried + roadmap gate | B01–B04 run in roadmap 10. Consultation delivery is reconciled, never blindly resent. |
 | R23.1 | Implement document 11 section 2's AdvisoryCategoryVersion and services_co | research 19; runtime 8 | Carried |  |
 | R23.2 | Platform category scope SHALL constrain personal and professional agents.… | research 21; runtime 8 | Carried |  |
 | R23.3 | Required facts/views/issues/sources and exclusions SHALL use… | research 20; runtime 5, 8 | Carried |  |
 | R23.4 | Validate both request and exact output boundaries independently of planne | research 20; runtime 5, 8 | Carried |  |
 | R23.5 | Persist AdviceAdmissionDecision and exact output/category/validator hashe | research 20; runtime 8 | Carried |  |
-| R24.1 | Implement document 11 section 3's recipient-specific screening states, pa | roadmap 21 (screening-and-consultation); runtime 14 (gate use only) | Backlog + code exists | `app/services/screening.py` and tests exist with no spec. |
-| R24.2 | Minimal screening disclosure SHALL require named-recipient consent and… | roadmap 21; runtime 14 | Backlog + code exists |  |
-| R24.3 | Early substantive text/uploads through direct professional or peer entry… | roadmap 21; runtime 14 | Backlog + code exists | Owner-scoped early upload hold: `documents` 28 notes sharing is not built. |
-| R24.4 | Party/recipient/scope/reviewer-authority changes, expiry and revocation SHALL… | roadmap 21; runtime 14 | Backlog + code exists |  |
-| R24.5 | Automatic screening matches SHALL only flag concerns; authorised humans… | roadmap 10, 21; runtime 14 | Backlog + code exists | B09–B12 are gated in roadmap 10. |
+| R24.1 | Implement document 11 section 3's recipient-specific screening states, pa | screening 1, 4, 5, 12; runtime 14 (gate use) | Carried; built in part | `app/services/screening.py` and 38 tests exist; the spec describes them. |
+| R24.2 | Minimal screening disclosure SHALL require named-recipient consent and… | screening 2, 3, 6, 11, 12, 22; runtime 14 | Carried; built in part |  |
+| R24.3 | Early substantive text/uploads through direct professional or peer entry… | screening 2, 10, 13, 22, 23; runtime 14 | Carried; built in part | Owner-scoped early upload hold: `screening` 10; sharing is `screening` 22 (not built). |
+| R24.4 | Party/recipient/scope/reviewer-authority changes, expiry and revocation SHALL… | screening 7, 8, 9, 13; runtime 14 | Carried; built in part |  |
+| R24.5 | Automatic screening matches SHALL only flag concerns; authorised humans… | screening 1, 5, 7, 24; roadmap 10; runtime 14 | Carried; built in part | B09 to B12 are gated in roadmap 10 and run through `screening` task 1.5. |
 | R25.1 | Detect supported tracked insertions/deletions/moves/comments and annotati | documents 11, 17, 18 | Carried |  |
 | R25.2 | Persist DocumentReadingVersion with selected view, source/extraction/revi | documents 17, 18, 32 | Carried |  |
 | R25.3 | Document facts/citations/assessments/reviews SHALL bind the reading hash;… | documents 15, 19, 24 | Carried |  |
@@ -687,12 +690,12 @@ Result for tasks. MISSING: 8.6 (P0 manual export) and, in part, 8.9 (the recipie
 | R32.5 | Exact-response review (R14) SHALL be the only human approval needed to… | roadmap 20 (old task 12.6, M8) | Backlog |  |
 | R32.6 | Attribution SHALL state that content was prepared by the named professional's… | roadmap 20 (old task 12.6, M8) | Backlog |  |
 | R32.7 | When an input, source or authority dependency changes, invalidate the dep | roadmap 20 (old task 12.6, M8) | Backlog |  |
-| R33.1 | Before dispatching a work order, reserve its budget atomically from the i | roadmap 20 (old task 12.5, M8) | Backlog | Conflict: `durable` says R33 belongs to `budgets`; `budgets` says R33 is roadmap backlog. Roadmap holds it (Req 20). |
-| R33.2 | Attribute every model and tool call to the instructing owner, matter, par | roadmap 20 (old task 12.5, M8) | Backlog | Conflict: `durable` says R33 belongs to `budgets`; `budgets` says R33 is roadmap backlog. Roadmap holds it (Req 20). |
-| R33.3 | Work-order messages SHALL count against the work order's own message limit… | roadmap 20 (old task 12.5, M8) | Backlog | Conflict: `durable` says R33 belongs to `budgets`; `budgets` says R33 is roadmap backlog. Roadmap holds it (Req 20). |
-| R33.4 | When a budget or deadline is exhausted, end the work as partial or expire | roadmap 20 (old task 12.5, M8) | Backlog | Conflict: `durable` says R33 belongs to `budgets`; `budgets` says R33 is roadmap backlog. Roadmap holds it (Req 20). |
-| R33.5 | Release unused reservation when a work order closes and SHALL prevent con | roadmap 20 (old task 12.5, M8) | Backlog | Conflict: `durable` says R33 belongs to `budgets`; `budgets` says R33 is roadmap backlog. Roadmap holds it (Req 20). |
-| R33.6 | Enforce per-owner and per-capability concurrency limits and circuit break | roadmap 20 (old task 12.5, M8) | Backlog | Conflict: `durable` says R33 belongs to `budgets`; `budgets` says R33 is roadmap backlog. Roadmap holds it (Req 20). |
+| R33.1 | Before dispatching a work order, reserve its budget atomically from the i | roadmap 20 (old task 12.5, M8) | Backlog | Owner: the roadmap backlog (Req 20.3). `durable` and `budgets` now agree (C13, resolved). |
+| R33.2 | Attribute every model and tool call to the instructing owner, matter, par | roadmap 20 (old task 12.5, M8) | Backlog | Owner: the roadmap backlog (Req 20.3). `durable` and `budgets` now agree (C13, resolved). |
+| R33.3 | Work-order messages SHALL count against the work order's own message limit… | roadmap 20 (old task 12.5, M8) | Backlog | Owner: the roadmap backlog (Req 20.3). `durable` and `budgets` now agree (C13, resolved). |
+| R33.4 | When a budget or deadline is exhausted, end the work as partial or expire | roadmap 20 (old task 12.5, M8) | Backlog | Owner: the roadmap backlog (Req 20.3). `durable` and `budgets` now agree (C13, resolved). |
+| R33.5 | Release unused reservation when a work order closes and SHALL prevent con | roadmap 20 (old task 12.5, M8) | Backlog | Owner: the roadmap backlog (Req 20.3). `durable` and `budgets` now agree (C13, resolved). |
+| R33.6 | Enforce per-owner and per-capability concurrency limits and circuit break | roadmap 20 (old task 12.5, M8) | Backlog | Owner: the roadmap backlog (Req 20.3). `durable` and `budgets` now agree (C13, resolved). |
 | R34.1 | A firm member with matter access and the direct-legal-work permission SHALL… | roadmap 20 (old task 12.7, M8) | Backlog |  |
 | R34.2 | Show each work order's requester and rule, task type, matter, inputs and | roadmap 20 (old task 12.7, M8) | Backlog |  |
 | R34.3 | Authorised humans SHALL be able to answer clarifications, steer, pause,… | roadmap 20 (old task 12.7, M8) | Backlog |  |
@@ -716,7 +719,7 @@ Result for tasks. MISSING: 8.6 (P0 manual export) and, in part, 8.9 (the recipie
 | R37.1 | When tracked-change export is requested, produce a DOCX with tracked inse | roadmap 20 (old task 12.11, M8) | Backlog |  |
 | R37.2 | A bulk review SHALL use a versioned review set in which every document is… | roadmap 20 (old task 12.12, M9) | Backlog |  |
 | R37.3 | A bulk review SHALL record per-document coverage as read, partial, failed or… | roadmap 20 (old task 12.12, M9) | Backlog |  |
-| R37.4 | Before a bulk review starts, present a cost and time estimate. Budget SHA | roadmap 20 (old task 12.12, M9) | Backlog |  |
+| R37.4 | Before a bulk review starts, present a cost and time estimate. Budget SHA | roadmap 20 (old task 12.12, M9) | Backlog | Staged budget for bulk review; the roadmap holds it with R33 (Req 20.3). |
 | R37.5 | Open-web research SHALL run only through one governed web-research tool on an… | roadmap 20 (old task 12.13, 12.14, M9) | Backlog |  |
 | R37.6 | Fetched content SHALL be untrusted data that cannot change instructions,… | roadmap 20 (old task 12.13, 12.14, M9) | Backlog |  |
 | R37.7 | A web finding SHALL NOT be cited as legal authority, receive a corpus… | roadmap 20 (old task 12.13, 12.14, M9) | Backlog |  |
@@ -735,10 +738,10 @@ Result for tasks. MISSING: 8.6 (P0 manual export) and, in part, 8.9 (the recipie
 
 | Old task | Gist | New home | Status | Note |
 |---|---|---|---|---|
-| 1.1 | Select and approve one topic/jurisdiction after source and rights… | roadmap task 3.2; research tasks 6.4, 12.1, 12.3 (blocked: research Q8) | Roadmap + spec task | Owner decision on topic, jurisdiction and reviewers. Nothing activates without it. |
+| 1.1 | Select and approve one topic/jurisdiction after source and rights… | roadmap task 3.2, 3.3; research task 6.4 (blocked: research Q8) | Roadmap + spec task | Owner decision on topic, jurisdiction and reviewers. Nothing activates without it. |
 | 1.2 | Read KIRO_START_HERE.md, run the package preflight with the expected… | none | Built, no task needed | Evidence: old tasks.md `[x]`; `scripts/check_spec_package.py --expected-version 0.8.0` PASS when run for this draft. |
 | 1.3 | Verify the authenticated deployed Open Alvary API, entitlements and… | research task 10.1 (blocked: credential); operations task 12.2; roadmap task 4.2 | Spec task + roadmap gate |  |
-| 1.4 | Adopt the recorded stack: React/Vite, FastAPI, Clerk and dedicated… | durable task 5.2 (steering drift) | Built, no task needed | Evidence: old tasks.md `[x]`; stack deployed per `infra/cloud-run/documents-setup.md` 2026-11-10/11. |
+| 1.4 | Adopt the recorded stack: React/Vite, FastAPI, Clerk and dedicated… | durable task 5.1 (LangGraph record); operations task 10.1 (steering drift) | Built, no task needed | Evidence: old tasks.md `[x]`; stack deployed per `infra/cloud-run/documents-setup.md` 2026-11-10/11. |
 | 1.5 | Set up the real application deployment, CI, private worker… | operations tasks 1, 9, 11; roadmap task 1.2 (records M0 evidence) | Partly built; rest in spec tasks | Services, queue, scheduler, bucket and Hosting are deployed 2026-11-10/11; fail-closed environment, infrastructure files, CI checks, custom domain and logging are open. |
 | 1.6 | Initialise a public GitHub repository; confirm MIT licence is visible… | roadmap task 7.2; operations task 11.2 (tracked-file check) | Roadmap task + spec task | `gh repo view ruhu-inc/recourse` did not resolve; MIT LICENSE present; `.kiro` not ignored. |
 | 1.7 | Record Kiro usage evidence continuously: spec changes, hooks fired,… | operations task 14 (hooks, log upkeep); roadmap task 7.2 (write-up) | Spec task + roadmap task | `KIRO_USAGE.md` has entries to 2026-11-08; `.kiro/hooks/` holds only a README. |
@@ -764,7 +767,7 @@ Result for tasks. MISSING: 8.6 (P0 manual export) and, in part, 8.9 (the recipie
 | 5.2 | Implement jurisdiction-filtered retrieval and structured generation… | research tasks 4, 8 | Built in part; gaps are spec tasks | Evidence: research Req 7–10; gaps are research task 4. |
 | 5.3 | Implement citation resolution, source viewer, stale-source status and… | research tasks 1.4, 1.5, 3 | Spec task | Viewer not built (research Q14). |
 | 5.4 | Add correction and jurisdiction-change invalidation tests | research task 2; matters task 2.2 | Spec task | Same change in both specs (see conflicts). |
-| 5.5 | Review development questions with a qualified legal reviewer using… | research task 12.3 (blocked: research Q8); roadmap task 3.3 | Spec task + roadmap task |  |
+| 5.5 | Review development questions with a qualified legal reviewer using… | roadmap task 3.3 (research Q8; the old research task 12.3 moved here) | Spec task + roadmap task |  |
 | 5.6 | Build bounded private PDF/DOCX/page-image uploads,… | documents tasks 5, 6 | Built in part; gaps are spec tasks | Evidence: documents Req 1–10 Built; OCR open. |
 | 5.7 | Persist document/extraction versions, clause/page/paragraph/table… | documents tasks 1, 3, 7 | Built in part; gaps are spec tasks | Evidence: documents Req 11–16, 23–24. |
 | 5.8 | Implement issue plans, minimised legal queries,… | research tasks 4, 5 | Built in part; gaps are spec tasks | Evidence: research Req 7–10; contrary authority is Q4. |
@@ -775,13 +778,13 @@ Result for tasks. MISSING: 8.6 (P0 manual export) and, in part, 8.9 (the recipie
 | 5.13 | Implement AdvisoryCategoryVersion and AdviceAdmissionDecision,… | research task 6 | Built in part; gaps are spec tasks | Evidence: research Req 19–21; typed evidence is Q7. |
 | 5.14 | Implement revision detection, selected DocumentReadingVersion and… | documents tasks 1.1, 9.4, 9.5 | Built in part; gaps are spec tasks | Evidence: documents Req 17–22; app side open. |
 | 5.15 | Implement lawyer-added source candidates, verification/rights/expiry,… | research task 9 (blocked: research Q9) | Spec task |  |
-| 5.16 | Integrate category admission, screening references, reading/source… | research tasks 6, 7, 9; runtime task 7; roadmap 21 (screening-and-consultation) | Spec task + backlog | The screening part has no spec. |
+| 5.16 | Integrate category admission, screening references, reading/source… | research tasks 6, 7, 9; runtime task 7; screening 11, 12 (the screening reference) | Spec task |  |
 | 5.17 | Execute the authenticated live adapter/currentness/change-feed… | research tasks 10.1–10.3 (blocked: credential); operations task 12.2; roadmap task 4.2 | Spec task + roadmap gate |  |
 | 6.1 | Implement profile draft, verification, publication, expiry and… | presence tasks 1–3 | Built in part; gaps are spec tasks | Evidence: presence Req 1–11; update route is presence task 3.2. |
 | 6.2 | Implement versioned agent configuration and action-free preview | builder tasks 1–3 | Built in part; gaps are spec tasks | Evidence: builder Req 1–9, 15. |
 | 6.3 | Implement identity disclosure, approved FAQs, structured intake and… | builder task 8; runtime task 14 | Spec task | Disclosure and FAQs. |
 | 6.4 | Test malicious user instructions and injected document content | runtime task 6; documents task 10.1 | Spec task | Hostile text and injected documents (RDA11). |
-| 6.5 | Implement agent pause, suspension and immediate effect on queued work | presence task 4; runtime task 4; builder task 6.1; identity task 3.2 | Spec task | Ownership is split (see conflicts). |
+| 6.5 | Implement agent pause, suspension and immediate effect on queued work | presence tasks 4.1 to 4.8 (owner); runtime tasks 3, 4 (effect on work); builder task 6.1 (narrowing only); identity task 3.2 (reading side) | Spec task | Resolved (C1): `presence` owns the state; `presence` Q4 is the one queued-work rule. |
 | 6.6 | Implement immutable delegation policies and workflow versions with… | none | Built in part; gaps are spec tasks | Evidence: builder Req 2, 5, 7; `delegation_contract.py`. |
 | 6.7 | Implement the policy gate and authority receipts for protected reads,… | runtime tasks 13, 14; budgets task 6 | Built in part; gaps are spec tasks | Evidence: runtime Req 15–21; budgets Req 10–15. |
 | 6.8 | Build the conversational creator: desired-work question, focused… | builder task 8 | Built in part; gaps are spec tasks | Evidence: builder Req 11–13, 20. |
@@ -797,17 +800,17 @@ Result for tasks. MISSING: 8.6 (P0 manual export) and, in part, 8.9 (the recipie
 | 7.5 | Implement exact-response lawyer review and human takeover | runtime tasks 2, 3, 9, 10, 11 | Built in part; gaps are spec tasks | Evidence: runtime Req 22–31; gaps are tasks 2–11. |
 | 7.6 | Reject forged senders, unauthorised third-party delegation, loops and… | consent task 9; durable task 7 | Built in part; gaps are spec tasks | Evidence: consent Req 13–15; durable Req 4–7. |
 | 7.7 | Expose My agent, Active work, Memory, Network activity and Approvals… | personal task 8 (blocked: personal Q5); presence task 5.1; consent task 4.5 | Spec task | My agent, Active work, Memory, Network, Approvals. |
-| 8.1 | Implement immutable share package, manifest and recipient-specific… | consent (preview is the manifest) | Built in part; gaps are spec tasks | Evidence: consent Req 6–8; consent "Differences" 1. |
+| 8.1 | Implement immutable share package, manifest and recipient-specific… | consent (preview is the manifest); screening 3, 14, 15 (tasks 3.2, 5.3) | Built in part; gaps are spec tasks | Evidence: consent Req 6–8; consent "Differences" 1. |
 | 8.2 | Implement consent expiry, payload mutation checks and withdrawal for… | consent tasks 3, 4 | Spec task | Expiry and withdrawal (revoke). |
-| 8.3 | Implement idempotent consultation request, outbox dispatch and… | durable task 3 (blocked: durable Q4); consent task 5 | Spec task | Outbox dispatcher is not built. |
-| 8.4 | Implement professional inbox and response state | runtime (review inbox, built); roadmap 21 (screening-and-consultation) | Built in part + backlog | The professional consultation inbox has no spec. |
-| 8.5 | Test duplicate confirmations, timeouts, callbacks and changed… | consent task 9 | Spec task |  |
-| 8.6 | Complete P0 manual export with recipient/source rights, exact… | none | MISSING | No spec carries P0 manual export. Propose screening-and-consultation or a named task. |
-| 8.7 | Complete document 09's workflow with autonomous explanation,… | runtime (built parts); roadmap 21 (screening-and-consultation) | Backlog |  |
-| 8.8 | Verify no-response, rejection, correction, reviewer revocation,… | runtime tasks 2, 3, 10, 11; roadmap 21 | Spec task + backlog | Consultation branches go to the future spec. |
-| 8.9 | Complete document 10's contract-to-opinion workflow, including… | documents task 10.7 (RDA24); research (RDA21 "no reviewer path") | MISSING in part | No task builds the recipient-approved professional review of an assessment or the corrected-document restart journey; only the RDA24 gate exists. |
-| 8.10 | Implement recipient-specific human conflict screening, minimal… | roadmap 21 (screening-and-consultation) | Built, no spec | `screening.py`, `api/screening.py`, `test_conflict_screening.py` exist. |
-| 8.11 | Demonstrate one services-contract journey with selected revisions, an… | roadmap task 5.2 (A16), 5.3 (RDA24) | Roadmap gate | Needs screening-and-consultation. |
+| 8.3 | Implement idempotent consultation request, outbox dispatch and… | durable task 3 (blocked: durable Q4); consent task 5; screening 16, 18 (task 5.4, 5.6) | Spec task | Outbox dispatcher is not built. |
+| 8.4 | Implement professional inbox and response state | runtime (review inbox, built); screening 6, 17 (tasks 3.3, 5.5, 6.2) | Built in part; rest in spec tasks | The professional consultation inbox is `screening` task 5.5. |
+| 8.5 | Test duplicate confirmations, timeouts, callbacks and changed… | consent task 9; screening 16, 19 (task 5.7, 5.9) | Spec task |  |
+| 8.6 | Complete P0 manual export with recipient/source rights, exact… | screening 20 (tasks 7.1 to 7.3; blocked: screening Q11) | Spec task | Was MISSING. P0 manual export now has a home. |
+| 8.7 | Complete document 09's workflow with autonomous explanation,… | runtime (built parts); screening 14, 15, 16, 17, 18, 23 (tasks 5, 6, 10) | Built in part; rest in spec tasks |  |
+| 8.8 | Verify no-response, rejection, correction, reviewer revocation,… | runtime tasks 2, 3, 10, 11; screening 19 (task 5.7) | Spec task | The consultation branches are `screening` task 5.7. |
+| 8.9 | Complete document 10's contract-to-opinion workflow, including… | screening 21 (tasks 8.1, 8.2); documents task 10.7 (RDA24 test); research 14.9, 15.7 wait on the reviewer path | Spec task | Was MISSING in part. `screening` 21.3 binds the professional's review to the exact versions. Flag for the owner: `research` says a `lawyer_review` outcome has no reviewer path (RDA21), and only `screening` 21 states one. |
+| 8.10 | Implement recipient-specific human conflict screening, minimal… | screening 1 to 13, 22 (tasks 1 to 4, 9) | Built in part; rest in spec tasks | `screening.py`, `api/screening.py`, `test_conflict_screening.py` exist; the spec describes them. |
+| 8.11 | Demonstrate one services-contract journey with selected revisions, an… | screening 24 (task 11); roadmap task 5.2 (A16), 5.3 (RDA24) | Spec task + roadmap gate |  |
 | 9.1 | Implement professional connection request, acceptance, decline and… | presence Req 22–24 | Built in part; gaps are spec tasks | Evidence: presence Req 22–24. |
 | 9.2 | Verify connections expose no private client data | presence Req 25; task 9.1 | Built in part; gaps are spec tasks | Evidence: presence Req 25–26. |
 | 9.3 | Implement profile reports, support-purpose access and data requests | presence tasks 4, 6, 7; operations task 15 (operator record) | Spec task | Reports, suspension, support access, data requests. `operations` Req 32.5 leaves them to `presence`. |
@@ -822,7 +825,7 @@ Result for tasks. MISSING: 8.6 (P0 manual export) and, in part, 8.9 (the recipie
 | 10.8 | Run A01–A16 in addition to the 60 legal and 24 memory/runtime… | roadmap task 5.2 | Roadmap task |  |
 | 10.9 | Validate the implemented individual/firm conversational builder,… | roadmap task 5.6; builder task 11.3 | Roadmap task |  |
 | 10.10 | Run RDA01–RDA24 in addition to existing suites; evaluate material… | roadmap task 5.3 | Roadmap task |  |
-| 10.11 | Record live readiness evidence: deployed corpus… | roadmap tasks 4.2, 4.3; operations tasks 12.1–12.3; research task 10 | Roadmap task + spec task |  |
+| 10.11 | Record live readiness evidence: deployed corpus… | roadmap tasks 4.2, 4.3; operations tasks 12.1–12.3; research task 10; durable tasks 8.1, 8.2 | Roadmap task + spec task |  |
 | 10.12 | Prepare datasets early after 1.1: separately version development… | roadmap tasks 3.1–3.6 | Roadmap task |  |
 | 10.13 | Run B01–B28 alongside existing suites; include stale-lease rollback,… | roadmap task 5.4 | Roadmap task |  |
 | 10.14 | Run and complete the authorised assisted pilot with exact review of… | roadmap task 6.2 | Roadmap task |  |

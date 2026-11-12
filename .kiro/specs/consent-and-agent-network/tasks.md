@@ -71,7 +71,7 @@ This list holds only work that remains. Everything the code already does (see "C
     - _Requirements: 10.8_
     - _Old task: 8.2_
   - [ ] 4.4 Decide what revoke does to pending work (blocked: open question 2)
-    - Per the answer: keep failing at next wake, or cancel the coordination task and its queued jobs with `task_service.cancel` in the revoke transaction.
+    - Apply the rule chosen in `professional-presence` Open question 4 (it covers a revoked mandate and a stopped agent alike): keep failing at next wake, or cancel the coordination task and its queued jobs with `task_service.cancel` in the revoke transaction.
     - _Requirements: 10.5_
     - _Old task: 8.2_
   - [ ] 4.5 Add the mandate view and revoke control to the app (blocked: open question 2)
@@ -85,11 +85,11 @@ This list holds only work that remains. Everything the code already does (see "C
 
 - [ ] 5. Make failures and delays visible to the client
   - [ ] 5.1 Write a timeline event when a job fails
-    - In `worker_failure.apply`, add a `failed` event through `inquiry_service.add_turn(..., commit=False)` for an inbound-request job whose thread has a matter, in the failure commit. Include the recipient id and the reason text.
+    - In `worker_failure.apply`, add a `failed` event through `inquiry_service.add_turn(..., commit=False)` for an inbound-request job whose thread has a matter, in the failure commit. Include the recipient id and the reason code and text. The plain wording shown to the client is the one mapping owned by `personal-agent` task 2.1.
     - _Requirements: 24.6_
     - _Old task: 8.3_
   - [ ] 5.2 Render the failure and the job result in the app
-    - Add a `failed` case to `turnContent`. In `confirmAndSend`, use the settled job states: for a failed job, say it could not be processed and give the reason.
+    - Add a `failed` case to `turnContent`. In `confirmAndSend`, use the settled job states: for a failed job, say it could not be processed and give the reason in the words of `personal-agent` task 2.1.
     - _Requirements: 25.9_
     - _Old task: 8.3_
   - [ ] 5.3 Show delayed processing
@@ -185,6 +185,7 @@ Tasks in a wave can start once every task in earlier waves they depend on is com
         "5.3",
         "5.4",
         "5.5",
+        "6",
         "7.1",
         "8.1",
         "8.2",

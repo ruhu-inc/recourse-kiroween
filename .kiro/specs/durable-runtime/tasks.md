@@ -66,15 +66,11 @@ This list holds only work that remains. Everything the code already does (see "C
     - Add a test that imports the API app and asserts that `get_provider`, `TaskModelProvider` and `LiteLLMProvider` are not reachable from any API router or from the dependencies the routers inject.
     - _Requirements: 26.13_
     - _Old task: 1.4_
-- [ ] 5. Record decisions and steering drift
+- [ ] 5. Record the LangGraph decision
   - [ ] 5.1 Write the LangGraph decision record (blocked: open question 2)
     - Add a decision to `docs/06-research-and-decisions.md` that follows the answer: the ledger replaces `AsyncPostgresSaver`, agents are hand-written and `interrupt()` is replaced by the review rows; or a migration plan. Update `stack.md` and `opensrc-references.md` to match. Needs the owner to approve the steering change.
     - _Requirements: 31.2, 31.4, 31.5, 31.6_
     - _Old task: 3.1, 3.3_
-  - [ ] 5.2 Fix the region drift in steering (blocked: open question 3)
-    - Update `stack.md` and `trust-and-implementation.md` (AWS `eu-north-1`, EU inference profiles, Vertex `global` allowed), or add a drift note to docs/06 that says D37 and D39 govern. Needs the owner to approve the steering change.
-    - _Requirements: 26.7, 26.8, 26.9_
-    - _Old task: 1.4_
 - [ ] 6. Close the small runtime questions
   - [ ] 6.1 Reserve or remove `waiting_for_agent` and `scheduled` (blocked: open question 5)
     - If kept for legal agents: add a comment on `TASK_STATES` and a test that no non-legal-agent code path writes them. If removed: drop them from `TASK_STATES`, check no row holds them, and migrate if needed.
@@ -123,21 +119,21 @@ This list holds only work that remains. Everything the code already does (see "C
     - _Old task: 3.3_
 - [ ] 8. Gather the runtime evidence for milestones
   - [ ] 8.1 Prove restart and browser closure on a deployed worker (needs a deployed worker)
-    - Run the task 3.7 scenarios against the Cloud Run worker: stop the worker mid-step, close the client, deliver a wake twice, and confirm one output and no duplicate. Record the 240, 300, 300 and 360 second limits against real step times. Evidence goes in `backend/evidence/`.
+    - Run the task 3.7 scenarios against the Cloud Run worker: stop the worker mid-step, close the client, deliver a wake twice, and confirm one output and no duplicate. Record the 240, 300, 300 and 360 second limits against real step times. Write the result as a dated evidence file in the format of `operations` Requirement 24 (its task 12.1) in `backend/evidence/`; `roadmap` task 4.2 reads it for the M4 gate (conflict C18).
     - _Requirements: 19.4, 24.1, 24.2, 24.4_
     - _Old task: 3.7, 10.11_
   - [ ] 8.2 Check the redacted-signature path on the deployed worker (needs a deployed worker)
-    - With `worker_trust_cloud_run_iam` on, confirm a real Cloud Tasks wake and a Cloud Scheduler call reach the worker with the forwarded token and pass `verify`, and that a caller without `roles/run.invoker` is stopped at the front end. Record the result as evidence.
+    - With `worker_trust_cloud_run_iam` on, confirm a real Cloud Tasks wake and a Cloud Scheduler call reach the worker with the forwarded token and pass `verify`, and that a caller without `roles/run.invoker` is stopped at the front end. Record the result in the same evidence format (`operations` task 12.1).
     - _Requirements: 22.4, 22.6, 22.7_
     - _Old task: 1.4, 10.11_
-  - [ ] 8.3 Run B01 to B04 as one end-to-end check
-    - After tasks 3.3 and 7.1, add one acceptance module that runs the four runtime scenarios by name and is the roadmap's gate for this spec. The other scenarios are listed in `design.md`, "B01 to B28 mapping", and belong to their specs.
+  - [ ] 8.3 Build the B01 to B04 end-to-end check
+    - After tasks 3.3 and 7.1, add one acceptance module that runs the four runtime scenarios by name. `roadmap` task 5.4 runs it as the gate for this spec (conflict C16). The other scenarios are listed in `design.md`, "B01 to B28 mapping", and belong to their specs.
     - _Requirements: 32.1, 32.2, 32.3, 32.4, 32.6, 32.7_
     - _Old task: 10.13_
 ## Notes
 - Tasks marked "(blocked: open question N)" wait on an answer in `requirements.md`, section "Open questions".
 - Old task IDs (the `_Old task:` lines) refer to the retired `public-platform` spec.
-- Tasks 5.1 and 5.2 change steering files. The owner must approve them; this list does not edit steering.
+- Task 5.1 records a decision in docs/06; any steering edit it asks for is the roadmap's steering handoff S5 and needs the owner's approval. The region drift in steering is owned by `operations` task 10.1 and Open question 14 (roadmap conflict C15), not repeated here.
 - Task 3 is needed before the first external effect (email, referral, calendar). It is not needed for the in-database replies that exist today.
 - Old task 3.3 to 3.8 are mostly built. They stay unchecked in the old spec and do not appear here, apart from the gaps above.
 ## Task Dependency Graph
@@ -158,7 +154,6 @@ Tasks in a wave can start once every task in earlier waves they depend on is com
         "4.4",
         "4.5",
         "5.1",
-        "5.2",
         "6.1",
         "6.2",
         "6.3",

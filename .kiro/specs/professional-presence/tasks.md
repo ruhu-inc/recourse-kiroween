@@ -81,7 +81,7 @@ The largest gaps are the control features: pause, suspension, revocation, report
     - Add the routes. Check the permission chosen in the answer, lock the profile, record who and when, refuse resume while suspended (409).
     - _Requirements: 27.1, 27.2, 27.3, 27.6, 27.7_
     - _Old task: 6.5_
-  - [ ] 4.3 Operator suspend and lift (blocked: open questions 2, 11)
+  - [ ] 4.3 Operator suspend and lift (blocked: open question 2)
     - Add `POST /v1/operator/profiles/{id}/suspend` and `/lift`, 404 for non-operators. Require a reason; record operator, reason and time. Lifting restores the previous state and does not republish.
     - _Requirements: 28.1, 28.2, 28.3, 28.5, 28.7_
     - _Old task: 6.5, 9.3_
@@ -123,7 +123,7 @@ The largest gaps are the control features: pause, suspension, revocation, report
     - _Requirements: 14.9, 17.7, 18.4, 18.5_
     - _Old task: 6.1_
   - [ ] 5.5 Add handle audit and operator actions (blocked: open questions 9, 10)
-    - Write an audit record on every handle state change. Add operator routes to force a rename, block a handle and grant a reserved handle, each with a support purpose.
+    - Write an audit record on every handle state change, using the operator action record of `operations` task 15.1 (no handle-only table). Add operator routes to force a rename, block a handle and grant a reserved handle, each with a support purpose.
     - _Requirements: 20.1, 20.2, 20.3, 20.5_
     - _Old task: 9.3_
   - [ ] 5.6 Move the reserved and offensive lists to data (blocked: open question 9)
@@ -139,7 +139,7 @@ The largest gaps are the control features: pause, suspension, revocation, report
     - A `profile_reports` table (reporter, agent, reason code, text, state, time) and `POST /v1/agents/{id}/reports`. Same answer for an unknown and an invisible agent. A per-reporter limit.
     - _Requirements: 30.1, 30.2, 30.3, 30.7_
     - _Old task: 9.3_
-  - [ ] 6.2 Add the operator report queue and actions (blocked: open questions 7, 11)
+  - [ ] 6.2 Add the operator report queue and actions (blocked: open question 7)
     - List open reports; let the operator suspend the agent (task 4.3), force a rename or block the handle (task 5.5), or close with a note. Do not reveal the reporter to the owner.
     - _Requirements: 30.5, 30.6_
     - _Old task: 9.3_
@@ -158,7 +158,7 @@ The largest gaps are the control features: pause, suspension, revocation, report
     - _Old task: 9.3_
 - [ ] 8. Agent verification state (blocked: open question 12)
   - [ ] 8.1 Drive or remove `agent_identities.verification_state`
-    - Follow the answer in `identity-and-organisations` Open question 9. If kept, set it from verification decisions in the same transaction.
+    - Follow the answer to Open question 12 (`identity-and-organisations` Open question 9 and its task 3.3 point here). If kept, set it from verification decisions in the same transaction. The column change itself is made in `identity-and-organisations` task 3.3.
     - _Requirements: 7.5_
     - _Old task: 6.1_
 - [ ] 9. Connections
@@ -179,7 +179,7 @@ The largest gaps are the control features: pause, suspension, revocation, report
 - Tasks marked "(blocked: open question N)" wait on an answer in `requirements.md`, section "Open questions".
 - Old task IDs (the `_Old task:` lines) refer to the retired `public-platform` spec.
 - Tasks 4.x, 6.x and 7.x are the safety controls the old spec asked for in R04.4 and R08.1. They are large and none is started. Until they exist, the only ways to stop an agent are to let its verification lapse, to re-decide its verification record as rejected, or to publish a newer configuration.
-- Open question 11 may move groups 4, 6 and 7 to the `operations` spec. If it does, keep tasks 1.1, 1.2 and 4.4 here, because they change the Registry, the handle and publication.
+- Groups 4, 6 and 7 stay here (Open question 11 is decided). `operations` task 15.1 supplies the action record they write to; `professional-agent-runtime` tasks 3 and 4 apply the effect on work; `professional-agent-builder` task 6.1 only narrows a policy version.
 - Task 1.2 touches `network.py` and `inbox.py`, which `consent-and-agent-network` also changes. Land it as one small call to `is_listed` to avoid conflicts.
 - No task here changes `docs/14-agent-handles.md`. The design carries its content. Retire the document only after open questions 9, 10 and 15 are answered.
 ## Task Dependency Graph

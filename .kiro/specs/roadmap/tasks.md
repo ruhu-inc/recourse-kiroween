@@ -2,7 +2,7 @@
 
 ## Overview
 
-This list holds only the roadmap's own work: gate records, datasets, scenario runs, approvals, the recording and submission, the spec drafts nobody else owns, and retiring the old spec. Product work is in the twelve feature specs and is not repeated here. A task here says which feature spec tasks it waits on under "Needs".
+This list holds only the roadmap's own work: gate records, datasets, scenario runs, approvals, the recording and submission, the review of drafted backlog specs, and retiring the old spec. Product work is in the thirteen feature specs and is not repeated here. A task here says which feature spec tasks it waits on under "Needs".
 
 No task here is done. The evidence for that is in `design.md`, "Current state and gaps". Tasks marked "(blocked: owner)" wait on a decision or an access only the owner can give. Tasks marked "(blocked: RM2)" and similar wait on the numbered roadmap question in `requirements.md`, section "Open questions".
 
@@ -32,13 +32,13 @@ The order of milestones is M0, M1, M2, M3, M4, M6, M7, M5 (Requirement 1). The g
   - [ ] 2.1 Port the tooling that reads the old spec
     - Replace or port `scripts/sync_implementation_plan.py`, `scripts/check_spec_package.py`, `scripts/refresh_spec_manifest.py`, `manifest.json`, `backend/tests/test_spec_plan.py`, the CI `spec` job, `KIRO_START_HERE.md`, `README.md`, `docs/05-delivery-and-validation.md`, `KIRO_USAGE.md`, `.kiro/steering/package-integrity.md` and the foundation `.md` and `.html` so none reads `.kiro/specs/public-platform/`. Which of the two scripts survives is RM4.
     - Add `scripts/check_roadmap.py`: Property 7 (the graph in this file is acyclic, every id exists, waves respect prerequisites), Property 8 (the trace table has one row per old id), Property 9 (the question index lists every question once), and Properties 1, 2, 5, 6 over `backend/evidence/`.
-    - Change `operations` Requirement 23.4 and task 11.1 to call the new check (conflict C21).
+    - Own the task-graph step of the CI `spec` job and the port of its test (conflict C21, resolved): `operations` Requirement 23.4 now defers to this task and `operations` has no task 11.1.
     - Do not edit steering. `package-integrity.md` names the old plan; it is steering handoff S8 for the owner.
     - Needs: 2.2.
     - _Requirements: 4.2, 23.3, 23.4, 24.1_
   - [ ] 2.2 Owner review of the trace table and conflicts (blocked: owner)
-    - Read "Old spec trace" and "Overlaps and conflicts" in `design.md`. Decide: MISSING task 8.6 (manual export) and the missing part of 8.9; the owners for C1 to C22; RM4 (retire or port the old scripts).
-    - Record each decision in `docs/06-research-and-decisions.md` with a decision number.
+    - Read "Old spec trace" and "Overlaps and conflicts" in `design.md`. Confirm the owners applied for C1 to C22 (all resolved in the feature specs on the owner's instruction, with C10 chosen by the builder); read the trace table (no MISSING item; the reviewer path for a held assessment is flagged under old task 8.9); decide RM4 (retire or port the old scripts).
+    - Record each decision in `docs/06-research-and-decisions.md` with a decision number. None has been written yet.
     - Needs: nothing. This is the first task for the old spec.
     - _Requirements: 4.4, 4.5, 23.1, 23.2_
   - [ ] 2.3 Delete the old spec (blocked: owner)
@@ -53,7 +53,7 @@ The order of milestones is M0, M1, M2, M3, M4, M6, M7, M5 (Requirement 1). The g
     - _Requirements: 6.1, 6.2, 6.3_
     - _Old task: 10.12_
   - [ ] 3.2 Choose the topic, jurisdiction, source set and reviewers (blocked: owner, RM2)
-    - The owner chooses one topic and jurisdiction after a source and rights inventory, names qualified reviewers and defines the advisory scope. This is also `research` Open question 8 and `research` task 12.3.
+    - The owner chooses one topic and jurisdiction after a source and rights inventory, names qualified reviewers and defines the advisory scope. This is also `research` Open question 8. The review of the development questions with a qualified reviewer (the old `research` task 12.3) is task 3.3 below.
     - Needs: nothing.
     - _Requirements: 6.6, 7.3_
     - _Old task: 1.1_
@@ -85,7 +85,7 @@ The order of milestones is M0, M1, M2, M3, M4, M6, M7, M5 (Requirement 1). The g
     - _Requirements: 5.4, 5.5_
     - _Old task: 1.3_
   - [ ] 4.2 Run the live checks and record each one
-    - Run the checks of `operations` Requirement 25 and `research` task 10 (contract checker, read-only live adapter checks), and the durable-runtime restart and limits checks (`durable` 8.1 to 8.3). Record each as a gate record with the exact resource id, region, build and outcome. A failed check is recorded as `fail`.
+    - Collect the evidence files that the checks write: `operations` 12.2 and 12.3 (the shared checks, the document bucket and scanner), `research` 10.1 to 10.3 (the contract checker and read-only live adapter checks) and `durable` 8.1, 8.2 (restart, step durations, forwarded token). Each spec runs its own checks in the format of `operations` Requirement 24 (conflict C18, resolved); this task does not run them again. Record each as a gate record that names the evidence file, the exact resource id, region, build and outcome. A failed check is recorded as `fail`.
     - Needs: 4.1, 1.1; `operations` 12.2, 12.3; `research` 10.1, 10.2; `durable` 8.1 to 8.3.
     - _Requirements: 5.1, 5.2, 5.3, 5.6_
     - _Old tasks: 1.3, 5.17, 10.11, 3.7_
@@ -101,8 +101,8 @@ The order of milestones is M0, M1, M2, M3, M4, M6, M7, M5 (Requirement 1). The g
     - Needs: 1.1.
     - _Requirements: 8.2, 10.1, 10.5_
   - [ ] 5.2 Run A01 to A16
-    - Run on the production policy and release code, record each result with the build. Run A16 through the deployed application once `screening-and-consultation` exists.
-    - Needs: 5.1; `builder` 11.3; `runtime` 12.4; `screening-and-consultation` (for A16).
+    - Run on the production policy and release code, record each result with the build. Run A16 through the deployed application once `screening-and-consultation` task 11 is built.
+    - Needs: 5.1; `builder` 11.3; `runtime` 12.4; `screening-and-consultation` 11 (for A16).
     - _Requirements: 8.1, 8.3, 8.4, 8.5_
     - _Old task: 10.8_
   - [ ] 5.3 Run RDA01 to RDA24
@@ -112,7 +112,7 @@ The order of milestones is M0, M1, M2, M3, M4, M6, M7, M5 (Requirement 1). The g
     - _Old task: 10.10_
   - [ ] 5.4 Run B01 to B28 and the category fixtures
     - Run B01 to B04 as one end-to-end check on the deployed worker; run B09 to B16 and B21 to B24 on their specs' behaviour; run B25 to B28 on the frozen fixtures. Report per category and issue family.
-    - Needs: 5.1, 3.5, 4.3; `durable` 8.3; `screening-and-consultation` (B09 to B12); `research` 9 (B21 to B24).
+    - Needs: 5.1, 3.5, 4.3; `durable` 8.3; `screening-and-consultation` 1.5 (B09 to B12 labelled); `research` 9 (B21 to B24).
     - _Requirements: 10.1, 10.2, 10.3, 10.4, 10.5_
     - _Old task: 10.13_
   - [ ] 5.5 Run the 60 legal cases and the 24 scenarios
@@ -186,13 +186,13 @@ The order of milestones is M0, M1, M2, M3, M4, M6, M7, M5 (Requirement 1). The g
     - _Old tasks: 10.4, 10.6_
 
 - [ ] 8. Backlog specs and handoffs
-  - [ ] 8.1 Draft the `screening-and-consultation` spec
-    - Write requirements, design and tasks for the scope in Requirement 21.1, in the format of the other feature specs. Describe the existing screening code as it is. Do not start before the owner has decided task 8.6 and 8.9 (task 2.2).
+  - [ ] 8.1 Review the drafted `screening-and-consultation` spec with the owner
+    - The spec is drafted (requirements, design and tasks) and describes the existing screening code. Walk the owner through its 14 open questions (listed in the index, theme 16) and the scope of Requirement 21.1. This task edits nothing in that spec.
     - Needs: 2.2.
     - _Requirements: 21.1, 21.2, 21.3, 21.4_
     - _Old tasks: 8.4, 8.6, 8.7, 8.8, 8.9, 8.10, 8.11_
   - [ ] 8.2 Review the backlog after pilot entry
-    - With the owner, review legal agents (R29 to R38) and deferred group 11 after M6 and decide whether to reprioritise. Resolve the R33 ownership conflict (C13). Do not describe a legal agent as available.
+    - With the owner, review legal agents (R29 to R38) and deferred group 11 after M6 and decide whether to reprioritise. The R33 ownership conflict (C13) is resolved: the roadmap holds R33 and R37.4. Do not describe a legal agent as available.
     - Needs: 6.1.
     - _Requirements: 20.1, 20.2, 20.3, 20.6_
     - _Old tasks: 11.1 to 11.6, 12.1 to 12.17_

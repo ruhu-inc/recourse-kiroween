@@ -387,7 +387,7 @@ Status values: **Built** (code does it), **Partial** (code does part of it), **N
 | 21.1 | Partial | `admission` is called only from `research/assessing.py` | Personal-agent research only. |
 | 21.2, 21.3 | Not built | `release_gate.py` does not call admission; `delegation_service` does not reference categories | No firm narrowing; professional replies do not use categories or assessments (Open question 10). |
 | 21.4, 21.5 | Built | category API is operator-only; builder publication is separate | none |
-| 22.1 to 22.7 | Not built | `evaluation_evidence` is a list of strings | No datasets, no gate runner, no recorded results. Roadmap (tasks 12.1 to 12.4). |
+| 22.1 to 22.7 | Not built | `evaluation_evidence` is a list of strings | No datasets, no gate runner, no recorded results. Roadmap tasks 3, 5.4 and 6 (conflict C16: the roadmap runs the gates; this spec builds the typed evidence, tasks 6.1 to 6.5). |
 | 23.1 | Partial | `validators.check_legal_citation` fails an unresolved `lawyer_added` anchor | Nothing creates a candidate; the rule holds only because no source exists. |
 | 23.2 to 23.8 | Not built | `models.LawyerAddedCitation`, `evidence.LegalEvidenceFact.verified` exist; `ledger.evidence_set` builds Open Alvary facts only | No source table, verification receipt, routes, viewer or exact-review dependency (Open question 9). B21 to B24 cannot pass. |
 | 24.1 to 24.8 | Not built | `frontend/src/lib/api.ts` has no research call; no component renders `legal_assessment`, `assessment_stale`, `research_run` or `research_question` | The client cannot start research, answer an `ask_user`, see progress or open a citation (Open questions 1 and 14). `GUARDED_TEXT` promises a check the app cannot start. |

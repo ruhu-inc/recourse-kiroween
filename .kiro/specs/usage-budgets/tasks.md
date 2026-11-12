@@ -61,7 +61,7 @@ Most of the subsystem is built. The remaining work is the two off-by-default fla
     - _Requirements: 17.2_
     - _Old task: 3.6_
   - [ ] 4.3 Show a model-budget stop to the client (blocked: open question 6)
-    - If the answer is a client-visible event: write a timeline event with a plain reason when a job fails for a daily allowance, a task limit or a missing rate. The event must not include internal scope keys or other users' use.
+    - If the answer is a client-visible event: write a timeline event with a reason code, and take its plain wording from `personal-agent` task 2.1 (the one mapping from reason code to words). Write it when a job fails for a daily allowance, a task limit or a missing rate. The event must not include internal scope keys or other users' use.
     - _Requirements: 10.6, 23.5_
     - _Old task: 3.6_
   - [ ] 4.4 Decide whether `settle` accepts the `test_fixture` usage source in production (blocked: open question 8)
@@ -105,7 +105,7 @@ Most of the subsystem is built. The remaining work is the two off-by-default fla
 ## Notes
 - Tasks marked "(blocked: open question N)" wait on an answer in `requirements.md`, section "Open questions".
 - Old task IDs (the `_Old task:` lines) refer to the retired `public-platform` spec.
-- Legal-work budgets (R33) and bulk-review staged budgets (R38) are post-P0 and sit in `roadmap`. They are not tasks here.
+- Legal-work budgets (R33) and bulk-review staged budgets (R37.4) are post-P0 and sit in `roadmap` (its Requirement 20.3). They are not tasks here.
 - The task limit stop, the `waiting_for_user` transition and legacy tasks without a deadline belong to `durable-runtime`.
 - The hot-row trimming in task 2 changes lock timing only. It must keep every race test in `test_model_allowance.py`, `test_message_budget.py` and `test_model_call_limits.py` passing.
 ## Task Dependency Graph

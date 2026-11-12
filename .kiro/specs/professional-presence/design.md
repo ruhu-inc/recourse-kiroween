@@ -357,7 +357,7 @@ These are true of the code and not worth a criterion today. Each could cause a p
 2. **R04.1 is split.** Profiles store jurisdictions, practice areas and languages here. The filter is a search rule and lives in `consent-and-agent-network` (Open question 9 there). The code ignores languages.
 3. **R04.3 is not here.** The no-match rule is `consent-and-agent-network` Requirement 3. The code lists everyone as a fallback; that gap is listed there.
 4. **R04.4 is split in three.** The removal of the verified state and the effect on every surface is Requirement 8. "Pause new public agent intake pending review" has two parts: refuse new requests (8.4, built in part) and a review step (Open question 3, not built). The code has no pause state and no revoke.
-5. **R08.1 is three things.** Suspension is Requirements 27 to 29, reporting is 30 and support access is 31. None is built. Two other specs assign R08.1 to `operations`; this spec holds the requirements until Open question 11 is answered.
+5. **R08.1 is three things.** Suspension is Requirements 27 to 29, reporting is 30 and support access is 31. None is built. This spec owns all three (Open question 11 is decided); `operations` keeps only the operator action record (its Requirement 32).
 6. **R07.1 and R07.4 are elsewhere.** The professional's response to a consultation request belongs to `screening-and-consultation`. Referral authority is `consent-and-agent-network` Open question 3. Neither exists in the code.
 7. **R07.2 and R07.3 are built.** The old spec says only "request, accept, decline, block" and "grant no access". The code adds idempotent operation ids, revision checks, a daily limit, the `connect` permission and a stored authority snapshot. Requirements 23 to 25 state these, since they are the safety properties.
 8. **Verification revocation.** The old spec says "expires or is revoked". The code has expiry, and a re-decision that works as revocation by accident. Requirement 6.8 and Open question 3 ask for a real revocation and a history.
@@ -370,4 +370,4 @@ These are true of the code and not worth a criterion today. Each could cause a p
    - The copy button is not built.
    - The rate limiter is per process, as docs/14 section 17 says.
 10. **Task status.** The old `tasks.md` shows nearly every task unchecked, even those the code implements. This spec's `tasks.md` lists only work that remains.
-11. **Two specs disagree on R05.3.** `identity-and-organisations` says the greeting is in `professional-presence`. `professional-agent-builder` says it is in `professional-agent-runtime`. This spec keeps the owner label on listings (Requirement 21) and leaves the greeting to the runtime.
+11. **R05.3 ownership (resolved).** The greeting is owned by `professional-agent-runtime` (its Requirement 10); `identity-and-organisations` now says so. This spec keeps the owner label on listings (Requirement 21).

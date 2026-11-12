@@ -332,7 +332,7 @@ Status values: **Built** (code does it), **Partial** (code does part of it), **N
 | Req | Status | Evidence | Gap |
 |---|---|---|---|
 | 1.1 to 1.7 | Built | `professional_service.py:273` `draft_configuration`; `UniqueConstraint(profile_id, version)`; `agent_builder.py:279` `apply` (`simulate`) | none |
-| 1.8 | Partial | Constants at `professional_service.py:41` to `:45`. Nothing sets `preview`, `paused` or `suspended`. | Blocked: open question 3. |
+| 1.8 | Partial | Constants at `professional_service.py:41` to `:45`. Nothing sets `preview`, `paused` or `suspended`. | Set by `professional-presence` (its tasks 4.1 to 4.3). |
 | 2.1 to 2.8 | Built | `compute_base_content_hash` `:74`, `compute_content_hash` `:97`; `delegation_service.save` `:84` refuses non-draft | none |
 | 2.9 | Partial | Enforced by status checks and the profile lock only. | Blocked: open question 12. |
 | 3.1 to 3.4, 3.6 | Built | `publish_configuration` `:490` to `:603` | none |
@@ -373,7 +373,7 @@ Status values: **Built** (code does it), **Partial** (code does part of it), **N
 | 18.7 | Partial | Publication refuses an expired policy (`professional_service.py:550`). Nobody is told beforehand. | Blocked: open question 10. |
 | 18.8 | Partial | Guided candidate shows `before` and the value; free-form shows now and proposed. No live-version comparison. | Blocked: open question 7. |
 | 18.9 | Out | `professional-agent-runtime`. | none here |
-| 18.10 | Not built | No pause, unpublish or quick narrow. | Blocked: open question 3. |
+| 18.10 | Not built | No quick narrow. Pause and suspension are `professional-presence` Requirements 27 to 29. | Blocked: open question 3 (narrowing only). |
 | 19.1 to 19.4, 19.6 | Built | `api/professional.py:168`, `:197`, `:216` | none |
 | 19.3, 19.5 | Built (as a gap) | The path has no requirement coverage and no reviewer check. | Blocked: open question 1. |
 | 20.1 to 20.4, 20.7, 20.10 to 20.16 | Built | `ProfessionalBuilder.tsx` `:28`, `:217`; `FreeformBuilder.tsx` | none |
@@ -399,7 +399,7 @@ These are true of the code and not worth a criterion today. Each could cause a p
 6. **Publication sign-off.** The old R17.5 requires "required professional sign-off". The code has none because no substantive category can be selected. The requirement keeps the rule and the gap is Open question 5.
 7. **Behavioural diff and conversation simulation.** The old R17.3 and R17.4 describe a behavioural diff and conversational scenarios. The code has field-level before and after, and decision-level fixtures. Open questions 7 and 8.
 8. **Intake permission.** The old R17.6 lists intake as a separate operation. The permission exists and nothing enforces it.
-9. **Rollback and restriction.** The old R16.7 and task 6.11 describe controlled migration and rollback. The code has none. A restriction is a new version through the full gates. Open question 3.
+9. **Rollback and restriction.** The old R16.7 and task 6.11 describe controlled migration and rollback. The code has none. A restriction is a new version through the full gates (Open question 3). Pause and suspension of the agent are owned by `professional-presence`.
 10. **Task status.** The old `tasks.md` shows the 6.x tasks unchecked, though most of them are built. This spec's `tasks.md` lists only what remains.
 11. **Owner terms.** Docs/09 section 11 asks the builder to ask "What may your agent get done without you, and what do you want to review?". The guided questions use mode names. This spec keeps the doc's rule as Requirement 11.17.
 12. **Out of scope here.** The old R05.3 to R05.5 (identify AI and owner, decline out-of-scope, no inferred engagement), R16.2 to R16.6 (enforcement, authority receipts, review waits, budgets), old tasks 6.3 to 6.5 and 6.7, and R17.6's membership model go to other specs.

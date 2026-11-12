@@ -325,7 +325,7 @@ Status values: **Built** (code does it), **Partial** (code does part of it), **N
 | 3.1 to 3.7 | Built | `professional_agent.py:262` to `:328`; `processor.py:415` to `:443` | none |
 | 4.1 to 4.8 | Built | `release_gate.py:130` `resolve_mode`, `:274` `evaluate` | none |
 | 5.1 to 5.6 | Built | `release_gate.py:155` `_in_scope`, `:212` `_escalation_hits`, `:243` `_output_valid` | none |
-| 5.7 | Partial | No screen sets a matter topic, so the category is empty (`consent-and-agent-network` Open question 8) | Blocked: Open question 13. |
+| 5.7 | Partial | No screen sets a matter topic, so the category is empty (`matters-and-memory` Open question 5) | Blocked: `matters-and-memory` Open question 5. |
 | 6.1 to 6.5 | Built | `release_gate.py:176` `_parse_triggers`, `:212` | The unit tests call `evaluate` directly; the request path is covered by `test_escalation_trigger_hit_routes_to_review`. |
 | 7.1 to 7.6 | Built | `release_gate.py:65` patterns, `:243`, `:267` `output_failures`; `review_service.py:201`; `thread_control.py:436` | none |
 | 7.7 | Not built | Only `_SYSTEM` (`professional_agent.py:70`) asks for approved-service answers | Blocked: Open question 18. |
@@ -377,7 +377,7 @@ Status values: **Built** (code does it), **Partial** (code does part of it), **N
 | 30.1 to 30.5 | Built | `thread_control.py:531` `authorise_outbound`; `inbox.py:349` to `:354` | none |
 | 31.1 to 31.9 | Built | `api/reviews.py:53` to `:149`; `thread_control.py:159` `_context` | Lists cap at 100 without a cursor. |
 | 32.1 to 32.4, 32.9, 32.11 | Built | `professional_agent.py:129` to `:136`, `:299` to `:307`; `processor.py:447` | none |
-| 32.5 | Partial | The job fails at its next wake; a revoke does not cancel | `consent-and-agent-network` Open question 2. |
+| 32.5 | Partial | The job fails at its next wake; a revoke does not cancel | One rule for queued work: `professional-presence` Open question 4; revoke control: `consent-and-agent-network` Open question 2. |
 | 32.6 | Built | `test_task_controls.py::test_paused_review_cannot_release_until_owner_resumes` | none |
 | 32.7 | Partial | `worker_failure.record` writes no timeline event | `consent-and-agent-network` Requirement 24.6. |
 | 32.8 | Partial | `review_service.py:182` to `:184` | Blocked: Open question 12. |
@@ -411,6 +411,6 @@ These are true of the code and not worth a criterion today. Each could cause a p
 7. **Hand-back.** The old R14.4 says control returns "and revalidate pending work". The code revalidates the hand-back itself. It does not re-run held work (Open question 6).
 8. **Scenario IDs.** Docs/09 lists A07 to A15 as evaluation scenarios. This spec maps them to tests and requirements and leaves the gates to `roadmap`.
 9. **Old R18.** The old R18 mixes the consultation workflow with exception handling and measures. This spec keeps R18.3 and R18.4, sends R18.1, R18.2 to `screening-and-consultation`, and R18.5, R18.6 to `roadmap`.
-10. **Error shape.** The earlier specs name the problem shape `{status, code, detail, retryable}`. `app/core/problem.py` produces `{code, message, retryable, correlation_id}`. This spec uses the code's shape.
+10. **Error shape.** The earlier specs name the problem shape `{status, code, detail, retryable}`. `app/core/problem.py` produces `{code, message, retryable, correlation_id}`. This spec uses the code's shape. The consent spec's text has since been corrected to the code's shape (roadmap conflict C17, resolved).
 11. **Task status.** The old `tasks.md` leaves tasks 6.3, 6.4, 6.7, 7.3, 7.5, 8.4, 8.7 and 8.8 unchecked even where the code does the work. This spec's `tasks.md` lists only what remains.
 12. **Out of scope here.** Agent pause, suspension and revocation as states go to `professional-presence`. The consultation workflow goes to `screening-and-consultation`. Legal agents (R29 to R38) are post-P0.

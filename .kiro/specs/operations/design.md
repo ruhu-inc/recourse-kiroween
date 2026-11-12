@@ -297,7 +297,7 @@ The repo uses Hypothesis (`backend/.hypothesis`). Each property below is checkab
 - A test that `/readyz` fails with a Problem body and no database text.
 - A test that the two AWS policy files stay within the stated actions and resources.
 - A test that `api-service.yaml` and `worker-service.yaml` set `minScale`, ingress and timeout as Requirement 19 says.
-- A CI step for `sync_implementation_plan.py --check` and a secret scan.
+- A secret scan in CI (task 11.2). The task-graph step is `roadmap` task 2.1.
 ### Correctness properties
 The properties are in the top-level "Correctness Properties" section above. Properties 1, 2, 4, 5, 10, 11 and 13 can run as table-driven or Hypothesis tests without a database.
 ## Current state and gaps
@@ -371,7 +371,7 @@ Status values: **Built** (code does it), **Partial** (code does part of it), **N
 | 22.5 | Built | `deploy-release.sh` `pk_test_` guard | none |
 | 22.6 | Built | README states the 202 flow; no synchronous model path was found in the earlier review | A latency check is a live check (Req 25). |
 | 23.1, 23.2, 23.3, 23.5, 23.6, 23.7, 23.8, 23.9 | Built | `ci.yml` | none |
-| 23.4 | Partial | `ci.yml` `spec` runs `check_spec_package.py` only | Add `sync_implementation_plan.py --check`. Task 11. |
+| 23.4 | Partial | `ci.yml` `spec` runs `check_spec_package.py` only | The task-graph step is `roadmap` task 2.1 (conflict C21). |
 | 23.10 | Not built | `ci.yml` uses `actions/checkout@v4`, `actions/setup-node@v4`, `astral-sh/setup-uv@v3` | Task 11.3. Open question 12. |
 | 23.11 | Not built | `ci.yml` `frontend` job runs typecheck, `npm test` and build only; `frontend/e2e` holds `accessibility.spec.ts`, `keyboard.spec.ts`, `feedback.spec.ts`, `visual.spec.ts` and a screenshots folder | Task 11.4. Requested by `personal-agent` task 10.7. |
 | 24.1 to 24.3, 24.5, 24.6, 24.7 | Built | `backend/evidence/*.json` carry `deployed: false`, `cloud_deployed: false` and similar markers | Not uniform across files. |
@@ -433,7 +433,7 @@ These are true of the code and not worth a criterion today. Each could cause a p
 8. **Region.** Steering and the old design say AWS `us-east-1`. D37 says `eu-north-1`; D39 adds EU geo profiles and Vertex `global`. The code follows D37 and D39. The requirement states the code and lists the steering as drift (Requirement 21.7).
 9. **Environment default.** The old spec has no rule about the default environment. The reviews found the fail-open default. This spec states the rule and the code as a gap (Requirement 2).
 10. **Docs routes.** The old spec says nothing. The code hides them only in `production`; the live service is `staging`. The requirement says every deployed environment (Requirement 14).
-11. **Error body.** The consent spec's endpoint table gives the problem shape as `{status, code, detail, retryable}`. The code gives `{code, message, retryable, correlation_id}`, and the status is the HTTP status. This spec states the code (Requirement 12).
+11. **Error body.** The consent spec's endpoint table gives the problem shape as `{status, code, detail, retryable}`. The code gives `{code, message, retryable, correlation_id}`, and the status is the HTTP status. This spec states the code (Requirement 12). The consent spec's text has since been corrected to the code's shape (roadmap conflict C17, resolved).
 12. **Task status.** The old `tasks.md` marks 1.4 done and 1.5 open. Task 1.4's config and capability parts are built. Task 1.5 (deployment, CI, logging) is partly built; this spec's `tasks.md` lists only what remains.
 13. **Task 10.11.** The old task is one line. This spec states the evidence format and the check list (Requirement 25) and leaves the gate to `roadmap`.
 14. **Startup check wiring.** Audit 3 left it unverified. It is wired and tested.

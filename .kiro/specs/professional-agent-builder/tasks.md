@@ -63,8 +63,8 @@ This list holds only work that remains. Everything the code already does (see "C
     - _Requirements: 8.2, 15.3, 15.4_
     - _Old task: 6.9_
 - [ ] 6. Change, restrict and roll back a live agent (blocked: open question 3)
-  - [ ] 6.1 Add a restrict or pause control
-    - Per the answer: a publisher action that sets the live version to `paused`, or a narrowing publication that skips full re-simulation but never widens authority. Make the runtime read the status on its next check. Coordinate with `professional-presence` if it owns suspension.
+  - [ ] 6.1 Add a restrict control
+    - Per the answer: a narrowing publication that skips full re-simulation but never widens authority, or none. Make the runtime read the new version on its next check. Pause and suspension are not built here: `professional-presence` tasks 4.1 to 4.8 own them, and its task 4.5 supplies the check the worker calls.
     - _Requirements: 1.8, 18.4, 18.10_
     - _Old task: 6.11_
   - [ ] 6.2 Add a rollback action
@@ -84,7 +84,7 @@ This list holds only work that remains. Everything the code already does (see "C
     - In `ProfessionalBuilder.tsx`, replace the flat simulation list with the grouped view `FreeformBuilder` already has: requirement, disposition, source quote, then its cases with expected and observed. Show platform cases under their own heading. Show blockers above the "Run simulation" and "Review and publish" buttons.
     - _Requirements: 20.9, 14.9_
     - _Old task: 6.12_
-  - [ ] 7.2 Add the diff, pause and rollback controls
+  - [ ] 7.2 Add the diff, restrict and rollback controls
     - Add the controls from tasks 6.1 to 6.3 to the Agents tab with plain-words confirmations and the refusal reason from the API.
     - _Requirements: 18.8, 18.10, 18.6_
     - _Old task: 6.8, 6.10, 6.11_
@@ -112,7 +112,7 @@ This list holds only work that remains. Everything the code already does (see "C
     - _Requirements: 13.10_
     - _Old task: 6.10, 6.12_
   - [ ] 10.2 Add a professional sign-off for substantive categories (blocked: open question 5)
-    - Define the sign-off role and the step in publication, bind it to the tested hashes, and refuse any substantive category without it. Depends on the category work in `legal-research`.
+    - Define the sign-off role and the step in publication, bind it to the tested hashes, and refuse any substantive category without it. Depends on the typed category evidence of `legal-research` tasks 6.1 to 6.5. The approver of a category's activation is `legal-research` task 6.2, a separate grant.
     - _Requirements: 16.13_
     - _Old task: 6.10_
 - [ ] 11. Close the test gaps
@@ -140,7 +140,7 @@ This list holds only work that remains. Everything the code already does (see "C
 ## Notes
 - Tasks marked "(blocked: open question N)" wait on an answer in `requirements.md`, section "Open questions".
 - Old task IDs (the `_Old task:` lines) refer to the retired `public-platform` spec.
-- Old tasks 6.3, 6.4, 6.5, 6.7 and 6.13 are assigned elsewhere: `professional-agent-runtime` takes 6.3, 6.4 and 6.7; 6.5 (agent pause and suspension) goes to `professional-agent-runtime` or `professional-presence` (see Open question 3); `legal-research` takes 6.13.
+- Old tasks 6.3, 6.4, 6.5, 6.7 and 6.13 are assigned elsewhere: `professional-agent-runtime` takes 6.3, 6.4 and 6.7; 6.5 (agent pause and suspension) goes to `professional-presence` (state and operator action) and `professional-agent-runtime` (effect on work); `legal-research` takes 6.13.
 - Docs/09 sections 2 to 6 and docs/11 section 5 are absorbed in `design.md`. Docs/09 section 7 (the consultation workflow) goes to `screening-and-consultation`, and section 8 (decision and review receipts) to `professional-agent-runtime`.
 - No task here changes `release_gate.py`, `delegation_runtime.py` evaluation, or review code. Those belong to `professional-agent-runtime`.
 ## Task Dependency Graph

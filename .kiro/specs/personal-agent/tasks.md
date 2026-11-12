@@ -25,19 +25,11 @@ This list holds only work that remains. Everything the code already does (see "C
     - Show a line for a `cancelled` latest request. If the answer asks for a timeline event, write it with the cancel commit through `durable-runtime`, and add the kind to the list in `design.md`.
     - _Requirements: 19.7, 14.3_
     - _Old task: 3.3_
-- [ ] 3. Let the client start a sourced research check (blocked: open question 2)
+- [ ] 3. Stop promising a research check the app cannot start
   - [ ] 3.1 Stop promising what the app cannot do
-    - If the answer is option (c), change `GUARDED_TEXT` in `app/research/legal_guard.py` so it does not say the agent can run a check, and update `test_guard_replaces_unsourced_legal_statements` (it asserts "sourced research check").
+    - The control that starts a check is `legal-research` task 1.2 (its Open question 1). Until it exists, change `GUARDED_TEXT` in `app/research/legal_guard.py` so it does not say the agent can run a check, and update `test_guard_replaces_unsourced_legal_statements` (it asserts "sourced research check").
     - _Requirements: 11.5_
     - _Old task: 5.9_
-  - [ ] 3.2 Add the control to the matter
-    - Add the control chosen in the answer. It calls `POST /v1/matters/{id}/research` (owned by `legal-research`), then uses the same pending-response block as a chat message (Requirement 19). Add the call to `frontend/src/lib/api.ts`.
-    - _Requirements: 11.3, 11.2_
-    - _Old task: 5.9, 7.7_
-  - [ ] 3.3 Show research kinds on the timeline
-    - Coordinate with `legal-research`: render `research_run` and `assessment_stale` as neutral system lines in `turnContent`, and give the `legal_assessment` turn its own item with a way to open its sources. The source viewer is `legal-research`'s task; the item type is here.
-    - _Requirements: 11.4, 14.4, 20.7_
-    - _Old task: 5.3_
 - [ ] 4. Show coverage honestly in the app
   - [ ] 4.1 Show the unavailable and blocked states
     - Add `status`, `code`, `counts` and `jurisdiction_document_counts` to the `Coverage` type in `frontend/src/lib/api.ts`. Replace `.catch(() => undefined)` in `App.tsx:197` with a stored error. In the coverage block, say "Coverage is unavailable right now" on failure and "Legal answers are unavailable" with the reason on `blocked`.
@@ -130,7 +122,7 @@ This list holds only work that remains. Everything the code already does (see "C
 - Old task IDs (the `_Old task:` lines) refer to the retired `public-platform` spec.
 - Old criteria assigned elsewhere: R01.3 and R11.2 to `matters-and-memory`; R09.4 to `consent-and-agent-network` (its Open question 6); R03.1, R03.2, R09.2 (sourced research), R21 and R19 to `legal-research`; R12 mechanics and R22 to `durable-runtime`; old task 3.1 to `identity-and-organisations`; old task 10.2 conventions to `roadmap`.
 - Task 10.7 needs a change to `.github/workflows/ci.yml`, which `operations` owns.
-- Task 3.1 is the cheapest way to make the guard text honest. It does not replace task 3.2.
+- The control that starts a sourced check, its calls in `frontend/src/lib/api.ts` and the rendering of `research_question`, `research_run`, `legal_assessment` and `assessment_stale` on the timeline are `legal-research` tasks 1.1, 1.2 and 1.5. That control reuses this spec's pending-response block (Requirement 19) and the timeline mechanism (Requirement 13). Task 3.1 is the cheapest way to make the guard text honest and does not replace `legal-research` task 1.2.
 - The design-system conventions in `docs/design-system.md` (tokens, contrast, motion, the screenshot policy) are a handoff to steering through `roadmap`. They are not tasks here.
 ## Task Dependency Graph
 Tasks in a wave can start once every task in earlier waves they depend on is complete. Blocked tasks stay in the graph and still wait on their open question.
@@ -165,8 +157,6 @@ Tasks in a wave can start once every task in earlier waves they depend on is com
       "id": 1,
       "tasks": [
         "1.3",
-        "3.2",
-        "3.3",
         "5.2",
         "6.2",
         "8.2",

@@ -64,13 +64,13 @@ This list holds only work that remains. Everything the code already does (see "C
     - Include a paraphrase of an owner restriction ("should I cancel tomorrow?" against a `terminate` trigger) and record the result honestly if the trigger misses it.
     - _Requirements: 13.1, 13.2, 13.5, 6.3_
     - _Old task: 6.4_
-- [ ] 7. Decide and build category admission for professional release (blocked: open question 1)
+- [ ] 7. Call category admission from the professional release gate (blocked: `legal-research` open question 10)
   - [ ] 7.1 Record the decision
-    - Add the answer to `design.md`: service-class release only, admission in the professional gate, or findings from the legal-research service. State what the release flag means after the change.
+    - Add the answer to `legal-research` Open question 10 to `design.md`: service-class release only, admission in the professional gate, or findings from the legal-research service. State what the release flag means after the change.
     - _Requirements: 8.5, 8.7_
     - _Old task: 6.7, 6.13_
   - [ ] 7.2 Implement it
-    - If admission is chosen: call the admission code from `release_gate` (or from `professional_agent.evaluate_current`) for `automatic` mode, store the `AdviceAdmissionDecision` with the output hash in the authority proof, and make an unknown or failed predicate route to review. The category predicates and activation belong to `legal-research`.
+    - If admission is chosen: call the admission and recheck services that `legal-research` task 7.1 builds, from `release_gate` from `release_gate` (or from `professional_agent.evaluate_current`) for `automatic` mode, store the `AdviceAdmissionDecision` with the output hash in the authority proof, and make an unknown or failed predicate route to review. The services, the category predicates and activation belong to `legal-research`.
     - _Requirements: 8.5, 8.7, 4.6_
     - _Old task: 6.7_
   - [ ] 7.3 Test it
@@ -170,9 +170,9 @@ This list holds only work that remains. Everything the code already does (see "C
     - Frontend tests for the Inbox tab count, the Conversations tab count, "Under your control" and "All conversations", and opening a conversation beside the list.
     - _Requirements: 35.5, 35.6_
     - _Old task: 7.7, 8.4_
-- [ ] 16. Make a missing category behave the same in both paths (blocked: open question 13)
+- [ ] 16. Make a missing category behave the same in both paths (blocked: `matters-and-memory` open question 5)
   - [ ] 16.1 Align the legacy gate and the policy decision
-    - Per the answer: make `release_gate._in_scope` and `delegation_runtime.decision` treat an empty category the same way (both decline, both route to review, or both wait for a category set by `matters-and-memory`). Add a test for each.
+    - Per the answer to `matters-and-memory` Open question 5: make `release_gate._in_scope` and `delegation_runtime.decision` treat an empty category the same way (both decline, both route to review, or both wait for a category set by `matters-and-memory`). Add a test for each.
     - _Requirements: 5.7, 16.4_
     - _Old task: 6.7_
 - [ ] 17. Tidy the review model

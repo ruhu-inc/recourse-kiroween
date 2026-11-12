@@ -129,14 +129,10 @@ The public-identifier question (the AWS account ID, the GCP project ID, the oper
 - [ ] 10. Steering drift
   - [ ] 10.1 Annotate the stale region lines (blocked: open question 14)
     - Add a one-line "Superseded by D37 and D39" note under each `us-east-1` line in `.kiro/steering/stack.md` (lines 12, 25, 26, 28) and `opensrc-references.md` (line 68), and in the old `public-platform/design.md` where it names the region. Do not rewrite the line.
-    - Run `scripts/refresh_spec_manifest.py`, regenerate the reading editions as `KIRO_START_HERE.md` says, run `check_spec_package.py`, and record the edit in `KIRO_USAGE.md`.
+    - This is the one task that annotates the region drift (conflict C15); `durable-runtime` has no copy. Run `scripts/refresh_spec_manifest.py`, regenerate the reading editions as `KIRO_START_HERE.md` says, run `check_spec_package.py`, and record the edit in `KIRO_USAGE.md`.
     - _Requirements: 21.7, 34.5_
     - _Old task: 1.4_
 - [ ] 11. CI
-  - [ ] 11.1 Validate the task graph
-    - In the `spec` job, add `python3 scripts/sync_implementation_plan.py --check`.
-    - _Requirements: 23.4_
-    - _Old task: 1.5_
   - [ ] 11.2 Add a tracked-file check
     - Add a job step that fails when a tracked file matches a secret pattern (private key blocks, `AKIA`, `sk-`, Clerk `sk_live_`) or when an ignored path (`.env`, `*.log`, `dist/`) is tracked. Use a short script in `scripts/` with no new dependency.
     - _Requirements: 4.4, 27.3, 27.4, 27.6_
@@ -155,16 +151,16 @@ The public-identifier question (the AWS account ID, the GCP project ID, the oper
     - _Requirements: 24.1, 24.2, 24.5, 24.8, 25.1_
     - _Old task: 10.11_
   - [ ] 12.2 Record the credentialed checks of `README.md` section 6 (owner credentials needed)
-    - Run each check of Requirement 25.2 on the deployed services and write one evidence file. This task needs the owner's signed-in terminals. The `roadmap` gate for task 10.11 reads the result. Until it exists, the report keeps `live_access: not_verified`.
-    - _Requirements: 25.2, 25.5, 25.7_
+    - Run each check of Requirement 25.2 on the deployed services, except the worker restart, step-duration and forwarded-token checks that `durable-runtime` tasks 8.1 and 8.2 run and the Open Alvary checks of `legal-research` task 10 (Requirement 25.8) and write one evidence file. This task needs the owner's signed-in terminals. The `roadmap` gate for task 10.11 reads the result. Until it exists, the report keeps `live_access: not_verified`.
+    - _Requirements: 25.2, 25.5, 25.7, 25.8_
     - _Old task: 10.11_
   - [ ] 12.3 Record the document pipeline checks (owner credentials needed)
-    - Upload an EICAR file and confirm quarantine, stop the sidecar and confirm a version stays quarantined, and confirm the bucket refuses public access. Write an evidence file.
+    - These are the live checks of `private-documents`' pipeline and its `documents-setup.md`; this spec owns them (no task in `private-documents` repeats them). Upload an EICAR file and confirm quarantine, stop the sidecar and confirm a version stays quarantined, and confirm the bucket refuses public access. Write an evidence file.
     - _Requirements: 25.3_
     - _Old task: 10.11_
 - [ ] 13. Data lifecycle and incidents (blocked: open question 8)
   - [ ] 13.1 Approve the retention classes
-    - Write the list of Requirement 29.1 with keep period, deletion trigger and exception for each, marked provisional until the owner and counsel approve. Put it in `docs/` and link it from the privacy notice.
+    - Write the list of Requirement 29.1 with keep period, deletion trigger and exception for each, marked provisional until the owner and counsel approve. Put it in `docs/` and link it from the privacy notice. This is the one retention policy (conflict C12): `private-documents` task 7, `matters-and-memory` task 8.4 and `professional-presence` Open question 8 apply it and write none of their own.
     - _Requirements: 29.1, 29.2, 29.3_
     - _Old task: 9.4_
   - [ ] 13.2 State the backup window and test a restore
@@ -194,7 +190,7 @@ The public-identifier question (the AWS account ID, the GCP project ID, the oper
     - _Old task: 1.7_
 - [ ] 15. Operator action record (blocked: open question 10)
   - [ ] 15.1 Add the audit table and write it from every operator action
-    - Add one append-only table (operator ID, action, object, reason, time) and write it in the same transaction as each operator action of `professional-presence` (verification, suspension, handle, report, support access) and of rate and category changes.
+    - This is the one audit table (conflict C14; `professional-presence` task 5.5 and `identity-and-organisations` task 4.7 use it). Add one append-only table (operator ID, action, object, reason, time) and write it in the same transaction as each operator action of `professional-presence` (verification, suspension, handle, report, support access) and of rate and category changes.
     - _Requirements: 32.1, 32.2, 32.3, 32.4_
     - _Old task: 9.3_
 - [ ] 16. Alerts (blocked: open question 9)
@@ -214,6 +210,7 @@ The public-identifier question (the AWS account ID, the GCP project ID, the oper
 - Tasks 12.2 and 12.3 need the owner's credentials and a deployed service. They are the evidence the `roadmap` spec's task 10.11 gate reads, not the gate itself.
 - The old task 1.6 (public repository) and 1.7 (Kiro usage write-up) are `roadmap`. Only the hooks (task 14) are here.
 - Task 11.4 answers `personal-agent` task 10.7. `.github/workflows/ci.yml` belongs to this spec.
+- The task-graph step of the `spec` job (Requirement 23.4) is `roadmap` task 2.1, which ports the job and its test when the old validators retire (conflict C21). There is no task 11.1 here.
 ## Task Dependency Graph
 Tasks in a wave can start once every task in earlier waves they depend on is complete. Blocked tasks stay in the graph and still wait on their open question.
 ```json
@@ -241,7 +238,6 @@ Tasks in a wave can start once every task in earlier waves they depend on is com
         "9.3",
         "9.4",
         "10.1",
-        "11.1",
         "11.2",
         "11.3",
         "11.4",
