@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections.abc import Sequence
 
 MIN_LENGTH = 3
 MAX_LENGTH = 30
@@ -183,8 +184,8 @@ def slugify(text: str, limit: int = MAX_LENGTH - 3) -> str:
 def suggestions(
     display_name: str,
     *,
-    jurisdictions: list[str] = (),
-    practice_areas: list[str] = (),
+    jurisdictions: Sequence[str] = (),
+    practice_areas: Sequence[str] = (),
     limit: int = 6,
 ) -> list[str]:
     """Candidate handles from what the profile already says, in order of

@@ -223,7 +223,7 @@ async def lawyer_matches(
         from app.services import handle_service
         found = await handle_service.resolve(session, q.strip(), team_profile_ids=set())
         listed = by_id.get(found.profile.agent_id) if found and found.profile else None
-        if listed is not None:
+        if found is not None and listed is not None:
             reason = (f"@{found.handle} is now @{found.moved_to}" if found.status == "moved"
                       else f"Handle @{found.handle}")
             return LawyerMatchResponse(

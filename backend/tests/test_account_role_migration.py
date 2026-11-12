@@ -24,6 +24,7 @@ def test_existing_accounts_keep_no_role_and_downgrade_drops_it(request):
     migrate("downgrade", "a82cfb907a65")
     with engine.connect() as conn:
         columns = conn.execute(text("SELECT column_name FROM information_schema.columns "
-                                    "WHERE table_name = 'users'")).scalars().all()
+                                    "WHERE table_name = 'users' "
+                                    "AND table_schema = current_schema()")).scalars().all()
     assert "account_role" not in columns
     migrate("upgrade", "head")

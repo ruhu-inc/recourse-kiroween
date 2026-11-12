@@ -9,9 +9,10 @@ rename cooldown is part of the same atomic update.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import datetime, timedelta
+from typing import Any, cast
 
-from sqlalchemy import and_, exists, func, or_, select, update
+from sqlalchemy import ColumnElement, CursorResult, and_, exists, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -52,11 +53,12 @@ class CheckResult:
     suggestions: list[str] = field(default_factory=list)
 
 
-async def _now(session: AsyncSession):
-    return await session.scalar(select(func.now()))
+async def _now(session: AsyncSession) -> datetime:
+    # SELECT now() always returns one row.
+    return cast(datetime, await session.scalar(select(func.now())))
 
 
-def _live_pending():
+def _live_pending() -> ColumnElement[bool]:
     """A pending handle still held: not expired, or its profile's verification
     is under review (section 6)."""
     review_open = exists().where(
@@ -68,7 +70,7 @@ def _live_pending():
     )
 
 
-def _holding():
+def _holding() -> ColumnElement[bool]:
     return or_(AgentHandle.state.in_(("active", "previous", "reserved")), _live_pending())
 
 
@@ -179,7 +181,7 @@ async def check(
     session: AsyncSession, raw: str, *, user_id: str, profile: LawyerProfile | None = None
 ) -> CheckResult:
     handle = handles.normalize(raw)
-    names = dict(
+    names: dict[str, Any] = dict(
         display_name=profile.display_name if profile else handle,
         jurisdictions=[j for j in (profile.jurisdictions.split(",") if profile else []) if j],
         practice_areas=[a for a in (profile.practice_areas.split(",") if profile else []) if a],
@@ -238,7 +240,7 @@ async def _put(
     profile: LawyerProfile,
     user_id: str,
     state: str,
-    expires_at,
+    expires_at: datetime | None,
 ) -> AgentHandle:
     """Point `handle` at `profile` in `state`, reusing a released (or the
     owner's own previous) row with the same text. Raises IntegrityError when
@@ -293,7 +295,7 @@ async def claim(
                     .values(handle_renamed_at=func.now())
                     .execution_options(synchronize_session=False)
                 )
-                if renamed.rowcount != 1:
+                if cast(CursorResult[Any], renamed).rowcount != 1:
                     raise RenameTooSoon()
                 mine.state = "previous"
                 mine.revision += 1
@@ -392,7 +394,7 @@ async def resolve(
         return None
     if row.state == "pending":
         return Resolution(handle, "active", profile) if profile.id in team_profile_ids else None
-    now_handle = handle
+    now_handle: str | None = handle
     if row.state == "previous":
         live = await current(session, profile.id)
         now_handle = live.handle if live and live.state == "active" else None

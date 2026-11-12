@@ -6,7 +6,7 @@ Create Date: 2026-11-11 14:00:00.000000
 
 """
 from datetime import datetime, timedelta, timezone
-from typing import Sequence, Union
+from typing import Any, Sequence, Union
 
 from alembic import op
 import sqlalchemy as sa
@@ -55,7 +55,7 @@ def _backfill() -> None:
     from app.services import handles
 
     conn = op.get_bind()
-    profiles = conn.execute(sa.text(
+    profiles: Sequence[Any] = conn.execute(sa.text(
         "SELECT id, owner_user_id, display_name, jurisdictions, practice_areas, publication_state "
         "FROM lawyer_profiles ORDER BY created_at, id")).all()
     used: set[str] = set()
