@@ -2,7 +2,7 @@
 
 ## Introduction
 
-This spec is the umbrella for the Recourse build. It owns the order of work, the release gates and the things no single feature spec can own. It replaces the umbrella role of `.kiro/specs/public-platform/`. That spec stays in the repository until the owner has reviewed the trace table in `design.md` ("Old spec trace") and the tooling that reads it has moved (Requirement 23).
+This spec is the umbrella for the Recourse build. It owns the order of work, the release gates and the things no single feature spec can own. It replaces the umbrella role of `.kiro/specs/public-platform/`. That spec was deleted on the owner's instruction after the trace table in `design.md` ("Old spec trace") showed no MISSING item and the tooling that read it moved to this spec's plan (Requirement 23; task 2.1 is partly done, see its note). It stays in git history.
 
 It does not describe product behaviour. Behaviour lives in the feature specs:
 
@@ -564,6 +564,7 @@ This is the roadmap's index. It repeats no options: each question's options and 
 | Substantive scopes in the console | runtime Q16 | |
 | Authority decision vocabulary | runtime Q17 | |
 | Checking request content against approved services | runtime Q18 | |
+| Shape of the review of a held legal assessment (RDA21) | runtime Q19 | Owner: runtime Requirement 37 and task 18; research Requirements 14.9 and 15.7 point to it. |
 
 ### 13. Private documents
 

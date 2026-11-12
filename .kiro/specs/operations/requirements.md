@@ -305,7 +305,7 @@ _Traces to old spec: R08.6; R15.1 (the deployed UI is the real application); sta
 1. WHEN a change is pushed to `main` or a pull request opens, THE Recourse_Platform SHALL run four jobs: `backend`, `frontend`, `spec` and `runtime-image`.
 2. THE Recourse_Platform SHALL run in `backend`: ruff on `app`, `tests` and the Open Alvary contract script; mypy on `app`; `alembic upgrade head`; `alembic check`; and `pytest -q`, against a pgvector PostgreSQL service.
 3. THE Recourse_Platform SHALL run in `frontend`: `npm run typecheck`, `npm test` and `npm run build`.
-4. THE Recourse_Platform SHALL run in `spec`: `scripts/check_spec_package.py --expected-version 0.8.0`. The task-graph check in that job (`scripts/sync_implementation_plan.py --check` today, the roadmap's graph check after the old validators are retired) is owned by `roadmap` task 2.1 and its Requirement 23 (conflict C21); this spec adds no second step for it.
+4. THE Recourse_Platform SHALL run in `spec`: `scripts/check_spec_package.py --expected-version 0.9.0` and, as a separate step, `scripts/sync_implementation_plan.py --check` (the per-spec graph and roadmap plan check, added in the 0.9.0 migration). That step is owned by `roadmap` task 2.1 and its Requirement 23 (conflict C21); this spec adds no second step for it.
 5. THE Recourse_Platform SHALL build the locked image in `runtime-image` after the other three jobs pass and SHALL run `scripts/check_runtime_image.py` on it.
 6. THE Recourse_Platform SHALL give the CI token read-only repository access.
 7. THE Recourse_Platform SHALL use only test-only values in CI: `TEST_AUTH_SECRET`, `LLM_PROVIDER=mock`, `ENVIRONMENT=development`, a throwaway PostgreSQL password, and a placeholder Clerk key that is not a credential.

@@ -115,7 +115,7 @@ Framework errors do not go through `Problem`. An unknown route returns 404 `{"de
 |---|---|---|
 | `backend` | `uv sync --locked --extra dev`; ruff; mypy; `alembic upgrade head`; `alembic check`; `pytest -q` against a pgvector service. Env: `ENVIRONMENT=development`, `LLM_PROVIDER=mock`, `TEST_AUTH_SECRET` (test-only) | Code quality, migrations without drift, the full test suite |
 | `frontend` | `npm ci`; typecheck; tests; build with a placeholder Clerk key | The UI compiles and its unit tests pass. Playwright specs are not run (Requirement 23.11). |
-| `spec` | `check_spec_package.py --expected-version 0.8.0` | Package integrity. It does not run `sync_implementation_plan.py --check` directly; `backend/tests/test_spec_plan.py` covers that script inside `pytest`. |
+| `spec` | `check_spec_package.py --expected-version 0.9.0`, then `sync_implementation_plan.py --check` | Package integrity, then the per-spec task graphs and the roadmap plan. `backend/tests/test_spec_plan.py` also covers the second script inside `pytest`. |
 | `runtime-image` | Needs the three above; builds the image; runs `check_runtime_image.py` | The image is non-root, has no `.env` or tests, applies the SDK privacy rules, refuses an unconfigured production start, hides docs and logs no private probe |
 The workflow has `permissions: contents: read`. Actions are pinned by tag (`@v4`, `@v3`).
 ## Data Models

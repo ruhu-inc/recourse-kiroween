@@ -1,0 +1,486 @@
+{
+ "schema_version": "recourse-spec-plan-2",
+ "package_version": "0.9.0",
+ "source": "Derived from roadmap/design.md (Milestones, Cross-spec dependencies) and each spec's tasks.md. Task ids are as written in each tasks.md; a reference to a group (for example durable:3) means every task under it.",
+ "scope_policy": "M8-M10 (legal agents) are backlog; nothing in M0-M7 depends on them.",
+ "specs": {
+  "identity": ".kiro/specs/identity-and-organisations",
+  "durable": ".kiro/specs/durable-runtime",
+  "matters": ".kiro/specs/matters-and-memory",
+  "budgets": ".kiro/specs/usage-budgets",
+  "presence": ".kiro/specs/professional-presence",
+  "documents": ".kiro/specs/private-documents",
+  "personal": ".kiro/specs/personal-agent",
+  "consent": ".kiro/specs/consent-and-agent-network",
+  "research": ".kiro/specs/legal-research",
+  "builder": ".kiro/specs/professional-agent-builder",
+  "runtime": ".kiro/specs/professional-agent-runtime",
+  "screening": ".kiro/specs/screening-and-consultation",
+  "operations": ".kiro/specs/operations",
+  "roadmap": ".kiro/specs/roadmap"
+ },
+ "cross_spec_edges": [
+  {
+   "from": [
+    "identity:3.2"
+   ],
+   "to": [
+    "presence:4.1",
+    "presence:4.2",
+    "presence:4.3",
+    "presence:4.4",
+    "presence:4.5",
+    "presence:4.6",
+    "presence:4.7",
+    "presence:4.8"
+   ],
+   "reason": "Pause and suspension store a state that identity must define"
+  },
+  {
+   "from": [
+    "presence:4.5"
+   ],
+   "to": [
+    "runtime:4.1"
+   ],
+   "reason": "The worker and the API call the same may-this-agent-act-now check"
+  },
+  {
+   "from": [
+    "presence:1.2"
+   ],
+   "to": [
+    "consent:1",
+    "consent:2"
+   ],
+   "reason": "A lapsed verification must reach every surface (registry, matching)"
+  },
+  {
+   "from": [
+    "matters:5.4"
+   ],
+   "to": [
+    "runtime:16",
+    "research:6.6"
+   ],
+   "reason": "The gating category comes from the matter topic decision"
+  },
+  {
+   "from": [
+    "matters:2.2"
+   ],
+   "to": [
+    "research:2.1",
+    "research:2.2",
+    "research:2.3",
+    "research:2.4"
+   ],
+   "reason": "One scope-change trigger; research adds the plan side"
+  },
+  {
+   "from": [
+    "documents:2.2",
+    "documents:3.1"
+   ],
+   "to": [
+    "documents:9.6",
+    "documents:9.9"
+   ],
+   "reason": "Research over documents needs the scope route and the anchor route"
+  },
+  {
+   "from": [
+    "documents:1.1"
+   ],
+   "to": [
+    "research:2.4"
+   ],
+   "reason": "Readings mark dependent assessments stale"
+  },
+  {
+   "from": [
+    "research:6.1",
+    "research:6.2",
+    "research:6.3",
+    "research:6.4",
+    "research:6.5"
+   ],
+   "to": [
+    "builder:10.2"
+   ],
+   "reason": "Publication sign-off reads category evidence"
+  },
+  {
+   "from": [
+    "research:7.1",
+    "research:7.2",
+    "research:7.3"
+   ],
+   "to": [
+    "runtime:7"
+   ],
+   "reason": "Professional release calls admission and recheck services"
+  },
+  {
+   "from": [
+    "research:9"
+   ],
+   "to": [
+    "builder:10.2"
+   ],
+   "reason": "Added sources need a professional role for verification"
+  },
+  {
+   "from": [
+    "durable:3"
+   ],
+   "to": [
+    "screening:1"
+   ],
+   "reason": "First external effect needs a fenced dispatcher (consultation delivery)"
+  },
+  {
+   "from": [
+    "screening:1"
+   ],
+   "to": [
+    "runtime:14"
+   ],
+   "reason": "Every substantive read, reply and delivery reads the screening and consent state"
+  },
+  {
+   "from": [
+    "identity:6.1"
+   ],
+   "to": [
+    "screening:3.3",
+    "screening:4.2"
+   ],
+   "reason": "conflict_screen permission decides who may decide a screening"
+  },
+  {
+   "from": [
+    "consent:8.2"
+   ],
+   "to": [
+    "screening:10.1"
+   ],
+   "reason": "Direct chat entry path"
+  },
+  {
+   "from": [
+    "operations:13.1"
+   ],
+   "to": [
+    "screening:5.8",
+    "screening:4.4"
+   ],
+   "reason": "Retention classes for screening records and the capability entry"
+  },
+  {
+   "from": [
+    "operations:12.1",
+    "operations:12.2",
+    "operations:12.3",
+    "research:10",
+    "durable:8.1",
+    "durable:8.2"
+   ],
+   "to": [
+    "roadmap:4.2",
+    "roadmap:4.3"
+   ],
+   "reason": "One evidence format; each spec runs its own checks; the roadmap collects them"
+  },
+  {
+   "from": [
+    "operations:13.1",
+    "operations:13.2",
+    "operations:13.3",
+    "operations:13.4",
+    "operations:13.5"
+   ],
+   "to": [
+    "roadmap:6.1"
+   ],
+   "reason": "Approvals the assisted pilot needs"
+  },
+  {
+   "from": [
+    "operations:15"
+   ],
+   "to": [
+    "presence:4.3",
+    "presence:5.5",
+    "presence:6.2",
+    "presence:2.3",
+    "presence:7.1",
+    "identity:4.7"
+   ],
+   "reason": "Operator actions write to one table"
+  }
+ ],
+ "not_modelled_edges": [
+  "presence Q4 -> consent 4.4, runtime Q12: names an open question, not a task",
+  "consent mandate rules (Req 6 to 8, Q1) -> screening 1.4: names requirements, not tasks",
+  "documents readings, research recheck -> screening 8.1: no task ids on the from side",
+  "usage-budgets reservation -> legal-agents backlog: backlog is outside the plan",
+  "operations capability report -> screening 5.8: covered by the operations 13.1 edge",
+  "operations 1 (fail closed) -> any real-user data: no target task",
+  "every spec's scenario tests -> roadmap 5.x: whole-spec edge",
+  "screening 1 -> documents 28.4: private-documents has no task 28.4 in its tasks.md; reported, not guessed"
+ ],
+ "milestones": [
+  {
+   "id": "M0",
+   "title": "Configured workspace and CI",
+   "depends_on": [],
+   "old_exit_tasks": [
+    "1.2",
+    "1.4",
+    "1.5",
+    "1.6",
+    "1.7"
+   ],
+   "feeds": [
+    "operations:1",
+    "operations:9",
+    "operations:11",
+    "operations:14",
+    "roadmap:1.2",
+    "roadmap:7.2"
+   ],
+   "gates": "",
+   "acceptance": "Recorded stack adopted, compatibility/config checks and isolated CI ready; no claim of live provider access."
+  },
+  {
+   "id": "M1",
+   "title": "Isolated durable runtime",
+   "depends_on": [
+    "M0"
+   ],
+   "old_exit_tasks": [
+    "2.3",
+    "3.7"
+   ],
+   "feeds": [
+    "identity:6.1",
+    "matters:9.1",
+    "durable:7.1",
+    "durable:7.2",
+    "durable:7.3",
+    "durable:7.4",
+    "durable:7.5",
+    "durable:7.6",
+    "durable:8.1",
+    "durable:8.2",
+    "durable:8.3",
+    "budgets:2.4"
+   ],
+   "gates": "B01-B04 as one check",
+   "acceptance": "Real application persistence and worker runtime pass fenced-commit, restart, cancellation and delivery-reconciliation tests; test fault injection does not become product functionality."
+  },
+  {
+   "id": "M2",
+   "title": "Working durable agent network",
+   "depends_on": [
+    "M1"
+   ],
+   "old_exit_tasks": [
+    "4.6",
+    "6.5",
+    "7.2",
+    "7.4",
+    "7.5",
+    "7.6"
+   ],
+   "feeds": [
+    "matters:8.5",
+    "matters:9.3",
+    "durable:7.3",
+    "presence:4.1",
+    "presence:4.2",
+    "presence:4.3",
+    "presence:4.4",
+    "presence:4.5",
+    "presence:4.6",
+    "presence:4.7",
+    "presence:4.8",
+    "runtime:4.1",
+    "runtime:4.2",
+    "builder:6.1",
+    "identity:3.2",
+    "consent:7.1",
+    "consent:7.2",
+    "runtime:2",
+    "runtime:3",
+    "runtime:9",
+    "runtime:10",
+    "runtime:11",
+    "consent:9",
+    "durable:7.2"
+   ],
+   "gates": "A07-A15 as they become buildable",
+   "acceptance": "Actual personal and two independently authenticated professional principals exchange typed messages through real inboxes, wait for review and recover after restart using sample matters; full P0 remains outstanding."
+  },
+  {
+   "id": "M3",
+   "title": "Conversational builder and policy controls",
+   "depends_on": [
+    "M2"
+   ],
+   "old_exit_tasks": [
+    "6.11",
+    "6.12",
+    "6.13"
+   ],
+   "feeds": [
+    "builder:2",
+    "builder:6",
+    "builder:12",
+    "builder:4",
+    "builder:11.3",
+    "research:6.1",
+    "research:6.2",
+    "research:6.3",
+    "research:6.4",
+    "research:6.5",
+    "builder:10.2",
+    "runtime:7"
+   ],
+   "gates": "A01-A06, A14, B05-B08, B17-B20",
+   "acceptance": "Real conversational creation, action-free simulation, explicit publication and revision controls work with requirement coverage and authority checks; live categories remain gated."
+  },
+  {
+   "id": "M4",
+   "title": "Full P0 feature integration",
+   "depends_on": [
+    "M3"
+   ],
+   "old_exit_tasks": [
+    "8.11",
+    "7.7",
+    "9.2",
+    "9.3",
+    "5.4",
+    "2.4",
+    "5.17",
+    "10.11"
+   ],
+   "feeds": [
+    "screening:1",
+    "screening:2",
+    "screening:3",
+    "screening:4",
+    "screening:5",
+    "screening:6",
+    "screening:7",
+    "screening:8",
+    "screening:11",
+    "research:5",
+    "research:7",
+    "research:9",
+    "documents:2",
+    "documents:3",
+    "documents:4",
+    "documents:9",
+    "runtime:7",
+    "personal:8",
+    "presence:5.1",
+    "consent:4.5",
+    "presence:9.1",
+    "presence:4",
+    "presence:6",
+    "presence:7",
+    "research:2",
+    "matters:2.2",
+    "personal:4",
+    "personal:5",
+    "personal:9",
+    "matters:5",
+    "operations:12.1",
+    "operations:12.2",
+    "operations:12.3",
+    "research:10",
+    "durable:8.1",
+    "durable:8.2",
+    "roadmap:4"
+   ],
+   "gates": "Requirement 5 in full; RDA01-RDA24, B09-B16, B21-B24",
+   "acceptance": "Full P0 workflows run in the actual deployed application with authenticated Open Alvary, live model/auth/notification checks and real document, policy, screening, review and network services. All R01\u2013R28 retained; no canned integration substitutes. Substantive autonomy remains gated on M7."
+  },
+  {
+   "id": "M6",
+   "title": "Approved assisted-pilot entry",
+   "depends_on": [
+    "M4"
+   ],
+   "old_exit_tasks": [
+    "10.7"
+   ],
+   "feeds": [
+    "operations:13.1",
+    "operations:13.2",
+    "operations:13.3",
+    "operations:13.4",
+    "operations:13.5",
+    "operations:16",
+    "roadmap:5.6",
+    "roadmap:5.7",
+    "roadmap:6.1"
+   ],
+   "gates": "Requirements 7-12, 14, 15",
+   "acceptance": "Live corpus/model/identity access, rights, professionals and retention verified; authorised supervised real-user pilot only, every substantive output reviewed."
+  },
+  {
+   "id": "M7",
+   "title": "Approved autonomous category release",
+   "depends_on": [
+    "M6"
+   ],
+   "old_exit_tasks": [
+    "10.14",
+    "10.15"
+   ],
+   "feeds": [
+    "roadmap:6.2",
+    "roadmap:6.3",
+    "research:6.1",
+    "research:6.2",
+    "research:6.3",
+    "research:6.4",
+    "research:6.5",
+    "runtime:7",
+    "matters:5.4"
+   ],
+   "gates": "Requirements 6, 10 (B25-B28), 12, 16",
+   "acceptance": "Assisted pilot and current regressions pass; authorised version-bound category activation recorded, monitoring and suspension ready. Limited to approved scope, not unrestricted advice."
+  },
+  {
+   "id": "M5",
+   "title": "Recorded and submitted real application",
+   "depends_on": [
+    "M4",
+    "M7"
+   ],
+   "old_exit_tasks": [
+    "10.3",
+    "10.4",
+    "10.6",
+    "10.9",
+    "10.12"
+   ],
+   "feeds": [
+    "roadmap:3",
+    "roadmap:5.7",
+    "roadmap:5.6",
+    "roadmap:7.1",
+    "roadmap:7.2",
+    "roadmap:7.3",
+    "roadmap:7.4"
+   ],
+   "gates": "Requirements 6, 11, 12, 17, 18, 19",
+   "acceptance": "Frozen suites and full P0 acceptance pass; record the actual evaluated app after live integration and authorised activation, with labelled sample matters, consenting verified professionals and real receipts. No demo implementation, mock results or approval bypasses."
+  }
+ ]
+}

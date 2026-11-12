@@ -1,5 +1,5 @@
 {
-  "version": "0.8.0",
+  "version": "0.9.0",
   "date": "2026-11-11",
   "files": [
     {
@@ -8,24 +8,219 @@
       "sha256": "13c65b9346de058e75c84729eae8e6d33d23a82799b2f86312229112ff2ed129"
     },
     {
-      "path": ".kiro/specs/public-platform/design.md",
-      "bytes": 43366,
-      "sha256": "690690b3ef0ac28c5a5bcfd12ab16c03f0a1050cdfdaa9cddd1ae99fe012bc67"
+      "path": ".kiro/specs/consent-and-agent-network/design.md",
+      "bytes": 42479,
+      "sha256": "6f66ef6223ba44789868f9fc106edfea08e7d3fbaa65b0375129535a6de88edb"
     },
     {
-      "path": ".kiro/specs/public-platform/implementation-plan.json",
-      "bytes": 20451,
-      "sha256": "e8b870085818e0fea2b29b0fd206d9790f4d1b6facbc631975a31c6d7d34af88"
+      "path": ".kiro/specs/consent-and-agent-network/requirements.md",
+      "bytes": 54812,
+      "sha256": "34422025c82664693fb48b0fa6ba93048835e0f32738dc30ef9024e363fd7927"
     },
     {
-      "path": ".kiro/specs/public-platform/requirements.md",
-      "bytes": 63285,
-      "sha256": "c1c5173c65d2cd826d5fd851450d9aa99ff26d6ab786ab3463f3971b78f1bb46"
+      "path": ".kiro/specs/consent-and-agent-network/tasks.md",
+      "bytes": 12330,
+      "sha256": "ad4531f6713c56f4bd39b0b85f22549785cf440bc65509eb0e3fc4293fd2410d"
     },
     {
-      "path": ".kiro/specs/public-platform/tasks.md",
-      "bytes": 45292,
-      "sha256": "403657359fae4560cfdb2c86ea0a7b81c76e638b9fa6b3692231695747a63ee7"
+      "path": ".kiro/specs/durable-runtime/design.md",
+      "bytes": 61858,
+      "sha256": "3d11e28438483e90d03b59b45348e7a8ac11c23b031197fae76b776f868d4804"
+    },
+    {
+      "path": ".kiro/specs/durable-runtime/requirements.md",
+      "bytes": 79887,
+      "sha256": "16bf449945f1f79a06099b38ef9287b538b023d1fb180b8bcc987735daabc96b"
+    },
+    {
+      "path": ".kiro/specs/durable-runtime/tasks.md",
+      "bytes": 14127,
+      "sha256": "d4427d436c4c0c108aa097bad4e6a2027666d6baee8ba874e4a465b13453e3c7"
+    },
+    {
+      "path": ".kiro/specs/identity-and-organisations/design.md",
+      "bytes": 40105,
+      "sha256": "4735d4a8e07712b6d4fa44a325b2fcb6b1174ecbfccea0008583f3699aca4340"
+    },
+    {
+      "path": ".kiro/specs/identity-and-organisations/requirements.md",
+      "bytes": 42512,
+      "sha256": "6f438fdf09989dc63f9150b9b3939ca54c89bd06d4b95fa50a42e587077d4fa4"
+    },
+    {
+      "path": ".kiro/specs/identity-and-organisations/tasks.md",
+      "bytes": 12060,
+      "sha256": "7129684c7bb45249d7746ed8a5a07dbaab85523cce1fa89e1bfc256b92075e0b"
+    },
+    {
+      "path": ".kiro/specs/legal-research/design.md",
+      "bytes": 59362,
+      "sha256": "a0afa614d19d3e4c7f0fd26f7fc079854699876402e23886cbb07384d177c5c6"
+    },
+    {
+      "path": ".kiro/specs/legal-research/requirements.md",
+      "bytes": 82838,
+      "sha256": "7f3f750eb5e9995b95b42bde69065052f050a72e1533e490378772e81a757739"
+    },
+    {
+      "path": ".kiro/specs/legal-research/tasks.md",
+      "bytes": 19061,
+      "sha256": "aaacf05bcbea0fa7c948ecabd7ed6bd5fb44c94841b42a201b2c1ad66ed963cd"
+    },
+    {
+      "path": ".kiro/specs/matters-and-memory/design.md",
+      "bytes": 34343,
+      "sha256": "b83dd1584f2e3051f0e12271625a4a3a4fcb15116a25bfae366c18b1d2a73f3a"
+    },
+    {
+      "path": ".kiro/specs/matters-and-memory/requirements.md",
+      "bytes": 48437,
+      "sha256": "b23bcdc33f31a197695b59bd22c41f941d29a5ea55de92a715c70316acfc80a4"
+    },
+    {
+      "path": ".kiro/specs/matters-and-memory/tasks.md",
+      "bytes": 12645,
+      "sha256": "46bb07d1b83904e7917d18af2b2d17bae271397c4865840523ccc1285fe8aaa3"
+    },
+    {
+      "path": ".kiro/specs/operations/design.md",
+      "bytes": 52047,
+      "sha256": "d9ee0b552f7f7a468b2068a060d007f96eb849c67d6357d206a4271e0b355dfe"
+    },
+    {
+      "path": ".kiro/specs/operations/requirements.md",
+      "bytes": 67453,
+      "sha256": "3fe26f4ef71ae1800e0f62a139a98928394beaf709387de1a004c1c27b4ca807"
+    },
+    {
+      "path": ".kiro/specs/operations/tasks.md",
+      "bytes": 19761,
+      "sha256": "370a5235d3fa08564d858e7f8eb388d0473d74db43bc69cdaa9975c6fdf129f5"
+    },
+    {
+      "path": ".kiro/specs/personal-agent/design.md",
+      "bytes": 39146,
+      "sha256": "0d6859219fc264ec6e576e7facd19856be70d9aa16b883818f3ece1137dedfbf"
+    },
+    {
+      "path": ".kiro/specs/personal-agent/requirements.md",
+      "bytes": 49523,
+      "sha256": "2e81a8c7e5c0fb59f1150e1243b68b488bc83fe586bd5108e491372d4a0cc072"
+    },
+    {
+      "path": ".kiro/specs/personal-agent/tasks.md",
+      "bytes": 11944,
+      "sha256": "61973bb8b3be79dd7e29b34d31ae3a65c416d6ab6a88033f050b39d956c68c18"
+    },
+    {
+      "path": ".kiro/specs/private-documents/design.md",
+      "bytes": 56632,
+      "sha256": "c1474059b43cfd34d51c2d70f24342b2e604d1b7fbd1bd631b5e6019b9334fec"
+    },
+    {
+      "path": ".kiro/specs/private-documents/requirements.md",
+      "bytes": 71693,
+      "sha256": "e6a57b59c9aeca0e4aa0a120579b85181d3a85dd533a5ecf05e9372eebd20404"
+    },
+    {
+      "path": ".kiro/specs/private-documents/tasks.md",
+      "bytes": 16990,
+      "sha256": "1310e3c64225250b2c61fe0f8128d238ca8168de20b1311082b1c97e24d4dc80"
+    },
+    {
+      "path": ".kiro/specs/professional-agent-builder/design.md",
+      "bytes": 49279,
+      "sha256": "14627418ff56a49d159a947749ea1ba1c2cacb9e41fd891cc3fe1bc9d16eba99"
+    },
+    {
+      "path": ".kiro/specs/professional-agent-builder/requirements.md",
+      "bytes": 65731,
+      "sha256": "eae5ea6ce32cf70ba7f04312c2ca912bb80cb485c4563f863cd6eb3069dfe065"
+    },
+    {
+      "path": ".kiro/specs/professional-agent-builder/tasks.md",
+      "bytes": 14734,
+      "sha256": "1c026c0d61087ff9bda157edfa305bcc04016030febf12b7fc4332c32d1012e8"
+    },
+    {
+      "path": ".kiro/specs/professional-agent-runtime/design.md",
+      "bytes": 50289,
+      "sha256": "62de2b4f106e511b50e08b6310375cf8b5c2fc669da5496730b5f5a448656054"
+    },
+    {
+      "path": ".kiro/specs/professional-agent-runtime/requirements.md",
+      "bytes": 92402,
+      "sha256": "c0f07c3ce8292bcc7a0f6ade05512b9112bfcc39d5b4a236d8e1df46a1728690"
+    },
+    {
+      "path": ".kiro/specs/professional-agent-runtime/tasks.md",
+      "bytes": 19608,
+      "sha256": "7c2add1c632c9f70e4133e9ea5fa35c0af103fbfaa7a6e29ff2b03feedef5d64"
+    },
+    {
+      "path": ".kiro/specs/professional-presence/design.md",
+      "bytes": 45597,
+      "sha256": "d6e25506c88e61a4bfa8428c8a62ff6c00feb665d85c90265bfd9a52a5f472b1"
+    },
+    {
+      "path": ".kiro/specs/professional-presence/requirements.md",
+      "bytes": 64336,
+      "sha256": "5b591771ee6edc9ec0d65d0d6116909c8402ec2becfb1c1486b3e1122b84d299"
+    },
+    {
+      "path": ".kiro/specs/professional-presence/tasks.md",
+      "bytes": 16261,
+      "sha256": "6b7857058c220d1adf7fc9770ba70f6dfd2e8bffdad3d3dba35f9e0fde9ddbb1"
+    },
+    {
+      "path": ".kiro/specs/roadmap/design.md",
+      "bytes": 114412,
+      "sha256": "da66e71d2dfd78a47f6928c38352c121c02a6ae2238d17c8664882a75843f16f"
+    },
+    {
+      "path": ".kiro/specs/roadmap/implementation-plan.json",
+      "bytes": 11294,
+      "sha256": "f4265f4bf8ae51eae72de80b1e8c7fbfdad1281978161c943611e2a39fd9e5d7"
+    },
+    {
+      "path": ".kiro/specs/roadmap/requirements.md",
+      "bytes": 58921,
+      "sha256": "1386ba18473da3dd4f88bd27bffddddfaa5aa587ce16f868dc42f5a84d8e3778"
+    },
+    {
+      "path": ".kiro/specs/roadmap/tasks.md",
+      "bytes": 19415,
+      "sha256": "75e5e87196af8edcff146b806fe732af0819657f1ddf98585dddc5de85b7badf"
+    },
+    {
+      "path": ".kiro/specs/screening-and-consultation/design.md",
+      "bytes": 36001,
+      "sha256": "91bac78d906ae885e94d9b3578769dde417ddb34481c05bfa72ffdf11374e05a"
+    },
+    {
+      "path": ".kiro/specs/screening-and-consultation/requirements.md",
+      "bytes": 55738,
+      "sha256": "7cb3d42c6bf041ff55dcc10c2da2060364547467cc33229608c459c21a910cd3"
+    },
+    {
+      "path": ".kiro/specs/screening-and-consultation/tasks.md",
+      "bytes": 19259,
+      "sha256": "92984d5280525745f0d66f6003db084352809613de9cf4d043382d451a4c66fe"
+    },
+    {
+      "path": ".kiro/specs/usage-budgets/design.md",
+      "bytes": 47476,
+      "sha256": "f44cec9f469b38b9a2e394d12c6fbd9bcfa87b9a6e895ab6fb3d8353a6cc2444"
+    },
+    {
+      "path": ".kiro/specs/usage-budgets/requirements.md",
+      "bytes": 58716,
+      "sha256": "0d10a4a016e005b3b96de325553c58ab7dfc793dda0851804497e9898383c4fa"
+    },
+    {
+      "path": ".kiro/specs/usage-budgets/tasks.md",
+      "bytes": 10540,
+      "sha256": "c193a166d25c5fa188680b8bf362babee304c4dc580b32b901c83f74b1ae4ad2"
     },
     {
       "path": ".kiro/steering/opensrc-references.md",
@@ -34,13 +229,13 @@
     },
     {
       "path": ".kiro/steering/package-integrity.md",
-      "bytes": 1917,
-      "sha256": "6b3800d2e5b55a24dadf801c9c8dd123b81d68c4e5a3a10d232a527d68217373"
+      "bytes": 2227,
+      "sha256": "d4d3fed7278a0b4b58861501e058e225bc77f7bd4ea3ee306c545f1ccc8d9b91"
     },
     {
       "path": ".kiro/steering/product.md",
-      "bytes": 7333,
-      "sha256": "35ee87c839e2fb2645da4eba6491f3806e91d41319b89caf591a3df7173b52bb"
+      "bytes": 7974,
+      "sha256": "7e172269ee7834a306a9ed2f3c72ad3be2837dc24113e680c56e2e7d500d14bd"
     },
     {
       "path": ".kiro/steering/stack.md",
@@ -49,13 +244,13 @@
     },
     {
       "path": ".kiro/steering/trust-and-implementation.md",
-      "bytes": 10428,
-      "sha256": "c1f6945c7e2948ad4934f259074c4dc5a46f22cf2672751c9075cd1fd2f5a0b9"
+      "bytes": 10584,
+      "sha256": "56d991c092f3814de1490936bb356e63027ffedc49c805154612f9ea2929dd2f"
     },
     {
       "path": "KIRO_START_HERE.md",
-      "bytes": 6777,
-      "sha256": "9c57a9c6910b27e0c57b7406f08311d4941f74458f7700a2889d3ed92b9609c7"
+      "bytes": 6227,
+      "sha256": "86b91273f29457ee21dbc2825149033fc3db0fdc62319083f4f39a4b8e5af358"
     },
     {
       "path": "LICENSE",
@@ -64,18 +259,13 @@
     },
     {
       "path": "README.md",
-      "bytes": 17414,
-      "sha256": "8f34159f60b8187740f55e5612bb42b0c1559f039870a04ed9c47935f20d068e"
-    },
-    {
-      "path": "Recourse-Platform-Foundation.html",
-      "bytes": 800249,
-      "sha256": "6c7c4d74877807e2773095d6dfedd9fb62014186bf4a870f3b16f26468183094"
+      "bytes": 17494,
+      "sha256": "9fcf4bb84ca3c6625c84e62308bea34605ca3c13636ce375ce23dc183fca2d2d"
     },
     {
       "path": "Recourse-Platform-Foundation.md",
-      "bytes": 681430,
-      "sha256": "1e265ee4729264645b5cb1d2e3d8c4478e35eae73a00bbc5c8e820051e14e747"
+      "bytes": 2401934,
+      "sha256": "5930281db44e96f6126803a2611d04c16bd2ec55fe30baac4656a48eeac6872a"
     },
     {
       "path": "docs/01-product-specification.md",
@@ -99,8 +289,8 @@
     },
     {
       "path": "docs/05-delivery-and-validation.md",
-      "bytes": 26952,
-      "sha256": "300540b973090cb9ac5a5b5957e65b3fa3587994ffadba2afbe4861a077ece00"
+      "bytes": 26984,
+      "sha256": "4571a57b7b4df7f2147bc6b5cfefb19cf8dc72ecf029bb3ec58e426e6768081f"
     },
     {
       "path": "docs/06-research-and-decisions.md",
@@ -119,18 +309,18 @@
     },
     {
       "path": "docs/09-professional-autonomy-and-agent-builder.md",
-      "bytes": 34559,
-      "sha256": "566c3634e041e091ca1a1e25b3a84073b1f718b1fb1c6dfaf825a5dca6604419"
+      "bytes": 35158,
+      "sha256": "734b96f971e2eda95b3659bdba8598ce55edf3b696c302c8f6fec83001e8621a"
     },
     {
       "path": "docs/10-legal-research-advice-and-documents.md",
-      "bytes": 44681,
-      "sha256": "7ea4c6b08cc329b28d392f43c2b07fb1894151d8a0c869eb5f601ea72e7c7223"
+      "bytes": 45098,
+      "sha256": "0db1f9f0eb75c497e02151df81a3c1dddb55a9111976742583f8510db7366af0"
     },
     {
       "path": "docs/11-build-readiness-and-enforcement.md",
-      "bytes": 39304,
-      "sha256": "a4d85254fca027d0fd1516d30a2eed92a76c24da6e07aab23287448839c611fe"
+      "bytes": 40086,
+      "sha256": "8e744f0804be5bf4d271a24945b157fe79725d6af3da51a35ed1b0ac9e51804d"
     },
     {
       "path": "docs/12-industry-lessons-and-model-improvement.md",
@@ -139,23 +329,28 @@
     },
     {
       "path": "docs/13-legal-agents-and-professional-coordination.md",
-      "bytes": 69744,
-      "sha256": "3cf874f3c5b1a9337cd055d58e29511e6ae40ae9c786779a2113e7dcffaae1b1"
+      "bytes": 69796,
+      "sha256": "cf1640951ecd55644933cf4b426095316487265fd2f3449ce2b4fde1454bfb84"
+    },
+    {
+      "path": "docs/14-agent-handles.md",
+      "bytes": 25160,
+      "sha256": "df9197de05562e2bb3e57f3aabb99415876b54bbd725823887cdd5fc2a6e704d"
     },
     {
       "path": "scripts/check_spec_package.py",
-      "bytes": 4382,
-      "sha256": "38fdea6e8b3a4adb7348c138aa7bb85fca7d5a89ce38805a4f875c31fcd14f7b"
+      "bytes": 4257,
+      "sha256": "8d3d08c04aa6e6a48b7dabd29b7fb3f5bc4677c8ab1bc022572253c0ec8c7eab"
     },
     {
       "path": "scripts/refresh_spec_manifest.py",
-      "bytes": 2158,
-      "sha256": "bbf7406cf211842f48a50edf9ff60ddf474917ae57a6471d721eab89799ea7ba"
+      "bytes": 3876,
+      "sha256": "7ed64492baf08767f17009cda4fd00d5be0682e6244e8e3b983477573a77a4bc"
     },
     {
       "path": "scripts/sync_implementation_plan.py",
-      "bytes": 12893,
-      "sha256": "76331c3603c030abed9e5a1b5d606fd51720ae72e9282fd5ce767f0834b955a8"
+      "bytes": 6499,
+      "sha256": "eb7780fbec88e4ea86abfc5a4f7f7dbc0afafab0f4866af6466c5ed90bcf9d06"
     }
   ]
 }

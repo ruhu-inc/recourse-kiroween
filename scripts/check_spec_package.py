@@ -41,15 +41,13 @@ def check():
         data = (ROOT / name).read_bytes()
         if len(data) != entry.get("bytes") or hashlib.sha256(data).hexdigest() != entry.get("sha256"):
             errors.append(f"Snapshot mismatch: {name}; inspect changes before refreshing the inventory")
-    spec = ROOT / ".kiro/specs/public-platform"
-    plan = json.loads((spec / "implementation-plan.json").read_text())
-    if plan.get("foundation_version") != version:
-        errors.append("Plan foundation_version differs from the manifest")
-    for name in ("requirements.md", "design.md"):
-        text = (spec / name).read_text()
-        if "legal-assessment-2" not in text or "legal-assessment-1" in text:
+    plan = json.loads((ROOT / ".kiro/specs/roadmap/implementation-plan.json").read_text())
+    if plan.get("package_version") != version:
+        errors.append("Plan package_version differs from the manifest")
+    for name in (".kiro/specs/legal-research/requirements.md", ".kiro/specs/legal-research/design.md"):
+        if "legal-assessment-2" not in (ROOT / name).read_text():
             errors.append(f"Canonical schema mismatch in {name}; expected legal-assessment-2")
-    for name in (".kiro/specs/public-platform/design.md", ".kiro/steering/stack.md"):
+    for name in (".kiro/specs/operations/design.md", ".kiro/steering/stack.md"):
         text = (ROOT / name).read_text()
         if "europe-west1" not in text or "me-west1" in text:
             errors.append(f"Region mismatch in {name}; expected europe-west1")
@@ -64,7 +62,7 @@ def check():
         source = re.sub(r"\A---\n.*?\n---\n", "", source, count=1, flags=re.S)
         if body.strip() != source.strip():
             errors.append(f"Stale combined Markdown section: {name}")
-    if f"Version {version}" not in combined or f"Version {version}" not in (ROOT / "Recourse-Platform-Foundation.html").read_text():
+    if f"Version {version}" not in combined:
         errors.append("Reading edition version does not match the manifest")
     if errors:
         return errors

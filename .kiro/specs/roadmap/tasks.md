@@ -34,6 +34,7 @@ The order of milestones is M0, M1, M2, M3, M4, M6, M7, M5 (Requirement 1). The g
     - Add `scripts/check_roadmap.py`: Property 7 (the graph in this file is acyclic, every id exists, waves respect prerequisites), Property 8 (the trace table has one row per old id), Property 9 (the question index lists every question once), and Properties 1, 2, 5, 6 over `backend/evidence/`.
     - Own the task-graph step of the CI `spec` job and the port of its test (conflict C21, resolved): `operations` Requirement 23.4 now defers to this task and `operations` has no task 11.1.
     - Do not edit steering. `package-integrity.md` names the old plan; it is steering handoff S8 for the owner.
+    - Partly done (0.9.0 migration, on the owner's instruction): `.kiro/specs/roadmap/implementation-plan.json`, `scripts/sync_implementation_plan.py --check`, `check_spec_package.py`, `refresh_spec_manifest.py`, `test_spec_plan.py`, the CI `spec` job, `KIRO_START_HERE.md`, `README.md` and the three steering files now read the per-feature specs (steering pointers only; S8 is adopted; the region and LangGraph handoffs S4 and S5 are not). Still open: `scripts/check_roadmap.py` for Properties 1, 2, 5, 6, 8 (beyond the `MISSING: none` text check) and 9, and the HTML reading edition (removed; RM4 was decided as "port").
     - Needs: 2.2.
     - _Requirements: 4.2, 23.3, 23.4, 24.1_
   - [ ] 2.2 Owner review of the trace table and conflicts (blocked: owner)
@@ -41,8 +42,8 @@ The order of milestones is M0, M1, M2, M3, M4, M6, M7, M5 (Requirement 1). The g
     - Record each decision in `docs/06-research-and-decisions.md` with a decision number. None has been written yet.
     - Needs: nothing. This is the first task for the old spec.
     - _Requirements: 4.4, 4.5, 23.1, 23.2_
-  - [ ] 2.3 Delete the old spec (blocked: owner)
-    - After 2.1 and 2.2, the owner deletes `.kiro/specs/public-platform/`. Run the new check and `pytest` (including the ported `test_spec_plan.py`) and confirm green.
+  - [x] 2.3 Delete the old spec
+    - Done early on the owner's instruction (`git rm -r .kiro/specs/public-platform`), before 2.2's decisions were written to docs/06 and with 2.1 partly done. After 2.1 and 2.2 the owner was to delete `.kiro/specs/public-platform/`. Run the new check and `pytest` (including the ported `test_spec_plan.py`) and confirm green.
     - Needs: 2.1, 2.2.
     - _Requirements: 23.5_
 

@@ -180,6 +180,21 @@ This list holds only work that remains. Everything the code already does (see "C
     - In `models/network.py`, change the `HumanReview.state` comment to the states the code writes (`pending`, `prepared_private`, `approved`, `rejected`, `invalidated`) and note that `message_id` is unused. No migration.
     - _Requirements: 25.10_
     - _Old task: 7.5_
+- [ ] 18. Open a review for a held legal assessment (blocked: open question 19)
+  - [ ] 18.1 Open the review when research holds an assessment
+    - When a research run ends `lawyer_review`, open one review bound as Requirement 37.2 says, from the stored assessment and its `release_decision` hash. Do not change `legal-research`'s stored outcome. Show the held findings beside the text in the inbox entry (Requirement 23.9).
+    - _Requirements: 37.1, 37.2, 37.3, 37.10_
+    - _Old task: 8.9_
+  - [ ] 18.2 Recheck, approve and invalidate
+    - Approval rechecks the cited units and applies Requirement 24.4 and the screening gate before it stages the reply. Invalidate on supersession, reading change, withdrawal or client correction. Approval writes no evidence.
+    - Depends on 18.1.
+    - _Requirements: 37.4, 37.5, 37.6, 37.7, 37.8, 37.9_
+    - _Old task: 8.9_
+  - [ ] 18.3 Test the path (RDA21)
+    - Tests: a held assessment reaches the inbox with the exact text; approval with a withdrawn unit is refused and the review is invalidated; an approval changes no support or citation; silence and a missed deadline release nothing; an edited text is refused.
+    - Depends on 18.2.
+    - _Requirements: 37.1, 37.4, 37.5, 37.7, 37.8_
+    - _Old task: 8.9_
 ## Notes
 - Tasks marked "(blocked: open question N)" wait on an answer in `requirements.md`, section "Open questions".
 - Old task IDs (the `_Old task:` lines) refer to the retired `public-platform` spec.
@@ -219,7 +234,8 @@ Tasks in a wave can start once every task in earlier waves they depend on is com
         "15.1",
         "15.2",
         "16.1",
-        "17.1"
+        "17.1",
+        "18.1"
       ]
     },
     {
@@ -236,7 +252,8 @@ Tasks in a wave can start once every task in earlier waves they depend on is com
         "11.2",
         "12.4",
         "13.2",
-        "15.3"
+        "15.3",
+        "18.2"
       ]
     },
     {
@@ -244,7 +261,8 @@ Tasks in a wave can start once every task in earlier waves they depend on is com
       "tasks": [
         "2.3",
         "5.3",
-        "7.3"
+        "7.3",
+        "18.3"
       ]
     }
   ]

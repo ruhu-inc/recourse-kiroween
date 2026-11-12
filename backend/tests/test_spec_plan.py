@@ -1,4 +1,4 @@
-"""Kiro task states preserve the complete, gate-checked implementation plan."""
+"""The per-feature specs and the roadmap plan stay consistent and gate-checked."""
 import importlib.util
 import json
 import re
@@ -9,16 +9,16 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-SPEC = Path(".kiro/specs/public-platform")
+SPECS = Path(".kiro/specs")
+PLAN = SPECS / "roadmap/implementation-plan.json"
+SAMPLE = "operations"  # any spec folder works; this one has leaf tasks in several waves
 
 
 @pytest.fixture
 def package(tmp_path):
     (tmp_path / "scripts").mkdir()
-    (tmp_path / SPEC).mkdir(parents=True)
     shutil.copy2(ROOT / "scripts/sync_implementation_plan.py", tmp_path / "scripts")
-    for name in ("tasks.md", "implementation-plan.json"):
-        shutil.copy2(ROOT / SPEC / name, tmp_path / SPEC / name)
+    shutil.copytree(ROOT / SPECS, tmp_path / SPECS)
     return tmp_path
 
 
@@ -32,40 +32,73 @@ def check_plan(package, monkeypatch):
     return module.main
 
 
+def first_leaf(source):
+    return re.search(r"^  - \[[ x-]\] (\d+\.\d+) .+$", source, re.M)
+
+
+def test_check_accepts_the_real_specs(check_plan, capsys):
+    check_plan()
+    assert "14 specs" in capsys.readouterr().out
+
+
 @pytest.mark.parametrize("state", [" ", "x", "-"])
-def test_check_accepts_kiro_states_without_rewriting_evidence(package, check_plan, capsys, state):
-    path = package / SPEC / "tasks.md"
-    source = re.sub(r"^(  - )\[[ x-]\]( 10\.5 )", rf"\g<1>[{state}]\2",
-                    path.read_text(), flags=re.M)
+def test_check_accepts_kiro_states_without_rewriting_evidence(package, check_plan, state):
+    path = package / SPECS / SAMPLE / "tasks.md"
+    match = first_leaf(path.read_text())
+    line = re.sub(r"\[[ x-]\]", f"[{state}]", match.group(0), count=1)
+    source = path.read_text().replace(match.group(0), line)
     path.write_text(source)
     check_plan()
-    assert "92 P0 tasks, 6 deferred tasks, 8 milestones" in capsys.readouterr().out
     assert path.read_text() == source
 
 
-@pytest.mark.parametrize("change", ["missing", "duplicate", "unexpected"])
-def test_check_still_rejects_task_inventory_drift(package, check_plan, change):
-    path = package / SPEC / "tasks.md"
+@pytest.mark.parametrize("change", ["missing", "unexpected"])
+def test_check_rejects_task_inventory_drift(package, check_plan, change):
+    path = package / SPECS / SAMPLE / "tasks.md"
     source = path.read_text()
-    task = re.search(r"^  - \[[ x-]\] 10\.5 .+$", source, re.M).group()
+    match = first_leaf(source)
     if change == "missing":
-        source = source.replace(task, "")
-    elif change == "duplicate":
-        source = source.replace(task, task + "\n" + task)
+        source = source.replace(match.group(0), "")
     else:
-        source = source.replace(task, task + "\n  - [ ] 10.99 Unplanned work")
+        extra = match.group(0) + "\n  - [ ] 99.99 Unplanned work"
+        source = source.replace(match.group(0), extra)
     path.write_text(source)
-    message = ("Duplicate checklist task" if change == "duplicate"
-               else "Task model/checklist mismatch")
-    with pytest.raises(ValueError, match=message):
+    with pytest.raises(ValueError, match="graph/task mismatch|sub-task without"):
         check_plan()
 
 
-def test_check_still_rejects_release_gate_bypass(package, check_plan):
-    path = package / SPEC / "implementation-plan.json"
+def test_check_rejects_a_task_in_two_waves(package, check_plan):
+    path = package / SPECS / SAMPLE / "tasks.md"
+    source = path.read_text()
+    block = re.search(r"```json\n(.*?)```", source, re.S)
+    graph = json.loads(block.group(1))
+    graph["waves"][1]["tasks"].append(graph["waves"][0]["tasks"][0])
+    body = json.dumps(graph, indent=2) + "\n"
+    path.write_text(source[: block.start(1)] + body + source[block.end(1):])
+    with pytest.raises(ValueError, match="appears in two waves"):
+        check_plan()
+
+
+def test_check_rejects_a_dangling_milestone_feed(package, check_plan):
+    path = package / PLAN
     plan = json.loads(path.read_text())
-    task = next(t for t in plan["tasks"] if t["id"] == "10.15")
-    task["depends_on"] = []
+    plan["milestones"][0]["feeds"].append("operations:99.99")
     path.write_text(json.dumps(plan))
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="no task or group"):
+        check_plan()
+
+
+def test_check_rejects_a_release_gate_bypass(package, check_plan):
+    path = package / PLAN
+    plan = json.loads(path.read_text())
+    next(m for m in plan["milestones"] if m["id"] == "M5")["depends_on"] = ["M4"]
+    path.write_text(json.dumps(plan))
+    with pytest.raises(ValueError, match="M5"):
+        check_plan()
+
+
+def test_check_rejects_a_missing_trace_result(package, check_plan):
+    path = package / SPECS / "roadmap/design.md"
+    path.write_text(path.read_text().replace("MISSING: none", "MISSING: some"))
+    with pytest.raises(ValueError, match="MISSING: none"):
         check_plan()

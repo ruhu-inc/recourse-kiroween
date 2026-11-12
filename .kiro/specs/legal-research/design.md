@@ -369,7 +369,7 @@ Status values: **Built** (code does it), **Partial** (code does part of it), **N
 | 13.1 to 13.10 | Built | `legal/assessment/models.py`; `validators.py:347`; `test_legal_assessment_*` | none |
 | 13.11 | Built | `migration.py:61`; `test_legal_assessment_migration.py` | The function has no production caller. Stored rows are all version 2. |
 | 14.1 to 14.8, 14.10 | Built | `reply.py:97`; `runner.py:359`; `test_held_outcomes_do_not_expose_conclusions_through_the_api` | none |
-| 14.9 | Partial | `reply.py` `lawyer_review` text; `release_decision` stored | Honest text and a stored hash. No reviewer path exists; nothing outside `app/research` and `app/legal` reads `LegalAssessmentRevision`. The client is told a review is needed and none can happen. Owned jointly with `professional-agent-runtime` (Open question 10). |
+| 14.9 | Partial | `reply.py` `lawyer_review` text; `release_decision` stored | Honest text and a stored hash. No reviewer path exists; nothing outside `app/research` and `app/legal` reads `LegalAssessmentRevision`. The client is told a review is needed and none can happen. Owned jointly with `professional-agent-runtime` (Open question 10). | The reviewer path is `professional-agent-runtime` Requirement 37 (task 18, blocked on its Open question 19).
 | 15.1 to 15.6, 15.9 | Built | `release.py:24`; `api/research.py:184`; `test_research_flow.py`, `test_research_api.py` | none |
 | 15.7 | Not built | only caller of `recheck_assessment` is `api/research.py:198` | Nothing rechecks after a review wait or before dispatch. Depends on `professional-agent-runtime`. |
 | 15.8 | Not built | `api/research.recheck_assessment` loads the row without a state check | A superseded or stale revision can be rechecked and rewritten. |

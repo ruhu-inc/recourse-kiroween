@@ -388,6 +388,7 @@ Status values: **Built** (code does it), **Partial** (code does part of it), **N
 | 35.1 to 35.9, 35.11 | Built | `ProfessionalConsole.tsx:114` to `:209`; `HumanConversation.tsx` | No test for counts or lists. |
 | 35.10 | Partial | `api.ts:320` to `:327` `SUBSTANTIVE_UNAVAILABLE` says screening and consent are not built | Blocked: Open question 16. |
 | 36.1 to 36.5 | Built | `core/problem.py`; `main.py:52`; `api/reviews.py` | none |
+| 37.1 to 37.10 | Not built | `legal-research` `reply.py` stores the `lawyer_review` outcome and a `release_decision` hash; nothing in `review_service.py` or `api/reviews.py` reads `LegalAssessmentRevision` | No reviewer path for a held assessment (RDA21). Blocked: Open question 19 for the shape. Task 18. |
 ### Observed behaviours not stated as requirements
 These are true of the code and not worth a criterion today. Each could cause a problem later.
 1. `_generate_scoped_reply` always uses the primary model role. There is no per-agent model choice.

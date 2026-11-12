@@ -16,8 +16,8 @@ The core is not a chatbot with a directory. It's a network: a user's personal ag
 
 This list defines the P0 scope; it is not a claim that every capability is
 implemented or deployed. See the [backend implementation and verification notes](backend/README.md)
-for current behavior and limits, and the [task checklist](.kiro/specs/public-platform/tasks.md)
-for the remaining integration and release gates.
+for current behavior and limits, and the [roadmap](.kiro/specs/roadmap/design.md) (milestones, gates and
+cross-spec dependencies) for the remaining integration and release gates.
 
 - **Persistent personal legal agent** — stable identity across sessions, matter-scoped memory, source-grounded research and explanation, scoped advisory responses
 - **Almost-autonomous professional agents** — lawyer or firm agents that complete eligible workflows under versioned delegation policies, with explicit human decisions for exceptions
@@ -76,17 +76,17 @@ complete specification and Kiro usage record.
 
 ## Start implementation in Kiro
 
-Begin with [KIRO_START_HERE.md](KIRO_START_HERE.md) and run `python3 scripts/check_spec_package.py --expected-version 0.8.0`. This verifies the complete versioned handoff, including documents 09–11 and 13 and hidden `.kiro` files. Open `recourse` as the project root. Read the [requirements](.kiro/specs/public-platform/requirements.md), [design](.kiro/specs/public-platform/design.md), [task prerequisites and milestones](.kiro/specs/public-platform/tasks.md), stack steering and documents 09–11. The canonical [implementation plan](.kiro/specs/public-platform/implementation-plan.json) preserves all P0 scope and separates fixture development from live release authority.
+Begin with [KIRO_START_HERE.md](KIRO_START_HERE.md) and run `python3 scripts/check_spec_package.py --expected-version 0.9.0`. This verifies the complete versioned handoff, including the fourteen specs, the docs and hidden `.kiro` files. Open `recourse` as the project root. Start with the [roadmap spec](.kiro/specs/roadmap/) (milestones M0–M7, release gates, cross-spec dependencies and the old-spec trace), then read the feature spec you are working in (each has `requirements.md`, `design.md` and `tasks.md`) and the stack steering. The canonical [plan](.kiro/specs/roadmap/implementation-plan.json) preserves all P0 scope and separates fixture development from live release authority.
 
-From this project root, run `python3 scripts/sync_implementation_plan.py --check`. After a reviewed dependency change, run the script without `--check` to regenerate the tables in tasks.md. It validates task coverage, acyclicity and milestone/release gates; it does not run application or legal-quality tests.
+From this project root, run `python3 scripts/sync_implementation_plan.py --check`. It validates every spec's task list and dependency graph and the roadmap plan (specs, cross-spec edges, milestone order); it does not run application or legal-quality tests.
 
-Start with 1.2, then its ready configuration/scope tasks. Build the real application throughout: M2 integrates the durable agent network, M4 completes full P0 integration with live source/model/identity checks, M6/M7 govern pilot and autonomous activation, and M5 records that evaluated real application afterward. No separate demo implementation or mock runtime outcomes. Keep test doubles in automated tests and action-free builder simulations. Do not remove P0 features to make a milestone pass. M8–M10 (legal agents, group 12) come after P0 and no P0 task depends on them.
+Pick ready tasks from the feature specs' dependency graphs and the roadmap. Build the real application throughout: M2 integrates the durable agent network, M4 completes full P0 integration with live source/model/identity checks, M6/M7 govern pilot and autonomous activation, and M5 records that evaluated real application afterward. No separate demo implementation or mock runtime outcomes. Keep test doubles in automated tests and action-free builder simulations. Do not remove P0 features to make a milestone pass. M8–M10 (legal agents, roadmap backlog) come after P0 and no P0 task depends on them.
 
 ## Project structure
 
 ```
 .kiro/
-  specs/public-platform/   ← Kiro spec (requirements, design, tasks)
+  specs/                   ← 14 Kiro specs (requirements, design, tasks each); roadmap/ holds the plan
   steering/                ← Product and trust constraints for Kiro
   hooks/                   ← Planned Kiro hooks (not yet active)
 docs/
@@ -144,7 +144,7 @@ Version 0.4 added the inspected Open Alvary integration and complete legal resea
 
 This project is built using [Kiro](https://kiro.dev) spec-driven development. The `.kiro/` directory is committed and visible as required by Kiroween 2026 rules.
 
-**Spec:** The [`public-platform` spec](.kiro/specs/public-platform/) drives implementation. Requirements, design decisions and task breakdowns were authored collaboratively with Kiro and are updated as the build progresses.
+**Spec:** The [per-feature specs](.kiro/specs/) (start with the [roadmap](.kiro/specs/roadmap/)) drive implementation. Requirements, design decisions and task breakdowns were authored collaboratively with Kiro and are updated as the build progresses.
 
 **Steering:** [`product.md`](.kiro/steering/product.md) preserves product scope; [`trust-and-implementation.md`](.kiro/steering/trust-and-implementation.md) enforces security, consent, memory and durable execution; [`stack.md`](.kiro/steering/stack.md) records the selected stack; [`package-integrity.md`](.kiro/steering/package-integrity.md) verifies the handoff. [`opensrc-references.md`](.kiro/steering/opensrc-references.md) supplies implementation references when applicable.
 
