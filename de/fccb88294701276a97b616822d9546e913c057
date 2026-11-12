@@ -1,0 +1,40 @@
+.kiro/specs/durable-runtime/design.md
+  h_137cc690990511 444
+.kiro/specs/durable-runtime/requirements.md
+  h_137cc690990511 409,494
+.kiro/specs/operations/design.md
+  h_137cc690990511 368
+.kiro/specs/operations/requirements.md
+  h_137cc690990511 448
+.kiro/specs/operations/tasks.md
+  h_137cc690990511 129-131,209
+.kiro/specs/roadmap/requirements.md
+  h_137cc690990511 627,647
+.kiro/steering/stack.md
+  h_137cc690990511 47
+KIRO_START_HERE.md
+  h_137cc690990511 23
+KIRO_USAGE.md
+  h_137cc690990511 137
+Recourse-Platform-Foundation.md
+  h_137cc690990511 1645,1808-1809,4432,4452,6826,6911,7368,18355,18727,18931-18933,19011,19262
+backend/.env.example
+  h_137cc690990511 28-29
+backend/app/core/config.py
+  h_137cc690990511 56-57
+docs/06-research-and-decisions.md
+  h_137cc690990511 341,504-505
+manifest.json
+  h_137cc690990511 27-28,32-33,87-88,92-93,97-98,187-188,242-243,252-253,267-268,297-298
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "defccb88294701276a97b616822d9546e913c057",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
