@@ -1,4 +1,9 @@
 {
+  "scope": "Reviewed AWS Bedrock eu-north-1 price-list entries and Google regional token rates recorded for backend/config/model-budget-rates.eu.json.",
+  "limits": [
+    "Admission upper bounds, not an invoice; Haiku includes the higher long-context tier.",
+    "No cache discounts, credits or global routing assumed."
+  ],
   "reviewed_on": "2026-11-06",
   "rates_file": "backend/config/model-budget-rates.eu.json",
   "aws_entries": [

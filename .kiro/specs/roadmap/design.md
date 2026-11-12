@@ -89,35 +89,40 @@ Layers. A spec in a layer needs the specs above it for its own tasks to finish. 
 | 5 | `screening-and-consultation` | Consultation, screening and delivery sit on the runtime |
 | across | `operations` | Deploys and checks every layer. Its tasks 12 and 13 produce the evidence M4 and M6 read |
 
-Edges between specs. "Needs" means the first spec's task must have evidence before the second can finish.
-
+Edges between specs. "Needs" means the first spec's task must have evidence before the second can finish. Every row is also an edge in `implementation-plan.json` under the same task ids, and `scripts/check_roadmap.py` fails when the two differ. A task id here is written `spec N.M`; a bare group number means every task in that group. Words in brackets are explanation and are not read as ids.
 | From (needs) | To | Reason |
 |---|---|---|
 | `identity` 3.2 (what a non-active agent means) | `presence` 4.1 to 4.8 | Pause and suspension store a state that identity must define |
 | `presence` 4.5 (one "may this agent act now" check) | `runtime` 4.1 | The worker and the API call the same check. `builder` 6.1 only narrows a policy version and does not call it |
-| `presence` Q4 (the one rule for queued work) | `consent` 4.4, `runtime` Q12 | A stopped agent and a revoked mandate use one rule |
-| `presence` 1.2 (refuse new requests to an unlisted agent) | `consent` (registry, matching) | A lapsed verification must reach every surface |
-| `matters` 5.4 and its topic decision (`matters` Q5) | `runtime` 16.1, `research` 6.6 | The category used for gating comes from the matter's topic; the app never sets it |
+| `presence` 4.6 (applies the one rule for queued work, `presence` Q4) | `consent` 4.4, `runtime` 3.1 | A stopped agent and a revoked mandate use one rule |
+| `presence` 1.1, 1.2 (one "listed" check; refuse new requests to an unlisted agent) | `consent` 1.1, 2.3 | A lapsed verification must reach every surface: the registry and matching (consent 1.1) and the preview's recipient check (consent 2.3). The plan names the tasks that touch those paths; an earlier draft named `consent` groups 1 and 2 |
+| `matters` 5.4 (the matter topic decision, `matters` Q5) | `runtime` 16.1, `research` 6.6 | The category used for gating comes from the matter's topic; the app never sets it |
 | `matters` 2.2 (the `scope_changed` event and the trigger) | `research` 2.1 to 2.4 | One scope-change trigger; research adds the plan side |
-| `documents` 2.2 (review scope route), 3.1 (anchor route) | `research` (research over documents), `documents` 9.6, 9.9 | Research cannot receive a scope or open an anchor today |
-| `documents` 1.1 (readings mark assessments stale) | `research` 2.4, RDA16, B15 | Dependent invalidation on a reading change |
-| `research` 6.1 to 6.5 (typed evidence, approver, category fields) | `builder` 10.2, M3, M7 | Publication sign-off and activation both read category evidence |
-| `research` 7.1 to 7.3 (admission and recheck as services) | `runtime` 7.x | Professional release calls them; research builds them and runtime wires them in |
-| `research` 9 (lawyer-added sources) | `builder` 10.2, `presence` (verified professionals), `runtime` | Needs a professional role for source verification |
-| `durable` 3 (outbox dispatcher) | `screening-and-consultation`, email through SES, any referral or calendar effect | The first external effect needs a fenced dispatcher |
-| `screening` 1 (supplies `substantive_access`, the gate) | `runtime` 14, `documents` 28.4 | Every substantive read, reply and delivery reads the screening and consent state |
-| `identity` (the `conflict_screen` permission) | `screening` 3.3, 4.2 | Who may decide a screening |
-| `consent` mandate rules (Req 6 to 8, Q1) | `screening` 1.4 | The consent half of the gate reads the mandate until Q1 is answered |
+| `documents` 2.2, 3.1 (review scope route, anchor route) | `documents` 9.6, 9.9 | The app cannot pick a scope or open an anchor until the routes exist |
+| `documents` 3.1 (anchor route) | `research` 1.4 | The citation viewer opens a document citation through the anchor route |
+| `documents` 1.1 (readings mark assessments stale) | `research` 2.4 | Dependent invalidation on a reading change (tests RDA16, B15) |
+| `research` 6.1 to 6.5 (typed evidence, approver, category fields) | `builder` 10.2 | Publication sign-off and activation (M3, M7) both read category evidence |
+| `research` 7.1 to 7.3 (admission and recheck as services) | `runtime` 7 | Professional release calls them; research builds them and runtime wires them in |
+| `research` 9 (lawyer-added sources) | `builder` 10.2 | Added sources need a professional role for verification. The verified-professional check (`presence`) and the exact review (`runtime`) already exist; no open task is named for them |
+| `durable` 3 (outbox dispatcher) | `screening` 5.4 | The first external effect needs a fenced dispatcher (consultation delivery). Email through SES and any referral or calendar effect have no task yet |
+| `screening` 1 (supplies `substantive_access`, the gate) | `runtime` 5.1, 15.1, 18.2 | The reviewer's context, the console's scope text and the held-assessment approval read the screening and consent state. An earlier draft named `runtime` 14, which is a requirement number |
+| `screening` 1 (the gate) | `documents` 11.1 | A Recipient read of client material reads the gate (`private-documents` Requirement 28.4). An earlier draft named "documents 28.4", a requirement; the new task 11.1 implements it |
+| `documents` 11.1 (the Recipient read route) | `screening` 9.1 | File and excerpt sharing needs the read route |
+| `identity` 2.1, 2.2 (the `conflict_screen` permission can be granted and shown) | `screening` 3.3, 4.2 | Who may decide a screening. An earlier draft named `identity` 6.1, which is the route walk |
+| `consent` 2.1, 2.3, 3.1 (mandate grant, message types, lifetime; Requirements 6 to 9 and `consent` Q1) | `screening` 1.4 | The consent half of the gate reads the mandate until Q1 is answered |
 | `consent` 8.2 (direct chat, `consent` Q6) | `screening` 10.1 | The direct entry path |
-| `operations` capability report, `operations` 13.1 (retention) | `screening` 5.8, 4.4 | The consultation capability entry; the class for screening records |
-| `documents` readings, `research` recheck | `screening` 8.1 | The contract-to-opinion package binds their ids |
-| `usage-budgets` (reservation, ancestry) | `legal-agents` backlog (R33, R37.4) | Work-order budgets extend it; the roadmap holds them (C13) |
-| `operations` 12 (format and shared live checks), `research` 10, `durable` 8.1, 8.2 | M4, `roadmap 4.2, 4.3` | One evidence format (`operations` Requirement 24); each spec runs its own checks; the roadmap collects them (C18) |
-| `operations` 13 (retention, provider record, incident exercise) | M6, `roadmap 6.1` | Approvals the pilot needs |
+| `operations` 13.1 (retention classes) | `screening` 4.4 | The class for screening records |
+| `operations` 6.4 (the capability report and its startup-log test) | `screening` 5.8 | The consultation capability entry joins the report |
+| `documents` 1.1, `research` 7.1, 7.3 (readings, source recheck) | `screening` 8.1 | The contract-to-opinion package binds their ids |
+| `usage-budgets` 2.4 (reservation contention, ancestry) | backlog: R33, R37.4 | Work-order budgets extend it; the roadmap holds them (C13). Kept in `backlog_edges`: the legal-agent tasks are not in the plan |
+| `operations` 12.1 to 12.3, `research` 10, `durable` 8.1, 8.2 (format and the live checks) | `roadmap` 4.2, 4.3 | One evidence format (`operations` Requirement 24); each spec runs its own checks; the roadmap collects them (C18) |
+| `operations` 13.1 to 13.5 (retention, backup test, provider record, privacy notice, incident exercise) | `roadmap` 6.1 | Approvals the pilot needs |
+| `operations` 1.1, 1.2 (fail closed) | `roadmap` 6.1 | A revision without `ENVIRONMENT` skips every check today, so no real-user data before this holds |
 | `operations` 15 (operator action record) | `presence` 4.3, 5.5, 6.2, 2.3, 7.1; `identity` 4.7 | Operator suspension, handle actions, report actions and verification decisions write to one table |
-| `operations` 1 (fail closed) | any real-user data | A revision without `ENVIRONMENT` skips every check today |
-| every spec's scenario tests | `roadmap 5.x` | The roadmap runs the suites; the specs build the behaviour and the tests |
-
+| `builder` 11.3, `runtime` 12.4, `screening` 11 (tests A01 to A16) | `roadmap` 5.2 | The specs build the scenario tests; the roadmap runs them |
+| `research` 11, `documents` 10.1, 10.7 (tests RDA01 to RDA24) | `roadmap` 5.3 | The specs build the scenario tests; the roadmap runs them |
+| `durable` 8.3, `screening` 1.5, `research` 9 (tests B01 to B28) | `roadmap` 5.4 | The specs build the scenario tests; the roadmap runs them |
+| `builder` 2, 4, 6, 10, 11 (the builder's own controls) | `roadmap` 5.6 | The builder validation runs them |
 ### Overlaps and conflicts
 
 Each row is a place where two or more specs listed the same change, or gave different owners for the same requirement. The roadmap proposed an owner. The owner then told the builder to apply the proposed owner for every row (RM5), and where the roadmap gave none, to pick the spec whose code path implements the behaviour. All 22 rows are resolved in the feature specs; the table stays as history and the Resolution column records the decision. The owner's decision numbers in `docs/06-research-and-decisions.md` are still to be written (roadmap task 2.2). In each non-owning spec, the duplicate requirement or task is replaced by a one-line reference to the owner.

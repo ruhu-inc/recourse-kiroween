@@ -644,4 +644,4 @@ This is the roadmap's index. It repeats no options: each question's options and 
 | Sharing files and excerpts in P0 | screening Q13 | `private-documents` Requirement 28. |
 | Facts stored at the recipient before the gate | screening Q14 | |
 Two screening questions are merged into rows above and not repeated here: Q10 (direct client chat) is in theme 5, and Q12 (screening read audit and retention) is in theme 4.
-Every question in the thirteen feature specs appears in one row above (screening Q10 and Q12 appear only in the rows they merge into). Counts: identity 9, matters 13, personal 11, consent 11, durable 13, budgets 11, research 15, documents 14, builder 12, runtime 18, presence 15, operations 15, screening 14 (171 in all). The roadmap adds RM1 to RM6.
+Every question in the thirteen feature specs appears in one row above (screening Q10 and Q12 appear only in the rows they merge into). Counts: identity 9, matters 13, personal 11, consent 11, durable 13, budgets 11, research 15, documents 14, builder 12, runtime 19, presence 15, operations 15, screening 14 (172 in all). The roadmap adds RM1 to RM6.

@@ -1,4 +1,9 @@
 {
+  "date": "2026-11-08",
+  "limits": [
+    "Accounted amounts use reviewed admission upper rates, not provider invoices or credits.",
+    "Synthetic local matters and unpublished professional drafts only; no real legal records or professional contact."
+  ],
   "jobs": [
     {
       "job_index": 1,

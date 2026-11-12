@@ -17,8 +17,10 @@ SAMPLE = "operations"  # any spec folder works; this one has leaf tasks in sever
 @pytest.fixture
 def package(tmp_path):
     (tmp_path / "scripts").mkdir()
-    shutil.copy2(ROOT / "scripts/sync_implementation_plan.py", tmp_path / "scripts")
+    for name in ("sync_implementation_plan.py", "check_roadmap.py", "old_spec_frozen.json"):
+        shutil.copy2(ROOT / "scripts" / name, tmp_path / "scripts")
     shutil.copytree(ROOT / SPECS, tmp_path / SPECS)
+    shutil.copytree(ROOT / "backend/evidence", tmp_path / "backend/evidence")
     return tmp_path
 
 
@@ -102,3 +104,192 @@ def test_check_rejects_a_missing_trace_result(package, check_plan):
     path.write_text(path.read_text().replace("MISSING: none", "MISSING: some"))
     with pytest.raises(ValueError, match="MISSING: none"):
         check_plan()
+
+
+def test_check_rejects_edges_left_as_not_modelled(package, check_plan):
+    path = package / PLAN
+    plan = json.loads(path.read_text())
+    plan["not_modelled_edges"] = ["a -> b: no task ids"]
+    path.write_text(json.dumps(plan))
+    with pytest.raises(ValueError, match="not_modelled_edges"):
+        check_plan()
+
+
+def test_check_rejects_a_backlog_edge_from_a_missing_task(package, check_plan):
+    path = package / PLAN
+    plan = json.loads(path.read_text())
+    plan["backlog_edges"][0]["from"] = ["budgets:99.9"]
+    path.write_text(json.dumps(plan))
+    with pytest.raises(ValueError, match="no task or group"):
+        check_plan()
+
+
+# ---- scripts/check_roadmap.py (roadmap task 2.1) ----
+
+def load_roadmap_checker(package):
+    script = package / "scripts/check_roadmap.py"
+    spec = importlib.util.spec_from_file_location("check_roadmap_under_test", script)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.fixture
+def roadmap(package):
+    module = load_roadmap_checker(package)
+    return lambda: module.run(package)
+
+
+def edit(path, old, new, count=1):
+    source = path.read_text()
+    assert old in source, f"{old!r} not found in {path}"
+    path.write_text(source.replace(old, new, count))
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "trace-criteria", "trace-tasks", "reverse-trace", "open-questions",
+        "edges", "milestones", "evidence",
+    ],
+)
+def test_roadmap_checks_pass_on_the_real_repo(roadmap, name):
+    assert roadmap()[name] == []
+
+
+def design_row(package, prefix):
+    text = (package / SPECS / "roadmap/design.md").read_text()
+    return next(line for line in text.splitlines() if line.startswith(prefix))
+
+
+def test_roadmap_trace_rejects_a_criterion_without_a_row(package, roadmap):
+    edit(package / SPECS / "roadmap/design.md", design_row(package, "| R05.1 |") + "\n", "")
+    assert any(e.startswith("R05.1: no row") for e in roadmap()["trace-criteria"])
+
+
+def test_roadmap_trace_rejects_an_old_task_without_a_row(package, roadmap):
+    edit(package / SPECS / "roadmap/design.md", design_row(package, "| 1.1 |") + "\n", "")
+    assert any(e.startswith("old task 1.1: no row") for e in roadmap()["trace-tasks"])
+
+
+def test_roadmap_edges_reject_a_plan_edge_missing_from_the_design(package, roadmap):
+    path = package / PLAN
+    plan = json.loads(path.read_text())
+    plan["cross_spec_edges"].pop(0)
+    path.write_text(json.dumps(plan))
+    assert roadmap()["edges"]
+
+
+def test_roadmap_edges_reject_a_cycle(package, roadmap):
+    path = package / PLAN
+    plan = json.loads(path.read_text())
+    edge = plan["cross_spec_edges"][0]
+    plan["cross_spec_edges"].append({"from": edge["to"][:1], "to": edge["from"], "reason": "cycle"})
+    path.write_text(json.dumps(plan))
+    assert any("form a cycle" in e for e in roadmap()["edges"])
+
+
+def test_roadmap_milestones_reject_an_exit_task_the_old_spec_never_had(package, roadmap):
+    path = package / PLAN
+    plan = json.loads(path.read_text())
+    plan["milestones"][0]["old_exit_tasks"].append("99.9")
+    path.write_text(json.dumps(plan))
+    assert any("exit task 99.9 is not an old task" in e for e in roadmap()["milestones"])
+
+
+def test_roadmap_trace_rejects_a_missing_status(package, roadmap):
+    row = design_row(package, "| R05.1 |")
+    edit(package / SPECS / "roadmap/design.md", row, row.replace("| Carried |", "| MISSING |"))
+    assert any(e.startswith("R05.1: status is") for e in roadmap()["trace-criteria"])
+
+
+def test_roadmap_reverse_trace_rejects_an_unknown_old_criterion(package, roadmap):
+    path = package / SPECS / "consent-and-agent-network/requirements.md"
+    edit(path, "_Traces to old spec: R04.2, R04.4", "_Traces to old spec: R04.2, R04.99")
+    assert any("old criterion R04.99 does not exist" in e for e in roadmap()["reverse-trace"])
+
+
+def test_roadmap_open_questions_reject_a_question_missing_from_the_index(package, roadmap):
+    path = package / SPECS / "operations/requirements.md"
+    text = path.read_text()
+    body = text.split("\n## Open questions", 1)[1].split("\n## ", 1)[0]
+    last = max(int(n) for n in re.findall(r"(?m)^(\d+)\. \*\*", body))
+    extra = f"\n{last + 1}. **Unindexed.** A question nobody indexed.\n"
+    path.write_text(text.replace(body, body.rstrip("\n") + "\n" + extra, 1))
+    errors = roadmap()["open-questions"]
+    assert any(e.startswith(f"operations Q{last + 1}: listed 0 times") for e in errors)
+    assert any("index count line says operations" in e for e in errors)
+
+
+def test_roadmap_milestones_reject_a_missing_feeding_task(package, roadmap):
+    path = package / PLAN
+    plan = json.loads(path.read_text())
+    plan["milestones"][0]["feeds"].append("operations:99.9")
+    path.write_text(json.dumps(plan))
+    assert any("feeding task operations:99.9 does not exist" in e for e in roadmap()["milestones"])
+
+
+def test_roadmap_milestones_reject_an_unknown_gate_scenario(package, roadmap):
+    path = package / PLAN
+    plan = json.loads(path.read_text())
+    plan["milestones"][1]["gates"] = "B01-B04 as one check; A99"
+    path.write_text(json.dumps(plan))
+    assert any("scenario A99" in e for e in roadmap()["milestones"])
+
+
+def test_roadmap_milestones_reject_a_design_table_that_differs_from_the_plan(package, roadmap):
+    edit(package / SPECS / "roadmap/design.md", "| 2.3, 3.7 |", "| 2.3 |")
+    assert any(e.startswith("M1: design.md exit items") for e in roadmap()["milestones"])
+
+
+def test_roadmap_milestones_reject_met_before_its_dependency(package, roadmap):
+    edit(package / SPECS / "roadmap/design.md", "| M1 | Not met |", "| M1 | Met |")
+    assert any("M1 is recorded Met but M0" in e for e in roadmap()["milestones"])
+
+
+def test_roadmap_command_line_passes_on_the_real_repo(package):
+    import subprocess
+
+    command = [sys.executable, str(package / "scripts/check_roadmap.py"), "--root", str(package)]
+    done = subprocess.run(command, capture_output=True, text=True)  # noqa: S603
+    assert done.returncode == 0, done.stdout
+    assert "FAIL" not in done.stdout
+
+
+def test_roadmap_evidence_rejects_a_missing_a_malformed_and_a_shapeless_file(package, roadmap):
+    folder = package / "backend/evidence"
+    (folder / "local-acceptance-checks-2026-11-08.json").unlink()
+    (folder / "local-gemini-checks-2026-11-07.json").write_text("{not json")
+    (folder / "kiroween-rules-review-2026-11-06.json").write_text(json.dumps({"hello": 1}))
+    errors = roadmap()["evidence"]
+    assert any(e.startswith("local-acceptance-checks-2026-11-08.json: cited") for e in errors)
+    assert any(e.startswith("local-gemini-checks-2026-11-07.json: not valid JSON") for e in errors)
+    assert any(e.startswith("kiroween-rules-review-2026-11-06.json: no date") for e in errors)
+
+
+def test_roadmap_evidence_checks_gate_records(package, roadmap):
+    gates = package / "backend/evidence/gates"
+    gates.mkdir()
+    schema = "recourse-gate-evidence-v1"
+    (gates / "gate-5.1-vertex.json").write_text(json.dumps({"schema": schema, "gate": "5.1"}))
+    good = {
+        "schema": schema, "gate": "5.2", "kind": "local", "build": "abc",
+        "checked_at": "2026-11-12", "checked_by": "tool", "outcome": "blocked",
+        "stale_if": "x", "deployed": True,
+    }
+    (gates / "gate-5.2-bedrock.json").write_text(json.dumps(good))
+    errors = roadmap()["evidence"]
+    assert any("gate-5.1-vertex.json: gate record lacks" in e for e in errors)
+    assert any("local record claims deployed" in e for e in errors)
+    assert any("without error_class" in e for e in errors)
+    assert any("stale_if is not a list" in e for e in errors)
+
+
+def test_roadmap_command_line_exits_non_zero_on_a_failure(package):
+    import subprocess
+    path = package / SPECS / "roadmap/design.md"
+    edit(path, design_row(package, "| R05.1 |") + "\n", "")
+    command = [sys.executable, str(package / "scripts/check_roadmap.py"), "--root", str(package)]
+    done = subprocess.run(command, capture_output=True, text=True)  # noqa: S603
+    assert done.returncode == 1
+    assert "FAIL trace-criteria" in done.stdout and "PASS trace-tasks" in done.stdout

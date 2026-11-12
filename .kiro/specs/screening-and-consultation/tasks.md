@@ -161,7 +161,7 @@ The work falls in four parts: close the gaps in the built gate (groups 1 and 2),
 - [ ] 9. Build the sharing of files and excerpts (blocked: open question 13)
   - [ ] 9.1 Add file selection to the package
     - Let the client select versions or excerpts for a named Recipient in the final package; check the gate on every Recipient read; limit reads to the selected versions; stop access on withdrawal, deletion or supersession.
-    - Needs a read route in `private-documents`.
+    - Needs the Recipient read route, `private-documents` task 11.1.
     - _Requirements: 22.1, 22.2, 22.3, 22.4, 22.5, 22.6_
     - _Old task: 8.10_
 - [ ] 10. Build the direct entry path (blocked: open question 10)

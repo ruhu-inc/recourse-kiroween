@@ -114,18 +114,18 @@
     },
     {
       "path": ".kiro/specs/private-documents/design.md",
-      "bytes": 56632,
-      "sha256": "c1474059b43cfd34d51c2d70f24342b2e604d1b7fbd1bd631b5e6019b9334fec"
+      "bytes": 56701,
+      "sha256": "2235a38ca167282c39f4ee7c832878e9fb2cd9a1b5817463f7a161864f27c05d"
     },
     {
       "path": ".kiro/specs/private-documents/requirements.md",
-      "bytes": 71693,
-      "sha256": "e6a57b59c9aeca0e4aa0a120579b85181d3a85dd533a5ecf05e9372eebd20404"
+      "bytes": 71752,
+      "sha256": "44c53e34549b1ab264e71b59a69f53e5e3abf4b5a1b2987ea7f11d2837dbde06"
     },
     {
       "path": ".kiro/specs/private-documents/tasks.md",
-      "bytes": 16990,
-      "sha256": "1310e3c64225250b2c61fe0f8128d238ca8168de20b1311082b1c97e24d4dc80"
+      "bytes": 18067,
+      "sha256": "7b3f0a1e1b8b7e9dd953e383e42df1af324dc97410c9849dc4e97e444e2eba06"
     },
     {
       "path": ".kiro/specs/professional-agent-builder/design.md",
@@ -174,23 +174,23 @@
     },
     {
       "path": ".kiro/specs/roadmap/design.md",
-      "bytes": 114412,
-      "sha256": "da66e71d2dfd78a47f6928c38352c121c02a6ae2238d17c8664882a75843f16f"
+      "bytes": 116414,
+      "sha256": "fe78bef82f93a3c82b9c94d18738edb804fa46384130ab99e60b46bba957ca8e"
     },
     {
       "path": ".kiro/specs/roadmap/implementation-plan.json",
-      "bytes": 11294,
-      "sha256": "f4265f4bf8ae51eae72de80b1e8c7fbfdad1281978161c943611e2a39fd9e5d7"
+      "bytes": 13644,
+      "sha256": "baea64d629370a366512ff87a02ae48dcb31ce941fdc2e977e09c8882f85771a"
     },
     {
       "path": ".kiro/specs/roadmap/requirements.md",
       "bytes": 58921,
-      "sha256": "1386ba18473da3dd4f88bd27bffddddfaa5aa587ce16f868dc42f5a84d8e3778"
+      "sha256": "5888b1580fb735298c0a2218074046f4f06c0913ea7b16cfa84e4ec7f17b3aac"
     },
     {
       "path": ".kiro/specs/roadmap/tasks.md",
-      "bytes": 19415,
-      "sha256": "75e5e87196af8edcff146b806fe732af0819657f1ddf98585dddc5de85b7badf"
+      "bytes": 19604,
+      "sha256": "deb772c36b6943cda041fe1c33c2cd89029c6e7fa451561c38e2dba386a32fbc"
     },
     {
       "path": ".kiro/specs/screening-and-consultation/design.md",
@@ -204,8 +204,8 @@
     },
     {
       "path": ".kiro/specs/screening-and-consultation/tasks.md",
-      "bytes": 19259,
-      "sha256": "92984d5280525745f0d66f6003db084352809613de9cf4d043382d451a4c66fe"
+      "bytes": 19279,
+      "sha256": "ce77930ae6dbc5fe8bec0dbe0c04d026059200b67b1fe0502cfbd62350d263dd"
     },
     {
       "path": ".kiro/specs/usage-budgets/design.md",
@@ -224,8 +224,8 @@
     },
     {
       "path": ".kiro/steering/opensrc-references.md",
-      "bytes": 6422,
-      "sha256": "c6d2cd87b5c13d969b6f53d7baa522350124bb99b7ec28eedd87273b4585d2f6"
+      "bytes": 6469,
+      "sha256": "6d267ba2cacf99b98f182b90ca80a05d64f2c4e5e97a555aeadfe53b38071dc0"
     },
     {
       "path": ".kiro/steering/package-integrity.md",
@@ -239,8 +239,8 @@
     },
     {
       "path": ".kiro/steering/stack.md",
-      "bytes": 4439,
-      "sha256": "c2a14744186340308e5f04ed98b3c2bc018611b5788ca5f9e242076871527b90"
+      "bytes": 4954,
+      "sha256": "80e037ec3d243dd0ab093bb74a1072b4c71e721257b6e51ee768a69a69cb19e1"
     },
     {
       "path": ".kiro/steering/trust-and-implementation.md",
@@ -264,8 +264,8 @@
     },
     {
       "path": "Recourse-Platform-Foundation.md",
-      "bytes": 2401934,
-      "sha256": "5930281db44e96f6126803a2611d04c16bd2ec55fe30baac4656a48eeac6872a"
+      "bytes": 2410943,
+      "sha256": "153e0072bd3d8aa4959a1294e2b48483eb8532bf1091bc6b37d591dd76004237"
     },
     {
       "path": "docs/01-product-specification.md",
@@ -294,8 +294,8 @@
     },
     {
       "path": "docs/06-research-and-decisions.md",
-      "bytes": 61077,
-      "sha256": "233cda5fa108531162250a2a56b0347d9b585222fdd9f741c2aaac56a9e346c9"
+      "bytes": 66108,
+      "sha256": "c265cfb40b46eec203f061e3fbe0b452d5413a6e7ecd3525ca1c1765c1c64818"
     },
     {
       "path": "docs/07-agent-network-memory-and-runtime.md",
@@ -349,8 +349,8 @@
     },
     {
       "path": "scripts/sync_implementation_plan.py",
-      "bytes": 6499,
-      "sha256": "eb7780fbec88e4ea86abfc5a4f7f7dbc0afafab0f4866af6466c5ed90bcf9d06"
+      "bytes": 6932,
+      "sha256": "29da13eb30e8a61da2f3a1f0984236d694689d1b0d4be4dbf9f6dc7d25152583"
     }
   ]
 }

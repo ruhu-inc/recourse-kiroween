@@ -418,7 +418,7 @@ _Traces to old spec: R08.2 (public sources separate from private indexes), R20.5
 3. THE Recourse_Platform SHALL NOT share a file or an excerpt with a professional or another agent unless the client previews and approves the selected files or excerpts for the named recipient.
 4. THE Recourse_Platform SHALL require current conflict-screening authority and separate client consent before substantive firm access to client material (`screening-and-consultation` Requirement 12).
 5. WHEN a professional reads client material, THE Recourse_Platform SHALL read only versions inside the consented package.
-6. THE Recourse_Platform SHALL provide no path today that shares a file or an excerpt. A sharing path is owned by `screening-and-consultation` Requirement 22 (file selection in the final package, task 9); `consent-and-agent-network` supplies the recipient and mandate.
+6. THE Recourse_Platform SHALL provide no path today that shares a file or an excerpt. A sharing path is owned by `screening-and-consultation` Requirement 22 (file selection in the final package, task 9); the Recipient read route is `private-documents` task 11.1; `consent-and-agent-network` supplies the recipient and mandate.
 7. THE Recourse_Platform SHALL keep a document uploaded before screening owner-scoped.
 _Traces to old spec: R20.7 (sharing needs recipient-specific client authority; an artifact id grants no access), R06 (sharing), R24 (screening, other specs); docs/10 section 3; docs/11 section 3; old tasks 5.7_
 ### Requirement 29: Capability reporting

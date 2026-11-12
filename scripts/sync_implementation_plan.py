@@ -109,6 +109,12 @@ def main():
     for edge in plan["cross_spec_edges"]:
         for ref in edge["from"] + edge["to"]:
             check_reference(ref, universe, "edge")
+    require("not_modelled_edges" not in plan, "not_modelled_edges must be empty: model each edge or put it in backlog_edges")
+    for edge in plan.get("backlog_edges", []):
+        for ref in edge["from"]:
+            check_reference(ref, universe, "backlog edge")
+        require(edge["to_backlog"] and all(re.fullmatch(r"R\d\d(\.\d+)?", t) for t in edge["to_backlog"]),
+                "backlog edge must name old criteria (for example R33)")
     milestones = {m["id"]: m for m in plan["milestones"]}
     require(len(milestones) == len(plan["milestones"]), "Duplicate milestone")
     graph = {k: m["depends_on"] for k, m in milestones.items()}
@@ -124,7 +130,7 @@ def main():
     require("MISSING: none" in trace, "Roadmap trace no longer says 'MISSING: none'")
     print(f"PASS: {len(universe)} specs, {total_leaves} tasks in {total_waves} waves, "
           f"{len(plan['cross_spec_edges'])} cross-spec edges, {len(milestones)} milestones; "
-          f"{len(plan['not_modelled_edges'])} edges listed as not modelled.")
+          f"{len(plan.get('backlog_edges', []))} backlog edges.")
     print("This validates planning data, not application behaviour.")
 
 

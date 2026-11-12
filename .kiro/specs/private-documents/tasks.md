@@ -169,12 +169,19 @@ This list holds only work that remains. Everything the code already does (see "C
     - Build the journey as an automated test; `roadmap` task 5.3 runs it and records the result. From the app: attach a DOCX with tracked changes, confirm a reading, add a schedule and a contract set, create a scope, start research, open a citation, change the reading and see the assessment go stale, then delete the document. Needs the app tasks and tasks 1.1, 2.2 and 3.1.
     - _Requirements: 19.6, 22.8, 24.3, 32.1, 32.2, 32.3, 32.4, 32.5, 32.7_
     - _Old task: 5.14_
+- [ ] 11. Let a recipient read only what the client chose (blocked: `screening-and-consultation` open question 13)
+  - [ ] 11.1 Add the recipient read route behind the substantive gate
+    - Add a read route for a named Recipient that returns only the document versions or excerpts in the client-approved package that `screening-and-consultation` task 9.1 builds. Before each read, call `screening.substantive_access` for the matter and Recipient and refuse unless it is allowed; read nothing outside the package; stop on withdrawal, deletion or supersession. Keep every owner route owner-only, and expose no object name, signed URL or anchor id as authority.
+    - Needs `screening-and-consultation` task 1 (the gate) and the package record from its task 9.1.
+    - _Requirements: 28.3, 28.4, 28.5, 28.6_
+    - _Old task: none (the read route that `screening-and-consultation` task 9.1 needs)_
 ## Notes
 - Tasks marked "(blocked: open question N)" wait on an answer in `requirements.md`, section "Open questions".
 - Old task IDs (the `_Old task:` lines) refer to the retired `public-platform` spec. Old tasks 5.6, 5.7, 5.14 and 6.4 are unticked there although most of their work exists.
 - Tasks 1.1 and 1.2 are the two places where the code is behind the trust and product rules for readings, so they do not wait on an owner decision.
 - Tasks 10.1 and 10.7 build the tests for RDA11 and RDA24; `roadmap` task 5.3 runs them (conflict C16). The other RDA scenarios and their status are in `design.md`, "Roadmap gates".
 - Tracked-change export and file comparison stay deferred (`docs/11` section 4).
+- Task 11.1 is the `private-documents` side of `screening-and-consultation` task 9.1; it adds the one route a Recipient may read and enforces Requirement 28.4 there.
 - Task 5 must not be started before the owner approves a provider and its data handling (D38 item 4, D24).
 ## Task Dependency Graph
 Tasks in a wave can start once every task in earlier waves they depend on is complete. Blocked tasks stay in the graph and still wait on their open question.
@@ -209,7 +216,8 @@ Tasks in a wave can start once every task in earlier waves they depend on is com
         "10.1",
         "10.3",
         "10.4",
-        "10.5"
+        "10.5",
+        "11.1"
       ]
     },
     {

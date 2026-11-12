@@ -399,7 +399,7 @@ Status values: **Built** (code does it), **Partial** (code does part of it), **N
 | 27.1 to 27.4, 27.7, 27.8 | Built | `research/inputs.py:134` `document_context` (bounded anchors, confirmed readings only); `test_research_documents.py` | none |
 | 27.5, 27.6 | Built (other spec) | `legal-research` | none |
 | 28.1, 28.2, 28.5, 28.7 | Built | Every document route filters on the owner; no other principal can reach a document | By absence of a sharing path. |
-| 28.3, 28.4, 28.6 | Not built | No path shares a file or an excerpt | Owned by `screening-and-consultation` Requirement 22 and task 9; `consent-and-agent-network` supplies the recipient. |
+| 28.3, 28.4, 28.6 | Not built | No path shares a file or an excerpt | The Recipient read route is task 11.1 here; selection in the final package is `screening-and-consultation` Requirement 22 and task 9; `consent-and-agent-network` supplies the recipient. |
 | 29.1 to 29.7 | Built | `core/capabilities.py:56` `document_capability`; `test_capability_report_documents_blocked` | none |
 | 30.1 to 30.4, 30.6, 30.8, 30.9 | Built | `MatterDocuments.tsx`; `App.tsx:239` `loadDocuments`, `:248` | No test. |
 | 30.5 | Partial | `MatterDocuments.tsx` `partial` entry: "Some pages could not be read. Your agent uses the rest." | The text does not list pages and says "uses the rest" for an image with nothing recovered. |

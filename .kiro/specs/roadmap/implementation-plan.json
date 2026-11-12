@@ -47,20 +47,21 @@
   },
   {
    "from": [
+    "presence:1.1",
     "presence:1.2"
    ],
    "to": [
-    "consent:1",
-    "consent:2"
+    "consent:1.1",
+    "consent:2.3"
    ],
-   "reason": "A lapsed verification must reach every surface (registry, matching)"
+   "reason": "A lapsed verification must reach every surface: the registry and matching (consent 1.1) and the preview's recipient check (consent 2.3)"
   },
   {
    "from": [
     "matters:5.4"
    ],
    "to": [
-    "runtime:16",
+    "runtime:16.1",
     "research:6.6"
    ],
    "reason": "The gating category comes from the matter topic decision"
@@ -87,6 +88,15 @@
     "documents:9.9"
    ],
    "reason": "Research over documents needs the scope route and the anchor route"
+  },
+  {
+   "from": [
+    "documents:3.1"
+   ],
+   "to": [
+    "research:1.4"
+   ],
+   "reason": "The citation viewer opens a document citation through the anchor route"
   },
   {
    "from": [
@@ -135,28 +145,49 @@
     "durable:3"
    ],
    "to": [
-    "screening:1"
+    "screening:5.4"
    ],
-   "reason": "First external effect needs a fenced dispatcher (consultation delivery)"
+   "reason": "First external effect needs a fenced dispatcher (consultation delivery through the outbox); email through SES and any referral or calendar effect have no task yet"
   },
   {
    "from": [
     "screening:1"
    ],
    "to": [
-    "runtime:14"
+    "runtime:5.1",
+    "runtime:15.1",
+    "runtime:18.2"
    ],
-   "reason": "Every substantive read, reply and delivery reads the screening and consent state"
+   "reason": "Every substantive read, reply and delivery reads the screening and consent state: the reviewer's context (runtime 5.1), the console's scope text (15.1) and the held-assessment approval (18.2)"
   },
   {
    "from": [
-    "identity:6.1"
+    "screening:1"
+   ],
+   "to": [
+    "documents:11.1"
+   ],
+   "reason": "A Recipient read of client material reads the screening gate (private-documents Requirement 28.4)"
+  },
+  {
+   "from": [
+    "documents:11.1"
+   ],
+   "to": [
+    "screening:9.1"
+   ],
+   "reason": "File and excerpt sharing needs the Recipient read route"
+  },
+  {
+   "from": [
+    "identity:2.1",
+    "identity:2.2"
    ],
    "to": [
     "screening:3.3",
     "screening:4.2"
    ],
-   "reason": "conflict_screen permission decides who may decide a screening"
+   "reason": "The conflict_screen permission must be grantable and shown before it can decide a screening"
   },
   {
    "from": [
@@ -172,10 +203,18 @@
     "operations:13.1"
    ],
    "to": [
-    "screening:5.8",
     "screening:4.4"
    ],
-   "reason": "Retention classes for screening records and the capability entry"
+   "reason": "Retention class for screening records"
+  },
+  {
+   "from": [
+    "operations:6.4"
+   ],
+   "to": [
+    "screening:5.8"
+   ],
+   "reason": "The consultation capability entry joins the capability report and the startup-log test"
   },
   {
    "from": [
@@ -218,17 +257,95 @@
     "identity:4.7"
    ],
    "reason": "Operator actions write to one table"
+  },
+  {
+   "from": [
+    "presence:4.6"
+   ],
+   "to": [
+    "consent:4.4",
+    "runtime:3.1"
+   ],
+   "reason": "A stopped agent and a revoked mandate use one rule for queued work (presence Q4)"
+  },
+  {
+   "from": [
+    "consent:2.1",
+    "consent:2.3",
+    "consent:3.1"
+   ],
+   "to": [
+    "screening:1.4"
+   ],
+   "reason": "The consent half of the gate reads the mandate: grant, message types and lifetime (consent Req 6 to 8 and Q1)"
+  },
+  {
+   "from": [
+    "documents:1.1",
+    "research:7.1",
+    "research:7.3"
+   ],
+   "to": [
+    "screening:8.1"
+   ],
+   "reason": "The contract-to-opinion package binds reading ids and the source recheck"
+  },
+  {
+   "from": [
+    "operations:1.1",
+    "operations:1.2"
+   ],
+   "to": [
+    "roadmap:6.1"
+   ],
+   "reason": "No real-user data before a deployed revision fails closed"
+  },
+  {
+   "from": [
+    "builder:11.3",
+    "runtime:12.4",
+    "screening:11"
+   ],
+   "to": [
+    "roadmap:5.2"
+   ],
+   "reason": "Scenario tests A01 to A16 are built in their specs; the roadmap runs them"
+  },
+  {
+   "from": [
+    "research:11",
+    "documents:10.1",
+    "documents:10.7"
+   ],
+   "to": [
+    "roadmap:5.3"
+   ],
+   "reason": "Scenario tests RDA01 to RDA24 are built in their specs; the roadmap runs them"
+  },
+  {
+   "from": [
+    "durable:8.3",
+    "screening:1.5",
+    "research:9"
+   ],
+   "to": [
+    "roadmap:5.4"
+   ],
+   "reason": "Scenario tests B01 to B28 are built in their specs; the roadmap runs them"
+  },
+  {
+   "from": [
+    "builder:2",
+    "builder:4",
+    "builder:6",
+    "builder:10",
+    "builder:11"
+   ],
+   "to": [
+    "roadmap:5.6"
+   ],
+   "reason": "The builder validation runs the builder's own controls"
   }
- ],
- "not_modelled_edges": [
-  "presence Q4 -> consent 4.4, runtime Q12: names an open question, not a task",
-  "consent mandate rules (Req 6 to 8, Q1) -> screening 1.4: names requirements, not tasks",
-  "documents readings, research recheck -> screening 8.1: no task ids on the from side",
-  "usage-budgets reservation -> legal-agents backlog: backlog is outside the plan",
-  "operations capability report -> screening 5.8: covered by the operations 13.1 edge",
-  "operations 1 (fail closed) -> any real-user data: no target task",
-  "every spec's scenario tests -> roadmap 5.x: whole-spec edge",
-  "screening 1 -> documents 28.4: private-documents has no task 28.4 in its tasks.md; reported, not guessed"
  ],
  "milestones": [
   {
@@ -481,6 +598,18 @@
    ],
    "gates": "Requirements 6, 11, 12, 17, 18, 19",
    "acceptance": "Frozen suites and full P0 acceptance pass; record the actual evaluated app after live integration and authorised activation, with labelled sample matters, consenting verified professionals and real receipts. No demo implementation, mock results or approval bypasses."
+  }
+ ],
+ "backlog_edges": [
+  {
+   "from": [
+    "budgets:2.4"
+   ],
+   "to_backlog": [
+    "R33",
+    "R37.4"
+   ],
+   "reason": "Work-order budgets extend usage-budgets reservation and ancestry; the contention decision in 2.4 shapes them. The legal-agent tasks are backlog (M8 to M10) and are not in the plan"
   }
  ]
 }
