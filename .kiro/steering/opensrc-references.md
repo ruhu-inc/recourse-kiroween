@@ -65,7 +65,7 @@ inclusion: always
 - Cloud Run deployment: `--min-instances=1` for API, `--min-instances=0` for workers.
 - Cloud SQL connector: `cloud-sql-python-connector` with IAM auth.
 - Cloud Tasks: authenticated task identity maps to an inbox wake ID; application steps/actions retain separate stable IDs/hashes and reconciliation receipts under document 11.
-- Region: `europe-west1` for GCP resources under D24/D30; AWS Bedrock/SES remain `us-east-1`.
+- Region: `europe-west1` for GCP resources under D24/D30; AWS Bedrock/SES use `eu-north-1` (D37); Vertex model calls may use `global` (D39).
 - Vertex AI structured output: pass Pydantic model as `response_schema`.
 
 ## Evaluation

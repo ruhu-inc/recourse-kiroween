@@ -9,7 +9,7 @@ Locked 2026-10-31; reconciled in version 0.6 by D30. Cloud Run Services are the 
 ## Region
 
 **GCP: europe-west1 (Belgium)** — all Cloud Run, Cloud SQL, GCS, Cloud Tasks and Vertex AI resources deploy here.
-AWS: us-east-1 (Bedrock and SES default).
+AWS: eu-north-1 (Stockholm) for Bedrock and SES (D37, D39). Vertex model calls may use the `global` location (D39); every other GCP resource stays in europe-west1.
 
 ## Services
 
@@ -21,11 +21,11 @@ AWS: us-east-1 (Bedrock and SES default).
 | Database | PostgreSQL + pgvector | Cloud SQL — europe-west1 |
 | Document storage | Private object storage | GCS — europe-west1 |
 | Task queue / inbox | Message queue | Cloud Tasks — europe-west1 |
-| Primary LLM | Gemini 3.8 Flash | Vertex AI — europe-west1 (GCP credits) |
-| Bulk / extraction LLM | Claude Haiku 5.5 | AWS Bedrock — us-east-1 (AWS credits) |
-| Fallback LLM | Claude Sonnet 5.5 | AWS Bedrock — us-east-1 (AWS credits) |
+| Primary LLM | Gemini 3.8 Flash | Vertex AI — `global` location for model calls only (D39; not available in europe-west1) (GCP credits) |
+| Bulk / extraction LLM | Claude Haiku 5.5 | AWS Bedrock — eu-north-1, EU inference profile (AWS credits) |
+| Fallback LLM | Claude Sonnet 5.5 | AWS Bedrock — eu-north-1, EU inference profile (AWS credits) |
 | Auth | Clerk | SaaS — free tier |
-| Email | AWS SES | us-east-1 (AWS credits) |
+| Email | AWS SES | eu-north-1 (AWS credits) |
 | Speech STT (P1) | Faster-Whisper | Cloud Run — europe-west1 |
 | Voice pipeline (P1) | Pipecat | Cloud Run — europe-west1 |
 
@@ -38,12 +38,13 @@ All model calls go through LiteLLM. Never call provider SDKs directly.
 PRIMARY_MODEL   = "vertex_ai/gemini-3.8-flash"
 
 # Memory summarisation, fact extraction, high-volume tagging
-BULK_MODEL      = "bedrock/anthropic.claude-haiku-5-5"
+BULK_MODEL      = "bedrock/eu.anthropic.claude-haiku-5-5"
 
 # Fallback for complex structured output
-FALLBACK_MODEL  = "bedrock/anthropic.claude-sonnet-5-5"
+FALLBACK_MODEL  = "bedrock/eu.anthropic.claude-sonnet-5-5"
 ```
 
+Source: D37 (Stockholm) and D39 (Vertex `global` for model calls, EU Bedrock `eu.` profiles; the two Claude models have no in-Region endpoint in eu-north-1). These strings are set by deployment env vars; the code defaults in `backend/app/core/config.py` omit the `eu.` prefix.
 Gemini calls → GCP credits. Claude calls → AWS credits. Model strings live in config, never hardcoded in business logic.
 
 ## Agent framework
