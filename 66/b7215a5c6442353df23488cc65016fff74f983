@@ -1,0 +1,55 @@
+.github/workflows/ci.yml
+  s_d30846922b5d36::t_ca191b1a9a588b 101-102
+.kiro/specs/private-documents/design.md
+  s_d30846922b5d36::t_3778907d4853d1 402
+.kiro/specs/private-documents/requirements.md
+  s_d30846922b5d36::t_7c5a7af10a22dc 421
+.kiro/specs/private-documents/tasks.md
+  s_d30846922b5d36::t_ce28582aade84a 172-177,184,219-220
+.kiro/specs/roadmap/design.md
+  s_d30846922b5d36::t_ba3c9556c55eb3 92,97-99,101-112,114-120,122-125
+.kiro/specs/roadmap/implementation-plan.json
+  s_d30846922b5d36::t_4613cb395c1cb5 50,54-55,57,64,92-100,148-153,156-161,168,170,174-184,190,208-217,260-347,602-613
+.kiro/specs/roadmap/requirements.md
+  s_d30846922b5d36::t_d5bb6003bfa631 647
+.kiro/specs/roadmap/tasks.md
+  s_d30846922b5d36::t_8920c990abbd17 37
+.kiro/specs/screening-and-consultation/tasks.md
+  s_d30846922b5d36::t_c7fe91e59ff610 164
+backend/evidence/local-live-acceptance-receipts-2026-11-08.json
+  s_d30846922b5d36::t_07f6408f2dafe3 2-6
+backend/evidence/model-budget-prices-2026-11-06.json
+  s_d30846922b5d36::t_82cbab82ba52d3 2-6
+backend/tests/test_spec_plan.py
+  s_7f33754b202e39::t_340500e4ac3bec 20-21,23,107-295
+scripts/check_roadmap.py
+  s_d30846922b5d36::t_6a3090585c4d45 1-701
+scripts/old_spec_frozen.json
+  s_d30846922b5d36::t_701238ee4f1a8a 1-344
+scripts/sync_implementation_plan.py
+  s_d30846922b5d36::t_a472dba29eac24 112-117,133
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "66b7215a5c6442353df23488cc65016fff74f983",
+  "prompts": {},
+  "sessions": {
+    "s_7f33754b202e39": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "158a75b8-92ad-4eed-ad2e-69a060471c69",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    },
+    "s_d30846922b5d36": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ed7b373d-40b0-4880-b8f0-b0d17cff1ea5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
