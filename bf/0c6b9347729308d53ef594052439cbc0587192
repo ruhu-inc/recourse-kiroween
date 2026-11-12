@@ -1,0 +1,19 @@
+backend/tests/test_account_role_migration.py
+  s_c45486a49198b0::t_e4f6b17d4ca0f9 27-28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bf0c6b9347729308d53ef594052439cbc0587192",
+  "prompts": {},
+  "sessions": {
+    "s_c45486a49198b0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1c413-fbcc-7df1-b5f5-f8d928ec6b46",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
