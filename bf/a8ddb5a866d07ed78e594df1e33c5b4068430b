@@ -1,0 +1,16 @@
+backend/app/workers/service.py
+  h_137cc690990511 24,26,162-177,268-274,297-298
+backend/tests/test_worker_service.py
+  h_137cc690990511 270-298
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bfa8ddb5a866d07ed78e594df1e33c5b4068430b",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
