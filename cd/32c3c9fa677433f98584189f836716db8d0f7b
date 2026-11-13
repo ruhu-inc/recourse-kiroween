@@ -1,0 +1,40 @@
+.kiro/specs/operations/design.md
+  h_137cc690990511 196,309-310,341,349
+.kiro/specs/operations/requirements.md
+  h_137cc690990511 435,437
+.kiro/specs/operations/tasks.md
+  h_137cc690990511 8,63,87,91,95
+Recourse-Platform-Foundation.md
+  h_137cc690990511 18342,18344,18555,18668-18669,18700,18708,18811,18866,18890,18894,18898
+backend/Dockerfile
+  h_137cc690990511 14-16
+backend/README.md
+  h_137cc690990511 188-194,219
+backend/app/core/deployment.py
+  h_137cc690990511 10,112-117
+backend/app/core/telemetry.py
+  h_137cc690990511 7,10,14,64-138,150,174,189,213
+backend/app/main.py
+  h_137cc690990511 41-43,47,49-50
+backend/tests/test_deployment.py
+  h_137cc690990511 3,216-259
+backend/tests/test_operational_events.py
+  h_137cc690990511 237-323
+infra/cloud-run/README.md
+  h_137cc690990511 89,248
+manifest.json
+  h_137cc690990511 87-88,92-93,98,267-268
+scripts/check_runtime_image.py
+  h_137cc690990511 93-95,154-160
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cd32c3c9fa677433f98584189f836716db8d0f7b",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
