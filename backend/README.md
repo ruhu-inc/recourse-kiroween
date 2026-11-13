@@ -185,6 +185,13 @@ private worker IAM, provider credentials and task 10.11 smoke evidence remain un
 Task 1.5 is not complete.
 
 ### Prerelease configuration and browser routing
+The runtime image sets `ENVIRONMENT=production`, so a service file that omits it
+is checked as production. A process with `K_SERVICE` or `K_REVISION` set (Cloud
+Run) and `ENVIRONMENT=development` refuses to start. To run the image locally as
+development, pass `-e ENVIRONMENT=development` (and leave `K_SERVICE` unset).
+Unhandled request and worker failures log scrubbed frames (relative path,
+function, line), a fingerprint and a Cloud Error Reporting `ReportedErrorEvent`
+record; exception messages, arguments, locals and source text are never logged.
 
 The staging and production app factories refuse local database mode, development
 tokens/dispatchers, mock providers, incomplete Clerk or worker settings, missing
@@ -209,7 +216,7 @@ The root `firebase.json` serves `frontend/dist`, forwards `/v1` requests to
 does not forward worker paths. The browser continues to use same-origin
 requests with a Clerk bearer token. API responses, including errors and 404s,
 carry `Cache-Control: no-store, private`; the client also requests `no-store`.
-Production API docs/schema routes are disabled. Fingerprinted frontend assets
+API docs/schema routes (`/docs`, `/redoc`, `/openapi.json`) are served only when `ENVIRONMENT=development`; staging and production return 404. Fingerprinted frontend assets
 can be cached, while the HTML shell is not stored.
 
 CI builds and locally checks the Linux image after backend, frontend and spec

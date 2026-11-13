@@ -11,7 +11,9 @@ COPY app ./app
 RUN uv sync --frozen --no-dev --no-editable
 
 FROM python:3.11-slim-bookworm AS runtime
-ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PATH="/app/.venv/bin:$PATH"
+# Safe by default: a service file that omits ENVIRONMENT runs as production.
+# Local runs need -e ENVIRONMENT=development.
+ENV ENVIRONMENT=production PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PATH="/app/.venv/bin:$PATH"
 RUN groupadd --gid 10001 recourse \
     && useradd --uid 10001 --gid recourse --create-home --shell /usr/sbin/nologin recourse
 WORKDIR /app

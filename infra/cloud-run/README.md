@@ -86,7 +86,7 @@ this before relying on it.
 
 | Variable | Value |
 | --- | --- |
-| `ENVIRONMENT` | `staging` or `production` |
+| `ENVIRONMENT` | `staging` or `production`; set explicitly in every service file (the image default is `production`, and `development` is refused on Cloud Run) |
 | `GCP_PROJECT_ID` | `$PROJECT` |
 | `DATABASE_CONNECTION_MODE` | `cloud_sql_iam` (no fallback to `DATABASE_URL`) |
 | `CLOUD_SQL_INSTANCE` | `$PROJECT:europe-west1:<instance>` |
@@ -245,7 +245,7 @@ deployment before accepting the complete browser path. The worker's 300-second
 Cloud Run request timeout does not extend Hosting's limit.
 
 Private API responses, including permission-hiding 404s, use `no-store, private`
-and production docs/schema routes are disabled. The frontend shell is not
+and docs/schema routes are disabled outside `development`. The frontend shell is not
 stored; fingerprinted assets use immutable caching. See
 [Firebase cache behavior](https://firebase.google.com/docs/hosting/manage-cache)
 and [revision pinning](https://firebase.google.com/docs/hosting/full-config).

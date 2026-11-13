@@ -84,18 +84,18 @@
     },
     {
       "path": ".kiro/specs/operations/design.md",
-      "bytes": 52078,
-      "sha256": "1890f025f7b2ad918f31e464bf998709a55d6c999a482f90bc10db2684ff2452"
+      "bytes": 52991,
+      "sha256": "5c17959687c7a0764260052984534bed2dba659b468fd599337932cea0cdb173"
     },
     {
       "path": ".kiro/specs/operations/requirements.md",
-      "bytes": 67839,
-      "sha256": "0a8ce745b9cf7984bf901cf439fb3c70aa949f20cc233b69c08ca4c8468bf672"
+      "bytes": 68189,
+      "sha256": "bbe789dbffc9b90629c5c44b3aaa1fcfeed25155077cf3a29b76fd737e572273"
     },
     {
       "path": ".kiro/specs/operations/tasks.md",
       "bytes": 19860,
-      "sha256": "ca4146f64fec2fbee6de8c7afb324a24826cdf0c864d655a71767854e93dc680"
+      "sha256": "5b15f32ae766ca196ebc61a6e69ed91f5911ce60b16d74a8709d6bd8a922688c"
     },
     {
       "path": ".kiro/specs/personal-agent/design.md",
@@ -264,8 +264,8 @@
     },
     {
       "path": "Recourse-Platform-Foundation.md",
-      "bytes": 2412845,
-      "sha256": "c4c5ad2f6abefcb3145c3eb9836d3d73ede076664264fcac72985a4166681d86"
+      "bytes": 2414108,
+      "sha256": "dec02d20576f6b66e33ff71b66e6525174e32695ba9950370371a35c8111fb6b"
     },
     {
       "path": "docs/01-product-specification.md",

@@ -193,7 +193,7 @@ No file records a task 10.11 check. Three name the GCP project ID.
 | 17 | The container refuses a bad component or port. | `server.server_command`; `test_invalid_container_arguments_are_refused` |
 | 18 | The image runs as UID 10001 and holds no `.env`, tests or pytest. | `Dockerfile`; `scripts/check_runtime_image.py` |
 | 19 | The deployed services carry the same model rates, and each rate matches its model's location. | `test_deployed_services_share_rates_that_match_their_model_locations` |
-| 20 | API docs are hidden in `production` only. | `main.create_app` (`docs_url`, `redoc_url`, `openapi_url`). This is narrower than Requirement 14.1. |
+| 20 | API docs are served only in `development`; staging and production return 404 (decided 2026-11-12). | `main.create_app` (`docs_url`, `redoc_url`, `openapi_url`); `test_api_docs_are_served_only_in_development` |
 ## Correctness Properties
 The repo uses Hypothesis (`backend/.hypothesis`). Each property below is checkable with generated or table-driven inputs.
 ### Property 1: Deployment check completeness
@@ -306,7 +306,8 @@ Status values: **Built** (code does it), **Partial** (code does part of it), **N
 |---|---|---|---|
 | 1.1, 1.3, 1.4, 1.5 | Built | `config.py:32` `Literal[...]`; `deployment.py:109`; `config.py` `get_settings` is `lru_cache` | none |
 | 1.2 | Built | No demo value; `main.py` has no demo route (D34) | none |
-| 2.1 to 2.7 | Not built | `config.py:32` defaults to `development`; `deployment.py:110` returns at once; `Dockerfile` sets no `ENVIRONMENT`; `grep K_SERVICE` finds nothing in `app/` | Task 1. A revision without `ENVIRONMENT` skips every check, serves `/docs`, and accepts test tokens or the mock provider if their variables are present. Both service files set `staging`, so the live services are not affected today. Open question 1. |
+| 2.1 to 2.4, 2.7 | Built (2026-11-12, task 1.1) | `Dockerfile` runtime stage sets `ENVIRONMENT=production`; `deployment.require_deployment_settings` refuses `development` when `K_SERVICE` or `K_REVISION` is set; `test_cloud_run_refuses_to_start_as_development`, `test_local_development_still_builds_without_cloud_run_variables`, `test_runtime_image_defaults_to_production_and_service_files_set_environment`; `scripts/check_runtime_image.py` asserts the image default (not run in this change: needs a built image) | `config.py` still defaults to `development` for local runs and tests (Requirement 2.4). |
+| 2.5, 2.6 | Partial | Both service files set `staging` (test reads them); `backend/README.md` and `infra/cloud-run/README.md` describe `-e ENVIRONMENT=development` | none beyond task 1.2 remainder |
 | 3.1 to 3.4, 3.8, 3.9, 3.10 | Built | `config.py:24` to `:176`; `documents/settings.py`; `.env.example` | No test of ranges in general. |
 | 3.5, 3.6 | Built | `config.py:181` `_check_database_connection`; `test_invalid_iam_configuration_is_refused` | none |
 | 3.7 | Built | `config.py:207` `_check_worker_limits` | No test of the validator. |
@@ -337,7 +338,7 @@ Status values: **Built** (code does it), **Partial** (code does part of it), **N
 | 12.5 | Not built | Local probe at HEAD: `GET /nope` gives 404 `{"detail":"Not Found"}`, `POST /healthz` gives 405 `{"detail":"Method Not Allowed"}`; no `RequestValidationError` handler | Task 4. Open question 4. FastAPI's 422 detail lists the rejected input. |
 | 13.1 to 13.4 | Built | `response_headers.py:18`; `telemetry.py:101`; `test_response_headers.py` | The 500 built in `RequestEvents` sets the two headers itself (`telemetry.py:116`). |
 | 13.5 | Built | `firebase.json` headers | No test; `deploy-release.sh` checks only status codes. |
-| 14.1 | Not built | `main.py:44` to `:47` hide docs only when `environment == "production"` | The deployed API is `staging`, so `/docs` and `/openapi.json` are served on the run.app URL. `deploy-api.sh` expects 404 there. Task 5. Open question 3. |
+| 14.1 | Built (2026-11-12) | `main.create_app` serves docs only when `environment == "development"`; `test_api_docs_are_served_only_in_development`; `deploy-api.sh` expects 404 | Open question 3 decided. Task 5.1 done; Hosting and post-deploy checks remain with task 5. |
 | 14.2, 14.4 | Built | `workers/service.py:214` sets all three to `None`; `firebase.json` has no `/docs` rewrite | none |
 | 14.3 | Built | same | none |
 | 14.5 | Built | `deploy-api.sh` `check "docs page (expect 404)"` | It would fail for `staging` until Task 5 is done. |
@@ -345,7 +346,7 @@ Status values: **Built** (code does it), **Partial** (code does part of it), **N
 | 15.7 | Built | `server.py:24` `--error-logfile -`; no `--access-logfile` | none |
 | 15.8 | Built | `db/runtime.py` `hide_parameters=True`; `test_database_engines_hide_bind_parameters` | none |
 | 15.11 | Built | `README.md` "Operational events" says so | A rule in prose; nothing enforces it. |
-| 16.1 to 16.6 | Not built | `telemetry.py:107` to `:117` records `exception_name` only | Task 7. Open question for format: the review says to check in staging that a type-only last line still groups. |
+| 16.1 to 16.6 | Built in code (2026-11-12, tasks 7.1 to 7.3); grouping unverified | `telemetry.scrubbed_frames`, `error_fingerprint`, `error_report_fields`; used by `RequestEvents` and `record_failure` (worker paths call `record_failure`); format is a JSON log entry with `@type` ReportedErrorEvent, `serviceContext` and a Python-style `message` with a type-only last line ([formatting guide](https://cloud.google.com/error-reporting/docs/formatting-error-messages)); tests in `test_operational_events.py` | Task 7.4: confirm grouping in staging. The worker's own except blocks in `workers/service.py` were not changed; they already call `record_failure`. |
 | 17.1 to 17.6 | Built | `db/runtime.py:19` to `:70`; `test_database_runtime.py` | none |
 | 17.7 | Built | `Dockerfile` has no migration step; README says migrations run separately | none |
 | 17.8 | Partial | `documents-setup.md`: the migrator owns the schema; the API and worker get DML by default privileges | Prose only; no check of an actual grant. Live evidence (Req 25). |

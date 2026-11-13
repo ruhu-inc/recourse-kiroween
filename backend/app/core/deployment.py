@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 from datetime import UTC, datetime
 from typing import Literal
@@ -108,6 +109,12 @@ def deployment_errors(settings: Settings, component: Component) -> list[str]:
 
 def require_deployment_settings(settings: Settings, component: Component) -> None:
     if settings.environment == "development":
+        # Fail closed: Cloud Run sets K_SERVICE (services) and K_REVISION; a
+        # deployed container must never run as development (Requirement 2.2).
+        if os.environ.get("K_SERVICE") or os.environ.get("K_REVISION"):
+            raise RuntimeError(
+                "Deployment configuration refused: ENVIRONMENT must be staging or production "
+                "on Cloud Run")
         return
     issues = deployment_errors(settings, component)
     if issues:

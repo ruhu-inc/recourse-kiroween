@@ -5,7 +5,7 @@ The credentialed smoke tests of old task 10.11, the deployed-URL acceptance (old
 The public-identifier question (the AWS account ID, the GCP project ID, the operator subject and the worker URL in tracked files) is deferred by the owner. It has no task.
 ## Tasks
 - [ ] 1. A deployed container never runs as development
-  - [ ] 1.1 Make the image and the startup check fail closed
+  - [x] 1.1 Make the image and the startup check fail closed
     - Add `ENV ENVIRONMENT=production` to the runtime stage of `backend/Dockerfile`.
     - In `deployment.require_deployment_settings`, raise `RuntimeError` when `settings.environment == "development"` and `K_SERVICE` or `K_REVISION` is set in the process environment. Name only `ENVIRONMENT` in the message.
     - Add tests: a development setting with `K_SERVICE` set is refused by both factories; a development setting without it still builds (local run and `conftest.py` keep working).
@@ -60,7 +60,7 @@ The public-identifier question (the AWS account ID, the GCP project ID, the oper
     - _Requirements: 11.3_
     - _Old task: 1.5_
 - [ ] 5. API docs are hidden in every deployed environment
-  - [ ] 5.1 Change the condition and test it
+  - [x] 5.1 Change the condition and test it
     - In `main.create_app`, serve `/docs`, `/redoc` and `/openapi.json` only when `environment == "development"`.
     - Add a staging test next to `test_production_apps_hide_docs_and_refuse_unconfigured_startup`. Run `deploy-api.sh`'s `/docs` check against the deployed API after the next release (Requirement 25).
     - Open question 3 records the options; the requirement already states the rule.
@@ -84,15 +84,15 @@ The public-identifier question (the AWS account ID, the GCP project ID, the oper
     - _Requirements: 8.9, 9.7_
     - _Old task: 1.4_
 - [ ] 7. Scrubbed tracebacks
-  - [ ] 7.1 Write the scrubbing helper
+  - [x] 7.1 Write the scrubbing helper
     - In `app/core/telemetry.py` add `scrubbed_frames(error, limit=30)`. Walk the error and up to three `__cause__` or `__context__` links with `traceback.extract_tb`. Keep only the path relative to `app/` or the package, the function name and the line number. Never read `FrameSummary.line`, locals or `str(error)`. Add `error_fingerprint`: the SHA-256 of the class name and the frame list.
     - _Requirements: 16.1, 16.2, 16.3_
     - _Old task: 1.5_
-  - [ ] 7.2 Use it on both failure paths
+  - [x] 7.2 Use it on both failure paths
     - Add the frames, fingerprint and `serviceContext` (`K_SERVICE`, `K_REVISION`) to the failure event in `RequestEvents.__call__` and in `record_failure`. Format the stack as Error Reporting accepts.
     - _Requirements: 16.1, 16.4, 16.5_
     - _Old task: 1.5_
-  - [ ] 7.3 Test that no private value leaks
+  - [x] 7.3 Test that no private value leaks
     - Raise an exception whose message, arguments and a local variable hold a marker. Assert the event holds none of them, holds the frames, and that two raises at one place share a fingerprint.
     - _Requirements: 16.2, 16.3, 16.6_
     - _Old task: 1.5_

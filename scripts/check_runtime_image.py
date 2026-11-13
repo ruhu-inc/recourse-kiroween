@@ -90,6 +90,9 @@ else:
                  image, "-c", inspection), flush=True)
     print("Migration head:", docker("run", "--rm", "--platform", "linux/amd64",
                                     "--entrypoint", "alembic", image, "heads"), flush=True)
+    configured = json.loads(docker("image", "inspect", image))[0]["Config"]["Env"]
+    assert "ENVIRONMENT=production" in configured, "image must default to ENVIRONMENT=production"
+    print("PASS: image defaults to ENVIRONMENT=production", flush=True)
     fixture = fixture_environment()
     for component in ("api", "worker"):
         report = json.loads(docker(
@@ -148,6 +151,13 @@ else:
     ], text=True, capture_output=True, timeout=30)
     assert refused.returncode != 0 and "Deployment configuration refused" in refused.stderr
     print("PASS: unconfigured production service refuses startup", flush=True)
+    # A revision started without ENVIRONMENT must not behave as development.
+    bare = subprocess.run([
+        "docker", "run", "--rm", "--platform", "linux/amd64", "--entrypoint", "python",
+        image, "-m", "app.core.deployment", "--component", "api",
+    ], text=True, capture_output=True, timeout=30)
+    assert bare.returncode != 0 and '"state":"blocked"' in bare.stdout.replace(" ", "")
+    print("PASS: image without service configuration is blocked, not development", flush=True)
 
 
 if __name__ == "__main__":

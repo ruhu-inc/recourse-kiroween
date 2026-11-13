@@ -1,5 +1,6 @@
 """Configuration acceptance is independent of live readiness or release approval."""
 import json
+import re
 import subprocess
 import sys
 from datetime import UTC, datetime, timedelta
@@ -212,3 +213,47 @@ def test_deployed_services_share_rates_that_match_their_model_locations():
             datetime.fromisoformat(rates[model]["valid_until"].replace("Z", "+00:00"))
     # Settings accept the value exactly as deployed.
     assert set(Settings(model_budget_rates=rates).model_budget_rates) == set(rates)
+@pytest.mark.parametrize("variable", ["K_SERVICE", "K_REVISION"])
+def test_cloud_run_refuses_to_start_as_development(monkeypatch, variable):
+    from app.main import create_app
+    from app.workers.service import create_worker_app
+    monkeypatch.setenv(variable, "recourse-api")
+    for path, factory in (("app.main.get_settings", create_app),
+                          ("app.workers.service.get_settings", create_worker_app)):
+        with patch(path, return_value=deployment_settings(environment="development")):
+            with pytest.raises(RuntimeError, match="ENVIRONMENT"):
+                factory()
+
+
+def test_local_development_still_builds_without_cloud_run_variables(monkeypatch):
+    from app.main import create_app
+    from app.workers.service import create_worker_app
+    monkeypatch.delenv("K_SERVICE", raising=False)
+    monkeypatch.delenv("K_REVISION", raising=False)
+    for path, factory in (("app.main.get_settings", create_app),
+                          ("app.workers.service.get_settings", create_worker_app)):
+        with patch(path, return_value=deployment_settings(environment="development")):
+            assert factory() is not None
+
+
+def test_runtime_image_defaults_to_production_and_service_files_set_environment():
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[2]
+    runtime = (root / "backend/Dockerfile").read_text().split("AS runtime", 1)[1]
+    assert "ENVIRONMENT=production" in runtime
+    for name in ("api-service.yaml", "worker-service.yaml"):
+        text = (root / "infra/cloud-run" / name).read_text()
+        assert re.search(r"name: ENVIRONMENT, value: (staging|production)\b", text)
+
+
+async def test_api_docs_are_served_only_in_development(monkeypatch):
+    from app.main import create_app
+    monkeypatch.delenv("K_SERVICE", raising=False)
+    monkeypatch.delenv("K_REVISION", raising=False)
+    for environment, expected in (("development", 200), ("staging", 404), ("production", 404)):
+        configured = deployment_settings(environment=environment)
+        with patch("app.main.get_settings", return_value=configured):
+            app = create_app()
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="https://test") as c:
+            for route in ("/docs", "/redoc", "/openapi.json"):
+                assert (await c.get(route)).status_code == expected, (environment, route)

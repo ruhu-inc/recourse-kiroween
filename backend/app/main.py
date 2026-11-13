@@ -38,13 +38,16 @@ from app.db.lifecycle import database_lifespan
 def create_app() -> FastAPI:
     settings = get_settings()
     require_deployment_settings(settings, "api")
+    # Interactive docs and the schema are served only in development (operations
+    # Requirement 14.1, Open question 3 decided 2026-11-12).
+    docs = settings.environment == "development"
     app = FastAPI(
         title="Recourse multi-agent legal network",
         version="0.1.0",
-        docs_url="/docs" if settings.environment != "production" else None,
+        docs_url="/docs" if docs else None,
         lifespan=database_lifespan,
-        redoc_url="/redoc" if settings.environment != "production" else None,
-        openapi_url="/openapi.json" if settings.environment != "production" else None,
+        redoc_url="/redoc" if docs else None,
+        openapi_url="/openapi.json" if docs else None,
     )
     app.add_middleware(PrivateResponseHeaders)
     app.add_middleware(RequestEvents, component="api", level=settings.log_level)
