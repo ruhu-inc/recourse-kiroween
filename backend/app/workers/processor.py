@@ -141,6 +141,7 @@ async def task_lease_held(session: AsyncSession, job_id: str) -> bool:
 
 async def _take_lease(session: AsyncSession, job_id: str, now: datetime) -> Claim | None:
     task_token = task_revision = None
+    no_deadline = False
     job = await session.get(ProcessingJob, job_id, populate_existing=True)
     task_id = None
     if job is not None and job.kind == "delegation_followup":
@@ -175,10 +176,10 @@ async def _take_lease(session: AsyncSession, job_id: str, now: datetime) -> Clai
             return None
         now = await task_svc.database_time(session)
         deadlines = [t.expires_at for t in chain if t.expires_at is not None]
-        if not deadlines:
-            await session.rollback()
-            return None
-        deadline = min(deadlines)
+        # A chain with no deadline never expires on its own. Take a normal short
+        # lease, then close the job as failed below (Requirement 17.4).
+        no_deadline = not deadlines
+        deadline = min(deadlines) if deadlines else now + timedelta(seconds=lease_seconds())
         held = (await session.execute(text(
             "UPDATE durable_tasks SET lease_fencing_token = lease_fencing_token + 1, "
             " lease_expires_at = LEAST(:deadline, :expires) "
@@ -215,7 +216,17 @@ async def _take_lease(session: AsyncSession, job_id: str, now: datetime) -> Clai
         await session.rollback()
         return None
     await session.commit()
-    return Claim(job_id=job_id, lease_token=row[0])
+    claim = Claim(job_id=job_id, lease_token=row[0])
+    if no_deadline:
+        from app.services import worker_failure
+        try:
+            await worker_failure.record(
+                session, claim,
+                reason="needs renewed permission: this task has no deadline")
+        except StaleJobLeaseError:
+            await session.rollback()
+        return None
+    return claim
 
 
 async def _complete(
