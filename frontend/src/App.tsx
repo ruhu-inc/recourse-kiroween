@@ -12,6 +12,7 @@ import { EmptyState } from "./components/EmptyState";
 import { MatterDocuments, type PendingUpload } from "./components/MatterDocuments";
 import { useToast } from "./components/Toast";
 import { factLabel } from "./lib/factLabels";
+import { turnContent } from "./lib/turnContent";
 import { matterTitle } from "./lib/matters";
 import { rememberDocumentName } from "./lib/documentNames";
 import { DisclosurePreview } from "./components/DisclosurePreview";
@@ -59,10 +60,6 @@ const BUSY_DOCUMENT = new Set(["uploading", "scanning", "extracting"]);
 const DEFAULT_GOAL =
   "Ask whether they handle this and what a consultation involves";
 
-function str(v: unknown, fallback = ""): string {
-  return typeof v === "string" ? v : fallback;
-}
-
 // Map one persisted turn to what the timeline renders. Network events carry
 // server-resolved names, owner, provenance and the real reply text, so a reload
 // shows exactly what happened with correct attribution.
@@ -70,76 +67,6 @@ function turnToItem(t: TimelineTurn): TimelineItem {
   return { ...turnContent(t), at: t.created_at ?? null };
 }
 
-function turnContent(t: TimelineTurn): TimelineItem {
-  if (t.role === "user") return { kind: "user", text: t.text };
-  if (t.role === "agent") return { kind: "agent", text: t.text };
-  if (t.role === "system") return { kind: "system", text: t.text };
-  const d = t.data;
-  const name = str(d.recipient_display_name, "A professional agent");
-  const owner = str(d.responding_owner_display_name, "its owner");
-  const agentId = str(d.recipient_agent_id) || null;
-  const professional = (presence?: Presence) =>
-    ({ name, seed: agentId, kind: "agent" as const, presence });
-  switch (t.kind) {
-    case "mandate_granted": {
-      const keys = Array.isArray(d.shareable_fact_keys)
-        ? (d.shareable_fact_keys as string[])
-        : [];
-      return {
-        kind: "consent",
-        text:
-          `You approved asking “${str(d.question)}” and sharing ` +
-          (keys.length ? keys.map((k) => factLabel(k).toLowerCase()).join(", ") : "no facts") +
-          ". No payment authority.",
-      };
-    }
-    case "request_sent":
-      return { kind: "system", text: `Request sent to ${name}.`, actor: professional() };
-    case "reply":
-      return {
-        kind: "peer",
-        sender: name,
-        senderId: agentId,
-        senderHandle: str(d.recipient_handle) || null,
-        ownerDisplayName: owner,
-        agentType: str(d.recipient_agent_type) || null,
-        provenance: str(d.provenance) || null,
-        authorDisplayName: str(d.human_author_display_name) || null,
-        replyScope: str(d.reply_scope) || null,
-        text: str(d.reply_text, "(reply unavailable)"),
-      };
-    case "waiting":
-      return {
-        kind: "system",
-        actor: professional("waiting"),
-        text: str(d.outcome) === "held_for_human"
-          ? `Your message to ${name} is waiting for the professional who has taken over this conversation.`
-          : `${name} (AI agent for ${owner}) prepared an answer that is waiting for a lawyer to review before it is sent to you.`,
-      };
-    case "prepared_private":
-      return {
-        kind: "system",
-        actor: professional(),
-        text: `${name} (AI agent for ${owner}) received your request. Its policy doesn't allow an automatic reply, so no reply is pending from this agent.`,
-      };
-    case "declined":
-      return {
-        kind: "system",
-        actor: professional(),
-        text: `${name} declined to answer automatically.`,
-      };
-    case "human_control": {
-      const person = str(d.human_author_display_name, "A professional");
-      return { kind: "system",
-        actor: { name: person, seed: person, kind: "person" },
-        text: str(d.outcome) === "resume"
-          ? `${person} returned this conversation to the assistant with an approved handoff summary.`
-          : `${person} took over this conversation. Automated replies are held.` };
-    }
-    default:
-      return { kind: "system", text: `${name}: ${t.kind ?? "update"}.` };
-  }
-}
 
 export function App() {
   const [agent, setAgent] = useState<MyAgent | null>(null);
@@ -831,9 +758,9 @@ export function App() {
                   You'll see exactly what would be shared before anything is sent.
                 </p>
                 {registry.length === 0 && (
-                  <EmptyState icon={<UserSearch size={22} />} title="No professional agents yet">
-                    None are published yet. Lawyers and firms can publish one from
-                    their practice (For lawyers and firms, in the menu).
+                  <EmptyState icon={<UserSearch size={22} />} title="No listed lawyer matches yet">
+                    Nobody listed fits this matter yet, or none are published. You can search
+                    by name or @handle on the Find a lawyer page.
                   </EmptyState>
                 )}
                 {registry.map((r) => (

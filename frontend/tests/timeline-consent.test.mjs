@@ -24,3 +24,32 @@ test("a sharing approval is shown as the person's consent, not a lawyer review",
   assert.match(html, /You approved asking/);
   assert.doesNotMatch(html, /Lawyer review/);
 });
+
+const { turnContent } = loadSource("../src/lib/turnContent.ts");
+const { summaryLine, hadSomethingToMatch } = loadSource("../src/components/LawyerDirectory.tsx", (id) => {
+  if (id.startsWith("lucide-react") || id === "react") return require(id);
+  return new Proxy({}, { get: () => () => null });
+});
+
+test("a failed request is shown in plain words and never as the agent's own voice", () => {
+  const item = turnContent({ role: "event", kind: "failed", text: "", data: {
+    recipient_agent_id: "a1", recipient_display_name: "Hale Desk",
+    reason_code: "no_deadline", reason: "it needs renewed permission" } });
+  assert.equal(item.kind, "system");
+  assert.match(item.text, /could not be processed: it needs renewed permission/);
+  assert.match(item.text, /Hale Desk/);
+});
+
+test("an unknown event kind is a neutral update", () => {
+  const item = turnContent({ role: "event", kind: "brand_new_kind", text: "", data: { recipient_display_name: "Hale Desk" } });
+  assert.equal(item.kind, "system");
+  assert.doesNotMatch(item.text, /Hale Desk|brand_new_kind/);
+});
+
+test("an empty lawyer list says nothing matched only when there was something to match", () => {
+  const base = { matches: [], matter_id: null, matter_topic: null, matter_jurisdiction: null, query: "" };
+  assert.equal(hadSomethingToMatch(base), false);
+  assert.equal(hadSomethingToMatch({ ...base, query: "tenancy" }), true);
+  assert.equal(hadSomethingToMatch({ ...base, matter_jurisdiction: "Scotland" }), true);
+  assert.doesNotMatch(summaryLine({ ...base, query: "x", matches: [{}] }, null), /everyone/i);
+});

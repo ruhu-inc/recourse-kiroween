@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.conversation import ConversationRequest
 from app.models.durable import DurableTask, ModelCall, ProcessingJob
 from app.models.identity import AgentIdentity
-from app.models.network import AgentMandate, AgentMessage
+from app.models.network import AgentMandate, AgentMessage, NetworkThread
 from app.services import task_projection, task_service
 from app.services.durable_step import (
     AuthorityProof,
@@ -221,6 +221,42 @@ async def authorize(
     )
 
 
+# Plain wording shown to the client. The raw reason can carry exception text or
+# fact values, so only a code and one of these fixed sentences reach the timeline.
+_REASONS = (
+    ("no deadline", "no_deadline", "it needs renewed permission"),
+    ("renewed permission", "permission_renewal", "it needs renewed permission"),
+    ("did not complete after retries", "retries_exhausted", "processing did not complete"),
+)
+def client_reason(reason: str) -> tuple[str, str]:
+    low = reason.lower()
+    for needle, code, plain in _REASONS:
+        if needle in low:
+            return code, plain
+    return "processing_failed", "processing did not complete"
+async def _stage_failed_event(
+    session: AsyncSession, job: ProcessingJob, reason: str,
+) -> None:
+    """Stage (no commit) a `failed` timeline event with the failure commit, so a
+    fenced-out worker leaves none. Inbound-request jobs on a matter only."""
+    if job.kind in ("delegation_followup", "professional_builder", "personal_conversation"):
+        return
+    message = await session.get(AgentMessage, job.message_id) if job.message_id else None
+    thread = await session.get(NetworkThread, message.thread_id) if message else None
+    if message is None or thread is None or not thread.matter_id:
+        return
+    initiator = await session.get(AgentIdentity, thread.initiator_agent_id)
+    if initiator is None or not initiator.owner_user_id:
+        return
+    code, plain = client_reason(reason)
+    from app.services import inquiry_service
+    await inquiry_service.add_turn(
+        session, inquiry_id=thread.matter_id, owner_user_id=initiator.owner_user_id,
+        role="event", kind="failed", text="",
+        data={"recipient_agent_id": message.recipient_agent_id,
+              "reason_code": code, "reason": plain},
+        commit=False,
+    )
 async def apply(
     session: AsyncSession, req: StepRequest, task: DurableTask, reason: str,
 ) -> dict[str, Any]:
@@ -240,5 +276,7 @@ async def apply(
     }
     await stage_completion(session, Claim(req.job_id, req.job_lease_token), state="failed",
                            outcome=outcome, error=reason)
+    if job is not None:
+        await _stage_failed_event(session, job, reason)
     return {"schema": "worker-failure-commit-v1", "result_hash": req.result_hash,
             "outcome": outcome}
