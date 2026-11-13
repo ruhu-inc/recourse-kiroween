@@ -1,0 +1,19 @@
+.kiro/specs/consent-and-agent-network/tasks.md
+  s_730d7681e669f9::t_b1965535c40048 10,17,87,92,100
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c14e577dac668ceaa05af532efc0f18bc24866f5",
+  "prompts": {},
+  "sessions": {
+    "s_730d7681e669f9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4135a284-cb2c-4a7f-a440-025fa086c40f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
