@@ -267,6 +267,35 @@ async def test_reconcile_expires_task_before_any_redispatch(env):
     assert rec.json()["examined"] == 0 and rec.json()["expired_tasks"] == 0
 
 
+async def test_reconcile_passes_are_isolated_and_ordered(env, monkeypatch):
+    from app.services import delegation_followup, task_service
+    m = await _matter(env["api"])
+    await _send(env["api"], m)
+    calls: list[str] = []
+
+    async def boom_followup(*a, **k):
+        calls.append("followup")
+        raise RuntimeError("followup down")
+
+    async def boom_expire(*a, **k):
+        calls.append("expire")
+        raise RuntimeError("expire down")
+
+    monkeypatch.setattr(delegation_followup, "enqueue_due", boom_followup)
+    monkeypatch.setattr(task_service, "expire_due_tasks", boom_expire)
+    env["state"]["dispatcher"] = RecordingDispatcher()
+    rec = await env["worker"].post("/tasks/reconcile", headers=_worker_auth())
+    assert rec.status_code == 200, rec.text
+    body = rec.json()
+    assert calls == ["followup", "expire"]
+    assert body["sweep_errors"] == {"delegation_followup": "RuntimeError",
+                                    "expire_due_tasks": "RuntimeError"}
+    assert body["research"]["error"] is None
+    # The later passes and the dispatch sweep still ran (their fields are reported).
+    assert body["expired_tasks"] is None and body["scheduled_jobs"] is None
+    assert body["projected_steps"] is not None and body["examined"] >= 0
+
+
 # --- Worker authentication -----------------------------------------------------------
 
 async def _post_job(env, job_id, headers):

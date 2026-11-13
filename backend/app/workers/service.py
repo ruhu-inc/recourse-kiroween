@@ -21,7 +21,9 @@ step's database writes are uncommitted until the guarded completion succeeds.
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Awaitable, Callable
 from functools import lru_cache
+from typing import Any
 
 from fastapi import Depends, FastAPI, Header, Request
 from fastapi.responses import JSONResponse
@@ -157,6 +159,22 @@ async def process_job_request(
                else "failed", outcome=outcome.get("outcome"))
 
 
+async def _enqueue_followups(session: AsyncSession, limit: int) -> list[Any]:
+    from app.services.delegation_followup import enqueue_due
+    return list(await enqueue_due(session, limit=limit))
+async def isolated_pass(
+    session: AsyncSession, name: str, errors: dict[str, str],
+    run: Callable[[AsyncSession, int], Awaitable[Any]], limit: int,
+) -> Any:
+    """Run one reconcile pass; on failure roll back, record it and return None so
+    the later passes and the dispatch sweep still run."""
+    try:
+        return await run(session, limit)
+    except Exception as exc:  # noqa: BLE001 - recorded; the dispatch sweep must still run
+        await session.rollback()
+        record_failure("worker_step", exc, record_id=name)
+        errors[name] = exception_name(exc)
+        return None
 async def research_reconcile(
     session: AsyncSession, settings: Settings, *, limit: int,
 ) -> dict[str, object]:
@@ -247,12 +265,13 @@ def create_worker_app() -> FastAPI:
         settings: Settings = Depends(get_settings),
         dispatcher: dispatch_svc.WorkerDispatcher | None = Depends(dispatch_svc.get_dispatcher),
     ) -> JSONResponse:
-        from app.services.delegation_followup import enqueue_due
-        scheduled_jobs = await enqueue_due(session, limit=(body.limit if body else None)
-                                            or settings.worker_reconcile_batch_limit)
-        expired_tasks = await task_service.expire_due_tasks(
-            session, limit=(body.limit if body else None) or settings.worker_reconcile_batch_limit,
-        )
+        limit = (body.limit if body else None) or settings.worker_reconcile_batch_limit
+        sweep_errors: dict[str, str] = {}
+        scheduled_jobs = await isolated_pass(
+            session, "delegation_followup", sweep_errors, _enqueue_followups, limit)
+        expired_tasks = await isolated_pass(
+            session, "expire_due_tasks", sweep_errors,
+            lambda s, n: task_service.expire_due_tasks(s, limit=n), limit)
         projected_steps = await task_projection.reconcile(
             session, limit=(body.limit if body else None) or settings.worker_reconcile_batch_limit,
         )
@@ -275,7 +294,8 @@ def create_worker_app() -> FastAPI:
             "exhausted": report.exhausted,
             "expired_tasks": expired_tasks,
             "projected_steps": projected_steps,
-            "scheduled_jobs": len(scheduled_jobs),
+            "scheduled_jobs": len(scheduled_jobs) if scheduled_jobs is not None else None,
+            "sweep_errors": sweep_errors,
             "research": research_report,
             "purged_originals": purged_originals,
         })
