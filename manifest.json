@@ -9,33 +9,33 @@
     },
     {
       "path": ".kiro/specs/consent-and-agent-network/design.md",
-      "bytes": 42479,
-      "sha256": "6f66ef6223ba44789868f9fc106edfea08e7d3fbaa65b0375129535a6de88edb"
+      "bytes": 42492,
+      "sha256": "54a801dc84e7728dbb4317257b5499344ab420bfff5ae9abb05b8f30dfa3c375"
     },
     {
       "path": ".kiro/specs/consent-and-agent-network/requirements.md",
-      "bytes": 54812,
-      "sha256": "34422025c82664693fb48b0fa6ba93048835e0f32738dc30ef9024e363fd7927"
+      "bytes": 54963,
+      "sha256": "618c7f8192ce4c301a8ace0a992c88a668044579861fe3335ecd2895526d0dd2"
     },
     {
       "path": ".kiro/specs/consent-and-agent-network/tasks.md",
-      "bytes": 12330,
-      "sha256": "ad4531f6713c56f4bd39b0b85f22549785cf440bc65509eb0e3fc4293fd2410d"
+      "bytes": 12479,
+      "sha256": "c395b3ce147a0c373b95c3ff94c565c040469c7d4ceac6a190ae4409f54fc4bf"
     },
     {
       "path": ".kiro/specs/durable-runtime/design.md",
-      "bytes": 61927,
-      "sha256": "320df85467a55fa7bc26bbf66a2c0a2308685cc2410e05671cc3fb384f31d039"
+      "bytes": 61950,
+      "sha256": "e3fc658ec04b358ee0b50ebc3502edbf8dbdec3ca3b594c14895e195cbe27759"
     },
     {
       "path": ".kiro/specs/durable-runtime/requirements.md",
-      "bytes": 80081,
-      "sha256": "c5d64849d3af919fddd76664f2985ce5f67e5c9a42707db10e9c6f1da410fffd"
+      "bytes": 80812,
+      "sha256": "af147b5095448664b6b832f6d07f5a586e293112930263e3b49c6f9ed9e466d1"
     },
     {
       "path": ".kiro/specs/durable-runtime/tasks.md",
-      "bytes": 14127,
-      "sha256": "d4427d436c4c0c108aa097bad4e6a2027666d6baee8ba874e4a465b13453e3c7"
+      "bytes": 14162,
+      "sha256": "a328e65b8fe327d63cf4f8bcd9e3af07940f7a5ea8bd4eaaf3c5464f84cc3dba"
     },
     {
       "path": ".kiro/specs/identity-and-organisations/design.md",
@@ -264,8 +264,8 @@
     },
     {
       "path": "Recourse-Platform-Foundation.md",
-      "bytes": 2414108,
-      "sha256": "dec02d20576f6b66e33ff71b66e6525174e32695ba9950370371a35c8111fb6b"
+      "bytes": 2415210,
+      "sha256": "662a37d328570c6731a5fbf40b0cb1d876c49d4dc2a062142002a9951dc3278b"
     },
     {
       "path": "docs/01-product-specification.md",

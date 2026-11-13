@@ -7,14 +7,14 @@ This list holds only work that remains. Everything the code already does (see "C
 ## Tasks
 
 - [ ] 1. Lawyer search returns no match when nothing matches
-  - [ ] 1.1 Return an empty list instead of everyone
+  - [x] 1.1 Return an empty list instead of everyone
     - In `lawyer_matches` (`app/api/network.py:239` to `:246`), delete the re-rank that lists every registry entry when nothing ranks. Return `matches: []`.
     - Decide the fate of the `fallback` field. If Open question 4 picks option (b), replace it with an explicit browse request that is labelled as not a recommendation. Until then, remove it from the response model and from `LawyerMatches` in `frontend/src/lib/api.ts`.
     - Keep the browse behaviour for a request with no matter words, no jurisdiction and no query (Requirement 2.8).
     - Make an unknown `@handle` return an empty list (Requirement 4.4).
     - _Requirements: 3.1, 3.2, 4.4_
     - _Old task: 6.1_
-  - [ ] 1.2 Show a no-match state in the app
+  - [x] 1.2 Show a no-match state in the app
     - In `LawyerDirectory.tsx`, change `summaryLine` and the empty state: say that nothing matched this matter or search, and do not list anyone. Keep "No lawyers or firms listed yet" for an empty registry only.
     - Check the picker in `App.tsx` for the same case.
     - _Requirements: 3.3, 3.4_
@@ -84,11 +84,12 @@ This list holds only work that remains. Everything the code already does (see "C
     - _Old task: 8.2_
 
 - [ ] 5. Make failures and delays visible to the client
-  - [ ] 5.1 Write a timeline event when a job fails
+  - [x] 5.1 Write a timeline event when a job fails
     - In `worker_failure.apply`, add a `failed` event through `inquiry_service.add_turn(..., commit=False)` for an inbound-request job whose thread has a matter, in the failure commit. Include the recipient id and the reason code and text. The plain wording shown to the client is the one mapping owned by `personal-agent` task 2.1.
     - _Requirements: 24.6_
     - _Old task: 8.3_
   - [ ] 5.2 Render the failure and the job result in the app
+    - Partly done: the `failed` case is in `turnContent` (now `frontend/src/lib/turnContent.ts`); `confirmAndSend` still ignores settled job states.
     - Add a `failed` case to `turnContent`. In `confirmAndSend`, use the settled job states: for a failed job, say it could not be processed and give the reason in the words of `personal-agent` task 2.1.
     - _Requirements: 25.9_
     - _Old task: 8.3_
@@ -96,7 +97,7 @@ This list holds only work that remains. Everything the code already does (see "C
     - Add `dispatch_state` to `SendAccepted` in `api.ts`. When it is `pending_retry` or `not_configured`, say the request is stored and processing is delayed. Reword "Request sent to X." so it does not read as delivered.
     - _Requirements: 25.10, 25.11, 18.11_
     - _Old task: 8.3_
-  - [ ] 5.4 Show unknown event kinds as neutral updates
+  - [x] 5.4 Show unknown event kinds as neutral updates
     - Replace the default branch of `turnContent` ("<name>: <kind>.") with a neutral line that does not put the text in an agent's voice.
     - _Requirements: 24.9_
     - _Old task: 7.7_

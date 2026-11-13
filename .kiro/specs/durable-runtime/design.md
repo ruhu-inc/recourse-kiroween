@@ -380,11 +380,11 @@ Status values: **Built** (code does it), **Partial** (code does part of it), **N
 | 15.1 to 15.9 | Built | `worker_failure.py:62` `record`, `:116` `reconcile_exhausted`; `test_worker_failure_ledger.py` | none |
 | 16.1 to 16.10 | Built | `models/durable.py` `ProcessingJob` constraints; `processor.enqueue_for_message:65`, `stage_completion:230` | none |
 | 17.1 to 17.3, 17.5 to 17.12 | Built | `processor.py` | none |
-| 17.4 | Partial | `_take_lease` returns `None` when `not deadlines` | The "known issue": a job whose chain has no deadline can never run. The worker answers `leased_elsewhere` and the sweep wakes it again every 15 minutes (Open question 6) |
+| 17.4 | Built | `_take_lease` takes a short lease and closes the job through `worker_failure.record` when the chain has no deadline | `test_failure_event_and_sweep.py::test_task_without_deadline_fails_once_and_is_not_woken_again` |
 | 18.1 to 18.14 | Built | `workers/service.py:86` `process_job_request`, `:222` `process_job` | none |
 | 19.1 to 19.5 | Built | `config.py` `_check_worker_limits`; `infra/cloud-run/worker-service.yaml` (`minScale: 0`, `timeoutSeconds: 300`) | Live validation of the limits is task 3.7 evidence and is not done |
 | 20.1 to 20.9 | Built | `service.py:243` `reconcile`; `dispatch.reconcile:314` | none |
-| 20.10 | Built (as written) | The follow-up and expiry passes are not wrapped | A persistent fault there blocks all re-dispatch (Open question 13) |
+| 20.10 | Built | `service.isolated_pass` wraps the follow-up and expiry passes; errors in `sweep_errors` | `test_worker_service.py::test_reconcile_passes_are_isolated_and_ordered` |
 | 21.1 to 21.9, 21.11 to 21.13 | Built | `dispatch.py` | none |
 | 21.10 | Partial | `Wake.schedule_time`, `CloudTasksDispatcher.build_task` | No caller supplies a schedule time (Open question 1) |
 | 22.1 to 22.9, 22.11 | Built | `workers/auth.py:118` `verify` | Live check of the redacted-signature forwarding on this project is still task 10.11 evidence |

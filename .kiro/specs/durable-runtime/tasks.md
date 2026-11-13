@@ -3,17 +3,17 @@
 This list holds only work that remains. Everything the code already does (see "Current state and gaps" in `design.md`) has no task here. Tasks marked "(blocked: open question N)" wait on an answer in `requirements.md`, section "Open questions". Two tasks need a deployed worker and are marked "(needs a deployed worker)".
 ## Tasks
 - [ ] 1. Make the reconcile sweep and legacy rows safe
-  - [ ] 1.1 Isolate the follow-up and expiry passes (blocked: open question 13)
+  - [x] 1.1 Isolate the follow-up and expiry passes (decided: open question 13, isolate)
     - In `service.reconcile` (`app/workers/service.py:243`), wrap `delegation_followup.enqueue_due` and `task_service.expire_due_tasks` the way `research_reconcile` is wrapped: roll back, call `record_failure`, report the error name in the response and run the later passes. Add the error names to the response body.
     - If the answer is to keep today's behaviour, change nothing and close this task.
     - _Requirements: 20.4, 20.10_
     - _Old task: 3.4, 3.5_
-  - [ ] 1.2 Handle tasks with no deadline (blocked: open question 6)
+  - [x] 1.2 Handle tasks with no deadline (decided: open question 6, fail with a clear reason)
     - Pick the fix from the answer: an Alembic migration that gives each live root without `expires_at` the default lifetime from its creation; or set it in `processor._take_lease`; or close the job through `worker_failure.record` with a clear reason.
     - Add a test that such a job no longer loops: it either runs or fails, and the sweep does not wake it again forever.
     - _Requirements: 17.4, 5.1_
     - _Old task: 3.5_
-  - [ ] 1.3 Test the sweep order and its failure behaviour
+  - [x] 1.3 Test the sweep order and its failure behaviour
     - In `test_worker_service.py`: assert the passes run in the order of Requirement 20.2 (use a recording stub for each), that a research failure and a purge failure still reach dispatch, and that an `enqueue_due` failure today returns 500 and runs no later pass (change the assertion if task 1.1 changes the rule).
     - Assert the 503 `dispatch_not_configured` response comes after the earlier passes ran.
     - _Requirements: 20.2, 20.4, 20.5, 20.10_

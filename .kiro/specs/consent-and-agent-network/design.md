@@ -85,7 +85,7 @@ All endpoints need a signed-in user. Errors use the problem shape `{code, messag
 | Endpoint | Request | Success | Errors |
 |---|---|---|---|
 | `GET /v1/agent-registry` | none | `{agents: RegistryAgent[]}` | unauthenticated |
-| `GET /v1/lawyer-matches` | query `matter_id?` (max 64), `q` (max 500) | `{matches: LawyerMatch[], matter_id, matter_topic, matter_jurisdiction, query, fallback}` | 404 matter not the caller's |
+| `GET /v1/lawyer-matches` | query `matter_id?` (max 64), `q` (max 500) | `{matches: LawyerMatch[], matter_id, matter_topic, matter_jurisdiction, query}` | 404 matter not the caller's |
 | `POST /v1/mandates/preview` | `grantee_agent_id`, `matter_id`, `goal`, `question`, `recipient_agent_ids[]`, `message_types[]`, `requested_fact_keys[]`, `max_messages` (default 6), `max_hop_depth` (default 0, max 32), `max_tokens?`, `max_cost_usd_nanos?`, `max_model_calls?` | `MandatePreviewResponse`: the package fields plus `preview_hash` | 404 not owned; 422 `disclosure_invalid` |
 | `POST /v1/mandates` | `{preview_hash}` | 201 `MandateResponse`: `id, goal, state, allowed_recipient_agent_ids, allowed_message_types, shareable_fact_keys, max_messages` | 409 `stale_preview` |
 | `POST /v1/mandates/{id}/revoke` | none | 200 `MandateResponse` | 404 |
@@ -345,11 +345,11 @@ Status values: **Built** (code does it), **Partial** (code does part of it), **N
 | 1.1 to 1.5, 1.7 | Built | `network.py:144` `_registry_agents`, `:177`; `test_clients_see_the_profile_name_not_the_owner_account_id` | none |
 | 1.6 | Built | `RegistryAgent` has no fee or availability field (`schemas.py:493`) | none |
 | 2.1 to 2.12 | Built | `network.py:185` to `:247`; `lawyer_matching.py:61`; `test_lawyer_matching.py` | Ranks by jurisdiction and does not filter on it (Open question 9). Only `test_with_nothing_to_go_on_everyone_is_listed_by_name` covers 2.8. |
-| 3.1, 3.2 | Not built | `network.py:239` to `:246`: when nothing ranks and the registry is not empty, the endpoint re-ranks with no filters, returns everyone and sets `fallback: true` | Return an empty list. Old R04.3 and the product steering both say no match must not produce a recommendation. Owner may relax it (Open question 4). |
+| 3.1, 3.2 | Built | `lawyer_matches` returns the ranked list only; the `fallback` field is gone | Decided (Open question 4): empty list. `test_lawyer_matches_never_list_unmatched_agents` |
 | 3.3 | Partial | `LawyerDirectory.tsx` `summaryLine` says "No one listed acts in X for this yet. Here is everyone currently listed (N)." and lists them with "Ask" buttons | The copy is honest, but the list is a recommendation by position. After 3.1 is fixed, `summaryLine` needs a no-match state. |
 | 3.4 | Built | `LawyerDirectory.tsx` empty state "No lawyers or firms listed yet"; `App.tsx` picker empty state "No professional agents yet" | After 3.1, the directory empty state would also show for a no-match search and its text would be wrong. |
 | 4.1 to 4.3, 4.5, 4.6 | Built | `network.py:222` to `:232`; `handle_service.py:381` `resolve`; `test_an_at_search_finds_the_exact_agent_and_follows_a_rename` | none |
-| 4.4 | Built | An unresolved, unavailable or unlisted handle falls through to word matching (`network.py:222` to `:232`); `Resolution` details are never returned | After the fix to 3.1, an unknown `@handle` returns an empty list. Today it returns everyone with `fallback: true`. |
+| 4.4 | Built | An unresolved, unavailable or unlisted handle falls through to word matching (`network.py:222` to `:232`); `Resolution` details are never returned | An unknown `@handle` returns an empty list (tested). |
 | 5.1 to 5.10 | Built | `App.tsx:434` `openRecipientPicker`, `:619` `askAgent`, `:772` (`!needsJurisdiction`); `LawyerDirectory.tsx` | No frontend test. |
 | 6.1 to 6.15 | Built | `mandate_service.py:205` `build_package`, `:280` `create_preview`; `network.py:278` | It does not check that the recipient's jurisdictions include the matter's. `max_messages` has no upper limit. |
 | 6.16 | Not built | `build_package` does not look at `message_types` beyond requiring at least one | A mandate can name a type, such as `result`, that `stage_message` always refuses for a personal sender. Task 2.3. |
@@ -362,7 +362,7 @@ Status values: **Built** (code does it), **Partial** (code does part of it), **N
 | 9.7 | Built | `inbox.py:126`, `:178`; `task_service.py:148`, `:633` | `expires_at` is a date, so a mandate lasts to the end of its last day. The only test sets the column by hand. |
 | 9.8 | Built | `task_service.py:123` `validate_task`; `network.py:657` maps `TaskLimitError` to 409 | No client-path test. The task default is 7 days, and docs/06 says 2 (Open question 1). |
 | 10.1 to 10.4, 10.6, 10.7 | Built | `network.py:340` `revoke_mandate`; `test_revoke_mandate`, `test_revoked_mandate_cannot_be_bypassed` | `test_revoke_mandate` asserts state only. |
-| 10.5 | Partial | `processor.py:process` calls `validate_task(permissions=True)`; failure goes to `worker_failure.record` and the job becomes `failed` | The job fails at its next wake, not at revocation. The client sees no event for the failure (24.6). No test. |
+| 10.5 | Partial | `processor.py:process` calls `validate_task(permissions=True)`; failure goes to `worker_failure.record` and the job becomes `failed` | The job fails at its next wake, not at revocation. The client now sees a `failed` event (24.6). |
 | 10.8 | Blocked | `revoke_mandate` writes no event | Open question 2. |
 | 11.1 to 11.6 | Built | `inquiry_service.py:288` to `:345`; `inbox.py:122`; `test_consent_transactions.py` | The code comment on `needs_reconsent` (`models/network.py`) says "unused (messages_used == 0)". The code flags any mandate with `messages_used < max_messages`. The requirement follows the code. |
 | 11.7 | Not built | `MandateResponse` has no `needs_reconsent`; the app discards the mandate on 403 and shows only the raw error | Open question 10. |
@@ -388,10 +388,10 @@ Status values: **Built** (code does it), **Partial** (code does part of it), **N
 | 22.1 to 22.6 | Not built | `MandateResponse` (`schemas.py:194`) has 7 fields; there is no list endpoint; the app has no mandate view | 22.4 and 22.5 wait on Open question 2; 22.6 on Open question 10. |
 | 23.1 to 23.10 | Built | `network.py:699` `job_status`; `test_another_user_cannot_read_reply`; `test_reply_scope.py` | none |
 | 24.1 to 24.5, 24.7, 24.8 | Built | `processor.py:324` `_record_outcome_turn`; `review_service.py:240`; `thread_control.py:518`; `inquiries.py:73` `_enrich_event` | The `waiting` event for `held_for_human` is distinguished only by `data.outcome`. |
-| 24.6 | Not built | `worker_failure.apply` completes the job as `failed` and writes no timeline turn. `_record_outcome_turn` only receives `ProfessionalReply` outcomes, so `failed` never reaches it. | Write an event with the failure commit. |
-| 24.9 | Partial | `App.tsx` `turnContent` default branch prints "<recipient name>: <kind>." | The text reads as if the agent said it. |
-| 25.1 to 25.8, 25.12 to 25.14 | Built | `App.tsx:73` `turnContent`; `MatterTimeline.tsx` | Only the consent item and fact labels have tests. |
-| 25.9 | Not built | `confirmAndSend` ignores the settled job states except to count unfinished ones | After 24.6, render the failure from the event; also show it from `waitForJob` results. |
+| 24.6 | Built (inbound-request jobs) | `worker_failure._stage_failed_event` stages a `failed` turn (recipient id, `reason_code`, fixed plain `reason`; never the raw reason) in the failure commit; nothing is written when the worker is fenced out. Jobs that end through `release_after_failure` at the attempt limit and personal-conversation jobs write none. | `test_failure_event_and_sweep.py`. The wording is a local fixed map until `personal-agent` Open question 3 decides the shared mapping. |
+| 24.9 | Built | `turnContent` default branch is a neutral system line | Tested in `timeline-consent.test.mjs`. |
+| 25.1 to 25.8, 25.12 to 25.14 | Built | `lib/turnContent.ts` `turnContent`; `MatterTimeline.tsx` | Only the consent item and fact labels have tests. |
+| 25.9 | Partial | The failure renders from the timeline event; `confirmAndSend` still ignores settled job states except to count unfinished ones | Show it from `waitForJob` results too (task 5.2). |
 | 25.10 | Not built | `SendAccepted` in `api.ts` has no `dispatch_state`; the app shows "Request sent to X." in every case | Show a delayed state. |
 | 25.11 | Partial | The notice reads "Request sent to X." while the job is `queued` | Reword, or show "stored" until the worker has started. |
 
