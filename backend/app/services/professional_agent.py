@@ -262,12 +262,15 @@ def evaluate(
 async def validate_prepared(
     session: AsyncSession, inbound: AgentMessage, prepared: PreparedReply,
     jurisdiction: str | None, category: str | None,
-    *, allow_human_control: bool = False,
+    *, allow_human_control: bool = False, lock: bool = True,
 ) -> AgentConfiguration:
-    """Lock current professional authority; do not trust generation-time grants."""
-    await session.execute(select(NetworkThread).where(
-        NetworkThread.id == inbound.thread_id,
-    ).with_for_update().execution_options(populate_existing=True))
+    """Lock current professional authority; do not trust generation-time grants.
+
+    lock=False is the advisory read path: same checks, no row locks."""
+    thread_query = select(NetworkThread).where(NetworkThread.id == inbound.thread_id)
+    if lock:
+        thread_query = thread_query.with_for_update()
+    await session.execute(thread_query.execution_options(populate_existing=True))
     from app.services import thread_control
 
     if prepared.human_control_revision is not None:
@@ -281,21 +284,26 @@ async def validate_prepared(
     config = await session.get(AgentConfiguration, prepared.configuration_id)
     if config is None:
         raise task_service.TaskPermissionError("prepared configuration no longer exists")
-    profile = (await session.execute(select(LawyerProfile).where(
-        LawyerProfile.id == config.profile_id,
-    ).with_for_update().execution_options(populate_existing=True))).scalar_one_or_none()
-    config = (await session.execute(select(AgentConfiguration).where(
-        AgentConfiguration.id == prepared.configuration_id,
-    ).with_for_update().execution_options(populate_existing=True))).scalar_one()
-    verifications = list((await session.execute(select(Verification).where(
-        Verification.profile_id == config.profile_id,
-    ).order_by(Verification.id).with_for_update().execution_options(
-        populate_existing=True,
-    ))).scalars())
+    profile_query = select(LawyerProfile).where(LawyerProfile.id == config.profile_id)
+    config_query = select(AgentConfiguration).where(
+        AgentConfiguration.id == prepared.configuration_id)
+    verification_query = select(Verification).where(
+        Verification.profile_id == config.profile_id).order_by(Verification.id)
+    recipient_query = select(AgentIdentity).where(AgentIdentity.id == inbound.recipient_agent_id)
+    if lock:
+        profile_query = profile_query.with_for_update()
+        config_query = config_query.with_for_update()
+        verification_query = verification_query.with_for_update()
+        recipient_query = recipient_query.with_for_update(read=True)
+    profile = (await session.execute(profile_query.execution_options(
+        populate_existing=True))).scalar_one_or_none()
+    config = (await session.execute(config_query.execution_options(
+        populate_existing=True))).scalar_one()
+    verifications = list((await session.execute(verification_query.execution_options(
+        populate_existing=True))).scalars())
     today = (await task_service.database_time(session)).astimezone(UTC).date()
-    recipient = (await session.execute(select(AgentIdentity).where(
-        AgentIdentity.id == inbound.recipient_agent_id,
-    ).with_for_update(read=True).execution_options(populate_existing=True))).scalar_one_or_none()
+    recipient = (await session.execute(recipient_query.execution_options(
+        populate_existing=True))).scalar_one_or_none()
     if (profile is None or profile.agent_id != inbound.recipient_agent_id
             or recipient is None or recipient.status != "active"
             or recipient.agent_type not in ("lawyer", "firm")
@@ -320,7 +328,7 @@ async def validate_prepared(
         else gate.GateDecision(gate.DECLINE, gate.PROHIBITED, ("screening_required",))
         if not allow_human_control and await screening_hold(session, inbound)
         else await evaluate_current(
-            session, config, inbound, prepared.draft or "", jurisdiction, category
+            session, config, inbound, prepared.draft or "", jurisdiction, category, lock=lock
         )
     )
     if decision != prepared.decision:
@@ -458,9 +466,11 @@ async def evaluate_current(
     draft: str,
     jurisdiction: str | None,
     category: str | None,
+    *,
+    lock: bool = True,
 ) -> gate.GateDecision:
     from app.services.delegation_runtime import effective_config
-    effective, _ = await effective_config(session, inbound, config)
+    effective, _ = await effective_config(session, inbound, config, lock=lock)
     mode = gate.resolve_mode(effective, inbound.message_type)
     if mode == gate.PROHIBITED:
         return gate.GateDecision(gate.DECLINE, mode, ("prohibited",))

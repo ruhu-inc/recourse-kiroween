@@ -188,7 +188,7 @@ async def review_inbox(
     entries = []
     for row in rows:
         try:
-            entry = await rv.inbox_entry(session, row.id, principal.user_id)
+            entry = await rv.inbox_view(session, row.id, principal.user_id)
         except rv.ReviewAuthorityError:
             continue  # A role revoked during the read does not expose its records.
         if entry is not None:
@@ -200,8 +200,8 @@ async def review_inbox(
 async def _private_drafts(
     session: AsyncSession, user_id: str, owned_agents: Any,
 ) -> list[PrivateDraftItem]:
-    """Prepare-only drafts for the owning professional. Read-only (no locks) and
-    shown only while the client's task and mandate still permit the work."""
+    """Prepare-only drafts for the assigned reviewer only. Read-only (no locks) and
+    shown only while the client's task and mandate still permit the work (Open question 14)."""
     rows = (await session.execute(
         select(HumanReview).where(
             HumanReview.reviewer_agent_id.in_(owned_agents),
@@ -213,9 +213,10 @@ async def _private_drafts(
         try:
             if row.task_id is None:
                 continue
-            await task_svc.validate_task(session, row.task_id, permissions=True)
+            await task_svc.validate_task(session, row.task_id, lock=False, permissions=True)
+            await rv._reviewer(session, row, user_id, lock=False)
         except (task_svc.TaskStateError, task_svc.TaskOwnershipError,
-                task_svc.TaskPermissionError):
+                task_svc.TaskPermissionError, rv.ReviewAuthorityError):
             continue
         drafts.append(PrivateDraftItem(
             review_id=row.id, reviewer_agent_id=row.reviewer_agent_id,

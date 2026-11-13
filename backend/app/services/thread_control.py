@@ -95,7 +95,7 @@ async def exchange_hash(session: AsyncSession, thread_id: str) -> str:
 
 
 async def _source(
-    session: AsyncSession, thread: NetworkThread, message_id: str,
+    session: AsyncSession, thread: NetworkThread, message_id: str, *, lock: bool = True,
 ) -> tuple[AgentMessage, DurableTask]:
     origin = await session.get(AgentMessage, message_id, populate_existing=True)
     if (origin is None or origin.thread_id != thread.id or origin.task_id is None
@@ -104,7 +104,7 @@ async def _source(
             or origin.message_type not in {"service_query", "review_request", "research_request",
                                           "clarification_request", "capability_query", "proposal"}):
         raise ControlConflict("select a current request in this conversation")
-    chain = await task_service.task_chain(session, origin.task_id, lock=True)
+    chain = await task_service.task_chain(session, origin.task_id, lock=lock)
     task = chain[-1]
     if task.agent_id != thread.initiator_agent_id or task.matter_id != thread.matter_id:
         raise ControlConflict("request task differs from the conversation")
@@ -131,7 +131,7 @@ async def _authorised_thread(
     from app.services.delegation_runtime import require_thread_reviewer
 
     try:
-        await require_thread_reviewer(session, thread.id, agent.id, user_id)
+        await require_thread_reviewer(session, thread.id, agent.id, user_id, lock=lock)
     except task_service.TaskPermissionError as exc:
         raise ReviewAuthorityError("conversation is not accessible") from exc
     return thread, agent
@@ -142,8 +142,9 @@ async def context(
 ) -> dict[str, Any]:
     from app.services import review_service
 
-    review = await review_service._authorised_review(session, review_id, user_id)
-    await review_service._reviewer(session, review, user_id)
+    # Advisory read: no row locks, no writes. A control decision re-checks under lock.
+    review = await review_service._authorised_review(session, review_id, user_id, lock=False)
+    await review_service._reviewer(session, review, user_id, lock=False)
     thread = await session.get(NetworkThread, review.thread_id)
     assert thread is not None
     return await _context(session, thread, user_id, before=before, review=review)
@@ -152,7 +153,7 @@ async def context(
 async def context_for_thread(
     session: AsyncSession, thread_id: str, user_id: str, *, before: str | None = None,
 ) -> dict[str, Any]:
-    thread, _ = await _authorised_thread(session, thread_id, user_id)
+    thread, _ = await _authorised_thread(session, thread_id, user_id, lock=False)
     return await _context(session, thread, user_id, before=before)
 
 
@@ -170,8 +171,8 @@ async def _context(
     can_reply = False
     if latest and latest.task_id:
         try:
-            _, source = await _source(session, thread, latest.id)
-            await task_service.validate_task(session, source.id, lock=True, permissions=True)
+            _, source = await _source(session, thread, latest.id, lock=False)
+            await task_service.validate_task(session, source.id, lock=False, permissions=True)
             can_reply = True
         except (task_service.TaskStateError, task_service.TaskOwnershipError, ControlConflict):
             pass
@@ -201,8 +202,9 @@ async def _context(
                      else message.in_reply_to)
         if source_id and source_id not in readable:
             try:
-                _, source = await _source(session, thread, source_id)
-                await task_service.validate_task(session, source.id, lock=True, permissions=True)
+                _, source = await _source(session, thread, source_id, lock=False)
+                await task_service.validate_task(
+                    session, source.id, lock=False, permissions=True)
                 readable[source_id] = True
             except (task_service.TaskStateError, task_service.TaskOwnershipError, ControlConflict):
                 readable[source_id] = False

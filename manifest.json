@@ -144,18 +144,18 @@
     },
     {
       "path": ".kiro/specs/professional-agent-runtime/design.md",
-      "bytes": 50289,
-      "sha256": "62de2b4f106e511b50e08b6310375cf8b5c2fc669da5496730b5f5a448656054"
+      "bytes": 50640,
+      "sha256": "323ce86127dc0d19480c72927a4a0416123b6c9e224aa9d874b898f587f168af"
     },
     {
       "path": ".kiro/specs/professional-agent-runtime/requirements.md",
-      "bytes": 92402,
-      "sha256": "c0f07c3ce8292bcc7a0f6ade05512b9112bfcc39d5b4a236d8e1df46a1728690"
+      "bytes": 92932,
+      "sha256": "3f13123186c549fb28f5b50bea7106260dc1398bae9f34b70a4659a1981fb730"
     },
     {
       "path": ".kiro/specs/professional-agent-runtime/tasks.md",
-      "bytes": 19608,
-      "sha256": "7c2add1c632c9f70e4133e9ea5fa35c0af103fbfaa7a6e29ff2b03feedef5d64"
+      "bytes": 19681,
+      "sha256": "b33e80bffbe6aca383ce900aafad842b9fd1a3ec05f24595bd092615fbfa30c6"
     },
     {
       "path": ".kiro/specs/professional-presence/design.md",
@@ -264,8 +264,8 @@
     },
     {
       "path": "Recourse-Platform-Foundation.md",
-      "bytes": 2415210,
-      "sha256": "662a37d328570c6731a5fbf40b0cb1d876c49d4dc2a062142002a9951dc3278b"
+      "bytes": 2416164,
+      "sha256": "e14f5673e2a2333ae060f2e5b768e32be66d3fdb9b0b4b1c32c65b4f306fca79"
     },
     {
       "path": "docs/01-product-specification.md",

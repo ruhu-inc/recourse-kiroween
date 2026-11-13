@@ -76,13 +76,16 @@ class ReviewInboxEntry:
     hold_reason: str | None
 
 
-async def inbox_entry(
+async def inbox_view(
     session: AsyncSession, review_id: str, user_id: str,
 ) -> ReviewInboxEntry | None:
-    """Read current review content under its source permission, without approving it."""
-    review = await _authorised_review(session, review_id, user_id)
+    """Read current review content under its source permission, without approving it.
+
+    Advisory and lock-free (Requirement 23.7/23.8): the same checks as a decision, taking no
+    row locks and writing nothing. A decision re-checks everything under lock."""
+    review = await _authorised_review(session, review_id, user_id, lock=False)
     try:
-        await _reviewer(session, review, user_id)
+        await _reviewer(session, review, user_id, lock=False)
     except ReviewAuthorityError:
         return None
     if review.state != PENDING:
@@ -92,11 +95,11 @@ async def inbox_entry(
         reason = "This response needs fresh permission and preparation."
     else:
         try:
-            await task_svc.validate_task(session, review.task_id, lock=True, permissions=True)
+            await task_svc.validate_task(session, review.task_id, lock=False, permissions=True)
         except (task_svc.TaskStateError, task_svc.TaskOwnershipError):
             reason = "Client access is paused, stopped or needs renewed permission."
-        if (reason is None
-                and await _approval_gap(session, review, review.draft_content) is not None):
+        if (reason is None and await _approval_gap(
+                session, review, review.draft_content, lock=False) is not None):
             reason = "This response needs fresh preparation before review."
     return ReviewInboxEntry(
         review.id, review.reviewer_agent_id, review.recipient_agent_id, review.state,
@@ -104,12 +107,10 @@ async def inbox_entry(
         review.content_hash if reason is None else None,
         reason is None, reason,
     )
-
-
 async def _authorised_review(
-    session: AsyncSession, review_id: str, reviewer_user_id: str
+    session: AsyncSession, review_id: str, reviewer_user_id: str, *, lock: bool = True,
 ) -> HumanReview:
-    review = await session.get(HumanReview, review_id)
+    review = await session.get(HumanReview, review_id, populate_existing=not lock)
     if review is None:
         raise ReviewAuthorityError("review not accessible")
     agent = await session.get(AgentIdentity, review.reviewer_agent_id)
@@ -117,6 +118,8 @@ async def _authorised_review(
         session, reviewer_user_id, agent, PERM_REVIEW
     ):
         raise ReviewAuthorityError("not authorised to review for this agent")
+    if not lock:
+        return review
     thread = await session.get(NetworkThread, review.thread_id)
     if thread is not None and thread.matter_id:
         initiator = await session.get(AgentIdentity, thread.initiator_agent_id)
@@ -131,8 +134,6 @@ async def _authorised_review(
         )
     ).scalar_one()
     return review
-
-
 def _basis(review: HumanReview) -> str:
     return hash_payload({
         "review": review.id, "task": review.task_id, "thread": review.thread_id,
@@ -144,22 +145,24 @@ def _basis(review: HumanReview) -> str:
 
 
 async def _reviewer(
-    session: AsyncSession, review: HumanReview, user_id: str,
+    session: AsyncSession, review: HumanReview, user_id: str, *, lock: bool = True,
 ) -> AgentIdentity:
     agent = await session.get(AgentIdentity, review.reviewer_agent_id)
     if agent is None or not await can_act_for_agent(
-        session, user_id, agent, PERM_REVIEW, lock=True,
+        session, user_id, agent, PERM_REVIEW, lock=lock,
     ):
         raise ReviewAuthorityError("not authorised to review for this agent")
     from app.services.delegation_runtime import require_reviewer
     try:
-        await require_reviewer(session, review, user_id)
+        await require_reviewer(session, review, user_id, lock=lock)
     except task_svc.TaskPermissionError as exc:
         raise ReviewAuthorityError(str(exc)) from exc
     return agent
 
 
-async def _approval_gap(session: AsyncSession, review: HumanReview, content: str) -> str | None:
+async def _approval_gap(
+    session: AsyncSession, review: HumanReview, content: str, *, lock: bool = True,
+) -> str | None:
     if (hashlib.sha256(content.encode()).hexdigest() != review.content_hash
             or hashlib.sha256(review.draft_content.encode()).hexdigest() != review.content_hash):
         return "content edited; create a new review"
@@ -176,21 +179,22 @@ async def _approval_gap(session: AsyncSession, review: HumanReview, content: str
     if origin.payload_hash != review.originating_payload_hash:
         return "originating request changed"
     try:
-        await task_svc.validate_peer_request(session, origin)
+        await task_svc.validate_peer_request(session, origin, lock=lock)
     except (task_svc.TaskStateError, task_svc.TaskOwnershipError):
         return "originating request permission changed"
     config = await session.get(AgentConfiguration, review.configuration_id, populate_existing=True)
     if config is None or config.status != "published":
         return "configuration is no longer published"
     decision = await professional.evaluate_current(session, config, origin, content,
-                                     review.scope_jurisdiction, review.scope_category)
+                                     review.scope_jurisdiction, review.scope_category, lock=lock)
     prepared = professional.PreparedReply(
         config.id, review.configuration_hash, review.input_hash, content, None, decision,
         review.scope_jurisdiction, review.scope_category,
     )
     try:
         await professional.validate_prepared(session, origin, prepared,
-                                             review.scope_jurisdiction, review.scope_category)
+                                             review.scope_jurisdiction, review.scope_category,
+                                             lock=lock)
     except task_svc.TaskPermissionError as exc:
         return str(exc)
     mode = decision.mode

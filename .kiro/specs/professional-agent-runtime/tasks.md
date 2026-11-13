@@ -2,14 +2,14 @@
 ## Overview
 This list holds only work that remains. Everything the code already does (see "Current state and gaps" in `design.md`) has no task here. Tasks marked "(blocked: open question N)" wait on an answer in `requirements.md`, section "Open questions".
 ## Tasks
-- [ ] 1. Stop the review inbox and conversation reads from taking write locks
-  - [ ] 1.1 Add read-only authority checks (blocked: open question 11)
+- [x] 1. Stop the review inbox and conversation reads from taking write locks
+  - [x] 1.1 Add read-only authority checks (done: open question 11 decided 2026-11-12)
     - `review_service.inbox_entry` calls `_authorised_review` (locks the matter, the task chain and the review with `FOR UPDATE`), `_reviewer` (`can_act_for_agent(lock=True)`) and `task_svc.validate_task(lock=True)`. `thread_control._context` and `_authorised_thread(lock=...)` do the same per message.
     - Add read variants that take no row lock for writing: a read-only review lookup, `can_act_for_agent(lock=False)`, `validate_task(lock=False)`. Keep the locking helpers for `_decide`, `_authorize` and `thread_control.decide`.
     - Keep the result of every read advisory: a decision still re-checks under lock.
     - _Requirements: 23.7, 23.8_
     - _Old task: 7.5_
-  - [ ] 1.2 Test that a read blocks nothing
+  - [x] 1.2 Test that a read blocks nothing (`tests/test_review_reads_lock_free.py`)
     - With one session holding a client correction (matter lock) or a reviewer decision open, call `GET /v1/reviews/inbox` and the conversation route and assert they return without waiting. Assert the review, task and lease rows are unchanged after a read.
     - _Requirements: 23.7, 23.8_
     - _Old task: 7.5_
@@ -162,7 +162,7 @@ This list holds only work that remains. Everything the code already does (see "C
     - In `frontend/src/lib/api.ts`, replace `SUBSTANTIVE_UNAVAILABLE`. Show the server's `screening_required` message when a substantive scope is refused. If the answer is to show the substantive scopes when allowed, read `substantive_access` for the thread and offer them. Update `review-inbox.test.mjs` and `human-conversation.test.mjs`.
     - _Requirements: 35.10_
     - _Old task: 7.5_
-  - [ ] 15.2 Limit private drafts to the selected reviewer (blocked: open question 14)
+  - [x] 15.2 Limit private drafts to the selected reviewer (done: open question 14 decided 2026-11-12)
     - In `api/reviews.py:_private_drafts`, apply `review_service._reviewer` per draft under a policy, as `inbox_entry` does for reviews.
     - _Requirements: 22.5_
     - _Old task: 8.4_

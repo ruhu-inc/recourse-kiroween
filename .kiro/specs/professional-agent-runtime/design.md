@@ -88,7 +88,7 @@ stateDiagram-v2
 While the mode is `human`, `prepare_request` returns a hold and `authorise_outbound` refuses every automated send.
 ### Lock order
 `commit_result.authorize` locks the task chain, then the job, thread, profile, configuration, verifications and recipient (`validate_prepared`). `review_service._decide` locks the matter, the task chain and the review, takes a task lease, and `authorize` locks the reviewer's membership. `thread_control` locks the thread and the task chain. The delegation guard row `(agent, UTC day)` is locked inside `request_context`, before the execution row.
-`review_service.inbox_entry` and `thread_control._context` call the same locking helpers as a decision. That is why a read takes write locks (Requirement 23.8).
+Reads (`review_service.inbox_view`, `thread_control.context`, `context_for_thread`, `_private_drafts`) run the same checks as a decision through helpers with `lock=False`: `_authorised_review`, `_reviewer`, `require_reviewer`, `require_thread_reviewer`, `request_context`/`effective_config` (no guard or execution row lock, no create), `validate_task`, `validate_peer_request`, `professional_agent.validate_prepared` and `evaluate_current`. They take no row locks and write nothing. `_decide`, `thread_control.decide` and `_authorize` keep `lock=True` and re-check everything, so a stale read never approves or sends (Requirement 23.8, Open question 11 decided 2026-11-12).
 ## Components and Interfaces
 ### Endpoints
 All endpoints need a signed-in user. Refusals raised through `app/core/problem.py` have the body `{code, message, retryable, correlation_id}`. The HTTP status is the response status. The body has no `status` or `detail` key; the earlier specs' `{status, code, detail, retryable}` is not what the code produces. A request body that fails schema validation gets FastAPI's own `{"detail": [...]}` with 422, because `main.py` registers a handler for `Problem` only.
@@ -115,7 +115,7 @@ The worker path has no public endpoint. A worker is woken for a job, and `proces
 | `app/core/capabilities.py` | `substantive_responses()`: the fixed capability entry `professional.substantive_responses`, state `gated`. |
 | `app/services/delegation_runtime.py` | `snapshot`, `validate_components`, `decision`, `request_context`, `effective_config`, `budget_check`, `require_reviewer`, `require_thread_reviewer`, `admission_check`, `workflow_step`, `authorize_outbound`, `advance`, `check_capacity`, `reviewer_choice`. The authoring-time use of `validate_components` and `snapshot` is in `professional-agent-builder`. |
 | `app/services/delegation_followup.py` | `schedule`, `schedule_review`, `enqueue_due`, `conditions`, `authorize_message`, `process`, `quiet_until`, the fixed template. |
-| `app/services/review_service.py` | `inbox_entry`, `_approval_gap`, `_decide`, `approve`, `reject`, `_stage_reply`, `_reviewer`. |
+| `app/services/review_service.py` | `inbox_view`, `_approval_gap`, `_decide`, `approve`, `reject`, `_stage_reply`, `_reviewer`. |
 | `app/services/review_receipts.py` | `receipt_valid` for a review step. |
 | `app/services/thread_control.py` | `state`, `require_agent`, `preparation_context`, `handoff`, `exchange_hash`, `context`, `context_for_thread`, `decide`, `_admit`, `_authorize`, `_apply`, `authorise_outbound`, `receipt_valid` for a control step. |
 | `app/api/reviews.py` | The routes above and `_private_drafts`. |
@@ -308,7 +308,6 @@ On every refusal in the review and control paths the transaction rolls back (`ap
 - No concurrency test for the delegation guard lock (A13) or for two reviewers deciding the same review.
 - No test that publishing a broader policy mid-task leaves the task's authority unchanged (A14), only that scope and reviewer authority cannot be widened.
 - No test that a rejected, invalidated or timed-out review leaves a client-visible state (the client sees none: Open question 4).
-- No test that the inbox read leaves the review, task and lease unchanged and takes no write lock (Requirement 23.7 and 23.8).
 - No frontend test of the Inbox tab counts, the Conversations tab lists or the "Under your control" section.
 - No test that a reply scope is tied to its request type (there is no such rule yet).
 - No property-based tests for the gate (Properties 1 to 4).
@@ -357,9 +356,9 @@ Status values: **Built** (code does it), **Partial** (code does part of it), **N
 | 20.1 to 20.8 | Built | `delegation_followup.py:46` to `:315`; `workers/service.py:250` | none |
 | 21.1 to 21.9, 21.11, 21.12 | Built | `delegation_runtime.py:542`, `:578`, `:739`; `delegation_followup.py:88`, `:201` to `:236`, `:438` to `:450` | The backup reviewer is not used after a deadline (Open question 8). |
 | 21.10 | Not built | `expire_review` writes no timeline event | Blocked: Open question 8. |
-| 22.1 to 22.6 | Built | `professional_agent.py:361` to `:381`; `api/reviews.py:200` `_private_drafts` | Private drafts ignore the policy routing (Open question 14). |
-| 23.1 to 23.7, 23.10 | Built | `api/reviews.py:171`; `review_service.py:79` `inbox_entry` | none |
-| 23.8 | Not built | `review_service.py:109` `_authorised_review` locks for write; `inbox_entry` calls it; `validate_task(lock=True)` at `:95`; `thread_control.py:174`, `:205` | Task 1. Blocked on Open question 11 for the approach. |
+| 22.1 to 22.6 | Built | `professional_agent.py:361` to `:381`; `api/reviews.py:200` `_private_drafts` | none (Open question 14 decided 2026-11-12: assigned reviewer only; task 15.2). |
+| 23.1 to 23.7, 23.10 | Built | `api/reviews.py:171`; `review_service.py` `inbox_view` | none |
+| 23.8 | Built | `review_service.py` `inbox_view`, `_authorised_review(lock=False)`; `thread_control.py` `context`, `context_for_thread`; `tests/test_review_reads_lock_free.py` | none |
 | 23.9 | Partial | `ReviewItem` has no request text, recipient name or scope | The reviewer must open the conversation. Task 5. |
 | 24.1 to 24.13 | Built | `review_service.py:249` `_decide`, `:369` `approve`; `api/reviews.py:226` | none |
 | 24.14 | Blocked | Text cannot be edited | Open question 3. |

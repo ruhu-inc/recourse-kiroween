@@ -260,7 +260,11 @@ async def request_context(
     config: AgentConfiguration,
     *,
     create: bool = False,
+    lock: bool = True,
 ) -> tuple[Snapshot, Snapshot, DelegationExecution] | None:
+    """lock=False is the advisory read path: no row locks and no guard/execution writes."""
+    if lock is False and create:
+        raise ValueError("creating a delegation execution needs locks")
     if not config.policy_revision:
         # Removing a policy must never widen an already delegated task.
         prior = await session.scalar(
@@ -275,19 +279,18 @@ async def request_context(
             raise DelegationDenied("task cannot silently migrate to an unbound legacy policy")
         return None
     current = await snapshot(session, config)
-    chain = await tasks.validate_peer_request(session, inbound)
+    chain = await tasks.validate_peer_request(session, inbound, lock=lock)
     now = await tasks.database_time(session)
-    await lock_guard(session, config.agent_id, now)
+    if lock:
+        await lock_guard(session, config.agent_id, now)
+    execution_query = select(DelegationExecution).where(
+        DelegationExecution.thread_id == inbound.thread_id,
+        DelegationExecution.root_task_id == chain[0].id,
+    )
+    if lock:
+        execution_query = execution_query.with_for_update()
     execution = (
-        await session.execute(
-            select(DelegationExecution)
-            .where(
-                DelegationExecution.thread_id == inbound.thread_id,
-                DelegationExecution.root_task_id == chain[0].id,
-            )
-            .with_for_update()
-            .execution_options(populate_existing=True)
-        )
+        await session.execute(execution_query.execution_options(populate_existing=True))
     ).scalar_one_or_none()
     if execution is None:
         if not create:
@@ -369,8 +372,9 @@ async def effective_config(
     config: AgentConfiguration,
     *,
     create: bool = False,
+    lock: bool = True,
 ) -> tuple[AgentConfiguration, tuple[str, ...]]:
-    context = await request_context(session, inbound, config, create=create)
+    context = await request_context(session, inbound, config, create=create, lock=lock)
     if context is None:
         return config, ()
     original, current, _execution = context
@@ -539,7 +543,9 @@ async def budget_check(
         raise DelegationDenied("professional delegation expired while waiting for capacity")
 
 
-async def require_reviewer(session: AsyncSession, review: HumanReview, user_id: str) -> None:
+async def require_reviewer(
+    session: AsyncSession, review: HumanReview, user_id: str, *, lock: bool = True,
+) -> None:
     config = (
         await session.get(AgentConfiguration, review.configuration_id)
         if review.configuration_id
@@ -550,7 +556,7 @@ async def require_reviewer(session: AsyncSession, review: HumanReview, user_id: 
     inbound = await session.get(AgentMessage, review.originating_message_id)
     if inbound is None:
         raise DelegationDenied("review origin is missing")
-    context = await request_context(session, inbound, config)
+    context = await request_context(session, inbound, config, lock=lock)
     assert context is not None
     now = await tasks.database_time(session)
     agent = await session.get(AgentIdentity, config.agent_id)
@@ -560,7 +566,7 @@ async def require_reviewer(session: AsyncSession, review: HumanReview, user_id: 
         authorised = set()
         for candidate in (routing.primary_user_id, routing.backup_user_id):
             if candidate and await can_act_for_agent(
-                session, candidate, agent, PERM_REVIEW, lock=True
+                session, candidate, agent, PERM_REVIEW, lock=lock
             ):
                 authorised.add(candidate)
         selected = reviewer_choice(
@@ -576,7 +582,7 @@ async def require_reviewer(session: AsyncSession, review: HumanReview, user_id: 
 
 
 async def require_thread_reviewer(
-    session: AsyncSession, thread_id: str, agent_id: str, user_id: str,
+    session: AsyncSession, thread_id: str, agent_id: str, user_id: str, *, lock: bool = True,
 ) -> None:
     """A thread-level (pre-review) control needs one of the policy's assigned reviewers.
 
@@ -594,7 +600,7 @@ async def require_thread_reviewer(
     routing = snap.policy.review
     assigned = {routing.primary_user_id, routing.backup_user_id} - {None}
     if user_id not in assigned or not await can_act_for_agent(
-        session, user_id, agent, PERM_REVIEW, lock=True
+        session, user_id, agent, PERM_REVIEW, lock=lock
     ):
         raise DelegationDenied("this conversation belongs to its assigned authorised reviewers")
 
