@@ -1,0 +1,19 @@
+backend/tests/test_api_network.py
+  s_ddb6e8ace65338::t_f716dc6cb30fcc 411,420-442
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8761cf4ebcfac9cbf7e59ccd9126db3a7aa9a52b",
+  "prompts": {},
+  "sessions": {
+    "s_ddb6e8ace65338": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e69390b6-a9b6-4c61-95da-2819bffdf7f3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
