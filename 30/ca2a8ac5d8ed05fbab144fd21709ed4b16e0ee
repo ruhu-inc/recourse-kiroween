@@ -1,0 +1,14 @@
+backend/app/workers/processor.py
+  h_137cc690990511 144,179-182,219-229
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "30ca2a8ac5d8ed05fbab144fd21709ed4b16e0ee",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
