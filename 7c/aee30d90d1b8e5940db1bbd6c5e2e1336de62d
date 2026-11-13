@@ -1,0 +1,21 @@
+frontend/src/lib/turnContent.ts
+  s_ddb6e8ace65338::t_710865a3e4f52f 1-87
+frontend/tests/timeline-consent.test.mjs
+  s_ddb6e8ace65338::t_56073849f554be 27-55
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7caee30d90d1b8e5940db1bbd6c5e2e1336de62d",
+  "prompts": {},
+  "sessions": {
+    "s_ddb6e8ace65338": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e69390b6-a9b6-4c61-95da-2819bffdf7f3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
