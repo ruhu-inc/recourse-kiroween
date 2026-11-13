@@ -257,7 +257,7 @@ export function installFixtures() {
       const place = m?.jurisdiction ?? null;
       const matches = place ? all.filter((a) => a.jurisdictions.includes(place)) : q ? all.filter((a) =>
         `${a.practice_areas} ${a.jurisdictions} ${a.display_name}`.toLowerCase().includes(q.toLowerCase().split(" ")[0])) : all;
-      return delay({ matches, matter_id: matterId, matter_topic: m?.topic ?? null, matter_jurisdiction: place, query: q, fallback: false });
+      return delay({ matches, matter_id: matterId, matter_topic: m?.topic ?? null, matter_jurisdiction: place, query: q });
     },
     listDocuments: (id: string) => delay({ documents: documents[id] ?? [] }),
     documentFacts: () => delay({ facts: documentFacts }),

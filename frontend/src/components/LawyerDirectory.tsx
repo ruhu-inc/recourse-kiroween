@@ -66,9 +66,16 @@ export function LawyerDirectory({ matters, currentMatterId, onAsk }: {
       {!result && !error && <Skeleton label="Finding lawyers for you" variant="cards" count={3} />}
       {result && result.matches.length > 0 && <p className="directory-summary" role="status">{summaryLine(result, basisMatter)}</p>}
       {result && result.matches.length === 0 && (
-        <EmptyState icon={<UserSearch size={22} />} title="No lawyers or firms listed yet">
-          Only lawyers and firms whose practice has been verified, and whose agent is published, are listed.
-        </EmptyState>
+        hadSomethingToMatch(result) ? (
+          <EmptyState icon={<UserSearch size={22} />} title="Nothing matched">
+            No listed lawyer or firm matches {result.query ? `“${result.query}”` : "this matter"} yet.
+            Try different words, or choose “My search only”.
+          </EmptyState>
+        ) : (
+          <EmptyState icon={<UserSearch size={22} />} title="No lawyers or firms listed yet">
+            Only lawyers and firms whose practice has been verified, and whose agent is published, are listed.
+          </EmptyState>
+        )
       )}
       <ul className="directory-list">
         {result?.matches.map((a) => (
@@ -104,15 +111,17 @@ export function LawyerDirectory({ matters, currentMatterId, onAsk }: {
   );
 }
 
+// True when the request had something to match on, so an empty list means
+// "nothing matched" rather than "nobody is listed" (Requirement 3).
+export function hadSomethingToMatch(r: LawyerMatches): boolean {
+  return Boolean(r.query.trim() || r.matter_jurisdiction || r.matter_topic);
+}
 // One sentence on what the suggestions are based on, in the person's terms.
 export function summaryLine(r: LawyerMatches, matter: MatterItem | null): string {
   const n = r.matches.length;
   const count = `${n} ${n === 1 ? "lawyer or firm" : "lawyers and firms"}`;
   const place = r.matter_jurisdiction;
   const about = matter ? `“${matterTitle(matter)}”` : null;
-  if (r.fallback) {
-    return `${place ? `No one listed acts in ${place} for this yet.` : "Nothing matched that yet."} Here is everyone currently listed (${n}).`;
-  }
   if (r.query && about) return `${count} for “${r.query}”, with your matter ${about} in mind.`;
   if (r.query) return `${count} for “${r.query}”.`;
   if (about) return `Based on your matter ${about}${place ? ` in ${place}` : ""}: ${count} who may help.`;

@@ -189,8 +189,6 @@ export interface LawyerMatches {
   matches: LawyerMatch[];
   matter_id: string | null; matter_topic: string | null; matter_jurisdiction: string | null;
   query: string;
-  // Nothing matched, so everyone listed is shown instead.
-  fallback: boolean;
 }
 
 export interface DisclosureRecipient {

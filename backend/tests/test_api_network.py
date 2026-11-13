@@ -408,13 +408,36 @@ async def test_lawyer_matches_use_only_the_callers_own_matter(client):
         "/v1/lawyer-matches", params={"matter_id": matter}, headers=_auth(owner))
     assert found.status_code == 200
     body = found.json()
-    assert body["matter_jurisdiction"] == "lagos" and body["fallback"] is False
+    assert body["matter_jurisdiction"] == "lagos" and "fallback" not in body
     listed = next(m for m in body["matches"] if m["agent_id"] == firm["agent_id"])
     assert "Acts in lagos" in listed["reasons"]
     other = "u_" + uuid.uuid4().hex
     hidden = await client.get(
         "/v1/lawyer-matches", params={"matter_id": matter}, headers=_auth(other))
     assert hidden.status_code == 404
+
+
+@requires_pg
+async def test_lawyer_matches_never_list_unmatched_agents(client):
+    owner = "u_" + uuid.uuid4().hex
+    await _publish_professional(client, name="Lagos Contract Desk", jurisdictions=("lagos",))
+    # A search that matches nothing returns nothing, not everyone.
+    none = (await client.get("/v1/lawyer-matches", params={"q": "zzzqqq"},
+                             headers=_auth(owner))).json()
+    assert none["matches"] == [] and "fallback" not in none
+    # A matter in a place nobody acts in returns nothing.
+    matter = (await client.post("/v1/inquiries", headers=_auth(owner), json={
+        "topic": "zzzqqq", "jurisdiction": "narnia"})).json()["id"]
+    away = (await client.get("/v1/lawyer-matches", params={"matter_id": matter},
+                             headers=_auth(owner))).json()
+    assert away["matches"] == []
+    # An unknown handle returns nothing.
+    handle = (await client.get("/v1/lawyer-matches", params={"q": "@no-such-desk"},
+                               headers=_auth(owner))).json()
+    assert handle["matches"] == []
+    # With nothing to match on, everyone is listed (Requirement 2.8).
+    everyone = (await client.get("/v1/lawyer-matches", headers=_auth(owner))).json()
+    assert len(everyone["matches"]) >= 1
 
 
 @requires_pg

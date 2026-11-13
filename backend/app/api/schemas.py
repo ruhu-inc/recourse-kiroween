@@ -515,8 +515,8 @@ class LawyerMatchResponse(BaseModel):
     matter_topic: str | None = None
     matter_jurisdiction: str | None = None
     query: str = ""
-    # True when nothing matched and every listed agent is shown instead.
-    fallback: bool = False
+    # An empty `matches` with something to match on means nothing matched; the
+    # server never substitutes unmatched agents (Requirement 3, Open question 4).
 
 
 class AgentRegistryResponse(BaseModel):

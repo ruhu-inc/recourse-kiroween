@@ -229,6 +229,10 @@ async def lawyer_matches(
             return LawyerMatchResponse(
                 matches=[LawyerMatch(**listed.model_dump(), reasons=[reason])],
                 matter_id=matter_id, matter_topic=topic, matter_jurisdiction=jurisdiction, query=q)
+        # An unknown, released or unlisted handle is one answer: nothing matched.
+        return LawyerMatchResponse(
+            matches=[], matter_id=matter_id, matter_topic=topic,
+            matter_jurisdiction=jurisdiction, query=q)
     # Handles count as names for word matching.
     candidates = [lawyer_matching.Candidate(
         agent_id=a.agent_id,
@@ -236,14 +240,11 @@ async def lawyer_matches(
         owner_display_name=a.owner_display_name,
         jurisdictions=a.jurisdictions, practice_areas=a.practice_areas) for a in agents]
     ranked = lawyer_matching.rank(candidates, jurisdiction=jurisdiction, context=context, query=q)
-    fallback = not ranked and bool(agents)
-    if fallback:
-        ranked = lawyer_matching.rank(candidates, jurisdiction=None, context="", query="")
     return LawyerMatchResponse(
         matches=[LawyerMatch(**by_id[m.candidate.agent_id].model_dump(), reasons=m.reasons)
                  for m in ranked],
         matter_id=matter_id, matter_topic=topic, matter_jurisdiction=jurisdiction,
-        query=q, fallback=fallback,
+        query=q,
     )
 
 
