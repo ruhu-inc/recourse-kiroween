@@ -16,6 +16,7 @@ from app.api.schemas import (
     CreateProfileRequest,
     DecideVerificationRequest,
     DraftConfigRequest,
+    HandleAgent,
     HandleCheckResponse,
     HandleClaimRequest,
     HandleResolution,
@@ -252,18 +253,29 @@ def _check_rate(user_id: str) -> None:
 async def check_handle(
     handle: str = Query(max_length=64),
     profile_id: str | None = Query(default=None, max_length=64),
+    organisation_id: str | None = Query(default=None, max_length=64),
     principal: Principal = Depends(get_principal),
     session: AsyncSession = Depends(get_session),
 ) -> HandleCheckResponse:
-    from app.services import handle_service
+    from app.models.identity import Organisation
+    from app.services import firm_service, handle_service
     _check_rate(principal.user_id)
     profile = None
+    organisation = None
     if profile_id:
         try:
             profile = await svc._owned_profile(session, profile_id, principal.user_id)
         except svc.OwnershipError as exc:
             raise not_found() from exc
-    result = await handle_service.check(session, handle, user_id=principal.user_id, profile=profile)
+    elif organisation_id:
+        try:
+            await firm_service.member_access(
+                session, organisation_id, principal.user_id, manage=True)
+        except svc.OwnershipError as exc:
+            raise not_found() from exc
+        organisation = await session.get(Organisation, organisation_id)
+    result = await handle_service.check(
+        session, handle, user_id=principal.user_id, profile=profile, organisation=organisation)
     return HandleCheckResponse(**result.__dict__)
 
 
@@ -290,6 +302,8 @@ async def claim_handle(
         await handle_service.claim(session, profile, body.handle, user_id=principal.user_id)
     except handles.HandleError as exc:
         raise Problem(422, exc.code, str(exc)) from exc
+    except handle_service.FirmPrefixTaken as exc:
+        raise Problem(409, "handle_taken", exc.message) from exc
     except handle_service.HandleTaken as exc:
         detail = (f"@{exc.handle} is taken." if exc.similar_to in (None, exc.handle)
                   else f"Too similar to @{exc.similar_to}.")
@@ -318,9 +332,29 @@ async def resolve_handle(
     from app.services import handle_service
     team = set((await session.execute(select(LawyerProfile.id).where(LawyerProfile.agent_id.in_(set(
         await agents_user_can_act_for(session, principal.user_id, PERM_EDIT)))))).scalars().all())
+    from app.services import firm_domains
     found = await handle_service.resolve(session, handle, team_profile_ids=team)
     if found is None:
         raise not_found()
+    if found.kind == "firm" and found.organisation is not None:
+        handle_of = await handle_service.active_by_agent(
+            session, [p.agent_id for p in found.agents])
+        agents = []
+        for p in found.agents:
+            if p.agent_id not in handle_of:
+                continue
+            agent = await session.get(AgentIdentity, p.agent_id)
+            agents.append(HandleAgent(
+                agent_id=p.agent_id, profile_id=p.id, handle=handle_of[p.agent_id],
+                display_name=p.display_name, agent_type=agent.agent_type if agent else "",
+                verified=True))
+        domains = await firm_domains.verified_domains(session, [found.organisation.id])
+        return HandleResolution(
+            handle=found.handle, status=found.status, moved_to=found.moved_to, kind="firm",
+            organisation_id=found.organisation.id, firm_name=found.organisation.name,
+            firm_handle=found.firm_handle, domains=domains.get(found.organisation.id, []),
+            agents=agents,
+        )
     if found.profile is None or found.status == "unavailable":
         return HandleResolution(handle=found.handle, status=found.status)
     agent = await session.get(AgentIdentity, found.profile.agent_id)

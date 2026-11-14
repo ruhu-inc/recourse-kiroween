@@ -20,7 +20,13 @@ pytestmark = requires_pg
 
 @pytest_asyncio.fixture
 async def client(session, monkeypatch):
-    """The API against the test database, with an operator who can verify."""
+    async for c in api_client(monkeypatch):
+        yield c
+
+
+async def api_client(monkeypatch):
+    """The API against the test database, with an operator who can verify.
+    Other handle test files wrap this in their own `client` fixture."""
     monkeypatch.setenv("OPERATOR_SUBJECTS", OPERATOR)
     get_settings.cache_clear()
     engine = create_async_engine(TEST_DB_URL)

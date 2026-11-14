@@ -154,10 +154,9 @@ async def _registry_agents(session: AsyncSession) -> list[RegistryAgent]:
     agents = []
     for cfg, profile in rows:
         agent = await session.get(AgentIdentity, cfg.agent_id)
-        # Discovery lists only professional agents with CURRENT verification.
-        if agent is None or agent.agent_type not in ("lawyer", "firm"):
-            continue
-        if not await prof_svc.is_verified(session, profile.id):
+        # Discovery lists only Listed agents: published, active and currently
+        # verified (professional-presence Requirement 11).
+        if agent is None or not await prof_svc.is_listed(session, profile, agent):
             continue
         agents.append(RegistryAgent(
             agent_id=cfg.agent_id, display_name=cfg.display_name, profile_id=cfg.profile_id,
@@ -169,9 +168,30 @@ async def _registry_agents(session: AsyncSession) -> list[RegistryAgent]:
         ))
     from app.services import handle_service
     handle_of = await handle_service.active_by_agent(session, [a.agent_id for a in agents])
+    firm_of = await _firm_presence(session, [a.agent_id for a in agents])
     for a in agents:
         a.handle = handle_of.get(a.agent_id)
+        a.firm_handle, a.domains = firm_of.get(a.agent_id, (None, []))
     return agents
+
+
+async def _firm_presence(
+    session: AsyncSession, agent_ids: list[str]
+) -> dict[str, tuple[str | None, list[str]]]:
+    """agent_id -> (its firm's handle, the firm's verified domains), for agents
+    that belong to a firm (professional-presence Requirement 37.9)."""
+    from app.services import firm_domains, handle_service
+    if not agent_ids:
+        return {}
+    rows = (await session.execute(
+        select(LawyerProfile.agent_id, LawyerProfile.organisation_id).where(
+            LawyerProfile.agent_id.in_(set(agent_ids)),
+            LawyerProfile.organisation_id.is_not(None)))).all()
+    org_ids = [org for _, org in rows if org]
+    handles_of = await handle_service.firm_handles(session, org_ids)
+    domains_of = await firm_domains.verified_domains(session, org_ids)
+    return {agent_id: (handles_of.get(org), domains_of.get(org, []))
+            for agent_id, org in rows if org}
 
 
 @router.get("/agent-registry", response_model=AgentRegistryResponse)
@@ -222,6 +242,16 @@ async def lawyer_matches(
     if q.strip().startswith("@"):
         from app.services import handle_service
         found = await handle_service.resolve(session, q.strip(), team_profile_ids=set())
+        if found is not None and found.kind == "firm":
+            # A firm handle or a verified domain lists the firm's agents.
+            name = found.organisation.name if found.organisation else "this firm"
+            reason = (f"@{found.handle} is now @{found.moved_to}" if found.status == "moved"
+                      else f"Agent of {name}")
+            firm_matches = [LawyerMatch(**by_id[p.agent_id].model_dump(), reasons=[reason])
+                            for p in found.agents if p.agent_id in by_id]
+            return LawyerMatchResponse(
+                matches=firm_matches, matter_id=matter_id, matter_topic=topic,
+                matter_jurisdiction=jurisdiction, query=q)
         listed = by_id.get(found.profile.agent_id) if found and found.profile else None
         if found is not None and listed is not None:
             reason = (f"@{found.handle} is now @{found.moved_to}" if found.status == "moved"
@@ -250,8 +280,10 @@ async def lawyer_matches(
 
 def _package_response(
     pkg: mandate_svc.DisclosurePackage, handle_of: dict[str, str] | None = None,
+    firm_of: dict[str, tuple[str | None, list[str]]] | None = None,
 ) -> MandatePreviewResponse:
     handle_of = handle_of or {}
+    firm_of = firm_of or {}
     return MandatePreviewResponse(
         preview_hash=pkg.preview_hash, grantee_agent_id=pkg.grantee_agent_id,
         matter_id=pkg.matter_id, goal=pkg.goal, question=pkg.question,
@@ -262,6 +294,8 @@ def _package_response(
                 owner_display_name=r.owner_display_name, verified=r.verified,
                 jurisdictions=list(r.jurisdictions), practice_areas=list(r.practice_areas),
                 handle=handle_of.get(r.agent_id),
+                firm_handle=firm_of.get(r.agent_id, (None, []))[0],
+                domains=firm_of.get(r.agent_id, (None, []))[1],
             )
             for r in pkg.recipients
         ],
@@ -301,8 +335,10 @@ async def preview_mandate(
     except mandate_svc.PreviewError as exc:
         raise Problem(422, "disclosure_invalid", str(exc)) from exc
     from app.services import handle_service
-    return _package_response(pkg, await handle_service.active_by_agent(
-        session, [r.agent_id for r in pkg.recipients]))
+    recipient_ids = [r.agent_id for r in pkg.recipients]
+    return _package_response(
+        pkg, await handle_service.active_by_agent(session, recipient_ids),
+        await _firm_presence(session, recipient_ids))
 
 
 @router.post("/mandates", response_model=MandateResponse, status_code=201)

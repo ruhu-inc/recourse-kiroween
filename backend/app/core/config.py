@@ -20,6 +20,12 @@ class ModelBudgetRate(BaseModel):
 
 class Settings(BaseSettings):
     connection_requests_per_day: int = Field(default=20, ge=1, le=1000)
+    # Public `/@handle` pages (professional-presence Requirement 36). The app's
+    # public origin for canonical and share links, such as
+    # https://recourse.example; empty uses the forwarded host. Pages are
+    # `noindex` until Open question 16 decides otherwise.
+    public_app_url: str = ""
+    public_profiles_indexable: bool = False
     message_platform_daily_max_messages: int = Field(default=10000, ge=0, le=1000000)
     message_user_daily_max_messages: int = Field(default=200, ge=0, le=1000000)
     message_organisation_daily_max_messages: int = Field(default=1000, ge=0, le=1000000)

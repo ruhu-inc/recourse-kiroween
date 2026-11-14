@@ -122,6 +122,14 @@ def skeleton(handle: str) -> str:
     return value.translate(_CHARS)
 
 
+def prefix_skeletons(handle: str) -> list[str]:
+    """Skeletons of each leading part of `handle` that ends just before a
+    hyphen: `hale-okafor-housing` gives those of `hale` and `hale-okafor`.
+    A firm handle with one of these skeletons owns the handle's prefix
+    (professional-presence Requirement 35.1)."""
+    return [skeleton(handle[:i]) for i, ch in enumerate(handle) if ch == "-"]
+
+
 _RESERVED_SKELETONS = frozenset(skeleton(w) for w in RESERVED_WORDS)
 _RESERVED_FRAGMENT_SKELETONS = tuple(skeleton(f) for f in RESERVED_FRAGMENTS)
 _BLOCKED_SKELETONS = tuple(skeleton(f) for f in BLOCKED_FRAGMENTS)

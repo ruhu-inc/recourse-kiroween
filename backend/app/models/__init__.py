@@ -82,8 +82,10 @@ from app.models.network import (
 from app.models.professional import (
                                 AgentConfiguration,
                                 AgentCoverageRecord,
+                                AgentHandle,
                                 AgentWorkflowVersion,
                                 DelegationPolicyVersion,
+                                FirmDomain,
                                 LawyerProfile,
                                 Verification,
 )
@@ -126,6 +128,7 @@ __all__ = [
     "AgentInboxReceipt", "HumanReview",
     "ProfessionalThreadControl", "ThreadControlOperation",
     "LawyerProfile", "Verification", "AgentConfiguration", "AgentCoverageRecord",
+    "AgentHandle", "FirmDomain",
     "AgentWorkflowVersion", "DelegationPolicyVersion",
     "PrivateDocument", "PrivateDocumentVersion", "ExtractionVersion",
     "PrivateDocumentAnchor", "DocumentFact", "ReviewScope",

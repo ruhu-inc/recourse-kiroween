@@ -127,13 +127,18 @@ export interface Profile {
 }
 export interface HandleCheck {
   handle: string; available: boolean;
-  reason: "invalid_format" | "reserved" | "taken" | "too_similar" | "limit_reached" | null;
+  reason: "invalid_format" | "reserved" | "taken" | "too_similar" | "limit_reached" | "firm_prefix" | null;
   message: string | null; similar_to: string | null; suggestions: string[];
 }
 export interface HandleResolution {
   handle: string; status: "active" | "moved" | "unavailable"; moved_to: string | null;
   agent_id: string | null; profile_id: string | null; display_name: string | null;
   agent_type: string | null; verified: boolean | null;
+  // "firm" for a firm handle or a verified domain, with the firm's listed agents.
+  kind?: "agent" | "firm";
+  organisation_id?: string | null; firm_name?: string | null; firm_handle?: string | null;
+  domains?: string[];
+  agents?: { agent_id: string; profile_id: string; handle: string; display_name: string; agent_type: string; verified: boolean }[];
 }
 export interface AgentConfig {
   id: string;
@@ -177,6 +182,9 @@ export interface RegistryAgent {
   // "lawyer" or "firm"; older servers leave it out.
   agent_type?: string;
   handle?: string | null;
+  // The agent's firm handle and the domains the firm has shown it controls.
+  firm_handle?: string | null;
+  domains?: string[];
 }
 
 // How the person uses Recourse, recorded on their account. It shapes the app
@@ -200,6 +208,8 @@ export interface DisclosureRecipient {
   jurisdictions: string[];
   practice_areas: string[];
   handle?: string | null;
+  firm_handle?: string | null;
+  domains?: string[];
 }
 
 export interface DisclosureFact {
@@ -381,6 +391,7 @@ async function req<T>(
       problem.message ?? `request failed (${res.status})`
     );
   }
+  if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
 }
 // Uploads a file as the raw request body; its type is declared in Content-Type
@@ -424,6 +435,15 @@ export const ACCEPTED_DOCUMENT_TYPES = ".pdf,.docx,.png,.jpg,.jpeg,application/p
 export const api = {
   firms: () => req<{user_id: string; permissions: string[]; firms: Firm[]}>("GET", "/v1/professional/firms"),
   createFirm: (name: string) => req<Firm>("POST", "/v1/professional/firms", {name}),
+  claimFirmHandle: (id: string, handle: string, expectedRevision?: number) =>
+    req<Firm>("PUT", `/v1/professional/firms/${id}/handle`, {handle, expected_revision: expectedRevision}),
+  firmDomains: (id: string) => req<{domains: FirmDomain[]}>("GET", `/v1/professional/firms/${id}/domains`),
+  addFirmDomain: (id: string, domain: string) =>
+    req<FirmDomain>("POST", `/v1/professional/firms/${id}/domains`, {domain}),
+  checkFirmDomain: (id: string, domainId: string) =>
+    req<FirmDomain>("POST", `/v1/professional/firms/${id}/domains/${domainId}/check`),
+  removeFirmDomain: (id: string, domainId: string) =>
+    req<void>("DELETE", `/v1/professional/firms/${id}/domains/${domainId}`),
   team: (id: string) => req<{members: TeamMember[]}>("GET", `/v1/professional/firms/${id}/members`),
   setTeamMember: (id: string, member: TeamMember) => req<{revision: number}>("PUT",
     `/v1/professional/firms/${id}/members/${encodeURIComponent(member.user_id)}`,
@@ -553,9 +573,10 @@ export const api = {
       { check_type: "bar_membership", evidence_reference: evidenceReference }
     ),
   myProfiles: () => req<Profile[]>("GET", "/v1/profiles/mine"),
-  checkHandle: (handle: string, profileId?: string | null, signal?: AbortSignal) => {
+  checkHandle: (handle: string, profileId?: string | null, signal?: AbortSignal, organisationId?: string | null) => {
     const params = new URLSearchParams({ handle });
     if (profileId) params.set("profile_id", profileId);
+    else if (organisationId) params.set("organisation_id", organisationId);
     return req<HandleCheck>("GET", `/v1/handles/check?${params}`, undefined, undefined, signal);
   },
   claimHandle: (profileId: string, handle: string) =>
@@ -634,7 +655,20 @@ export async function waitForJob(
   }
 }
 
-export interface Firm { id: string; name: string; permissions: string[] }
+export interface Firm {
+  id: string; name: string; permissions: string[];
+  // The firm's own handle (Requirement 34); older servers leave these out.
+  handle?: string | null; handle_state?: "pending" | "active" | null;
+  handle_expires_at?: string | null; handle_rename_after?: string | null; handle_revision?: number;
+}
+// A domain the firm has added, and whether DNS shows the firm controls it.
+export interface FirmDomain {
+  id: string; domain: string; state: "pending" | "verified" | "lapsed" | "removed";
+  record_name: string; record_value: string;
+  verified_at: string | null; checked_at: string | null;
+  last_result: "matched" | "no_record" | "wrong_value" | "dns_unreachable" | "taken" | null;
+  message: string | null;
+}
 export interface TeamMember { user_id: string; permissions: string[]; active: boolean; revision: number }
 export interface BuilderView {
   id: string; profile_id: string; revision: number; state: string;

@@ -8,6 +8,7 @@
 import type { MandatePreview } from "../lib/api";
 import { factLabel } from "../lib/factLabels";
 import { Avatar } from "./Avatar";
+import { AgentDomains } from "./HandleField";
 
 export function DisclosurePreview({
   preview,
@@ -58,7 +59,7 @@ export function DisclosurePreview({
                 {r.verified ? "verified" : "unverified"}
               </span>
             </div>
-            {r.handle && <div className="disclosure-recipient-handle">@{r.handle}</div>}
+            {r.handle && <div className="disclosure-recipient-handle">@{r.handle} <AgentDomains firmHandle={r.firm_handle} domains={r.domains} /></div>}
             <div className="muted">AI agent for {r.owner_display_name}</div>
             <div className="muted">
               {r.jurisdictions.join(", ") || "no listed jurisdiction"} ·{" "}

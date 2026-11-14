@@ -8,6 +8,7 @@ The largest gaps are the control features: pause, suspension, revocation, report
     - Put it beside `is_verified` in `professional_service.py`. It is true only when the agent has a `published` configuration, is a `lawyer` or `firm`, has `status == "active"`, and its profile has a current verification and a `publication_state` of `published` (not `suspended`).
     - Call it from `network._registry_agents`, `mandate_service._resolve_recipient`, `handle_service.resolve` (the `listed` value) and `connections._available`. Keep the owner-team exceptions in `resolve`.
     - Add a pause value once task 4.1 settles where it is stored.
+    - Progress: `is_listed` exists and the Registry, `handle_service.resolve`, firm handles and public pages use it (task 11). `mandate_service._resolve_recipient` and `connections._available` still check verification only.
     - _Requirements: 11.2, 11.3, 18.4_
     - _Old task: 6.1, 6.5_
   - [ ] 1.2 Refuse new requests to an unlisted agent
@@ -110,7 +111,7 @@ The largest gaps are the control features: pause, suspension, revocation, report
     - Add `handle` to `DirectoryItem` and `ConnectionView` (use `handle_service.active_by_agent` for the peer's agent), to `api.ts` types and to `ConnectionsPanel.tsx`.
     - _Requirements: 19.4, 26.7_
     - _Old task: 9.1_
-  - [ ] 5.2 Add a copy button for `@handle`
+  - [x] 5.2 Add a copy button for `@handle`
     - On the agent's page in `HandleSummary`. Copy `@handle` to the clipboard and announce it.
     - _Requirements: 19.7_
     - _Old task: 6.1_
@@ -175,13 +176,56 @@ The largest gaps are the control features: pause, suspension, revocation, report
     - Property 2: expiry strings and dates against `verification_current`. Property 5: random strings against `handles.validate`. Properties 4, 7, 10 and 11: concurrent claims, renames and commands (extend the existing race tests).
     - _Requirements: 7.1, 7.3, 12.1, 13.4, 17.2, 17.4, 24.2, 24.3, 24.6, 24.7_
     - _Old task: 6.1, 9.1_
+- [x] 11. Handles phase 2 (Open question 10, decided)
+  - [x] 11.1 Store firm handles and verified domains
+    - Migration: `agent_handles.organisation_id`, the owner check that a row names a profile or a firm, one `active` and one `pending` firm handle per organisation, `organisations.handle_renamed_at`, and the `firm_domains` table with its two partial unique indexes. Update the models.
+    - Test the upgrade and the downgrade, and that existing agent handles are unchanged.
+    - _Requirements: 34.2, 34.3, 37.5, 37.6_
+  - [x] 11.2 Firm handle lifecycle
+    - `handle_service`: claim, rename with the 30-day conditional update on `organisations`, take back the firm's own `previous` handle, activate the pending firm handle in `activate_for_publish`, and count only agent handles toward the three-pending limit. `GET /v1/handles/check` accepts `organisation_id`. `PUT /v1/professional/firms/{id}/handle`. Firm handle fields on `GET /v1/professional/firms`.
+    - Tests: `manage_team` required; pending until a Listed agent, then active in the publication transaction; one current handle per firm; rename cooldown; a firm and an agent cannot share a skeleton.
+    - Needs: 11.1
+    - _Requirements: 34.1, 34.3, 34.4, 34.5, 34.6, 34.7, 34.8, 34.9, 34.10_
+  - [x] 11.3 Prefix protection
+    - `handles.prefix_skeletons`; the `firm_prefix` refusal in claims and checks for profiles and firms; advisory locks on prefix skeletons in claims and on the firm skeleton in firm claims, renames and activation; suggestions skip other firms' prefixes.
+    - Tests: inside and outside the prefix (hyphen boundary, look-alikes), the firm's own agents allowed, existing holders kept, a concurrent firm activation and outsider claim never both win.
+    - Needs: 11.2
+    - _Requirements: 35.1, 35.2, 35.3, 35.4, 35.5, 35.6_
+  - [x] 11.4 Resolve firm handles and domains
+    - `handle_service.resolve` returns a firm (with its Listed agents) for a firm handle and for `@domain`; `GET /v1/handles/{handle}` adds `kind`, firm fields and `agents[]`; `@` search in lawyer matches lists the firm's agents.
+    - Tests: active, moved and pending firm handles; a firm with no Listed agent answers 404; a lapsed domain is unknown.
+    - Needs: 11.2, 11.6
+    - _Requirements: 34.6, 37.10, 18.6_
+  - [x] 11.5 Public profile pages
+    - `app/services/public_profile.py` and `app/api/public_pages.py` (`GET /@{handle}`), the escaped metadata, the headers, the per-address limit, the `public_app_url` and `public_profiles_indexable` settings, the Firebase Hosting rewrite and the Vite dev proxy.
+    - Tests: agent page fields and nothing more (no account id, evidence or reviewer), 301 for a moved handle, firm and domain pages, one identical 404 body for every unavailable case, a lapse removes the page, HTML escaping, no script, `noindex`, 429.
+    - Needs: 1.1, 11.4
+    - _Requirements: 36.1, 36.2, 36.3, 36.4, 36.5, 36.6, 36.7, 36.8_
+  - [x] 11.6 Verify domains by DNS
+    - `app/services/firm_domains.py`: normalise, add, check, remove, `recheck_due`; the routes under `/v1/professional/firms/{id}/domains`; the `domain_recheck` pass in the worker's reconcile; the per-firm check limit. Declare `dnspython` as a direct dependency.
+    - Tests with a replaced lookup: a match verifies; no match stays pending with a plain reason; a DNS failure is reported; a domain verified by another firm answers 409; four domains answer 429; three failed rechecks lapse it; removal hides it.
+    - Needs: 11.1
+    - _Requirements: 37.1, 37.2, 37.3, 37.4, 37.5, 37.6, 37.7, 37.8, 37.11_
+  - [x] 11.7 Show the firm handle and domains with each agent
+    - Add `firm_handle` and `domains[]` to `RegistryAgent`, `LawyerMatch` and `DisclosureRecipientView`, and show them in the directory, the contact picker and the consent screen as plain text beside the handle, never as the Verified badge.
+    - Needs: 11.2, 11.6
+    - _Requirements: 37.9, 19.2, 19.3_
+  - [x] 11.8 Firm handle and domains on the Team screen
+    - A firm handle field (the same `HandleField`, checked with `organisation_id`) with its state and dates, and a domains list: add, the TXT record to publish with copy buttons, check, remove, and each state in plain words.
+    - Browser tests for both, including accessibility.
+    - Needs: 11.2, 11.6
+    - _Requirements: 34.8, 37.1, 37.2, 37.4, 37.8_
+  - [x] 11.9 Open the app from a public page and copy the profile link
+    - Read `?agent=@handle` after sign-in and open Find a lawyer with that search. Make the copy button on the agent's page copy the public link (this also covers task 5.2).
+    - Needs: 11.5
+    - _Requirements: 36.9, 36.10, 19.7_
 ## Notes
 - Tasks marked "(blocked: open question N)" wait on an answer in `requirements.md`, section "Open questions".
 - Old task IDs (the `_Old task:` lines) refer to the retired `public-platform` spec.
 - Tasks 4.x, 6.x and 7.x are the safety controls the old spec asked for in R04.4 and R08.1. They are large and none is started. Until they exist, the only ways to stop an agent are to let its verification lapse, to re-decide its verification record as rejected, or to publish a newer configuration.
 - Groups 4, 6 and 7 stay here (Open question 11 is decided). `operations` task 15.1 supplies the action record they write to; `professional-agent-runtime` tasks 3 and 4 apply the effect on work; `professional-agent-builder` task 6.1 only narrows a policy version.
 - Task 1.2 touches `network.py` and `inbox.py`, which `consent-and-agent-network` also changes. Land it as one small call to `is_listed` to avoid conflicts.
-- No task here changes `docs/14-agent-handles.md`. The design carries its content. Retire the document only after open questions 9, 10 and 15 are answered.
+- No task here changes `docs/14-agent-handles.md`. The design carries its content. Retire the document only after open questions 9, 10 and 15 are answered. Open question 10 is answered; group 11 builds it.
 ## Task Dependency Graph
 Tasks in a wave can start once every task in earlier waves they depend on is complete. Blocked tasks stay in the graph and still wait on their open question.
 ```json
@@ -212,7 +256,8 @@ Tasks in a wave can start once every task in earlier waves they depend on is com
         "8.1",
         "9.1",
         "9.2",
-        "10.1"
+        "10.1",
+        "11.1"
       ]
     },
     {
@@ -228,7 +273,9 @@ Tasks in a wave can start once every task in earlier waves they depend on is com
         "4.5",
         "5.6",
         "5.7",
-        "6.3"
+        "6.3",
+        "11.2",
+        "11.6"
       ]
     },
     {
@@ -237,13 +284,24 @@ Tasks in a wave can start once every task in earlier waves they depend on is com
         "1.3",
         "4.6",
         "4.7",
-        "6.2"
+        "6.2",
+        "11.3",
+        "11.4",
+        "11.7",
+        "11.8"
       ]
     },
     {
       "id": 3,
       "tasks": [
-        "4.8"
+        "4.8",
+        "11.5"
+      ]
+    },
+    {
+      "id": 4,
+      "tasks": [
+        "11.9"
       ]
     }
   ]

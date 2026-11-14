@@ -4,7 +4,7 @@
 // which is a dev-only entry and is never part of the production build.
 import type {
   BuilderView, DocumentFact, MatterDocument, ConversationRequest, FactView, HumanConversation, InquirySummary, MandatePreview,
-  TimelineTurn,
+  FirmDomain, TimelineTurn,
 } from "../lib/api";
 import { api } from "../lib/api";
 
@@ -208,6 +208,17 @@ try {
   localStorage.setItem("recourse-document-names", JSON.stringify({ d1: "Tenancy agreement.pdf", d2: "Check-out photo.jpg" }));
 } catch { /* preview only */ }
 
+// The firm's website domains: one verified, one waiting for its DNS record.
+const firmDomains: FirmDomain[] = [
+  { id: "fd-1", domain: "haleokafor.law", state: "verified", record_name: "_recourse.haleokafor.law",
+    record_value: "recourse-domain=9b2f0c4e8a1d4b7c9e3f5a6b7c8d9e0f", verified_at: "2026-11-12T09:00:00Z",
+    checked_at: "2026-11-12T09:00:00Z", last_result: "matched", message: "Found the record. This domain is verified." },
+  { id: "fd-2", domain: "hale-okafor.co.uk", state: "pending", record_name: "_recourse.hale-okafor.co.uk",
+    record_value: "recourse-domain=0a1b2c3d4e5f60718293a4b5c6d7e8f9", verified_at: null,
+    checked_at: "2026-11-13T15:20:00Z", last_result: "no_record",
+    message: "No TXT record found yet. DNS changes can take a while to appear." },
+];
+
 export function installFixtures() {
   Object.assign(api, {
     myAgent: () => delay({ agent_id: "agent-me", agent_type: "personal", display_name: "Ada", status: "active" }),
@@ -245,6 +256,7 @@ export function installFixtures() {
       const all = [
         { agent_id: "r1", display_name: "Hale & Okafor Housing Desk", profile_id: "p1", owner_display_name: "Hale & Okafor LLP",
           jurisdictions: ["England & Wales"], practice_areas: ["housing", "landlord_and_tenant"], verified: true, agent_type: "firm", handle: "hale-okafor-housing",
+          firm_handle: "hale-okafor", domains: ["haleokafor.law"],
           reasons: ["Acts in England & Wales", "Handles housing, landlord and tenant"] },
         { agent_id: "r2", display_name: "Northgate Tenant Law", profile_id: "p2", owner_display_name: "Priya Raman",
           jurisdictions: ["England & Wales"], practice_areas: ["landlord_and_tenant"], verified: true, agent_type: "lawyer", handle: "northgate-tenant-law",
@@ -298,6 +310,11 @@ export function installFixtures() {
       handle: "hale-okafor-housing", handle_state: "pending", handle_expires_at: "2026-12-11T10:00:00Z",
     }]),
     checkHandle: (handle: string) => {
+      if (handle.startsWith("northgate-")) {
+        return delay({ handle, available: false, reason: "firm_prefix", similar_to: "northgate",
+          message: "Handles that start with @northgate- belong to Northgate Tenant Law.",
+          suggestions: ["hale-okafor-tenancy"] }, 200);
+      }
       const taken: Record<string, string> = { "hale-okafor": "hale-okafor", "haleokafor": "hale-okafor", "ha1e-okafor": "hale-okafor" };
       const holder = taken[handle];
       return delay(holder
@@ -313,8 +330,32 @@ export function installFixtures() {
       practice_areas: ["Housing"], languages: ["en"], publication_state: "draft", verified: true,
       handle, handle_state: "pending", handle_expires_at: "2026-12-11T10:00:00Z" }),
     firms: () => delay({ user_id: "usr_9f2c71", permissions: [], firms: [
-      { id: "f1", name: "Hale & Okafor LLP", permissions: ["edit", "publish", "review", "manage_team"] },
+      { id: "f1", name: "Hale & Okafor LLP", permissions: ["edit", "publish", "review", "manage_team"],
+        handle: "hale-okafor", handle_state: "active", handle_expires_at: null, handle_rename_after: null,
+        handle_revision: 2 },
     ] }),
+    claimFirmHandle: (_id: string, handle: string) => delay({ id: "f1", name: "Hale & Okafor LLP",
+      permissions: ["edit", "publish", "review", "manage_team"], handle, handle_state: "active",
+      handle_expires_at: null, handle_rename_after: "2026-12-14T10:00:00Z", handle_revision: 3 }),
+    firmDomains: () => delay({ domains: firmDomains.filter((d) => d.state !== "removed") }),
+    addFirmDomain: (_id: string, domain: string) => {
+      const name = domain.toLowerCase();
+      const row: FirmDomain = { id: `fd-${firmDomains.length + 1}`, domain: name, state: "pending",
+        record_name: `_recourse.${name}`, record_value: "recourse-domain=5c1e9a0b7d3f4e2a8b6c0d9e1f2a3b4c",
+        verified_at: null, checked_at: null, last_result: null, message: null };
+      firmDomains.push(row);
+      return delay(row);
+    },
+    checkFirmDomain: (_id: string, domainId: string) => {
+      const row = firmDomains.find((d) => d.id === domainId)!;
+      Object.assign(row, { checked_at: new Date().toISOString(), last_result: "no_record",
+        message: "No TXT record found yet. DNS changes can take a while to appear." });
+      return delay(row, 300);
+    },
+    removeFirmDomain: (_id: string, domainId: string) => {
+      firmDomains.find((d) => d.id === domainId)!.state = "removed";
+      return delay(undefined);
+    },
     team: () => delay({ members: [
       { user_id: "usr_9f2c71", permissions: ["edit", "publish", "manage_team"], active: true, revision: 1 },
       { user_id: "usr_41aa0e", permissions: ["review"], active: true, revision: 2 },

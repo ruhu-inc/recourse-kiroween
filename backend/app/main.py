@@ -14,6 +14,7 @@ from app.api import (
     coverage,
     delegation,
     documents,
+    firm_presence,
     health,
     inquiries,
     message_budget,
@@ -21,6 +22,7 @@ from app.api import (
     model_usage,
     network,
     professional,
+    public_pages,
     readings,
     research,
     reviews,
@@ -62,6 +64,8 @@ def create_app() -> FastAPI:
     app.include_router(network.router)
     app.include_router(professional.router)
     app.include_router(builder.router)
+    app.include_router(firm_presence.router)
+    app.include_router(public_pages.router)
     app.include_router(delegation.router)
     app.include_router(reviews.router)
     app.include_router(capabilities.router)

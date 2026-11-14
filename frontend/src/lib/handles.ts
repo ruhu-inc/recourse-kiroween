@@ -20,6 +20,22 @@ export function handleFormatHint(raw: string): string | null {
   return "Use lowercase letters, numbers and single hyphens, not at the start or end.";
 }
 
+// The handle or domain a public page's "Talk to this agent" link carries in
+// `?agent=@handle`, or null when there is none or it cannot be one.
+export function agentFromLink(search: string): string | null {
+  const raw = new URLSearchParams(search).get("agent");
+  if (!raw) return null;
+  const value = normalizeHandle(raw);
+  if (pattern.test(value)) return `@${value}`;
+  // A verified firm domain such as okafor.law is also a handle (Requirement 37.10).
+  return /^(?=.{3,253}$)[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(value) ? `@${value}` : null;
+}
+
+// The public page for a handle, on this site.
+export function profileLink(handle: string, origin = globalThis.location?.origin ?? ""): string {
+  return `${origin}/@${normalizeHandle(handle)}`;
+}
+
 // A first suggestion from a display name, in whole words.
 export function handleFromName(name: string): string {
   const words = name.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase()

@@ -350,7 +350,7 @@ _Traces to old spec: R15.3, R15.4, R15.5; old tasks 1.6, 1.7, 10.4, 10.5; `opera
 1. THE roadmap SHALL hold legal agents (old R29 to R38, old group 12 tasks 12.1 to 12.17, milestones M8 to M10, scenarios LA01 to LA42) as a backlog and SHALL NOT schedule them before the owner re-prioritises.
 2. THE roadmap SHALL NOT describe a legal agent as available, and a request for a capability that is not enabled SHALL be refused with a coverage gap.
 3. THE legal-work budgets of R33 (work-order reservation, per-work-order attribution, concurrency limits, circuit breakers) and the staged bulk-review budgets of R37.4 SHALL be roadmap backlog that later extends `usage-budgets`. Both `usage-budgets` and `durable-runtime` now name the roadmap as their owner (conflict C13, resolved).
-4. THE roadmap SHALL hold deferred group 11 as backlog: additional jurisdictions and topics (11.1), French, Portuguese and Spanish (11.2), push-to-talk and speech playback (11.3), matter referrals and calendar integrations (11.4), billing and payments (11.5), and native Alvary handoff (11.6).
+4. THE roadmap SHALL hold deferred group 11 as backlog: additional jurisdictions and topics (11.1), French, Portuguese and Spanish (11.2) together with Unicode handles (`professional-presence` Requirement 38), push-to-talk and speech playback (11.3), matter referrals and calendar integrations (11.4), billing and payments (11.5), and native Alvary handoff (11.6).
 5. THE roadmap SHALL keep the P0 built-in legal worker as the document 10 pipeline, so that a later legal agent needs no owner migration.
 6. A backlog item SHALL become a feature spec before any of its tasks are scheduled.
 
@@ -520,7 +520,8 @@ This is the roadmap's index. It repeats no options: each question's options and 
 | Controlled lists for jurisdictions and practice areas | presence Q13 | |
 | Connections beyond request, accept, decline, block | presence Q14 | |
 | What a client sees for an unavailable handle | presence Q15 | |
-| Handle phase 2 (firm prefixes, public pages) | presence Q10 | |
+| Handle phase 2 (firm prefixes, public pages) | presence Q10 | Decided 2026-11-14 by the owner: firm handles, prefix protection, public pages and DNS-verified domains are presence Requirements 34 to 37 and task group 11; Unicode handles stay backlog with the languages item (Requirement 20.4; presence Requirement 38). |
+| Search engines and public profile pages | presence Q16 | Pages are `noindex` until decided. |
 
 ### 10. Pause, suspension, restriction and queued work
 
@@ -644,4 +645,4 @@ This is the roadmap's index. It repeats no options: each question's options and 
 | Sharing files and excerpts in P0 | screening Q13 | `private-documents` Requirement 28. |
 | Facts stored at the recipient before the gate | screening Q14 | |
 Two screening questions are merged into rows above and not repeated here: Q10 (direct client chat) is in theme 5, and Q12 (screening read audit and retention) is in theme 4.
-Every question in the thirteen feature specs appears in one row above (screening Q10 and Q12 appear only in the rows they merge into). Counts: identity 9, matters 13, personal 11, consent 11, durable 13, budgets 11, research 15, documents 14, builder 12, runtime 19, presence 15, operations 15, screening 14 (172 in all; operations Q14 was decided on 2026-11-12 and stays in the index as a decided row, so 171 are open). The roadmap adds RM1 to RM6.
+Every question in the thirteen feature specs appears in one row above (screening Q10 and Q12 appear only in the rows they merge into). Counts: identity 9, matters 13, personal 11, consent 11, durable 13, budgets 11, research 15, documents 14, builder 12, runtime 19, presence 16, operations 15, screening 14 (173 in all; operations Q14 was decided on 2026-11-12 and presence Q10 on 2026-11-14, and both stay in the index as decided rows, so 171 are open). The roadmap adds RM1 to RM6.

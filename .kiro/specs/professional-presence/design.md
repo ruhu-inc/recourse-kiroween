@@ -128,9 +128,91 @@ This section carries the decisions of `docs/14-agent-handles.md` so the document
 - **API.** `GET /v1/handles/check`, `PUT /v1/profiles/{id}/handle`, `GET /v1/handles/{handle}`, and an `@` search in `GET /v1/lawyer-matches` that resolves first and follows a rename. Responses that show an agent carry `handle` and never an account id. Sign-in is required in P0.
 - **Experience.** Practice setup has a handle field under the name, suggestions, a 300 ms debounced availability check, inline reasons and fixes, and an accessible input with a fixed `@` prefix. The handle shows beside the name, then the Verified badge, on the directory, the contact picker, the consent screen, conversation headers and the practice console.
 - **Abuse.** Impersonation reports, operator suspend, forced rename and handle blocks, and the audit trail are required by docs/14 and not built (Requirements 20 and 30). The check is rate limited to 60 a minute for each account, which stops casual enumeration.
-- **Phase 2, not built.** Public `/@handle` pages, firm handles with prefix protection, domain-verified handles, Unicode handles.
+- **Phase 2.** Firm handles with prefix protection, public `/@handle` pages and DNS-verified domains are Requirements 34 to 37 and are designed in "Handles phase 2" below. Unicode handles stay post-P0 (Requirement 38).
 - **Take-aways from the Cued study (docs/14 section 16).** Keep the database as the final word on uniqueness. Keep the display name separate from the handle. Enforce every rule on the server. Keep one rule set. Return 409, not 500, on a lost race. Never release an old name at once. Rate limit the check. Never suggest status words. Key files by id.
 - **Open questions in docs/14.** (1) "Previous handles never reassigned": kept, with one exception the code allows (Requirement 17.7). (2) Publishing requires a handle: built. (3) Firm handles for launch: Open question 10. (4) The reserved authorities list for launch countries: Open question 9.
+## Handles phase 2
+Open question 10 is decided: firm handles, prefix protection, public pages and verified domains are built now. Unicode handles are not.
+### Firm handles
+A firm handle is a row in `agent_handles` with `organisation_id` set and `profile_id` null. Sharing the table keeps one skeleton index over agents and firms, so `@hale-okafor` cannot be both a firm and an agent, and a race between the two is settled by the same unique index.
+```mermaid
+stateDiagram-v2
+    [*] --> pending: firm claims, no Listed agent yet
+    [*] --> active: firm claims while it has a Listed agent
+    pending --> active: a firm agent is published (same transaction)
+    pending --> released: firm changes it, or 30 days pass
+    active --> previous: firm renames (once in 30 days)
+    previous --> active: the same firm takes it back
+```
+- **Who.** A member with `manage_team` (`firm_service.member_access(..., manage=True)`). Anyone else gets 404, as for every firm route.
+- **Limits.** One `pending` and one `active` firm handle per firm, by partial unique indexes on `organisation_id`. Firm handles do not count toward an account's three pending agent handles.
+- **Activation.** `handle_service.activate_for_publish` also activates the firm's pending handle when the profile belongs to a firm, in the publication transaction. A claim made while the firm already has a Listed agent is `active` at once.
+- **Renames.** `organisations.handle_renamed_at` is set by a conditional `UPDATE … WHERE handle_renamed_at IS NULL OR handle_renamed_at < now() - 30 days`, the same pattern as profiles.
+- **Taking back.** A `previous` firm row can be re-pointed only to the same firm. `_owned_by` already refuses it for any profile, because the row has no profile.
+### Prefix protection
+`handles.prefix_skeletons(h)` returns the skeleton of every leading part of `h` that ends just before a hyphen: for `hale-okafor-housing`, the skeletons of `hale` and `hale-okafor`. A claim by a profile or a firm is refused with reason `firm_prefix` when any of them equals the skeleton of an `active` or `previous` firm handle of another firm.
+
+The unique index cannot express "starts with", so the check is serialised with transaction-level advisory locks:
+- a claim locks `handle-prefix:{s}` for each prefix skeleton `s` of the new handle, in sorted order, before it reads firm handles;
+- a firm claim, rename or activation locks `handle-prefix:{skeleton of the firm handle}` before it writes.
+
+A firm that commits first is seen by every later claim. A claim that commits first keeps its handle (Requirement 35.4). Locks are taken with `pg_advisory_xact_lock(hashtextextended(key, 0))` and released at commit. Suggestions drop any candidate inside another firm's prefix.
+
+A firm handle that is a common word, such as `@lagos`, would keep every handle starting `lagos-` for that firm. Protection starts only once the firm has a Listed, verified agent, and operators can force a rename (Requirement 20.3, not built).
+### Public profile pages
+```mermaid
+flowchart LR
+    B[Browser /@x] --> H[Firebase Hosting rewrite /@**]
+    H --> A[recourse-api GET /@x]
+    A --> R{public_profile.resolve}
+    R -->|agent, Listed| P[Agent page 200]
+    R -->|previous| M[301 /@current]
+    R -->|firm or domain| F[Firm page 200]
+    R -->|anything else| U[Not available 404]
+```
+- **Serving.** The API renders the page itself (`app/api/public_pages.py`), so link previews get real metadata without a browser. Firebase Hosting rewrites `/@**` to `recourse-api`; the Vite dev server proxies `/@` paths that are not Vite's own. The page is plain HTML and CSS, with no script and no request back to the API.
+- **What it reads.** `app/services/public_profile.py` builds a view from the profile, the agent, `people.owner_name`, the firm and its verified domains. It uses `professional_service.is_listed`, the shared check of Requirement 11.3, so a lapse, a non-active agent or an unpublished profile turns the page into the not-available page at once.
+- **One not-available page.** Unknown, released, reserved, pending and unlisted handles all return the same 404 body, so the page reveals nothing about which case applies (Requirement 18.6).
+- **Headers.** `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`, `X-Robots-Tag: noindex` unless `public_profiles_indexable` is on, and `Cache-Control: public, max-age=60` for a found page.
+- **Links.** "Talk to this agent" is `/?agent=@{handle}`. Canonical and Open Graph URLs use the `public_app_url` setting, or the forwarded host when it is unset.
+- **Limit.** 120 requests a minute per client address and per process, keyed by the first `X-Forwarded-For` entry. Like the handle check limit, it stops casual scraping; it is not a defence against a determined crawler.
+- **Caching.** `PrivateResponseHeaders` keeps a page's own `public, max-age=60` for `/@` paths and sets `no-store, private` on everything else, as before.
+### Verified domains
+A firm proves control of a domain with a DNS TXT record, following Bluesky's model. The `.well-known` file method is left out: fetching a URL the firm chooses from our servers needs protection against requests to internal addresses, and DNS alone is enough for firms that run their own website.
+```mermaid
+stateDiagram-v2
+    [*] --> pending: member adds the domain
+    pending --> verified: TXT record matches
+    verified --> verified: recheck passes (every 7 days)
+    verified --> lapsed: three failed rechecks, a day apart
+    lapsed --> verified: member checks again and it matches
+    pending --> removed: member removes it
+    verified --> removed: member removes it
+    lapsed --> removed: member removes it
+```
+- **Record.** Name `_recourse.{domain}`, value `recourse-domain={token}`, where the token is 32 random hex characters kept for the life of the row.
+- **Lookup.** `firm_domains.lookup_txt` uses `dns.asyncresolver` with a 5-second lifetime. Tests replace it. A timeout or a server failure is reported as "couldn't reach DNS"; no record, or no matching value, is reported plainly with what was found.
+- **Uniqueness.** A partial unique index on `domain` where `state = 'verified'`. A second firm's check that would verify a domain another firm holds answers 409 `domain_taken` and leaves its row `pending`.
+- **Rechecks.** The worker's `/tasks/reconcile` runs a `domain_recheck` pass through `isolated_pass`. It takes verified domains whose `next_check_at` is due, oldest first, up to the batch limit. A pass sets `next_check_at` 7 days ahead; a failure adds one to `failed_checks` and sets it 1 day ahead; the third failure in a row sets `lapsed`.
+- **As a handle.** Input containing a dot is never an agent handle (Requirement 12.1), so `@okafor.law` is looked up as a verified domain and resolves to the firm.
+### Phase 2 endpoints
+| Endpoint | Request | Success | Errors |
+|---|---|---|---|
+| `PUT /v1/professional/firms/{id}/handle` | `handle`, `expected_revision?` (the firm's handle revision) | 200 firm view | 404; 409 `revision_conflict`, `handle_taken`; 422 `invalid_format`, `reserved`; 429 `rename_too_soon` |
+| `GET /v1/handles/check` | adds `organisation_id?` | as before; `reason` may be `firm_prefix` | 404 when `organisation_id` is given and the caller lacks `manage_team` |
+| `GET /v1/handles/{handle}` | `handle` may be a firm handle or `@domain` | adds `kind` (`agent` or `firm`), `organisation_id`, `firm_name`, `firm_handle`, `domains[]`, `agents[]` | 404 |
+| `GET /v1/professional/firms/{id}/domains` | none | `{domains: [{id, domain, state, record_name, record_value, verified_at, checked_at, last_result}]}` | 404 |
+| `POST /v1/professional/firms/{id}/domains` | `domain` | 201 domain view | 404; 409 `domain_exists`; 422 `invalid_domain`; 429 `limit_reached` |
+| `POST /v1/professional/firms/{id}/domains/{domain_id}/check` | none | 200 domain view with `last_result` | 404; 409 `domain_taken`; 429 `rate_limited` |
+| `DELETE /v1/professional/firms/{id}/domains/{domain_id}` | none | 204 | 404 |
+| `GET /@{handle}` | none, no sign-in | 200 HTML, 301 to `/@current`, or 404 HTML | 429 HTML |
+
+`GET /v1/professional/firms` adds `handle`, `handle_state`, `handle_expires_at`, `handle_rename_after` and `handle_revision` to each firm. `RegistryAgent`, `LawyerMatch` and `DisclosureRecipientView` add `firm_handle` and `domains[]`.
+### Phase 2 data
+- `agent_handles.organisation_id` (nullable, foreign key to `organisations`). The owner check becomes `state = 'reserved' OR (profile_id IS NULL) <> (organisation_id IS NULL)`, so a row names a profile or a firm, never both. New partial unique indexes: one `active` and one `pending` row per `organisation_id`.
+- `organisations.handle_renamed_at` (nullable timestamp).
+- `firm_domains`: `id`, `organisation_id`, `domain` (253), `token` (64), `state` (`pending`, `verified`, `lapsed`, `removed`), `verified_at?`, `checked_at?`, `next_check_at?`, `failed_checks`, `last_result` (64), `created_by_user_id`, `revision`, timestamps. A unique index on `domain` where `state = 'verified'`, and one on (`organisation_id`, `domain`) where `state <> 'removed'`.
+- Settings: `public_app_url` (optional), `public_profiles_indexable` (default false).
 ## Key invariants
 | # | Rule | Where the code enforces it |
 |---|---|---|
@@ -341,6 +423,11 @@ Status values: **Built** (code does it), **Partial** (code does part of it), **N
 | 33.9 | Partial | the evidence form shows; status does not | Follows Requirement 9. |
 | 33.10 | Not built | `create` sends `languages: ["en"]` (`ProfessionalBuilder.tsx:70`) | Add a language field or confirm Open question 13. |
 | 33.11 | Not built | follows Requirements 27 and 28 | none |
+| 34 | Built | `handle_service.claim_firm`, `firm_current`, `_activate_firm`; `api/firm_presence.py`; `test_firm_handles.py` | none |
+| 35 | Built | `handles.prefix_skeletons`; `handle_service._lock_prefixes`, `_prefix_firm`; `test_firm_handles.py` | none |
+| 36 | Built | `api/public_pages.py`, `services/public_profile.py`; `firebase.json` rewrite; `test_public_pages.py` | Open question 16 decides indexing. |
+| 37 | Built | `services/firm_domains.py`; `api/firm_presence.py`; the worker's `domain_recheck` pass; `test_firm_domains.py` | The `.well-known` method is not built (Open question 10). |
+| 38 | Built | `handles.validate` refuses non-ASCII on every write path | none (held as backlog) |
 ### Observed behaviours not stated as requirements
 These are true of the code and not worth a criterion today. Each could cause a problem later.
 1. `GET /v1/handles/{handle}` is not called by the app. The `@` search goes through `GET /v1/lawyer-matches`. The "unavailable" result and the "isn't available right now" message are therefore never shown to a client.

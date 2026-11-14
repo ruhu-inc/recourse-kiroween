@@ -53,11 +53,14 @@ async def my_firms(
             )
         )
     ).all()
+    from app.api.firm_presence import firm_handle_fields
+
     return {
         "user_id": principal.user_id,
         "permissions": sorted(firms.PERMISSIONS),
         "firms": [
-            {"id": org.id, "name": org.name, "permissions": member.permissions.split(",")}
+            {"id": org.id, "name": org.name, "permissions": member.permissions.split(","),
+             **await firm_handle_fields(session, org)}
             for org, member in rows
         ],
     }

@@ -27,3 +27,14 @@ test("a first suggestion uses whole words from the name", () => {
   assert.equal(handleFromName("Local Builder Test — not a legal practice"), "local-builder-test-not-a");
   assert.equal(handleFromName("2020 Legal Partners"), "legal-partners");
 });
+
+test("a public page's link opens the app on that agent, and nothing else gets through", () => {
+  const { agentFromLink, profileLink } = loadSource("../src/lib/handles.ts");
+  assert.equal(agentFromLink("?agent=%40hale-okafor"), "@hale-okafor");
+  assert.equal(agentFromLink("?agent=Hale-Okafor"), "@hale-okafor");
+  assert.equal(agentFromLink("?agent=%40okafor.law"), "@okafor.law");
+  assert.equal(agentFromLink("?agent=%40%3Cscript%3E"), null);
+  assert.equal(agentFromLink("?agent=a"), null);
+  assert.equal(agentFromLink("?other=1"), null);
+  assert.equal(profileLink("@Hale-Okafor", "https://recourse.example"), "https://recourse.example/@hale-okafor");
+});

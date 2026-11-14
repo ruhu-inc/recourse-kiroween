@@ -5,7 +5,17 @@ distinct persistent identity representing exactly one principal, with its own
 credential, memory partition and inbox. Personal and professional agents never
 share a principal (invariant 9, R09/R10).
 """
-from sqlalchemy import CheckConstraint, ForeignKey, Index, String, UniqueConstraint, text
+from datetime import datetime
+
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    String,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, IdMixin, RevisionMixin, TimestampMixin
@@ -39,6 +49,10 @@ class Organisation(Base, IdMixin, TimestampMixin):
     org_type: Mapped[str] = mapped_column(String(32), nullable=False)  # firm | legal_aid
     jurisdiction: Mapped[str] = mapped_column(String(64), nullable=True)
     status: Mapped[str] = mapped_column(String(32), default="active", nullable=False)
+    # When the firm's own handle last changed; at most once every 30 days
+    # (professional-presence Requirement 34.6). Null until the first rename.
+    handle_renamed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True)
 
 
 class Membership(Base, IdMixin, TimestampMixin, RevisionMixin):

@@ -7,24 +7,27 @@
 import { useEffect, useState } from "react";
 import { Check, Search, UserSearch } from "lucide-react";
 import { Avatar } from "./Avatar";
+import { AgentDomains } from "./HandleField";
 import { EmptyState } from "./EmptyState";
 import { Skeleton } from "./Skeleton";
 import { api, type LawyerMatches, type MatterItem, type RegistryAgent } from "../lib/api";
 import { matterTitle } from "../lib/matters";
 
-export function LawyerDirectory({ matters, currentMatterId, onAsk }: {
+export function LawyerDirectory({ matters, currentMatterId, onAsk, initialQuery }: {
   matters: MatterItem[];
   currentMatterId: string | null;
   // `matterId` null means: start a new chat about it first.
   onAsk: (agent: RegistryAgent, matterId: string | null) => void;
+  // A search to start with, such as "@hale-okafor" from a public page's link.
+  initialQuery?: string;
 }) {
   // Suggestions start from the open matter, or the most recent one, until the
   // person picks another (undefined: not picked yet, so follow the matters as
   // they load).
   const [picked, setBasis] = useState<string | null | undefined>(undefined);
   const basis = picked !== undefined ? picked : currentMatterId ?? matters[0]?.id ?? null;
-  const [draft, setDraft] = useState("");
-  const [query, setQuery] = useState("");
+  const [draft, setDraft] = useState(initialQuery ?? "");
+  const [query, setQuery] = useState(initialQuery ?? "");
   const [result, setResult] = useState<LawyerMatches | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -90,6 +93,7 @@ export function LawyerDirectory({ matters, currentMatterId, onAsk }: {
               <p className="muted small">
                 AI agent for {a.owner_display_name}
                 {a.agent_type ? ` · ${a.agent_type === "firm" ? "Law firm" : "Lawyer"}` : ""}
+                <AgentDomains firmHandle={a.firm_handle} domains={a.domains} />
               </p>
               {a.reasons.length > 0 && <ul className="match-reasons" aria-label="Why it was suggested">
                 {a.reasons.map((r) => <li key={r}><Check size={14} aria-hidden="true" />{r}</li>)}

@@ -1,6 +1,6 @@
 // Keyboard and focus behaviour that an automated scan cannot see.
 import { expect, test } from "@playwright/test";
-import { open, openMatter } from "./helpers";
+import { open, openMatter, openNav } from "./helpers";
 
 test("console tabs move with arrow keys, Home and End", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "Same behaviour on every size");
@@ -128,4 +128,41 @@ test("choosing a handle explains look-alikes and offers alternatives", async ({ 
   await expect(page.getByText("@hale-okafor-lagos is available.")).toBeVisible();
   await field.fill("Hale--Okafor");
   await expect(page.getByText(/single hyphens/)).toBeVisible();
+});
+
+test("a firm manages its handle and proves its website domain", async ({ page }) => {
+  await open(page, "client", "light");
+  await openNav(page);
+  await page.getByRole("button", { name: "Team", exact: true }).click();
+  // Another firm's prefix is refused with the reason, and an alternative.
+  await page.getByRole("button", { name: "Change" }).click();
+  const field = page.getByRole("textbox", { name: "New firm handle" });
+  await field.fill("northgate-legal");
+  await expect(page.getByRole("status").filter({ hasText: "belong to Northgate Tenant Law" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save firm handle" })).toBeDisabled();
+  await page.getByRole("button", { name: "@hale-okafor-tenancy" }).click();
+  await expect(field).toHaveValue("hale-okafor-tenancy");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  // A new domain shows the exact DNS record to publish; checking says what was found.
+  await page.getByRole("textbox", { name: "Domain" }).fill("okafor.law");
+  await page.getByRole("button", { name: "Add domain" }).click();
+  const added = page.getByRole("listitem").filter({ hasText: "_recourse.okafor.law" });
+  await expect(added).toBeVisible();
+  await added.getByRole("button", { name: "Check now" }).click();
+  await expect(added.getByText("No TXT record found yet.")).toBeVisible();
+  // Three domains is the limit, so the form gives way to the reason.
+  await expect(page.getByText("A firm can add up to three domains.")).toBeVisible();
+  await added.getByRole("button", { name: "Remove" }).click();
+  await expect(page.getByText("_recourse.okafor.law")).toBeHidden();
+  await expect(page.getByRole("button", { name: "Add domain" })).toBeVisible();
+});
+
+test("a public page's link opens Find a lawyer on that agent", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-11-11T10:00:00Z"));
+  await page.goto("/preview.html?agent=%40hale-okafor-housing#client");
+  await expect(page.getByRole("heading", { name: "Find a lawyer" })).toBeVisible();
+  await expect(page.getByRole("searchbox", { name: "Describe what you need" }))
+    .toHaveValue("@hale-okafor-housing");
+  await expect(page.getByText("part of @hale-okafor").first()).toBeVisible();
+  expect(new URL(page.url()).searchParams.get("agent")).toBeNull();
 });

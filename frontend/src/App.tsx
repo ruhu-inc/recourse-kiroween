@@ -14,6 +14,8 @@ import { useToast } from "./components/Toast";
 import { factLabel } from "./lib/factLabels";
 import { turnContent } from "./lib/turnContent";
 import { matterTitle } from "./lib/matters";
+import { agentFromLink } from "./lib/handles";
+import { AgentDomains } from "./components/HandleField";
 import { rememberDocumentName } from "./lib/documentNames";
 import { DisclosurePreview } from "./components/DisclosurePreview";
 import { FactsPanel } from "./components/FactsPanel";
@@ -83,7 +85,16 @@ export function App() {
   const [factNotice, setFactNotice] = useState<string | null>(null);
   // Narrow screens only: whether the facts sheet is open over the conversation.
   const [factsOpen, setFactsOpen] = useState(false);
-  const [view, setView] = useState<AppView>("chat");
+  // "Talk to this agent" on a public page opens the app at `?agent=@handle`:
+  // Find a lawyer, searching for that handle (Requirement 36.9).
+  const [agentLink] = useState(() => agentFromLink(window.location.search));
+  const [view, setView] = useState<AppView>(agentLink ? "directory" : "chat");
+  useEffect(() => {
+    if (!agentLink) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("agent");
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+  }, [agentLink]);
   const [practiceTab, setPracticeTab] = useState("inbox");
   const [chosenRole, setChosenRole] = useState<AccountRole | null>(savedRole);
   const [account, setAccount] = useState<AccountView | null>(null);
@@ -530,7 +541,9 @@ export function App() {
       tone: "info", message: "Your choice is kept on this device and will be saved to your account next time.",
     }));
     setNavOpen(false);
-    if (next === "professional") { setPracticeTab("agent"); setView("practice"); }
+    // Someone who came from a public page's link goes on to that agent.
+    if (agentLink) setView("directory");
+    else if (next === "professional") { setPracticeTab("agent"); setView("practice"); }
     else setView("chat");
   }
 
@@ -633,6 +646,7 @@ export function App() {
         {sidebar}
         <main className="practice">
           <LawyerDirectory
+            initialQuery={agentLink ?? undefined}
             matters={matters ?? []}
             currentMatterId={summary?.inquiry.id ?? null}
             onAsk={(target, matterId) => void askAgent(target, matterId)}
@@ -782,6 +796,7 @@ export function App() {
                       <span className="muted">
                         AI agent for {r.owner_display_name} ·{" "}
                         {r.jurisdictions.join(", ") || "—"}
+                        <AgentDomains firmHandle={r.firm_handle} domains={r.domains} />
                       </span>
                       {r.reasons.length > 0 && <span className="match-reasons-inline">{r.reasons.join(" · ")}</span>}
                     </span>

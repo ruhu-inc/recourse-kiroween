@@ -71,13 +71,20 @@ class AgentHandle(Base, TimestampMixin, RevisionMixin):
         CheckConstraint(
             "state IN ('pending', 'active', 'previous', 'released', 'reserved')",
             name="ck_agent_handles_state"),
-        CheckConstraint("state = 'reserved' OR profile_id IS NOT NULL",
-                        name="ck_agent_handles_owner"),
+        # A row names a profile (an agent's handle) or an organisation (a firm
+        # handle), never both; reserved rows name neither.
+        CheckConstraint(
+            "state = 'reserved' OR ((profile_id IS NULL) <> (organisation_id IS NULL))",
+            name="ck_agent_handles_owner"),
         Index("uq_agent_handles_skeleton", "skeleton", unique=True,
               postgresql_where=text("state IN ('pending', 'active', 'previous', 'reserved')")),
         Index("uq_agent_handles_active_profile", "profile_id", unique=True,
               postgresql_where=text("state = 'active'")),
         Index("uq_agent_handles_pending_profile", "profile_id", unique=True,
+              postgresql_where=text("state = 'pending'")),
+        Index("uq_agent_handles_active_organisation", "organisation_id", unique=True,
+              postgresql_where=text("state = 'active'")),
+        Index("uq_agent_handles_pending_organisation", "organisation_id", unique=True,
               postgresql_where=text("state = 'pending'")),
     )
 
@@ -85,9 +92,48 @@ class AgentHandle(Base, TimestampMixin, RevisionMixin):
     skeleton: Mapped[str] = mapped_column(String(30), nullable=False)
     profile_id: Mapped[str | None] = mapped_column(
         ForeignKey("lawyer_profiles.id"), index=True, nullable=True)
+    # Set only for a firm handle, which names the firm itself (phase 2).
+    organisation_id: Mapped[str | None] = mapped_column(
+        ForeignKey("organisations.id"), index=True, nullable=True)
     owner_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     state: Mapped[str] = mapped_column(String(16), nullable=False)
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+FIRM_DOMAIN_STATES = ("pending", "verified", "lapsed", "removed")
+
+
+class FirmDomain(Base, IdMixin, TimestampMixin, RevisionMixin):
+    """A domain a firm has claimed, and whether its DNS shows the firm controls
+    it (professional-presence Requirement 37). Only `verified` rows are shown,
+    and a domain is verified for at most one firm at a time."""
+
+    __tablename__ = "firm_domains"
+    __table_args__ = (
+        CheckConstraint("state IN ('pending', 'verified', 'lapsed', 'removed')",
+                        name="ck_firm_domains_state"),
+        CheckConstraint("failed_checks >= 0", name="ck_firm_domains_failed_checks"),
+        Index("uq_firm_domains_verified_domain", "domain", unique=True,
+              postgresql_where=text("state = 'verified'")),
+        Index("uq_firm_domains_firm_domain", "organisation_id", "domain", unique=True,
+              postgresql_where=text("state <> 'removed'")),
+        Index("ix_firm_domains_due", "next_check_at",
+              postgresql_where=text("state = 'verified'")),
+    )
+
+    organisation_id: Mapped[str] = mapped_column(
+        ForeignKey("organisations.id"), index=True, nullable=False)
+    domain: Mapped[str] = mapped_column(String(253), nullable=False)
+    # Published by the firm as `recourse-domain=<token>`; kept for the row's life.
+    token: Mapped[str] = mapped_column(String(64), nullable=False)
+    state: Mapped[str] = mapped_column(String(16), default="pending", nullable=False)
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    next_check_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    failed_checks: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    # What the last check found, as a code the app turns into words.
+    last_result: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_by_user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
 
 
 class Verification(Base, IdMixin, TimestampMixin):

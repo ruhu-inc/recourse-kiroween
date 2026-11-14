@@ -65,6 +65,13 @@
         }
       },
       {
+        "source": "/@**",
+        "run": {
+          "serviceId": "recourse-api",
+          "region": "europe-west1"
+        }
+      },
+      {
         "source": "**",
         "destination": "/index.html"
       }

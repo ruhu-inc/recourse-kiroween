@@ -159,18 +159,18 @@
     },
     {
       "path": ".kiro/specs/professional-presence/design.md",
-      "bytes": 45597,
-      "sha256": "d6e25506c88e61a4bfa8428c8a62ff6c00feb665d85c90265bfd9a52a5f472b1"
+      "bytes": 55637,
+      "sha256": "60e97d5a04579f35e20c15c1992da893dd4c4496e66dcb47179ab379adb13214"
     },
     {
       "path": ".kiro/specs/professional-presence/requirements.md",
-      "bytes": 64336,
-      "sha256": "5b591771ee6edc9ec0d65d0d6116909c8402ec2becfb1c1486b3e1122b84d299"
+      "bytes": 75047,
+      "sha256": "cde2b1d7152fb562f3153128949349aa0329d2d60664964bbe7af1af84fa60ac"
     },
     {
       "path": ".kiro/specs/professional-presence/tasks.md",
-      "bytes": 16261,
-      "sha256": "6b7857058c220d1adf7fc9770ba70f6dfd2e8bffdad3d3dba35f9e0fde9ddbb1"
+      "bytes": 21368,
+      "sha256": "0822924b015104aa8a6f05ec74b21bd2ed00db11e61520c7e4472dc5065b2365"
     },
     {
       "path": ".kiro/specs/roadmap/design.md",
@@ -184,8 +184,8 @@
     },
     {
       "path": ".kiro/specs/roadmap/requirements.md",
-      "bytes": 59131,
-      "sha256": "7f8fe731f3d2bc71a9cb08447fdd6dda995f52ee0c273a2eb441afa479a7dfbc"
+      "bytes": 59589,
+      "sha256": "9b706249893fa59893ad914683a398c135c5c144f4fdad093bbb0de4599f5de8"
     },
     {
       "path": ".kiro/specs/roadmap/tasks.md",
@@ -264,8 +264,8 @@
     },
     {
       "path": "Recourse-Platform-Foundation.md",
-      "bytes": 2416164,
-      "sha256": "e14f5673e2a2333ae060f2e5b768e32be66d3fdb9b0b4b1c32c65b4f306fca79"
+      "bytes": 2442569,
+      "sha256": "a3be9da307ddd587cd285346bd73f63e81aa937eee2e5d77f1883444316d10bd"
     },
     {
       "path": "docs/01-product-specification.md",
@@ -334,8 +334,8 @@
     },
     {
       "path": "docs/14-agent-handles.md",
-      "bytes": 25160,
-      "sha256": "df9197de05562e2bb3e57f3aabb99415876b54bbd725823887cdd5fc2a6e704d"
+      "bytes": 25249,
+      "sha256": "1023bab40ffb00ebb4151ab7865a5bc818c321bb245dc5385b2d86d84c84c082"
     },
     {
       "path": "scripts/check_spec_package.py",

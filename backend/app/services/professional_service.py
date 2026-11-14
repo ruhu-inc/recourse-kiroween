@@ -202,6 +202,26 @@ def verification_current(record: Verification, today: date) -> bool:
     return expiry.isoformat() == record.expires_at and expiry >= today
 
 
+async def is_listed(
+    session: AsyncSession, profile: LawyerProfile, agent: AgentIdentity | None = None
+) -> bool:
+    """The one "listed" check (professional-presence Requirement 11): a
+    published, active lawyer or firm agent with a published configuration and
+    a current verification."""
+    if profile.publication_state != PUBLISHED:
+        return False
+    agent = agent or await session.get(AgentIdentity, profile.agent_id)
+    if agent is None or agent.agent_type not in PROFESSIONAL_TYPES or agent.status != "active":
+        return False
+    live = await session.scalar(
+        select(AgentConfiguration.id).where(
+            AgentConfiguration.profile_id == profile.id,
+            AgentConfiguration.status == PUBLISHED,
+        ).limit(1)
+    )
+    return live is not None and await is_verified(session, profile.id)
+
+
 async def is_verified(session: AsyncSession, profile_id: str) -> bool:
     """True only if an active verification exists that has not expired (R04)."""
     from app.services.task_service import database_time

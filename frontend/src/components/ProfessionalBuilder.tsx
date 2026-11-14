@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { Plus } from "lucide-react";
+import { Copy, Plus } from "lucide-react";
 import { FreeformBuilder, WorkflowSummary, type AdvancedWorkflow } from "./FreeformBuilder";
 import { Skeleton } from "./Skeleton";
 import { Avatar } from "./Avatar";
 import { Composer } from "./Composer";
 import { AgentHandle, HandleField, type HandleStatus } from "./HandleField";
-import { handleFromName, normalizeHandle } from "../lib/handles";
+import { FirmPresence } from "./FirmPresence";
+import { useToast } from "./Toast";
+import { handleFromName, normalizeHandle, profileLink } from "../lib/handles";
 import { api, type BuilderAction, type BuilderView, type Firm, type Profile, type TeamMember } from "../lib/api";
 
 const labels: Record<string, string> = {
@@ -159,6 +161,7 @@ export function ProfessionalBuilder({ show = "all" }: { show?: "all" | "agent" |
         {firms.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
       </select>
     </label>}
+    {firm && <FirmPresence key={`presence-${firm.id}`} firm={firm} onChanged={refresh} />}
     {firm && <FirmTeam key={firm.id} firm={firm} userId={userId} onChanged={refresh} open={show === "team"} />}
     {show === "team" && loaded && firms.length === 0 && <p className="muted">
       You're not part of a firm yet. Create a firm agent from the Agents tab to manage a team.
@@ -172,6 +175,7 @@ export function ProfessionalBuilder({ show = "all" }: { show?: "all" | "agent" |
 // freely; a published agent once every 30 days, and its old handle keeps
 // leading to it.
 function HandleSummary({ profile, onChanged }: { profile: Profile; onChanged: () => Promise<void> }) {
+  const notify = useToast();
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(profile.handle ?? "");
   const [status, setStatus] = useState<HandleStatus>("idle");
@@ -192,6 +196,15 @@ function HandleSummary({ profile, onChanged }: { profile: Profile; onChanged: ()
       {profile.handle ? <AgentHandle handle={profile.handle} /> : <span className="muted">No handle yet</span>}
       {profile.handle_state === "pending" && profile.handle_expires_at &&
         <span className="muted small"> · held until {until(profile.handle_expires_at)}, then public when you publish</span>}
+      {published && profile.handle && <button type="button" className="link-btn" onClick={async () => {
+        // The public page's link (Requirement 36.10).
+        try {
+          await navigator.clipboard.writeText(profileLink(profile.handle!));
+          notify({ tone: "success", message: "Copied the link to your agent's public page." });
+        } catch {
+          notify({ tone: "error", message: "Couldn't copy the link. Select it and copy it yourself." });
+        }
+      }}><Copy size={14} aria-hidden="true" /> Copy link</button>}
       {locked
         ? <span className="muted small"> · can change after {until(profile.handle_rename_after)}</span>
         : <button className="link-btn" onClick={() => { setValue(profile.handle ?? ""); setEditing(true); }}>

@@ -193,8 +193,12 @@ async def test_private_job_without_a_recorded_lifetime_cannot_acquire_a_lease(se
     assert await processor.claim_job(session, job_id) is None
     current = await session.get(ProcessingJob, job_id, populate_existing=True)
     task = await session.get(DurableTask, task_id, populate_existing=True)
-    assert current.state == "queued" and current.attempts == 0
-    assert current.task_fencing_token is None and task.lease_expires_at is None
+    # A chain with no deadline closes the job as failed once, without extending
+    # the task's authority (durable-runtime Requirement 17.4).
+    assert current.state == "failed" and current.attempts == 1
+    assert "no deadline" in (current.error or "")
+    assert task.expires_at is None
+    assert await processor.claim_job(session, job_id) is None
 
 
 async def test_exact_replay_uses_recorded_output_without_callbacks(session, monkeypatch):

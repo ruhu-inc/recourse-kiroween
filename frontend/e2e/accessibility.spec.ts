@@ -42,6 +42,18 @@ for (const theme of ["light", "dark"] as Theme[]) {
       await scan(page);
     });
 
+    test("practice: firm handle and website domains", async ({ page }) => {
+      await open(page, "client", theme);
+      await openNav(page);
+      await page.getByRole("button", { name: "Team", exact: true }).click();
+      await expect(page.getByRole("heading", { name: "Website domains" })).toBeVisible();
+      await expect(page.getByText("_recourse.hale-okafor.co.uk")).toBeVisible();
+      await page.getByRole("button", { name: "Change" }).click();
+      await page.getByRole("textbox", { name: "New firm handle" }).fill("northgate-legal");
+      await expect(page.getByText(/belong to Northgate Tenant Law/)).toBeVisible();
+      await scan(page);
+    });
+
     test("personal: find a lawyer", async ({ page }) => {
       await open(page, "personal", theme);
       await openDirectory(page);

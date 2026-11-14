@@ -22,7 +22,7 @@ This feature hands off to other specs. It references them and does not specify t
 - `durable-runtime`: leases, fencing and cancelling tasks.
 - `operations`: the generic operator action record (its Requirement 32), deployment and the data lifecycle (retention classes, its Requirement 29). Agent pause and suspension, profile reporting, support access and data requests are owned here; `identity-and-organisations`, `professional-agent-builder` and `operations` hand them to this spec (roadmap conflicts C1 and C2).
 - `screening-and-consultation`: the consultation request and the professional's accept, decline or request-for-information response (old R07.1; its Requirement 17).
-- `roadmap`: the release gates and the post-P0 phases of docs/14 (public profile pages, firm prefixes, domain-verified handles, Unicode handles).
+- `roadmap`: the release gates. Phase 2 of docs/14 is now in this spec: firm handles and prefix protection (Requirements 34 and 35), public profile pages (Requirement 36) and domain-verified handles (Requirement 37). Unicode handles stay post-P0 (Requirement 38).
 Legal agents (R29 to R38) are post-P0. They have no handle and do not appear in this feature.
 Requirements describe the behaviour the platform must have. Whether the code has it today is recorded in `design.md`, section "Current state and gaps". Where the code is behind the trust and product rules, the requirement states the rule and the gap is listed there.
 ## Glossary
@@ -41,6 +41,10 @@ Requirements describe the behaviour the platform must have. Whether the code has
 - **Skeleton**: A folded form of a handle used only to compare handles for look-alikes. It is never shown.
 - **Handle state**: `pending` (held by a draft), `active` (current handle of a published agent), `previous` (an old handle that still resolves), `released` (given up or expired) or `reserved` (held by operators).
 - **Moved result**: What resolving a `previous` handle returns: status `moved` and `moved_to`, the current handle.
+- **Firm handle**: The handle of an organisation of type `firm`, such as `@hale-okafor`. It names the firm, not an agent, and shares the one handle namespace with agent handles.
+- **Firm prefix**: The handles that start with a firm handle followed by a hyphen, compared by skeleton, such as `@hale-okafor-housing` for `@hale-okafor`.
+- **Public profile page**: The page at `/@handle` that anyone can read without signing in.
+- **Verified domain**: An internet domain, such as `okafor.law`, whose DNS a firm has shown it controls. It is a second handle for the firm, written `@okafor.law`.
 - **Connection**: A `professional_connections` row between two profiles. Its state is `pending`, `accepted`, `declined` or `blocked`.
 - **Connection command**: A request, accept, decline or block, with an `operation_id`, an expected revision and an intent hash. Stored in `connection_commands`.
 - **Pause**: An owner stops the agent from taking new requests. The owner can resume it.
@@ -267,7 +271,7 @@ _Traces to old spec: none in the old R-numbers; docs/14 sections 2 (principle 6)
 3. THE Recourse_Platform SHALL let an operator force a rename (the handle becomes `previous` with resolution switched off), block a handle, and grant a reserved handle to a matching verified holder.
 4. THE Recourse_Platform SHALL keep the reserved words and offensive fragments as data that operators can extend, and SHALL start with the list in `handles.py`.
 5. THE Recourse_Platform SHALL NOT move a handle that has been used for published work to another profile in a name dispute. It SHALL rename the disputed agent and keep the old handle `previous`.
-6. THE Recourse_Platform SHALL leave firm handles and prefix protection, public `/@handle` pages, domain-verified handles and Unicode handles to the post-P0 phase (Open question 10).
+6. THE Recourse_Platform SHALL provide firm handles and prefix protection, public `/@handle` pages and domain-verified handles as Requirements 34 to 37, and SHALL leave Unicode handles to the post-P0 phase (Requirement 38, Open question 10).
 _Traces to old spec: none in the old R-numbers; docs/14 sections 5, 7 (audit), 10 and 11; R08.1 (accountable operator action)_
 ### Requirement 21: Owner names on professional agents
 **User Story:** As a client, I want to see that an agent is an AI and who is behind it, so that I know who stands behind what it says.
@@ -421,6 +425,65 @@ _Traces to old spec: R08.1 / old task 9.3 ("data requests"); docs/03 section 6 (
 10. THE Recourse_Platform SHALL let the owner pick the languages the profile lists. Today the screen always sends `en`.
 11. THE Recourse_Platform SHALL show the pause and suspension state of Requirements 27 and 28.
 _Traces to old spec: R04.2; R04.4; R05 (owner journey to publication); steering product.md ("Prefer complete user journeys to disconnected feature panels"); docs/14 section 9; old tasks 6.1_
+### Requirement 34: Firm handles
+**User Story:** As a firm, I want a handle for the firm itself, so that people can find all of the firm's agents under one name and nobody else can pose as the firm.
+#### Acceptance Criteria
+1. WHEN a member with the `manage_team` permission calls `PUT /v1/professional/firms/{id}/handle` with `handle` and an optional `expected_revision`, THE Recourse_Platform SHALL claim the handle for the firm.
+2. THE Recourse_Platform SHALL apply the format, reserved-word and skeleton rules of Requirements 12 and 13 to a firm handle, and SHALL keep firm handles and agent handles in one namespace, so a skeleton held by a firm cannot be claimed by an agent and the reverse.
+3. THE Recourse_Platform SHALL let a firm hold at most one current firm handle, in state `pending` or `active`.
+4. WHILE the firm has no Listed agent, THE Recourse_Platform SHALL hold the firm handle as `pending`, and SHALL release it after 30 days as in Requirement 14.9.
+5. WHEN one of the firm's agents is published and Listed, or WHEN the firm claims a handle while it already has a Listed agent, THE Recourse_Platform SHALL make the firm handle `active` in the same transaction, and SHALL clear its expiry.
+6. WHEN a firm renames an active firm handle, THE Recourse_Platform SHALL allow it at most once every 30 days, make the old handle `previous` in the same transaction, and keep the previous handle resolving to the firm with a moved result.
+7. THE Recourse_Platform SHALL NOT give a firm's `previous` handle to any other firm or agent, and SHALL let the same firm take it back.
+8. THE Recourse_Platform SHALL return the firm handle, its state, the date a pending firm handle is held until and the date it can next change, with each firm in `GET /v1/professional/firms`.
+9. THE Recourse_Platform SHALL refuse a firm handle claim from a member without `manage_team` with 404, and SHALL use the same codes as Requirement 14 (`invalid_format`, `reserved`, `handle_taken`, `revision_conflict`, `rename_too_soon`).
+10. THE Recourse_Platform SHALL check a firm handle with `GET /v1/handles/check?handle=&organisation_id=`, counting the firm's own current and previous handles as available.
+_Traces to old spec: none in the old R-numbers; docs/14 sections 1, 6 ("Firm handles") and 11; Open question 10 (decided)_
+### Requirement 35: Firm prefix protection
+**User Story:** As a firm, I want handles that start with my firm's handle to be mine alone, so that nobody can make an agent that looks like one of ours.
+#### Acceptance Criteria
+1. THE Recourse_Platform SHALL treat a handle as inside a firm's prefix when one of its leading parts, ending just before a hyphen, has the same skeleton as an `active` or `previous` firm handle of that firm. `@hale-okafor-housing` and `@haleokafor-housing` are inside the prefix of `@hale-okafor`; `@hale-okaforhousing` is not.
+2. IF a profile that does not belong to the firm claims a handle inside the firm's prefix, THEN THE Recourse_Platform SHALL respond 409 `handle_taken` with the message "Handles that start with @{firm handle}- belong to {firm name}", and the check SHALL return reason `firm_prefix`.
+3. THE Recourse_Platform SHALL let any profile of the same firm claim a handle inside the firm's prefix.
+4. WHEN a firm handle becomes active, THE Recourse_Platform SHALL leave every handle already held inside its prefix with its holder, because a new collision never takes a handle away (Requirement 13.5).
+5. WHEN a firm claim and a prefix claim arrive at the same time, THE Recourse_Platform SHALL serialise them, so that a handle inside an active firm prefix is never granted to an outsider after the firm handle is committed.
+6. THE Recourse_Platform SHALL NOT suggest a handle inside another firm's prefix.
+_Traces to old spec: none in the old R-numbers; docs/14 section 6 ("Firm handles"), principle 3_
+### Requirement 36: Public profile pages
+**User Story:** As someone given a handle or a link, I want to see who the agent is without signing up, so that I can decide whether to contact them.
+#### Acceptance Criteria
+1. WHEN anyone requests `/@{handle}` for an `active` agent handle whose agent is Listed, THE Recourse_Platform SHALL return an HTML page without sign-in that shows the display name, the handle, that it is an AI agent and who it acts for (Requirement 21), whether it is a lawyer or a firm, the Verified badge, jurisdictions, practice areas, languages, the firm's name and handle when it belongs to a firm, the firm's verified domains, and a "Talk to this agent" link into the app.
+2. THE Recourse_Platform SHALL show nothing else on a public page: no account identifier, configuration, evidence, reviewer, verification date, connection, matter or count of conversations.
+3. WHEN the handle is `previous` and its agent is Listed, THE Recourse_Platform SHALL redirect permanently to `/@{current handle}`.
+4. WHEN the handle is a firm handle that is `active` or `previous`, or a verified domain of the firm, THE Recourse_Platform SHALL show the firm's page: the firm name, its firm handle, its verified domains and its Listed agents with their handles. A `previous` firm handle SHALL redirect to the current one.
+5. IF the handle is unknown, `released`, `reserved` or `pending`, or its agent is not Listed, or its firm has no Listed agent, THEN THE Recourse_Platform SHALL return 404 with one page that says "This agent isn't available", identical for each of these cases.
+6. THE Recourse_Platform SHALL give each page a title, a description, a canonical link and Open Graph and Twitter card metadata built from the same fields, with every value escaped.
+7. THE Recourse_Platform SHALL send public pages with a content security policy that allows no script, and SHALL mark them `noindex` unless the `public_profiles_indexable` setting is on (Open question 16).
+8. THE Recourse_Platform SHALL limit public page requests from one address to 120 a minute in each process, and SHALL respond 429 above it.
+9. WHEN a person opens the app from "Talk to this agent" (`/?agent=@{handle}`), THE Recourse_Platform SHALL sign them in if needed and then open Find a lawyer searching for that handle.
+10. THE Recourse_Platform SHALL make the copy button on the agent's page copy the public profile link.
+_Traces to old spec: none in the old R-numbers; docs/14 sections 9 ("Copying") and 11; R04.2 (what a profile shows); steering trust-and-implementation.md (private records stay private)_
+### Requirement 37: Domain-verified handles
+**User Story:** As a firm, I want to show that I control my website's domain, so that people can tell my agents from impostors at a glance.
+#### Acceptance Criteria
+1. WHEN a member with `manage_team` adds a domain with `POST /v1/professional/firms/{id}/domains`, THE Recourse_Platform SHALL normalise it (trim, lower-case, remove one trailing dot, convert to its ASCII form), refuse an IP address, a single label, a label longer than 63 characters or a name longer than 253 characters with 422 `invalid_domain`, and store it as `pending` with a random token.
+2. THE Recourse_Platform SHALL tell the member to publish a DNS TXT record named `_recourse.{domain}` with the value `recourse-domain={token}`.
+3. WHEN a member calls `POST /v1/professional/firms/{id}/domains/{domain_id}/check`, THE Recourse_Platform SHALL look up that TXT record with a 5-second limit, and SHALL mark the domain `verified` when one value equals the expected text exactly.
+4. IF the lookup finds no matching value, THEN THE Recourse_Platform SHALL keep the domain `pending` and say what it found, in plain words, without failing the request.
+5. THE Recourse_Platform SHALL let one domain be `verified` for at most one firm at a time, enforced by a unique index, and SHALL respond 409 `domain_taken` to a second firm.
+6. THE Recourse_Platform SHALL let a firm hold at most three domains that are not removed, and SHALL respond 429 `limit_reached` for a fourth.
+7. THE Recourse_Platform SHALL recheck each verified domain at least every 7 days from the worker's reconcile pass, and after three failed checks in a row, a day apart, SHALL mark it `lapsed` and stop showing it.
+8. WHEN a member removes a domain, THE Recourse_Platform SHALL mark it `removed` and stop showing it at once.
+9. THE Recourse_Platform SHALL show a firm's verified domains beside its agents' handles in the Registry, lawyer matches, the consent screen and public pages, as the domain text, and SHALL NOT show them as the Verified badge.
+10. WHEN a person searches for `@{domain}` or opens `/@{domain}`, THE Recourse_Platform SHALL treat it as the firm while the domain is verified, and as unknown otherwise.
+11. THE Recourse_Platform SHALL limit domain checks to 10 a minute for each firm.
+_Traces to old spec: none in the old R-numbers; docs/14 section 11 ("Domain-verified handles"), Bluesky's domain handle model (docs/14 section 15)_
+### Requirement 38: Unicode handles stay post-P0
+**User Story:** As the owner, I want Unicode handles held back until multilingual support exists, so that look-alike attacks across scripts cannot slip in early.
+#### Acceptance Criteria
+1. THE Recourse_Platform SHALL keep refusing every handle outside the form in Requirement 12.1, including Unicode, on every write path.
+2. THE roadmap SHALL hold Unicode handles with the deferred languages item (roadmap Requirement 20.4, French, Portuguese and Spanish), and they SHALL need full UTS #39 restriction levels and mixed-script checks before any task is scheduled.
+_Traces to old spec: none in the old R-numbers; docs/14 sections 3 and 11_
 ## Open questions
 Each question lists the options and what the code does today. Tasks that wait on an answer are marked in `tasks.md`.
 1. **Editing a profile, and verification after a change.** Requirement 3 needs an update route. Options: (a) any change to name, jurisdictions or practice areas ends the current verification until an operator confirms again; (b) a change to the name ends it, a change of scope does not; (c) the owner may change everything and the operator is told. Today: no update route exists. A profile's name, jurisdictions, practice areas and languages are set once, at creation, and `_require_verified_identity` forces every published configuration to stay inside them. To widen scope an owner must create a new profile.
@@ -432,9 +495,10 @@ Each question lists the options and what the code does today. Tasks that wait on
 7. **Reports.** Requirement 30 needs a scope. Options: (a) reports against agents only; (b) reports against agents and handles; (c) also reports against clients. Also decide who may report (any signed-in user, or only users who have contacted the agent) and the rate limit. Today: no report model, route or screen exists.
 8. **Support access and data requests.** Requirements 31 and 32 need a design and an owner. They are owned here (decided in the roadmap's conflict resolution; `operations` Requirement 32.5 agrees). Options: (a) specify and build them here now; (c) defer both until the retention policy of `operations` Requirement 29 exists. Retention periods are not decided here: this spec follows `operations` Requirement 29. Today: there is no support-access mechanism, no operator audit table and no data-request code. Operators have no content-browsing route. `docs/03` says retention is a launch decision. Also decide whether the client or owner is told of a support read.
 9. **Handle operations and audit.** Requirement 20 needs an audit record. The audit record is `operations` Requirement 32 and task 15.1, one generic table (that spec's Open question 10), and handle changes write to it; no handle-only table. Still open here: decide the reserved list for the first launch countries (docs/14 question 4) and whether the reserved and offensive lists move into data. Today: no audit entry is written for any handle change. Reserved words are a constant in `handles.py`. The `reserved` row state is allowed by the database and never written. No operator action on handles exists.
-10. **Phase 2 of handles.** Options: (a) firm prefix protection and public `/@handle` pages are not needed for launch; (b) firm prefixes are needed if firms have several agents early. docs/14 question 3 asks this. Today: neither exists. `agent_handles` has no `organisation_id` column. Resolution needs sign-in.
+10. **Phase 2 of handles.** Decided by the owner on 2026-11-14: build firm handles, prefix protection, public `/@handle` pages and DNS-verified domains now (Requirements 34 to 37). Unicode handles stay post-P0 (Requirement 38). Domains are verified by DNS TXT record only; a `.well-known` file can be added later. Domains belong to firms only; a lawyer working alone can create a one-person firm.
 11. **Which spec owns suspension, reports and support access.** Decided (roadmap conflicts C1 and C2): this spec owns agent pause and suspension, profile reports, support-purpose access and data requests, because they change the profile, handle and registry. `operations` keeps the operator action record (its Requirement 32); `professional-agent-runtime` owns the effect on work (its Requirement 32); `professional-agent-builder` owns narrowing a policy version only. Nothing is built.
 12. **Agent `verification_state`.** `agent_identities.verification_state` is set to `unverified` at creation and never updated. Options: (a) drive it from verification decisions; (b) remove it and read the profile; (c) leave it. This spec owns the question; `identity-and-organisations` Open question 9 points here. The profile's verification records are the source of truth today.
 13. **Controlled lists for jurisdictions and practice areas.** Options: (a) free text as today; (b) a controlled list shared with matters and the registry; (c) free text with suggestions. Today: both are comma-separated free text, and an entry that contains a comma is stored as two. The matcher compares words, so "Lagos" and "Lagos State" only match by shared words.
 14. **Connections beyond the old spec.** Options: (a) keep request, accept, decline and block; (b) add unblock, withdraw an invitation and disconnect. Today: a block is permanent, an invitation cannot be withdrawn, and an accepted connection has no use inside the product apart from being listed.
 15. **What a client sees for an unavailable handle.** `docs/14` section 6 wants "This agent isn't available right now" so a person who was given the handle is not left guessing. `consent-and-agent-network` Requirement 4.4 says an unknown, released, reserved, draft or unlisted handle must look the same in search. Options: (a) search stays silent and only `GET /v1/handles/{handle}` says `unavailable`; (b) search shows the message for a handle that was once active and is now unlisted, and stays silent otherwise. Today: the app never calls the resolve route, and search returns an empty list, so the message is never shown.
+16. **Search engines and public pages.** Options: (a) public pages stay `noindex`, so they are reachable by link only; (b) they can be indexed, so people find lawyers from search engines; (c) each owner chooses. Today: the `public_profiles_indexable` setting is off, so every page is `noindex`.

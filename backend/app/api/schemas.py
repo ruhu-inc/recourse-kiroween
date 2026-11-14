@@ -163,6 +163,9 @@ class DisclosureRecipientView(BaseModel):
     practice_areas: list[str]
     # Shown beside the name where the person approves sharing (docs/14).
     handle: str | None = None
+    # The firm's handle and the domains it has shown it controls (Requirement 37.9).
+    firm_handle: str | None = None
+    domains: list[str] = Field(default_factory=list)
 
 
 class DisclosureFactView(BaseModel):
@@ -386,6 +389,16 @@ class HandleCheckResponse(BaseModel):
     suggestions: list[str] = Field(default_factory=list)
 
 
+class HandleAgent(BaseModel):
+    """One Listed agent of a firm, as a firm handle resolves."""
+    agent_id: str
+    profile_id: str
+    handle: str
+    display_name: str
+    agent_type: str
+    verified: bool
+
+
 class HandleResolution(BaseModel):
     handle: str
     # active | moved | unavailable
@@ -396,6 +409,13 @@ class HandleResolution(BaseModel):
     display_name: str | None = None
     agent_type: str | None = None
     verified: bool | None = None
+    # "agent", or "firm" for a firm handle or a verified domain (Requirement 34).
+    kind: str = "agent"
+    organisation_id: str | None = None
+    firm_name: str | None = None
+    firm_handle: str | None = None
+    domains: list[str] = Field(default_factory=list)
+    agents: list[HandleAgent] = Field(default_factory=list)
 
 
 class SubmitVerificationEvidenceRequest(BaseModel):
@@ -501,6 +521,9 @@ class RegistryAgent(BaseModel):
     # "lawyer" (an individual) or "firm", so clients can filter by who acts.
     agent_type: str = ""
     handle: str | None = None
+    # The agent's firm handle and the firm's verified domains (Requirement 37.9).
+    firm_handle: str | None = None
+    domains: list[str] = Field(default_factory=list)
 
 
 class LawyerMatch(RegistryAgent):

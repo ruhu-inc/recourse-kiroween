@@ -15,7 +15,12 @@ class PrivateResponseHeaders:
         async def send_private(message: Message) -> None:
             if message["type"] == "http.response.start":
                 headers = MutableHeaders(scope=message)
-                headers["Cache-Control"] = "no-store, private"
+                # Public profile pages (`/@handle`) set their own short public
+                # cache; everything else is private and never stored.
+                public = scope.get("path", "").startswith("/@") and headers.get(
+                    "Cache-Control", "").startswith("public")
+                if not public:
+                    headers["Cache-Control"] = "no-store, private"
                 headers["X-Content-Type-Options"] = "nosniff"
             await send(message)
 

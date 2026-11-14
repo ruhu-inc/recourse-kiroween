@@ -272,6 +272,10 @@ def create_worker_app() -> FastAPI:
         expired_tasks = await isolated_pass(
             session, "expire_due_tasks", sweep_errors,
             lambda s, n: task_service.expire_due_tasks(s, limit=n), limit)
+        from app.services import firm_domains
+        domain_checks = await isolated_pass(
+            session, "domain_recheck", sweep_errors,
+            lambda s, n: firm_domains.recheck_due(s, limit=n), limit)
         projected_steps = await task_projection.reconcile(
             session, limit=(body.limit if body else None) or settings.worker_reconcile_batch_limit,
         )
@@ -293,6 +297,7 @@ def create_worker_app() -> FastAPI:
             "duplicates": report.duplicates, "failed": report.failed,
             "exhausted": report.exhausted,
             "expired_tasks": expired_tasks,
+            "domain_checks": domain_checks,
             "projected_steps": projected_steps,
             "scheduled_jobs": len(scheduled_jobs) if scheduled_jobs is not None else None,
             "sweep_errors": sweep_errors,
