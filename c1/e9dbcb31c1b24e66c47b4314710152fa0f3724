@@ -1,0 +1,150 @@
+backend/app/api/firm_presence.py
+  s_3f701cdd1276ae::t_b4dbc7c27d7b27 80-82
+  s_3f701cdd1276ae::t_4b539e0644e0a7 54,79
+backend/config/model-budget-rates.local-gemini.eu.json
+  s_3f701cdd1276ae::t_4b539e0644e0a7 6-7
+backend/tests/test_consent_transactions.py
+  s_3f701cdd1276ae::t_b4dbc7c27d7b27 176-179
+  s_3f701cdd1276ae::t_67cbfcbe287068 175
+backend/tests/test_processor.py
+  s_3f701cdd1276ae::t_67cbfcbe287068 17,25
+  s_3f701cdd1276ae::t_b4dbc7c27d7b27 34-46
+backend/tests/test_api_network_e2e.py
+  s_3f701cdd1276ae::t_8df306d54f4ad0 130-132,149-150,154-155,170
+  s_3f701cdd1276ae::t_6971f95ee10fad 220-233
+  s_3f701cdd1276ae::t_b4dbc7c27d7b27 133-148,151-153,156-164,167-169
+  s_3f701cdd1276ae::t_588e79c5203a35 165
+backend/tests/test_connections_api.py
+  s_3f701cdd1276ae::t_67cbfcbe287068 104-105
+backend/app/models/identity.py
+  s_3f701cdd1276ae::t_4b539e0644e0a7 54
+backend/app/services/professional_agent.py
+  s_3f701cdd1276ae::t_1f49f3bb520b0b 195
+  s_3f701cdd1276ae::t_bba3bb448e3f0e 196-198,205
+frontend/e2e/matter-switching.spec.ts
+  s_3f701cdd1276ae::t_b4dbc7c27d7b27 1-29,33,39-52
+  s_63e391d05b6e22::t_716cecad62d9f0 30-32,34-38
+backend/tests/test_inbox.py
+  s_3f701cdd1276ae::t_67cbfcbe287068 63-65
+backend/tests/test_documents_docx.py
+  s_3f701cdd1276ae::t_1f49f3bb520b0b 175-183
+backend/app/services/inbox.py
+  s_3f701cdd1276ae::t_bba3bb448e3f0e 299-302
+  s_3f701cdd1276ae::t_b4dbc7c27d7b27 303-316
+  s_3f701cdd1276ae::t_1f49f3bb520b0b 317-318
+backend/app/services/reply_scope.py
+  s_3f701cdd1276ae::t_bba3bb448e3f0e 70
+  s_3f701cdd1276ae::t_b4dbc7c27d7b27 83-88
+backend/app/services/review_service.py
+  s_3f701cdd1276ae::t_b4dbc7c27d7b27 106-109
+  s_3f701cdd1276ae::t_bba3bb448e3f0e 185-186,228
+  s_3f701cdd1276ae::t_b35dd481125553 77,105,114
+frontend/src/lib/api.ts
+  s_3f701cdd1276ae::t_6971f95ee10fad 439
+  s_3f701cdd1276ae::t_4b9dd5b2db72a3 238,240,438,440-447,449-465
+  s_3f701cdd1276ae::t_b35dd481125553 261,301,337
+backend/tests/test_conflict_screening.py
+  s_3f701cdd1276ae::t_b4dbc7c27d7b27 126-128,131-143,150-154
+  s_3f701cdd1276ae::t_1f49f3bb520b0b 690
+  s_3f701cdd1276ae::t_8df306d54f4ad0 122-125,129-130,144,290,399-400,634,668-670,689,691-693,755
+frontend/tests/review-inbox.test.mjs
+  s_3f701cdd1276ae::t_33fd441cd815e3 23
+backend/app/models/screening.py
+  s_3f701cdd1276ae::t_85d61932b31a7c 127-146
+backend/tests/test_thread_control.py
+  s_3f701cdd1276ae::t_51d7d5d2f05053 425-427
+backend/tests/test_matter_memory.py
+  s_3f701cdd1276ae::t_67cbfcbe287068 306-311
+  s_3f701cdd1276ae::t_6bf9bb1361990f 312
+frontend/src/components/Disclosures.tsx
+  s_3f701cdd1276ae::t_6971f95ee10fad 23-29
+  s_3f701cdd1276ae::t_4b9dd5b2db72a3 1-22,30-54,56-76,78-82,89-98,100-115
+  s_3f701cdd1276ae::t_33fd441cd815e3 55,77,83-88,99
+frontend/src/preview/fixtures.ts
+  s_3f701cdd1276ae::t_b35dd481125553 224-225
+frontend/src/components/ProfessionalConsole.tsx
+  s_3f701cdd1276ae::t_33fd441cd815e3 49,68,118
+  s_3f701cdd1276ae::t_b35dd481125553 140,143
+  s_3f701cdd1276ae::t_4b9dd5b2db72a3 1
+backend/app/api/schemas.py
+  s_3f701cdd1276ae::t_b35dd481125553 474
+  s_3f701cdd1276ae::t_e1d6eb821ce554 552-553
+backend/tests/test_agent_context.py
+  s_3f701cdd1276ae::t_b4dbc7c27d7b27 118-131
+  s_3f701cdd1276ae::t_67cbfcbe287068 110-111
+backend/tests/conftest.py
+  s_3f701cdd1276ae::t_8df306d54f4ad0 195-199,203-209,217-220,231
+  s_3f701cdd1276ae::t_b4dbc7c27d7b27 200-202,210-212,243-255
+  s_3f701cdd1276ae::t_67cbfcbe287068 192-194,213-216
+backend/app/documents/docx.py
+  s_3f701cdd1276ae::t_4b539e0644e0a7 23,64-68,125-126,192-193,196
+  s_3f701cdd1276ae::t_b4dbc7c27d7b27 197-199
+backend/app/api/reviews.py
+  s_3f701cdd1276ae::t_8df306d54f4ad0 221-224
+frontend/src/lib/contactSend.ts
+  s_3f701cdd1276ae::t_4b9dd5b2db72a3 56,133,142,182,194
+frontend/src/App.tsx
+  s_3f701cdd1276ae::t_4b9dd5b2db72a3 1,75,484,492-493,495-496,774-775
+  s_3f701cdd1276ae::t_5c2fb05b3583e5 85,124-129,136,205-207,209,225-229,242,244,246,253-256,271,273,283,292,303,342,357,369,395,401,408,410,428,445,450,452,499,502,521,595,607,693
+backend/app/services/disclosures.py
+  s_3f701cdd1276ae::t_1f49f3bb520b0b 163-166
+  s_3f701cdd1276ae::t_b4dbc7c27d7b27 2,19-23,27-31,43-49,58-67,73-81,89-91,97-129,137-146,149-153,167-175
+  s_3f701cdd1276ae::t_b35dd481125553 11,39-42,68-72,82,88,92-93,132-133,176-184
+  s_3f701cdd1276ae::t_bba3bb448e3f0e 1,3-10,12-18,24-26,32-38,50-57,83-87,94-96,130-131,134-136,147-148,154-162
+backend/app/services/handle_service.py
+  s_3f701cdd1276ae::t_4b539e0644e0a7 616-617,622-625,636
+  s_3f701cdd1276ae::t_b4dbc7c27d7b27 567-575
+backend/app/services/screening.py
+  s_3f701cdd1276ae::t_bba3bb448e3f0e 466,473-475
+  s_3f701cdd1276ae::t_1f49f3bb520b0b 460
+  s_3f701cdd1276ae::t_b35dd481125553 32,476
+  s_3f701cdd1276ae::t_b4dbc7c27d7b27 438-449,453-457,477-483
+backend/app/db/migrations/versions/d51ef4ffbdd5_bind_private_disclosures_and_version_.py
+  s_3f701cdd1276ae::t_254eb8e8471e31 1-51,55-63
+  s_3f701cdd1276ae::t_8df306d54f4ad0 52-54
+frontend/src/components/HumanConversation.tsx
+  s_3f701cdd1276ae::t_b35dd481125553 152-153,155
+backend/tests/test_m2_network_proof.py
+  s_3f701cdd1276ae::t_b4dbc7c27d7b27 75-89
+  s_3f701cdd1276ae::t_67cbfcbe287068 18,33
+backend/tests/test_firm_handles.py
+  s_3f701cdd1276ae::t_1f49f3bb520b0b 211-232
+backend/app/api/network.py
+  s_3f701cdd1276ae::t_e1d6eb821ce554 16,63,699-700,747-754,756-758,770-774,788-791,793-809,821-826,832-854
+  s_3f701cdd1276ae::t_1f49f3bb520b0b 19,64,544-550,556,564-565,596
+  s_3f701cdd1276ae::t_6971f95ee10fad 755,780
+  s_3f701cdd1276ae::t_b4dbc7c27d7b27 551-555,701-703,759-769,775-779,781-787,810-820,827-831
+  s_3f701cdd1276ae::t_be4a2213fdb64d 792,855-856
+backend/app/services/thread_control.py
+  s_3f701cdd1276ae::t_b35dd481125553 141-143
+  s_3f701cdd1276ae::t_bba3bb448e3f0e 242,293,464
+  s_3f701cdd1276ae::t_1f49f3bb520b0b 21-28,89,101-104
+  s_3f701cdd1276ae::t_b4dbc7c27d7b27 90-100,257-274
+  s_3f701cdd1276ae::t_36e37ff099203d 105
+backend/tests/test_worker_service.py
+  s_3f701cdd1276ae::t_34c4e157db73eb 141-142,146,152-159,729
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c1e9dbcb31c1b24e66c47b4314710152fa0f3724",
+  "prompts": {},
+  "sessions": {
+    "s_3f701cdd1276ae": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a3e2-174e-7ea0-9773-c95e2145c1ab",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    },
+    "s_63e391d05b6e22": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "13c03f5c-93ff-429b-b1a9-e0c0026f5535",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
