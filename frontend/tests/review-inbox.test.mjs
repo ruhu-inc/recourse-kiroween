@@ -20,7 +20,7 @@ async function mount(review, privateDrafts = []) {
   };
   const { ProfessionalConsole } = loadSource("../src/components/ProfessionalConsole.tsx", (id) =>
     id === "../lib/api" ? { api, REPLY_SCOPES: [{ id: "scheduling", label: "Scheduling" }],
-      SUBSTANTIVE_UNAVAILABLE: "Advice is unavailable until screening (task 8.10)." } : id === "./ProfessionalBuilder"
+      SUBSTANTIVE_UNAVAILABLE: "Advice is unavailable until screening (task 8.10)." } : id === "./Disclosures" ? { ScreeningInbox: () => null } : id === "./ProfessionalBuilder"
       ? { ProfessionalBuilder: () => null } : id === "./HumanConversation"
       ? { HumanConversation: () => null } : id === "./ConnectionsPanel"
         ? { ConnectionsPanel: () => null } : require(id));

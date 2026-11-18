@@ -422,7 +422,9 @@ async def test_new_permission_does_not_reveal_history_from_a_revoked_request(ses
         allowed_message_types="service_query", shareable_fact_keys="jurisdiction", max_messages=2)
     session.add(renewed)
     await session.commit()
-    await inbox.send_message(session, **_request(
+    from tests.conftest import send_approved_request
+
+    await send_approved_request(session, **_request(
         await session.get(AgentIdentity, root.agent_id),
         await session.get(AgentIdentity, thread.recipient_agent_id), renewed, thread,
         cid="renewed"))

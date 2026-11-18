@@ -20,7 +20,7 @@ from app.documents.settings import DocumentSettings
 
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 MC = "{http://schemas.openxmlformats.org/markup-compatibility/2006}"
-PARSER_VERSION = "stdlib-docx-1"
+PARSER_VERSION = "stdlib-docx-2"
 
 
 class DocxRejected(Exception):
@@ -61,7 +61,11 @@ class DocxExtraction:
         return hashlib.sha256(self.text.encode("utf-8")).hexdigest()
 
 
-_DOCTYPE = re.compile(rb"<!\s*(DOCTYPE|ENTITY)", re.IGNORECASE)
+class _DocumentTree(ET.TreeBuilder):
+    def doctype(self, name: str, pubid: str | None, system: str | None) -> None:
+        raise DocxRejected("docx_dtd_forbidden")
+
+
 _REVISION_TAGS = {
     W + t for t in ("ins", "del", "moveFrom", "moveTo", "rPrChange", "pPrChange",
                     "sectPrChange", "tblPrChange", "numberingChange")
@@ -117,11 +121,9 @@ def _read(zf: zipfile.ZipFile, name: str, s: DocumentSettings) -> bytes:
 
 
 def _parse(data: bytes) -> ET.Element:
-    if _DOCTYPE.search(data):
-        raise DocxRejected("docx_dtd_forbidden")
     try:
-        return ET.fromstring(data)  # noqa: S314 (DTD/ENTITY rejected above)
-    except ET.ParseError as exc:
+        return ET.fromstring(data, parser=ET.XMLParser(target=_DocumentTree()))  # noqa: S314
+    except (ET.ParseError, ValueError, LookupError) as exc:
         raise DocxRejected("docx_unreadable") from exc
 
 
@@ -187,11 +189,14 @@ def extract_docx(data: bytes, s: DocumentSettings) -> DocxExtraction:
         for name in zf.namelist():
             low = name.lower()
             if low.endswith(".rels"):
-                rels = _read(zf, name, s)
-                if re.search(rb'TargetMode\s*=\s*["\']External', rels, re.IGNORECASE):
+                rels = _parse(_read(zf, name, s))
+                if any(el.get("TargetMode", "").casefold() == "external" for el in rels.iter()):
                     raise DocxRejected("docx_external_relationship")
             if low == "[content_types].xml":
-                if b"macroenabled" in _read(zf, name, s).lower():
+                types = _parse(_read(zf, name, s))
+                if any(
+                    "macroenabled" in el.get("ContentType", "").casefold() for el in types.iter()
+                ):
                     raise DocxRejected("docx_macros")
         root = _parse(_read(zf, "word/document.xml", s))
         names = set(zf.namelist())

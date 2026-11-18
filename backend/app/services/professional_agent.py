@@ -191,23 +191,18 @@ async def prepare_request(
                          jurisdiction, category)
 
 
-def _carries_client_facts(inbound: AgentMessage) -> bool:
-    facts = _request_body(inbound).get("facts")
-    return isinstance(facts, dict) and bool(facts)
-
-
 async def screening_hold(session: AsyncSession, inbound: AgentMessage) -> bool:
-    """True when the request carries client facts but this recipient lacks a current
-    cleared screening AND a separate client disclosure consent for the matter (task
-    8.10). Service queries without client facts are never held."""
-    if not _carries_client_facts(inbound):
+    """Only a fixed service enquiry can proceed without a current disclosure grant."""
+    from app.services import disclosures
+
+    if not disclosures.protected(inbound.message_type, inbound.purpose, inbound.payload):
         return False
     from app.services import screening
 
     thread = await session.get(NetworkThread, inbound.thread_id)
     access = await screening.substantive_access(
         session, matter_id=thread.matter_id if thread else None,
-        recipient_agent_id=inbound.recipient_agent_id)
+        recipient_agent_id=inbound.recipient_agent_id, origin_id=inbound.id)
     return not access.allowed
 
 

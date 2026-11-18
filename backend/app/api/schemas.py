@@ -471,6 +471,7 @@ class ConfigResponse(BaseModel):
 
 # --- Review inbox / decision schemas ----------------------------------------
 class ReviewItem(BaseModel):
+    approved_reply_scope: str | None = None
     review_id: str
     reviewer_agent_id: str
     recipient_agent_id: str
@@ -548,7 +549,8 @@ class AgentRegistryResponse(BaseModel):
 
 class SendAcceptedView(BaseModel):
     """The request is stored and its processing is queued durably."""
-    message_id: str
+    message_id: str | None = None
+    disclosure_id: str | None = None
     task_id: str | None = None
     job_id: str | None           # None when the recipient is not a professional
     state: str                   # queued | running | paused | cancelled | done | failed |

@@ -15,7 +15,7 @@ from app.models.durable import DurableTask, OutboxEvent
 from app.models.network import AgentMandate, HumanReview, NetworkThread
 from app.services import professional_agent as pa
 from app.services.durable_step import StaleLeaseError, StepRequest, commit_step
-from app.services.inbox import OutboundMessage, send_message, thread_messages
+from app.services.inbox import OutboundMessage, thread_messages
 from app.services.inquiry_service import (
     USER_ASSERTION,
     FactInput,
@@ -30,6 +30,7 @@ from tests.conftest import (
     personal_agent,
     published_professional,
     requires_pg,
+    send_approved_request,
 )
 
 pytestmark = requires_pg
@@ -71,14 +72,21 @@ async def test_m2_full_network_proof(session, enable_autonomous_release):
                               recipient_agent_id=firm.id)
 
     async def request(thread, firm, cid):
-        return await send_message(session, authenticated_agent_id=me.id, msg=OutboundMessage(
-            thread_id=thread.id, client_message_id=cid, recipient_agent_id=firm.id,
-            message_type="service_query", purpose="service query",
-            payload=json.dumps({"question": "Do you handle this issue here?",
-                                "category": "p"}),
-            task_id=task.id,
-            mandate_id=mandate.id, disclosed_fact_keys=("topic", "jurisdiction"),
-        ))
+        return await send_approved_request(
+            session,
+            authenticated_agent_id=me.id,
+            msg=OutboundMessage(
+                thread_id=thread.id,
+                client_message_id=cid,
+                recipient_agent_id=firm.id,
+                message_type="service_query",
+                purpose="service query",
+                payload=json.dumps({"question": "Do you handle this issue here?", "category": "p"}),
+                task_id=task.id,
+                mandate_id=mandate.id,
+                disclosed_fact_keys=("topic", "jurisdiction"),
+            ),
+        )
 
     lease = await acquire_lease(session, task.id)
     await commit_step(session, StepRequest(

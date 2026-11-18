@@ -67,7 +67,7 @@ def label(scope: str | None) -> str:
 
 async def require_for(
     session: AsyncSession, scope: str | None, *, matter_id: str | None,
-    recipient_agent_id: str,
+    recipient_agent_id: str, origin_id: str | None = None,
 ) -> str:
     """Validate a reply scope for this recipient and matter, applying the gate to
     substantive scopes against current state (database time, live rows)."""
@@ -80,7 +80,12 @@ async def require_for(
     from app.services import screening
 
     access = await screening.substantive_access(
-        session, matter_id=matter_id, recipient_agent_id=recipient_agent_id)
+        session,
+        matter_id=matter_id,
+        recipient_agent_id=recipient_agent_id,
+        origin_id=origin_id,
+        scope=scope,
+    )
     if not access.allowed:
         raise ScreeningRequired()
     return scope

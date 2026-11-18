@@ -172,3 +172,12 @@ def test_body_text_that_is_not_read_makes_the_extraction_partial(unread):
     ex = extract_docx(docx_bytes(para("Clause 1") + unread), S)
     assert [b.text for b in ex.blocks] == ["Clause 1"]
     assert ex.partial and "body_content_not_extracted" in ex.warnings
+
+
+def test_utf16_relationship_metadata_in_an_ordinary_document():
+    rels = ('<?xml version="1.0" encoding="UTF-16"?>'
+            '<Relationships><Relationship Target="styles.xml" /></Relationships>')
+    package = docx_bytes(para("Rental agreement"), extra={
+        "word/_rels/document.xml.rels": rels.encode("utf-16"),
+    })
+    assert extract_docx(package, S).text == "Rental agreement"

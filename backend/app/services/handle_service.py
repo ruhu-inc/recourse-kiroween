@@ -564,6 +564,15 @@ async def claim_firm(
     if firm is not None:
         raise FirmPrefixTaken(handle, firm[0].handle, firm[1].name)
     await _release_expired(session, skeleton)
+    await session.execute(
+        update(AgentHandle)
+        .where(
+            AgentHandle.organisation_id == organisation.id,
+            AgentHandle.state == "pending",
+            ~_live_pending(),
+        )
+        .values(state="released", expires_at=None, revision=AgentHandle.revision + 1)
+    )
     listed = bool(await firm_listed_agents(session, organisation.id))
     try:
         async with session.begin_nested():
@@ -604,10 +613,16 @@ async def claim_firm(
     except IntegrityError:
         holder = await _holder(session, skeleton)
         raise HandleTaken(handle, holder.handle if holder else None) from None
+    organisation.handle_revision += 1
+    await session.flush()
     return row
 
 
 async def _activate_firm(session: AsyncSession, organisation_id: str) -> None:
+    organisation = await session.get(Organisation, organisation_id, with_for_update=True,
+                                     populate_existing=True)
+    if organisation is None:
+        return
     row = (
         await session.execute(
             select(AgentHandle).where(
@@ -618,6 +633,7 @@ async def _activate_firm(session: AsyncSession, organisation_id: str) -> None:
     if row is None:
         return
     await _lock_prefixes(session, [row.skeleton])
+    organisation.handle_revision += 1
     row.state, row.expires_at = "active", None
     row.revision += 1
     await session.flush()

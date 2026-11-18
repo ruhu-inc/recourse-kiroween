@@ -235,8 +235,9 @@ export interface MandatePreview {
   max_cost_usd_nanos: number;
 }
 export interface SendAccepted {
+  disclosure_id?: string | null;
   task_id?: string | null;
-  message_id: string;
+  message_id: string | null;
   job_id: string | null;
   state: string;
 }
@@ -257,6 +258,7 @@ export interface JobStatus {
   reason: string | null;
 }
 export interface ReviewItem {
+  approved_reply_scope?: string | null;
   review_id: string;
   reviewer_agent_id: string;
   recipient_agent_id: string;
@@ -296,6 +298,7 @@ export interface HumanConversation {
   exchange_hash: string;
   originating_message_id: string;
   can_reply: boolean;
+  approved_reply_scope?: string | null;
   messages: Array<{
     id: string; role: "client" | "professional"; text: string;
     provenance: string | null; author_display_name: string | null;
@@ -331,7 +334,7 @@ export const REPLY_SCOPES: Array<{ id: string; label: string }> = [
   { id: "intake_question", label: "Intake question" },
 ];
 export const SUBSTANTIVE_UNAVAILABLE =
-  "Legal advice, assessments and opinions are unavailable until conflict screening and substantive consent from the person are built (task 8.10).";
+  "A substantive reply needs current conflict clearance and the client’s approval for that reply scope.";
 
 // Token provider: a component inside ClerkProvider registers a function that
 // returns the current Clerk session token (or null when signed out). The API
@@ -432,7 +435,34 @@ export interface DocumentFact {
 export const ACCEPTED_DOCUMENT_TYPES = ".pdf,.docx,.png,.jpg,.jpeg,application/pdf," +
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/png,image/jpeg";
 
+export interface HeldDisclosure {
+  sent: boolean;
+  id: string; recipient_agent_id: string; recipient_name: string; package_hash: string;
+  screening_id: string | null; screening_revision: number | null; status: string;
+  package: {purpose: string; message_type: string; content: {question: string; facts: Record<string, string>}};
+}
+interface Party {name: string; role: string}
+interface ScreeningPreview {package_hash: string; shared: {purpose: string; parties: Party[]}}
+interface ScreeningEntry {id: string; state: string; revision: number}
+
 export const api = {
+  disclosures: (matter: string) => req<{disclosures: HeldDisclosure[]}>("GET", `/v1/inquiries/${matter}/disclosures`),
+  approveDisclosure: (row: HeldDisclosure, scope: string) =>
+    req<SendAccepted>("POST", `/v1/disclosures/${row.id}/approve`, {
+      package_hash: row.package_hash, screening_id: row.screening_id,
+      screening_revision: row.screening_revision, reply_scope: scope || null,
+    }),
+  revokeDisclosure: (id: string) => req("POST", `/v1/disclosures/${id}/revoke`),
+  previewScreening: (matter: string, recipient: string, parties: Party[]) =>
+    req<ScreeningPreview>("POST", `/v1/inquiries/${matter}/conflict-screenings/preview`, {recipient_agent_id: recipient, parties}),
+  requestScreening: (matter: string, recipient: string, preview: ScreeningPreview) =>
+    req("POST", `/v1/inquiries/${matter}/conflict-screenings`, {recipient_agent_id: recipient,
+      parties: preview.shared.parties, package_hash: preview.package_hash, client_request_id: crypto.randomUUID()}),
+  screeningInbox: () => req<{screenings: ScreeningEntry[]}>("GET", "/v1/conflict-screenings/inbox"),
+  screeningDetail: (id: string) => req<ScreeningEntry & {package: {purpose: string; parties: [string, string][]}}>("GET", `/v1/conflict-screenings/${id}`),
+  decideScreening: (row: ScreeningEntry, decision: string, reason_code?: string) =>
+    req("POST", `/v1/conflict-screenings/${row.id}/decisions`, {decision, reason_code,
+      expected_revision: row.revision, operation_id: crypto.randomUUID()}),
   firms: () => req<{user_id: string; permissions: string[]; firms: Firm[]}>("GET", "/v1/professional/firms"),
   createFirm: (name: string) => req<Firm>("POST", "/v1/professional/firms", {name}),
   claimFirmHandle: (id: string, handle: string, expectedRevision?: number) =>

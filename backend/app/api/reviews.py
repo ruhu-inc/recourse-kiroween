@@ -218,6 +218,10 @@ async def _private_drafts(
         except (task_svc.TaskStateError, task_svc.TaskOwnershipError,
                 task_svc.TaskPermissionError, rv.ReviewAuthorityError):
             continue
+        from app.services.professional_agent import screening_hold
+        origin = await session.get(AgentMessage, row.originating_message_id)
+        if origin is None or await screening_hold(session, origin):
+            continue
         drafts.append(PrivateDraftItem(
             review_id=row.id, reviewer_agent_id=row.reviewer_agent_id,
             draft_content=row.draft_content, content_hash=row.content_hash))

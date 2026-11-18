@@ -172,7 +172,11 @@ async def test_send_and_correction_have_one_transaction_order(session, monkeypat
 
     async def send():
         async with maker() as other:
-            return await inbox.send_message(other, authenticated_agent_id=personal.id, msg=message)
+            from tests.conftest import send_approved_request
+
+            return await send_approved_request(
+                other, authenticated_agent_id=personal.id, msg=message
+            )
 
     async def correct():
         async with maker() as other:

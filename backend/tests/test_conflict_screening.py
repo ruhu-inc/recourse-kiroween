@@ -119,12 +119,39 @@ async def consent(session, w):
         shareable_fact_keys="", max_messages=3)
     session.add(mandate)
     await session.commit()
+    from app.services import disclosures
+    from tests.conftest import send_approved_request
+    clear = await disclosures.latest(session, w.matter.id, w.firm.id)
+    if clear and clear.state == CLEARED:
+        thread = NetworkThread(
+            initiator_agent_id=w.me.id, recipient_agent_id=w.firm.id, matter_id=w.matter.id
+        )
+        session.add(thread)
+        await session.commit()
+        origin = await send_approved_request(
+            session,
+            authenticated_agent_id=w.me.id,
+            msg=OutboundMessage(
+                thread_id=thread.id,
+                client_message_id="one",
+                recipient_agent_id=w.firm.id,
+                message_type="service_query",
+                purpose="g",
+                payload="q",
+                mandate_id=mandate.id,
+            ),
+        )
+        w.origin_id = origin.id
     return mandate
 
 
 async def access(session, w):
     return await screening.substantive_access(
-        session, matter_id=w.matter.id, recipient_agent_id=w.firm.id)
+        session,
+        matter_id=w.matter.id,
+        recipient_agent_id=w.firm.id,
+        origin_id=getattr(w, "origin_id", None),
+    )
 
 
 # ------------------------------------------------------------------ state machine
@@ -260,7 +287,7 @@ async def test_consent_alone_is_not_enough(session):
     w = await world(session)
     await consent(session, w)
     got = await access(session, w)
-    assert (got.allowed, got.screening_ok, got.consent_ok) == (False, False, True)
+    assert (got.allowed, got.screening_ok, got.consent_ok) == (False, False, False)
     s, _ = await request(session, w)
     assert (await access(session, w)).allowed is False  # requested, not cleared
     await decide(session, w, s, "start_review")
@@ -369,6 +396,8 @@ async def test_changed_parties_invalidate_the_earlier_clearance(session):
     assert s2.id != s.id and s2.state == REQUESTED
     assert (await access(session, w)).allowed is False
     await clear(session, w, s2)
+    assert (await access(session, w)).allowed is False
+    await consent(session, w)
     assert (await access(session, w)).allowed is True
 
 
@@ -602,7 +631,7 @@ async def test_substantive_reply_needs_screening_and_consent_but_service_info_do
     assert unknown.status_code == 409
     # non-substantive replies stay allowed without screening
     ok = await _approve(client, session, lawyer, firm, reply_scope.SERVICE_INFORMATION)
-    assert ok.status_code == 200, ok.text
+    assert ok.status_code == 409, ok.text  # the draft used protected input
 
 
 async def test_substantive_reply_is_allowed_when_both_conditions_hold(client, session):
@@ -636,7 +665,9 @@ async def _facts_request(session, *, screened, firm):
                            matter_id=matter.id)
     session.add(thread)
     await session.commit()
-    return await send_message(session, authenticated_agent_id=me.id, msg=OutboundMessage(
+    from tests.conftest import send_approved_request
+    send = send_approved_request if screened else send_message
+    return await send(session, authenticated_agent_id=me.id, msg=OutboundMessage(
         thread_id=thread.id, client_message_id="q1", recipient_agent_id=firm.id,
         message_type="service_query", purpose="service_query", payload=question,
         mandate_id=mandate.id, disclosed_fact_keys=("jurisdiction",)))
@@ -655,11 +686,11 @@ class _Recording(MockProvider):
 async def test_firm_model_gets_no_client_facts_without_screening(session):
     _, firm, _, _ = await published_professional(
         session, action_modes={"service_query": "human_required"})
-    inbound = await _facts_request(session, screened=False, firm=firm)
-    provider = _Recording()
-    reply = await pa.handle_request(session, provider, inbound=inbound, jurisdiction="j")
-    assert reply.outcome == "declined" and provider.calls == 0
-    assert await pa.screening_hold(session, inbound) is True
+    from app.models.network import AgentMessage
+    from app.services.disclosures import ApprovalNeeded
+    with pytest.raises(ApprovalNeeded):
+        await _facts_request(session, screened=False, firm=firm)
+    assert await session.scalar(select(AgentMessage.id).limit(1)) is None
 
 
 async def test_firm_model_runs_once_screening_and_consent_exist(session):
@@ -721,7 +752,7 @@ async def test_require_for_checks_both_halves_directly(session):
     await consent(session, w)
     assert await reply_scope.require_for(
         session, reply_scope.LEGAL_ADVICE, matter_id=w.matter.id,
-        recipient_agent_id=w.firm.id) == "legal_advice"
+        recipient_agent_id=w.firm.id, origin_id=w.origin_id) == "legal_advice"
     with pytest.raises(reply_scope.ScreeningRequired):
         await reply_scope.require_for(session, "free_form", matter_id=w.matter.id,
                                       recipient_agent_id=w.firm.id)

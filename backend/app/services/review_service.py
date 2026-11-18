@@ -74,6 +74,7 @@ class ReviewInboxEntry:
     content_hash: str | None
     content_available: bool
     hold_reason: str | None
+    approved_reply_scope: str | None
 
 
 async def inbox_view(
@@ -101,11 +102,16 @@ async def inbox_view(
         if (reason is None and await _approval_gap(
                 session, review, review.draft_content, lock=False) is not None):
             reason = "This response needs fresh preparation before review."
+    from app.services import disclosures
+
+    origin = (
+        await session.get(AgentMessage, review.originating_message_id) if reason is None else None
+    )
     return ReviewInboxEntry(
         review.id, review.reviewer_agent_id, review.recipient_agent_id, review.state,
         review.draft_content if reason is None else None,
         review.content_hash if reason is None else None,
-        reason is None, reason,
+        reason is None, reason, await disclosures.approved_reply_scope(session, origin),
     )
 async def _authorised_review(
     session: AsyncSession, review_id: str, reviewer_user_id: str, *, lock: bool = True,
@@ -176,6 +182,8 @@ async def _approval_gap(
             or thread.recipient_agent_id != review.reviewer_agent_id
             or thread.initiator_agent_id != review.recipient_agent_id):
         return "originating thread or request is missing"
+    if await professional.screening_hold(session, origin):
+        return "Client disclosure permission is no longer current."
     if origin.payload_hash != review.originating_payload_hash:
         return "originating request changed"
     try:
@@ -217,7 +225,7 @@ async def _gate_scope(session: AsyncSession, review: HumanReview, scope: str) ->
     thread = await session.get(NetworkThread, review.thread_id)
     await scope_svc.require_for(
         session, scope, matter_id=thread.matter_id if thread else None,
-        recipient_agent_id=review.reviewer_agent_id)
+        recipient_agent_id=review.reviewer_agent_id, origin_id=review.originating_message_id)
 
 
 async def _stage_reply(

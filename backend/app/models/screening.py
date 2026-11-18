@@ -124,3 +124,23 @@ class ScreeningEvent(Base, IdMixin, TimestampMixin):
     reason_code: Mapped[str | None] = mapped_column(String(48), nullable=True)
     resulting_revision: Mapped[int] = mapped_column(Integer, nullable=False)
     intent_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+
+
+class DisclosureRequest(Base, IdMixin, TimestampMixin):
+    """Owner-private package. Approval binds one message to one clearance revision."""
+    __tablename__ = "disclosure_requests"
+    __table_args__ = (UniqueConstraint("thread_id", "client_message_id",
+                                       name="uq_disclosure_request_message"),)
+    matter_id: Mapped[str] = mapped_column(ForeignKey("inquiries.id"), index=True)
+    owner_user_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    recipient_agent_id: Mapped[str] = mapped_column(ForeignKey("agent_identities.id"))
+    mandate_id: Mapped[str] = mapped_column(ForeignKey("agent_mandates.id"))
+    thread_id: Mapped[str] = mapped_column(ForeignKey("network_threads.id"))
+    client_message_id: Mapped[str] = mapped_column(String)
+    package: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    package_hash: Mapped[str] = mapped_column(String(64))
+    screening_id: Mapped[str | None] = mapped_column(ForeignKey("conflict_screenings.id"))
+    screening_revision: Mapped[int | None]
+    reply_scope: Mapped[str | None] = mapped_column(String(32))
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

@@ -138,16 +138,25 @@ async def _matter(api) -> dict:
     thread = (await api.post("/v1/agent-network/threads", headers=_auth(user), json={
         "initiator_agent_id": me, "recipient_agent_id": firm["agent_id"],
         "matter_id": inq["id"]})).json()["thread_id"]
-    return {"user": user, "me": me, "firm": firm, "thread": thread, "mandate": mandate}
+    return {"user": user, "me": me, "firm": firm, "thread": thread, "mandate": mandate,
+            "matter": inq["id"]}
 
 
 async def _send(api, m, *, cid="q1", payload=QUESTION):
-    return await api.post(f"/v1/agent-network/messages?acting_agent_id={m['me']}",
+    sent = await api.post(f"/v1/agent-network/messages?acting_agent_id={m['me']}",
                           headers=_auth(m["user"]), json={
         "thread_id": m["thread"], "client_message_id": cid,
         "recipient_agent_id": m["firm"]["agent_id"], "message_type": "service_query",
         "purpose": "service query", "payload": payload, "mandate_id": m["mandate"],
         "disclosed_fact_keys": ["topic", "jurisdiction"]})
+    if sent.status_code != 202 or sent.json()["state"] != "awaiting_disclosure":
+        return sent
+    held_id = sent.json()["disclosure_id"]
+    packages = await api.get(f"/v1/inquiries/{m['matter']}/disclosures", headers=_auth(m["user"]))
+    held = next(row for row in packages.json()["disclosures"] if row["id"] == held_id)
+    return await api.post(f"/v1/disclosures/{held_id}/approve", headers=_auth(m["user"]), json={
+        key: held[key] for key in ("package_hash", "screening_id", "screening_revision")
+    })
 
 
 def _worker_auth(**kw) -> dict[str, str]:
@@ -717,7 +726,7 @@ async def test_a_wake_that_loses_the_task_lease_is_retried_not_dropped(env):
             "initiator_agent_id": me, "recipient_agent_id": firm["agent_id"],
             "matter_id": inq["id"]})).json()["thread_id"]
         sent = await _send(api, {"me": me, "user": user, "firm": firm, "thread": thread,
-                                 "mandate": mandate})
+                                 "mandate": mandate, "matter": inq["id"]})
         assert sent.status_code == 202, sent.text
         jobs.append(sent.json()["job_id"])
     first, second = jobs

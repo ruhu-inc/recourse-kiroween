@@ -101,7 +101,8 @@ async def test_accepted_connection_cannot_enumerate_peer_intake_or_private_clien
     )
     session.add(thread)
     await session.commit()
-    message = await inbox.send_message(
+    from tests.conftest import send_approved_request
+    message = await send_approved_request(
         session,
         authenticated_agent_id=person.id,
         msg=inbox.OutboundMessage(

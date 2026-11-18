@@ -221,6 +221,8 @@ const firmDomains: FirmDomain[] = [
 
 export function installFixtures() {
   Object.assign(api, {
+    disclosures: () => delay({ disclosures: [] }),
+    screeningInbox: () => delay({ screenings: [] }),
     myAgent: () => delay({ agent_id: "agent-me", agent_type: "personal", display_name: "Ada", status: "active" }),
     coverage: () => delay({
       jurisdictions: ["England & Wales"], topics: ["housing", "consumer"], languages: ["en"],

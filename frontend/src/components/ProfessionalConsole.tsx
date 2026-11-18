@@ -1,3 +1,4 @@
+import { ScreeningInbox } from "./Disclosures";
 import { useEffect, useState } from "react";
 import { ProfessionalBuilder } from "./ProfessionalBuilder";
 import { HumanConversation } from "./HumanConversation";
@@ -45,6 +46,7 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
   // Lets the navigation update its "awaiting review" count.
   onChanged?: () => void;
 } = {}) {
+  const [inboxVersion, setInboxVersion] = useState(0);
   const [reviews, setReviews] = useState<ReviewItem[]>([]);
   const [privateDrafts, setPrivateDrafts] = useState<PrivateDraftItem[]>([]);
   const [humanConversations, setHumanConversations] = useState<Array<ConversationListItem & { review_id: string | null }>>([]);
@@ -63,6 +65,7 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
       const [r, held, threads] = await Promise.all([
         api.reviewInbox(), api.humanConversations(), api.professionalConversations(),
       ]);
+      setInboxVersion(value => value + 1);
       setReviews(r.reviews);
       setPrivateDrafts(r.private_drafts ?? []);
       setHumanConversations(held.conversations);
@@ -112,6 +115,7 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
       reviewId={selectedConversation} onChanged={refreshInbox} /> : null;
 
   const inbox = <>
+    <ScreeningInbox version={inboxVersion} />
     <section className="console-step">
       <div className="console-step-head">
         <h2>Review inbox</h2>
@@ -133,9 +137,10 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
             <select id={`scope-${r.review_id}`} value={scopes[r.review_id] ?? ""}
               onChange={(e) => setScopes({ ...scopes, [r.review_id]: e.target.value })}>
               <option value="">Choose a scope…</option>
+              {r.approved_reply_scope && <option value={r.approved_reply_scope}>{r.approved_reply_scope.replaceAll("_", " ")}</option>}
               {REPLY_SCOPES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
             </select>
-            <p className="muted small">{SUBSTANTIVE_UNAVAILABLE}</p>
+            {!r.approved_reply_scope && <p className="muted small">{SUBSTANTIVE_UNAVAILABLE}</p>}
             <div className="review-actions">
               <button className="primary" disabled={!r.content_available || !scopes[r.review_id]}
                 onClick={() => decide(r, true)}>

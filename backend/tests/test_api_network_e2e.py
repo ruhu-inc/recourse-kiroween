@@ -110,13 +110,6 @@ async def test_console_published_agents_complete_the_exchange(client):
     mandate = await _preview_and_grant(
         client, user, me, [firm_a, firm_b], inq["id"], ["topic", "jurisdiction"],
         question="Do you handle contract reviews?")
-    # Shared client facts reach a firm only after a human clears conflict screening
-    # for that firm and matter (task 8.10); the mandate alone is not enough.
-    for firm in (firm_a, firm_b):
-        await api_clear_screening(
-            client, client_sub=user, matter_id=inq["id"], firm_sub=firm["sub"],
-            recipient_agent_id=firm["agent_id"])
-
     outcomes = {}
     for firm in (firm_a, firm_b):
         thread = (await client.post("/v1/agent-network/threads", headers=_auth(user), json={
@@ -134,7 +127,47 @@ async def test_console_published_agents_complete_the_exchange(client):
             "payload": "Do you handle contract reviews?",
             "mandate_id": mandate, "disclosed_fact_keys": ["topic", "jurisdiction"]})
         assert r.status_code == 202, r.text
+        assert r.json()["state"] == "awaiting_disclosure" and r.json()["message_id"] is None
+        assert r.json()["job_id"] is None
+        held_id = r.json()["disclosure_id"]
+        # The receiving lawyer cannot see or approve the owner's private package.
+        received = await client.get(
+            f"/v1/agent-network/threads/{thread}", headers=_auth(firm["sub"])
+        )
+        assert received.json()["messages"] == []
+        private = await client.get(f"/v1/inquiries/{inq['id']}/disclosures",
+                                   headers=_auth(firm["sub"]))
+        assert private.json()["disclosures"] == []
+        async with client.maker() as db:
+            from sqlalchemy import select
+
+            from app.models.network import AgentMessage
+
+            assert await db.scalar(select(AgentMessage.id).where(
+                AgentMessage.thread_id == thread,
+            )) is None
+        await api_clear_screening(client, client_sub=user, matter_id=inq["id"],
+                                  firm_sub=firm["sub"], recipient_agent_id=firm["agent_id"])
+        packages = (
+            await client.get(f"/v1/inquiries/{inq['id']}/disclosures", headers=_auth(user))
+        ).json()
+        item = next(d for d in packages["disclosures"] if d["id"] == held_id)
+        approval = {k: item[k] for k in ("package_hash", "screening_id", "screening_revision")}
+        route = f"/v1/disclosures/{held_id}/approve"
+        assert (
+            await client.post(route, headers=_auth(firm["sub"]), json=approval)
+        ).status_code == 404
+        stale = await client.post(
+            route, headers=_auth(user), json={**approval, "package_hash": "stale"}
+        )
+        assert stale.status_code == 409
+        r = await client.post(route, headers=_auth(user), json=approval)
+        assert r.status_code == 202, r.text
         assert r.json()["state"] == "queued"
+        replay = await client.post(
+            f"/v1/disclosures/{held_id}/approve", headers=_auth(user), json=approval
+        )
+        assert replay.json()["message_id"] == r.json()["message_id"]
         outcomes[firm["agent_id"]] = r.json()["job_id"]
 
     # The durable worker processes the queued jobs (not the HTTP request).
@@ -183,6 +216,20 @@ async def test_console_published_agents_complete_the_exchange(client):
     # Unrelated lawyer sees nothing.
     other = (await client.get("/v1/reviews/inbox", headers=_auth(firm_a["sub"]))).json()
     assert other["reviews"] == []
+
+    # Withdrawal applies to this recipient. Metadata in the thread view must
+    # also respect it after the original request and reply have been delivered.
+    history = (
+        await client.get(f"/v1/inquiries/{inq['id']}/disclosures", headers=_auth(user))
+    ).json()
+    sent = next(d for d in history["disclosures"] if d["recipient_agent_id"] == firm["agent_id"])
+    assert sent["sent"]
+    revoked = await client.post(f"/v1/disclosures/{sent['id']}/revoke", headers=_auth(user))
+    assert revoked.status_code == 200
+    history = (
+        await client.get(f"/v1/agent-network/threads/{thread}", headers=_auth(firm["sub"]))
+    ).json()
+    assert history["messages"] and all(not m["purpose"] for m in history["messages"])
 
 
 async def test_another_user_cannot_read_reply(client):

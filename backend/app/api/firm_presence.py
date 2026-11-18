@@ -51,7 +51,7 @@ async def firm_handle_fields(session: AsyncSession, organisation: Organisation) 
         "handle_state": row.state if row else None,
         "handle_expires_at": row.expires_at.isoformat() if row and row.expires_at else None,
         "handle_rename_after": rename_after,
-        "handle_revision": row.revision if row else 0,
+        "handle_revision": organisation.handle_revision,
     }
 
 
@@ -76,9 +76,10 @@ async def claim_firm_handle(
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
     organisation = await _firm(session, organisation_id, principal.user_id, manage=True)
-    current = await handle_service.firm_current(session, organisation.id)
-    if body.expected_revision is not None and body.expected_revision != (
-        current.revision if current else 0
+    await session.refresh(organisation, with_for_update=True)
+    if (
+        body.expected_revision is not None
+        and body.expected_revision != organisation.handle_revision
     ):
         raise Problem(409, "revision_conflict",
                       "The firm's handle changed since you opened it. Reload and try again.")

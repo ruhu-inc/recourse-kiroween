@@ -29,7 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.identity import AgentIdentity
 from app.models.inquiry import Inquiry
-from app.models.network import AgentMandate
+from app.models.network import AgentMessage, NetworkThread
 from app.models.screening import (
     ACTIVE,
     CLEARED,
@@ -432,44 +432,53 @@ async def inbox(
 # ------------------------------------------------------------------------- gate
 
 
-async def _consent_ok(
-    session: AsyncSession, matter_id: str, recipient_agent_id: str, now: datetime,
-) -> bool:
-    mandates = (await session.execute(select(AgentMandate).where(
-        AgentMandate.matter_id == matter_id, AgentMandate.state == "active",
-        AgentMandate.needs_reconsent.is_(False)))).scalars()
-    today = now.date().isoformat()
-    return any(
-        recipient_agent_id in {r for r in m.allowed_recipient_agent_ids.split(",") if r}
-        and (m.expires_at is None or m.expires_at >= today)
-        for m in mandates)
-
-
 async def _screening_ok(
     session: AsyncSession, matter_id: str, recipient_agent_id: str, now: datetime,
 ) -> bool:
-    latest = (await session.execute(select(ConflictScreening).where(
-        ConflictScreening.matter_id == matter_id,
-        ConflictScreening.recipient_agent_id == recipient_agent_id,
-    ).order_by(ConflictScreening.created_at.desc(), ConflictScreening.id.desc()).limit(1)
-    )).scalar_one_or_none()
+    latest = (
+        await session.execute(
+            select(ConflictScreening)
+            .where(
+                ConflictScreening.matter_id == matter_id,
+                ConflictScreening.recipient_agent_id == recipient_agent_id,
+            )
+            .order_by(ConflictScreening.created_at.desc(), ConflictScreening.id.desc())
+            .limit(1)
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one_or_none()
     if (latest is None or latest.state != CLEARED or latest.expires_at is None
             or latest.expires_at <= now or latest.decided_by_user_id is None):
         return False
-    consent = await session.get(ScreeningConsent, latest.consent_id) if latest.consent_id else None
+    consent = (
+        await session.get(ScreeningConsent, latest.consent_id, populate_existing=True)
+        if latest.consent_id
+        else None
+    )
     if consent is None or consent.revoked_at is not None:
         return False
-    agent = await session.get(AgentIdentity, recipient_agent_id)
+    agent = await session.get(AgentIdentity, recipient_agent_id, populate_existing=True)
     return agent is not None and agent.status == "active"
 
 
 async def substantive_access(
     session: AsyncSession, *, matter_id: str | None, recipient_agent_id: str,
+    origin_id: str | None = None, scope: str | None = None,
 ) -> SubstantiveAccess:
     """Both a current cleared screening AND a separate client disclosure consent."""
     if not matter_id:
         return SubstantiveAccess(False, False, False)
     now = await task_service.database_time(session)
     screening = await _screening_ok(session, matter_id, recipient_agent_id, now)
-    consent = await _consent_ok(session, matter_id, recipient_agent_id, now)
+    from app.services import disclosures
+
+    origin = await session.get(AgentMessage, origin_id) if origin_id else None
+    thread = await session.get(NetworkThread, origin.thread_id) if origin else None
+    consent = bool(
+        origin
+        and thread
+        and thread.matter_id == matter_id
+        and origin.recipient_agent_id == recipient_agent_id
+        and await disclosures.permits(session, origin, scope)
+    )
     return SubstantiveAccess(screening and consent, screening, consent)

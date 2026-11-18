@@ -14,7 +14,7 @@ from sqlalchemy import func, select
 from app.llm.mock_provider import MockProvider
 from app.models.durable import DurableTask, ProcessingJob
 from app.models.network import AgentMessage, HumanReview
-from app.services.inbox import OutboundMessage, stage_message
+from app.services.inbox import OutboundMessage
 from app.services.task_service import database_time
 from app.workers import processor
 from tests.conftest import (
@@ -22,6 +22,7 @@ from tests.conftest import (
     personal_agent,
     published_professional,
     requires_pg,
+    stage_approved_request,
 )
 
 pytestmark = requires_pg
@@ -30,11 +31,19 @@ pytestmark = requires_pg
 async def _send(session, me, firm, thread, mandate, cid="q1"):
     import json as _json
     payload = _json.dumps({"question": "Strategy?", "category": "p"})
-    msg, created = await stage_message(session, authenticated_agent_id=me.id, msg=OutboundMessage(
-        thread_id=thread.id, client_message_id=cid, recipient_agent_id=firm.id,
-        message_type="review_request", purpose="review request", payload=payload,
-        mandate_id=mandate.id,
-    ))
+    msg, created = await stage_approved_request(
+        session,
+        authenticated_agent_id=me.id,
+        msg=OutboundMessage(
+            thread_id=thread.id,
+            client_message_id=cid,
+            recipient_agent_id=firm.id,
+            message_type="review_request",
+            purpose="review request",
+            payload=payload,
+            mandate_id=mandate.id,
+        ),
+    )
     job = await processor.enqueue_for_message(session, msg, "j", "p")
     await session.commit()
     return msg, job, created

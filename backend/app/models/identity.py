@@ -51,6 +51,7 @@ class Organisation(Base, IdMixin, TimestampMixin):
     status: Mapped[str] = mapped_column(String(32), default="active", nullable=False)
     # When the firm's own handle last changed; at most once every 30 days
     # (professional-presence Requirement 34.6). Null until the first rename.
+    handle_revision: Mapped[int] = mapped_column(default=0, server_default="0")
     handle_renamed_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True)
 

@@ -189,6 +189,35 @@ async def personal_agent(session):
     return agent
 
 
+async def stage_approved_request(
+    session, *, authenticated_agent_id, msg, reply_scope="legal_advice",
+):
+    """Act as the synthetic client and approve this exact package after clearance."""
+    from app.services import disclosures, inbox
+    from app.services.task_service import database_time
+
+    try:
+        return await inbox.stage_message(
+            session, authenticated_agent_id=authenticated_agent_id, msg=msg
+        )
+    except disclosures.ApprovalNeeded as held:
+        row = held.request
+        clear = await disclosures.latest(session, row.matter_id, row.recipient_agent_id)
+        assert clear and clear.state == "cleared", "fixture needs a human clearance first"
+        row.screening_id, row.screening_revision = clear.id, clear.revision
+        row.approved_at, row.reply_scope = await database_time(session), reply_scope
+        await session.flush()
+        return await inbox.stage_message(
+            session, authenticated_agent_id=authenticated_agent_id, msg=msg
+        )
+
+
+async def send_approved_request(session, **kwargs):
+    row, _ = await stage_approved_request(session, **kwargs)
+    await session.commit()
+    return row
+
+
 async def inbound_request(session, *, personal, professional, message_type="service_query",
                           question="Do you handle this?", cid="q1", category=None):
     """Open a thread and send a real mandated request. Returns (thread, message).
@@ -199,7 +228,7 @@ async def inbound_request(session, *, personal, professional, message_type="serv
     import json as _json
 
     from app.models.network import NetworkThread
-    from app.services.inbox import OutboundMessage, send_message
+    from app.services.inbox import OutboundMessage
     payload = (_json.dumps({"question": question, "category": category})
                if category is not None else question)
     # The mandate binds the exact payload (a mandate with no question cannot send).
@@ -211,11 +240,19 @@ async def inbound_request(session, *, personal, professional, message_type="serv
                            matter_id=matter.id)
     session.add(thread)
     await session.commit()
-    msg = await send_message(session, authenticated_agent_id=personal.id, msg=OutboundMessage(
-        thread_id=thread.id, client_message_id=cid, recipient_agent_id=professional.id,
-        message_type=message_type, purpose=message_type, payload=payload,
-        mandate_id=mandate.id,
-    ))
+    msg = await send_approved_request(
+        session,
+        authenticated_agent_id=personal.id,
+        msg=OutboundMessage(
+            thread_id=thread.id,
+            client_message_id=cid,
+            recipient_agent_id=professional.id,
+            message_type=message_type,
+            purpose=message_type,
+            payload=payload,
+            mandate_id=mandate.id,
+        ),
+    )
     return thread, msg
 
 

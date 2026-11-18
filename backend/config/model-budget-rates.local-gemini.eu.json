@@ -3,7 +3,7 @@
     "location": "eu",
     "input_usd_nanos_per_token": 825,
     "output_usd_nanos_per_token": 4125,
-    "source": "https://cloud.google.com/model-garden/pricing ; Gemini 3.8 Flash standard non-global introductory input/output rates; EU multi-region; reviewed 2026-11-07",
-    "valid_until": "2026-11-13T00:00:00Z"
+    "source": "https://cloud.google.com/model-garden/pricing ; Gemini 3.8 Flash standard non-global introductory input/output rates; EU multi-region; reviewed 2026-11-18",
+    "valid_until": "2027-01-01T00:00:00Z"
   }
 }

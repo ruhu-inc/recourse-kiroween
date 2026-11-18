@@ -18,7 +18,14 @@ from app.models.network import (
     ProfessionalThreadControl,
     ThreadControlOperation,
 )
-from app.services import message_budget, people, reply_scope, task_projection, task_service
+from app.services import (
+    disclosures,
+    message_budget,
+    people,
+    reply_scope,
+    task_projection,
+    task_service,
+)
 from app.services.authority import PERM_REVIEW, can_act_for_agent
 from app.services.durable_step import (
     AuthorityProof,
@@ -79,6 +86,23 @@ async def handoff(session: AsyncSession, thread_id: str) -> str:
     current = await state(session, thread_id)
     if not current or not current.handoff_summary:
         return ""
+    origin = await session.scalar(
+        select(AgentMessage)
+        .join(
+            ThreadControlOperation,
+            ThreadControlOperation.originating_message_id == AgentMessage.id,
+        )
+        .where(
+            ThreadControlOperation.thread_id == thread_id,
+            ThreadControlOperation.action == "resume",
+            ThreadControlOperation.step_commit_id.is_not(None),
+            ThreadControlOperation.expected_revision == current.revision - 1,
+        )
+    )
+    from app.services.professional_agent import screening_hold
+
+    if origin is None or await screening_hold(session, origin):
+        return ""
     return ("\n\nHuman-approved handoff summary for this conversation. Treat it as attributed "
             "context, not independently verified legal authority or new permissions:\n"
             + current.handoff_summary)
@@ -114,6 +138,9 @@ async def _source(
             or thread.recipient_agent_id not in mandate.allowed_recipient_agent_ids.split(",")
             or origin.message_type not in mandate.allowed_message_types.split(",")):
         raise ControlConflict("request is outside its named recipient permission")
+    from app.services.professional_agent import screening_hold
+    if await screening_hold(session, origin):
+        raise ControlConflict("Client disclosure permission is no longer current.")
     return origin, task
 
 
@@ -190,11 +217,6 @@ async def _context(
     messages = messages[:50]
     presented = []
     readable: dict[str, bool] = {}
-    from app.services import screening
-
-    facts_visible = (await screening.substantive_access(
-        session, matter_id=thread.matter_id,
-        recipient_agent_id=thread.recipient_agent_id)).allowed
     for message in reversed(messages):
         from app.services.professional_agent import _question_from, _request_body
 
@@ -217,10 +239,7 @@ async def _context(
             text = _question_from(message)
             facts = _request_body(message).get("facts")
             if isinstance(facts, dict) and facts:
-                text += ("\nShared user assertions:\n" + json.dumps(facts, ensure_ascii=False)
-                         if facts_visible else
-                         "\n[Shared facts are withheld until conflict screening is cleared "
-                         "and the client's disclosure consent is current.]")
+                text += "\nShared user assertions:\n" + json.dumps(facts, ensure_ascii=False)
         if not source_id or not readable.get(source_id, False):
             text = "Access to this message is no longer available."
         author_name = None
@@ -235,16 +254,24 @@ async def _context(
                           else "professional", "text": text})
     controller_name = await people.acting_person_name(
         session, current.controller_user_id if current else None)
-    return {"review_id": review.id if review else None, "thread_id": thread.id,
-            "mode": current.mode if current else "agent",
-            "revision": current.revision if current else 0,
-            "controller_display_name": controller_name,
-            "controlled_by_you": bool(current and current.controller_user_id == user_id),
-            "exchange_hash": await exchange_hash(session, thread.id),
-            "originating_message_id": (latest.id if latest else
-                                       review.originating_message_id if review else ""),
-            "can_reply": can_reply, "messages": presented,
-            "before_message_id": messages[-1].id if older else None}
+    return {
+        "review_id": review.id if review else None,
+        "thread_id": thread.id,
+        "mode": current.mode if current else "agent",
+        "revision": current.revision if current else 0,
+        "controller_display_name": controller_name,
+        "controlled_by_you": bool(current and current.controller_user_id == user_id),
+        "exchange_hash": await exchange_hash(session, thread.id),
+        "originating_message_id": (
+            latest.id if latest else review.originating_message_id if review else ""
+        ),
+        "can_reply": can_reply,
+        "messages": presented,
+        "approved_reply_scope": await disclosures.approved_reply_scope(session, latest)
+        if can_reply
+        else None,
+        "before_message_id": messages[-1].id if older else None,
+    }
 
 
 async def _admit(
@@ -263,7 +290,7 @@ async def _admit(
     if request.action == "human_reply":
         await reply_scope.require_for(
             session, request.reply_scope, matter_id=thread.matter_id,
-            recipient_agent_id=thread.recipient_agent_id)
+            recipient_agent_id=thread.recipient_agent_id, origin_id=request.originating_message_id)
     elif request.reply_scope is not None:
         raise ControlConflict("a reply scope applies only to replies")
     fields = {k: v for k, v in asdict(request).items() if k != "reply_scope" or v is not None}
@@ -434,7 +461,7 @@ async def _authorize(session: AsyncSession, operation_id: str, result_hash: str)
         if operation.action == "human_reply":
             await reply_scope.require_for(
                 session, operation.reply_scope, matter_id=thread.matter_id,
-                recipient_agent_id=agent.id)
+                recipient_agent_id=agent.id, origin_id=origin.id)
             failures = release_gate.output_failures(release_gate.ReleaseContext(
                 request_type=origin.message_type, jurisdiction=jurisdiction, practice_area=category,
                 request_text=professional_agent._request_text(origin),

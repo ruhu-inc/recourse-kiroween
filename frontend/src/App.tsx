@@ -1,3 +1,4 @@
+import { ClientDisclosures } from "./components/Disclosures";
 import { useEffect, useRef, useState } from "react";
 import { AgentPresence, type Presence } from "./components/AgentPresence";
 import { Avatar } from "./components/Avatar";
@@ -71,6 +72,7 @@ function turnToItem(t: TimelineTurn): TimelineItem {
 
 
 export function App() {
+  const [disclosureVersion, setDisclosureVersion] = useState(0);
   const [agent, setAgent] = useState<MyAgent | null>(null);
   const [coverage, setCoverage] = useState<Coverage | null>(null);
   const [matters, setMatters] = useState<MatterItem[] | null>(null);
@@ -80,7 +82,7 @@ export function App() {
   const [serverItems, setServerItems] = useState<TimelineItem[]>([]);
   const [localNotes, setLocalNotes] = useState<TimelineItem[]>([]);
   const [presence, setPresence] = useState<Presence>("idle");
-  const [input, setInput] = useState("");
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [factNotice, setFactNotice] = useState<string | null>(null);
   // Narrow screens only: whether the facts sheet is open over the conversation.
@@ -119,14 +121,19 @@ export function App() {
   // finishes the same send instead of starting a second one.
   const sendAttempt = useRef<SendAttempt | null>(null);
   const selectedMatter = useRef<string | null>(null);
-  selectedMatter.current = view === "chat" ? summary?.inquiry.id ?? null : null;
+  const selectionVersion = useRef(0);
+  const refreshVersion = useRef(0);
+  const [loadingMatter, setLoadingMatter] = useState(false);
+  const draftKey = selectedMatter.current ?? "";
+  const input = drafts[draftKey] ?? "";
+  const setInput = (value: string) => setDrafts(previous => ({ ...previous, [draftKey]: value }));
   // Errors not tied to one control, and outcomes of actions, are notifications.
   const notify = useToast();
   useEffect(() => {
     if (error) notify({ tone: "error", message: error });
   }, [error, notify]);
   const conversation = useConversationWork(selectedMatter.current,
-    async (id) => refreshMatter(id, true));
+    async (id) => refreshMatter(id));
 
   // On load: the persistent agent, coverage, and the user's existing matters so
   // they can resume where they left off (nothing lives only in React state).
@@ -195,9 +202,11 @@ export function App() {
     setLocalNotes((n) => [...n, item]);
   }
 
-  async function refreshMatter(id: string, onlyIfSelected = false) {
+  async function refreshMatter(id: string) {
+    if (selectedMatter.current !== id) return;
+    const version = ++refreshVersion.current;
     const [s, t] = await Promise.all([api.summary(id), api.timeline(id)]);
-    if (onlyIfSelected && selectedMatter.current !== id) return;
+    if (selectedMatter.current !== id || version !== refreshVersion.current) return;
     setSummary(s);
     setServerItems(t.turns.map(turnToItem));
   }
@@ -213,6 +222,11 @@ export function App() {
   }
 
   async function openMatter(id: string) {
+    const version = ++selectionVersion.current;
+    selectedMatter.current = id;
+    setLoadingMatter(true);
+    setSummary(null);
+    setServerItems([]);
     setError(null);
     setFactNotice(null);
     setFactsOpen(false);
@@ -224,19 +238,22 @@ export function App() {
       setLocalNotes([]);
       setDocuments([]);
       setUploads([]);
-      selectedMatter.current = id;
       await refreshMatter(id);
-      void loadDocuments(id);
+      if (selectionVersion.current === version) void loadDocuments(id);
     } catch (e) {
-      setError(String(e));
+      if (selectionVersion.current === version) setError(String(e));
     } finally {
-      setPresence("idle");
+      if (selectionVersion.current === version) { setPresence("idle"); setLoadingMatter(false); }
     }
   }
 
   // A new chat is an empty conversation; the matter is created by the first
   // message or document, so an abandoned blank chat leaves nothing behind.
   function newChat() {
+    selectionVersion.current++;
+    selectedMatter.current = null;
+    setPresence("idle");
+    setLoadingMatter(false);
     setFactsOpen(false);
     setNavOpen(false);
     setView("chat");
@@ -251,7 +268,9 @@ export function App() {
   }
 
   async function createMatter(): Promise<string> {
+    const version = selectionVersion.current;
     const inq = await api.createInquiry({ conversation_language: "en" });
+    if (version !== selectionVersion.current) return inq.id;
     selectedMatter.current = inq.id;
     resetContactFlow();
     setLocalNotes([]);
@@ -261,7 +280,7 @@ export function App() {
   }
 
   async function send() {
-    if (!input.trim() || conversation.pending || presence === "working") return;
+    if (loadingMatter || selectedMatter.current !== (summary?.inquiry.id ?? null) || !input.trim() || conversation.pending || presence === "working") return;
     const text = input.trim();
     setInput("");
     setPresence("working");
@@ -270,7 +289,7 @@ export function App() {
     try {
       if (!id) id = await createMatter();
       await conversation.submit(text, id);
-      await refreshMatter(id, true);
+      await refreshMatter(id);
       void reloadMatters();
     } catch (e) {
       if (!id || selectedMatter.current === id) { setInput(text); setError(String(e)); }
@@ -281,6 +300,7 @@ export function App() {
 
   // Attach documents: on an empty chat this starts the matter they belong to.
   async function attach(files: File[]) {
+    if (loadingMatter || selectedMatter.current !== (summary?.inquiry.id ?? null)) return;
     setError(null);
     let id = summary?.inquiry.id ?? null;
     const pending = files.map((f) => ({ key: crypto.randomUUID(), name: f.name, type: f.type }));
@@ -319,7 +339,7 @@ export function App() {
       if (selectedMatter.current === id) {
         setFactNotice(null);
         resetContactFlow();
-        await refreshMatter(id, true);
+        await refreshMatter(id);
       }
     } catch (e) {
       if (selectedMatter.current === id) setError(String(e));
@@ -334,7 +354,7 @@ export function App() {
       notify({ tone: "info", message: `Suggestion removed: ${factLabel(f.key).toLowerCase()}. It will not be used or shared.` });
       if (selectedMatter.current === id) {
         setFactNotice(null);
-        await refreshMatter(id, true);
+        await refreshMatter(id);
       }
     } catch (e) {
       if (selectedMatter.current === id) setError(String(e));
@@ -346,6 +366,7 @@ export function App() {
     const id = summary.inquiry.id;
     try {
       await api.correctFact(f.id, newValue, f.version);
+      if (selectedMatter.current !== id) return;
       // The server invalidated everything that depended on the old value.
       setFactNotice(
         "Corrected. Any pending preview, unused permission or unsent draft that " +
@@ -371,20 +392,22 @@ export function App() {
   // Step 2: discover real published professionals and let the user choose.
   async function openRecipientPicker() {
     if (!summary || !agent) return;
+    const version = selectionVersion.current;
     setError(null);
     setPresence("thinking");
     try {
       // Suggested from this matter, best fit first, each with its reasons.
       const { matches: agents } = await api.lawyerMatches(summary.inquiry.id);
+      if (selectionVersion.current !== version) return;
       setRegistry(agents);
       if (pendingRecipient && agents.some((a) => a.agent_id === pendingRecipient.agent_id)) {
         setSelected(new Set([pendingRecipient.agent_id]));
       }
       setPendingRecipient(null);
     } catch (e) {
-      setError(String(e));
+      if (selectionVersion.current === version) setError(String(e));
     } finally {
-      setPresence("idle");
+      if (selectionVersion.current === version) setPresence("idle");
     }
   }
 
@@ -402,6 +425,7 @@ export function App() {
   // resolves their current confirmed values and binds a preview hash.
   async function buildPreview() {
     if (!summary || !agent || selected.size === 0) return;
+    const version = selectionVersion.current;
     setError(null);
     setPresence("thinking");
     try {
@@ -418,13 +442,14 @@ export function App() {
         message_types: ["service_query"],
         requested_fact_keys: allConfirmed,
       });
+      if (selectionVersion.current !== version) return;
       setPreview(pv);
       setQuestionInput(suggestedQuestion);
       setSharedKeys(new Set()); // nothing pre-ticked (minimal by default)
     } catch (e) {
-      setError(String(e));
+      if (selectionVersion.current === version) setError(String(e));
     } finally {
-      setPresence("idle");
+      if (selectionVersion.current === version) setPresence("idle");
     }
   }
 
@@ -456,6 +481,7 @@ export function App() {
     setError(null);
     setPresence("working");
     try {
+      let held = 0;
       const jobs = await sendConfirmed(api, sendAttempt, {
         agentId: agent.agent_id,
         matterId,
@@ -463,15 +489,17 @@ export function App() {
         chosenKeys: Array.from(sharedKeys),
         goal: goalInput.trim() || shown.goal,
         question,
-      });
+      }, undefined, count => { held = count; });
+      setDisclosureVersion(v => v + 1);
       if (selectedMatter.current === matterId) resetContactFlow();
-      notify({ tone: "success", message: total === 1
+      notify({ tone: held ? "info" : "success", message: held
+        ? `${held} private request(s) await clearance and your approval. ${total - held} sent.` : total === 1
         ? `Request sent to ${shown.recipients[0].display_name}.`
         : `Request sent to ${total} professional agents.` });
-      await refreshMatter(matterId, true);
+      await refreshMatter(matterId);
       // Wait for the durable worker; then replay the recorded outcomes.
       const settled = await Promise.all(jobs.map((j) => waitForJob(j)));
-      await refreshMatter(matterId, true);
+      await refreshMatter(matterId);
       if (selectedMatter.current === matterId
         && settled.some((s) => s.state !== "done" && s.state !== "failed")) {
         note({
@@ -490,7 +518,7 @@ export function App() {
         ? `${String(e)} — ${sent} of ${total} requests were sent. Confirm again to send the rest; nothing is sent twice.`
         : String(e));
       // Show what did go out, so the next step is not a guess.
-      if (sent > 0) refreshMatter(matterId, true).catch(() => undefined);
+      if (sent > 0) refreshMatter(matterId).catch(() => undefined);
     } finally {
       setPresence("idle");
     }
@@ -564,6 +592,7 @@ export function App() {
       return;
     }
     if (summary?.inquiry.id !== matterId) await openMatter(matterId);
+    if (selectedMatter.current !== matterId) return;
     setView("chat");
   }
   // Open the contact list once the matter is shown, if a lawyer is waiting.
@@ -575,7 +604,7 @@ export function App() {
 
   const needsJurisdiction = summary != null && !summary.inquiry.jurisdiction;
   const items = [...serverItems, ...localNotes];
-  const busy = Boolean(conversation.pending) || presence === "working";
+  const busy = loadingMatter || selectedMatter.current !== (summary?.inquiry.id ?? null) || Boolean(conversation.pending) || presence === "working";
   const agentName = agent?.display_name ?? "Your agent";
   const composerHint = "Enter to send · Shift + Enter for a new line · Your agent can make mistakes, so check important points.";
   const sidebar = (
@@ -661,7 +690,7 @@ export function App() {
       {mobileBar}
       {sidebar}
       <main className="matter">
-        {!summary ? (
+        {loadingMatter ? <p role="status">Loading conversation…</p> : !summary ? (
           <div className="chat-home">
             <span className="hero-icon" aria-hidden="true"><Scale size={26} strokeWidth={1.75} /></span>
             <h1>What can I help you with?</h1>
@@ -742,6 +771,8 @@ export function App() {
                 ? `${agentName} is preparing a response`
                 : null}
             />
+            <ClientDisclosures key={summary.inquiry.id} matter={summary.inquiry.id} version={disclosureVersion}
+              onSent={() => refreshMatter(summary.inquiry.id)} />
             {needsJurisdiction && <JurisdictionConfirmation
               key={summary.inquiry.id}
               candidates={summary.open_questions.filter((f) => f.key === "jurisdiction")}

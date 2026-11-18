@@ -107,17 +107,28 @@ async def test_shared_facts_reach_drafting_and_escalation(session, enable_autono
     personal = await personal_agent(session)
     thread, inbound = await inbound_request(session, personal=personal, professional=firm)
     # Replace the fixture request with a real server-built disclosure.
-    from app.services.inbox import OutboundMessage, send_message
+    from app.services.inbox import OutboundMessage
+    from tests.conftest import send_approved_request
 
     matter, mandate = await grant_test_mandate(
         session, personal_agent=personal, recipients=[firm],
         shareable=("issue",), facts={"issue": "terminate the contract", "secret": "not shared"})
     thread.matter_id = matter.id
     await session.commit()
-    inbound = await send_message(session, authenticated_agent_id=personal.id, msg=OutboundMessage(
-        thread_id=thread.id, client_message_id="shared", recipient_agent_id=firm.id,
-        message_type="service_query", purpose="Contact", payload=mandate.question,
-        mandate_id=mandate.id, disclosed_fact_keys=("issue",)))
+    inbound = await send_approved_request(
+        session,
+        authenticated_agent_id=personal.id,
+        msg=OutboundMessage(
+            thread_id=thread.id,
+            client_message_id="shared",
+            recipient_agent_id=firm.id,
+            message_type="service_query",
+            purpose="Contact",
+            payload=mandate.question,
+            mandate_id=mandate.id,
+            disclosed_fact_keys=("issue",),
+        ),
+    )
     provider = CaptureProvider()
     reply = await professional_agent.handle_request(
         session, provider, inbound=inbound, jurisdiction="j", category="p")

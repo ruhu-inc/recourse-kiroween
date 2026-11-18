@@ -296,6 +296,26 @@ async def stage_message(
         await message_budget.verify_receipt(session, existing)
         return existing, False  # idempotent retry: no second row, no budget spend
 
+    if mandate is not None and thread.matter_id:
+        from app.services import disclosures
+
+        if disclosures.protected(msg.message_type, purpose, payload):
+            await disclosures.stage(
+                session,
+                mandate,
+                thread.id,
+                msg.client_message_id,
+                msg.recipient_agent_id,
+                {
+                    "content": json.loads(payload),
+                    "purpose": purpose,
+                    "message_type": msg.message_type,
+                    "fact_keys": sorted(set(msg.disclosed_fact_keys)),
+                    "task_id": msg.task_id,
+                },
+            )
+        elif await disclosures.find(session, thread.id, msg.client_message_id):
+            raise DuplicateConflictError("This message ID already identifies a private request.")
     receipt_status = "received"
     if task is None and mandate is not None:
         task = await task_svc.coordination_task(session, mandate)

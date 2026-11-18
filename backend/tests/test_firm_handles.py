@@ -208,3 +208,25 @@ async def test_a_firm_with_no_listed_agent_does_not_resolve(client):
             "(SELECT id FROM lawyer_profiles WHERE organisation_id = :o)"), {"o": firm["id"]})
     await engine.dispose()
     assert (await client.get(f"/v1/handles/{root}", headers=_auth(viewer))).status_code == 404
+
+
+async def test_pending_rename_rejects_stale_editor_and_allows_reclaim_after_expiry(client, session):
+    from sqlalchemy import text
+
+    firm = await _firm(client)
+    first = (await _claim_firm(client, firm, _word())).json()
+    revision = first["handle_revision"]
+    renamed = await _claim_firm(client, firm, _word(), expected_revision=revision)
+    assert renamed.status_code == 200
+    assert renamed.json()["handle_revision"] > revision
+    stale = await _claim_firm(client, firm, _word(), expected_revision=revision)
+    assert stale.status_code == 409
+    await session.execute(text(
+        "UPDATE agent_handles SET expires_at = now() - interval '1 day' "
+        "WHERE organisation_id = :firm AND state = 'pending'"
+    ), {"firm": firm["id"]})
+    await session.commit()
+    view = await _firm_view(client, firm)
+    assert view["handle"] is None and view["handle_revision"] == renamed.json()["handle_revision"]
+    reclaimed = await _claim_firm(client, firm, _word(), expected_revision=view["handle_revision"])
+    assert reclaimed.status_code == 200 and reclaimed.json()["handle_revision"] > revision

@@ -303,7 +303,13 @@ async def _dependents(client):
         "recipient_agent_id": firm["agent_id"], "message_type": "service_query",
         "purpose": "p", "payload": q, "mandate_id": used,
         "disclosed_fact_keys": ["amount"]})
-    assert r.status_code == 202, r.text
+    assert r.status_code == 202 and r.json()["state"] == "awaiting_disclosure"
+    held = (await client.get(f"/v1/inquiries/{inq['id']}/disclosures", headers=_auth(user))).json()
+    row = held["disclosures"][0]
+    approval = {key: row[key] for key in ("screening_id", "screening_revision", "package_hash")}
+    sent = await client.post(f"/v1/disclosures/{row['id']}/approve", headers=_auth(user),
+                             json=approval)
+    assert sent.status_code == 202 and sent.json()["job_id"]
     async with client.maker() as s:
         while await processor.run_once(s, MockProvider()) is not None:
             pass

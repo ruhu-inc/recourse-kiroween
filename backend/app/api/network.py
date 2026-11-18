@@ -13,8 +13,10 @@ All authority is owner-scoped and derived from the authenticated principal:
 from __future__ import annotations
 
 import json
+from typing import Any
 
 from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -58,10 +60,11 @@ from app.models.network import (
     ThreadControlOperation,
 )
 from app.models.professional import AgentConfiguration, LawyerProfile
+from app.models.screening import DisclosureRequest
+from app.services import disclosures, message_budget, people, reply_scope, screening
 from app.services import inbox as inbox_svc
 from app.services import inquiry_service as inquiry_svc
 from app.services import mandate_service as mandate_svc
-from app.services import message_budget, people
 from app.services import task_service as task_svc
 from app.workers import dispatch as dispatch_svc
 from app.workers import processor
@@ -538,6 +541,19 @@ async def view_thread(
     if owned is None:
         raise not_found()
     msgs = await inbox_svc.thread_messages(session, thread_id)
+    # A purpose can contain the client's own words. Recheck the original disclosure
+    # before returning that text to the recipient, including on historical threads.
+    from app.services.professional_agent import screening_hold
+
+    hidden_ids: set[str] = set()
+    if owned[0] == thread.recipient_agent_id:
+        for message in msgs:
+            if (
+                message.sender_agent_id == thread.initiator_agent_id
+                and message.message_type != "cancel"
+                and await screening_hold(session, message)
+            ):
+                hidden_ids.add(message.id)
     return ThreadView(
         thread_id=thread.id,
         participants=[thread.initiator_agent_id, thread.recipient_agent_id],
@@ -545,7 +561,8 @@ async def view_thread(
             MessageView(
                 id=m.id, client_message_id=m.client_message_id,
                 sender_agent_id=m.sender_agent_id, recipient_agent_id=m.recipient_agent_id,
-                message_type=m.message_type, purpose=m.purpose, provenance=m.provenance,
+                message_type=m.message_type, provenance=m.provenance,
+                purpose="" if m.id in hidden_ids or m.in_reply_to in hidden_ids else m.purpose,
             )
             for m in msgs
         ],
@@ -576,7 +593,7 @@ async def open_thread(
     thread = NetworkThread(
         initiator_agent_id=body.initiator_agent_id,
         recipient_agent_id=body.recipient_agent_id,
-        matter_id=body.matter_id, purpose=body.purpose,
+        matter_id=body.matter_id, purpose="Professional inquiry",
     )
     session.add(thread)
     await session.commit()
@@ -679,6 +696,11 @@ async def send_peer_message(
                 commit=False,
             )
         await session.commit()
+    except disclosures.ApprovalNeeded as held:
+        await session.commit()
+        return SendAcceptedView(
+            disclosure_id=held.request.id, job_id=None, state="awaiting_disclosure"
+        )
     except inbox_svc.SenderMismatchError as exc:
         await session.rollback()
         raise not_found() from exc
@@ -720,6 +742,116 @@ async def send_peer_message(
         task_id=task_id,
         dispatch_state=_DISPATCH_STATE[outcome],
     )
+
+
+class DisclosureApproval(BaseModel):
+    package_hash: str
+    screening_id: str
+    screening_revision: int
+    reply_scope: str | None = None
+
+
+@router.get("/inquiries/{matter_id}/disclosures")
+async def matter_disclosures(
+    matter_id: str, principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    rows = (
+        await session.scalars(
+            select(DisclosureRequest)
+            .where(
+                DisclosureRequest.matter_id == matter_id,
+                DisclosureRequest.owner_user_id == principal.user_id,
+                DisclosureRequest.revoked_at.is_(None),
+            )
+            .order_by(DisclosureRequest.created_at)
+        )
+    ).all()
+    items = []
+    now = await task_svc.database_time(session)
+    for row in rows:
+        clear = await disclosures.latest(session, matter_id, row.recipient_agent_id)
+        recipient = await session.get(AgentIdentity, row.recipient_agent_id)
+        items.append(
+            {
+                "id": row.id,
+                "recipient_agent_id": row.recipient_agent_id,
+                "recipient_name": recipient.display_name if recipient else row.recipient_agent_id,
+                "sent": row.approved_at is not None,
+                "package_hash": row.package_hash,
+                "package": row.package,
+                "screening_id": clear.id if clear else None,
+                "screening_revision": clear.revision if clear else None,
+                "status": screening.client_status(clear, now) if clear else "not_started",
+            }
+        )
+    return {"disclosures": items}
+
+
+@router.post(
+    "/disclosures/{disclosure_id}/approve", response_model=SendAcceptedView, status_code=202
+)
+async def approve_disclosure(
+    disclosure_id: str,
+    body: DisclosureApproval,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+    dispatcher: dispatch_svc.WorkerDispatcher | None = Depends(dispatch_svc.get_dispatcher),
+) -> SendAcceptedView:
+    row = await session.get(DisclosureRequest, disclosure_id)
+    if row is None or row.owner_user_id != principal.user_id:
+        raise not_found()
+    await inquiry_svc._load_owned(session, row.matter_id, principal.user_id, lock=True)
+    await session.refresh(row, with_for_update=True)
+    clear = await disclosures.latest(session, row.matter_id, row.recipient_agent_id)
+    if clear is not None:
+        await session.refresh(clear, with_for_update=True)
+    now = await task_svc.database_time(session)
+    if (
+        row.revoked_at
+        or row.package_hash != body.package_hash
+        or not clear
+        or clear.id != body.screening_id
+        or clear.revision != body.screening_revision
+        or not await screening._screening_ok(session, row.matter_id, row.recipient_agent_id, now)
+    ):
+        raise Problem(
+            409, "disclosure_stale", "Refresh the clearance and review the request again."
+        )
+    if body.reply_scope is not None and body.reply_scope not in reply_scope.SUBSTANTIVE_SCOPES:
+        raise Problem(422, "invalid_scope", "Choose a supported reply scope.")
+    if row.approved_at and (row.screening_id != clear.id or row.screening_revision != clear.revision
+                            or row.reply_scope != body.reply_scope):
+        raise Problem(409, "disclosure_stale", "This approval already belongs to another decision.")
+    row.approved_at = row.approved_at or now
+    row.screening_id, row.screening_revision, row.reply_scope = (
+        clear.id,
+        clear.revision,
+        body.reply_scope,
+    )
+    await session.flush()
+    mandate = await session.get(AgentMandate, row.mandate_id)
+    assert mandate is not None
+    pkg = row.package
+    return await send_peer_message(SendMessageRequest(
+        thread_id=row.thread_id, client_message_id=row.client_message_id, mandate_id=row.mandate_id,
+        recipient_agent_id=row.recipient_agent_id, message_type=pkg["message_type"],
+        purpose=pkg["purpose"], payload=pkg["content"]["question"], task_id=pkg["task_id"],
+        disclosed_fact_keys=pkg["fact_keys"],
+    ), mandate.grantee_agent_id, principal, session, dispatcher)
+
+
+@router.post("/disclosures/{disclosure_id}/revoke")
+async def revoke_disclosure(
+    disclosure_id: str, principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, bool]:
+    row = await session.get(DisclosureRequest, disclosure_id, with_for_update=True)
+    if row is None or row.owner_user_id != principal.user_id:
+        raise not_found()
+    row.revoked_at = row.revoked_at or await task_svc.database_time(session)
+    await session.commit()
+    return {"revoked": True}
 
 
 # How the wake for a committed job was handled, as reported to the client.

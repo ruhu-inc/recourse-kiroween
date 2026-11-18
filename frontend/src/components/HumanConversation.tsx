@@ -149,9 +149,10 @@ export function HumanConversation({ reviewId, threadId, onChanged }: {
       <select id="reply-scope" value={replyScope} disabled={locked}
         onChange={(e) => setReplyScope(e.target.value)}>
         <option value="">Choose a scope…</option>
-        {REPLY_SCOPES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+        {conversation.approved_reply_scope && <option value={conversation.approved_reply_scope}>{conversation.approved_reply_scope.replaceAll("_", " ")}</option>}
+              {REPLY_SCOPES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
       </select>
-      <p className="muted small">{SUBSTANTIVE_UNAVAILABLE}</p>
+      {!conversation.approved_reply_scope && <p className="muted small">{SUBSTANTIVE_UNAVAILABLE}</p>}
       <button className="primary"
         disabled={locked || !conversation.can_reply || !reply.trim() || !replyScope}
         onClick={() => act("human_reply")}>Send human reply</button>

@@ -53,6 +53,7 @@ interface RecipientProgress {
   threadId?: string;
   jobId?: string | null;
   sent: boolean;
+  held?: boolean;
 }
 
 export interface SendAttempt {
@@ -129,7 +130,7 @@ function intentKey(i: ContactIntent): string {
 }
 
 export function sentCount(attempt: SendAttempt | null): number {
-  return attempt ? Object.values(attempt.recipients).filter((r) => r.sent).length : 0;
+  return attempt ? Object.values(attempt.recipients).filter((r) => r.sent && !r.held).length : 0;
 }
 
 // Grant (once) and send (once per recipient). `attempt.current` holds progress
@@ -138,6 +139,7 @@ export function sentCount(attempt: SendAttempt | null): number {
 export async function sendConfirmed(
   api: ContactApi, attempt: { current: SendAttempt | null }, intent: ContactIntent,
   newId: () => string = () => crypto.randomUUID(),
+  onHeld?: (count: number) => void,
 ): Promise<string[]> {
   const key = intentKey(intent);
   let progress = attempt.current?.key === key ? attempt.current : null;
@@ -177,6 +179,7 @@ export async function sendConfirmed(
         mandate_id: mandateId,
         disclosed_fact_keys: [...intent.chosenKeys],
       });
+      entry.held = sent.state === "awaiting_disclosure";
       entry.sent = true;
       entry.jobId = sent.job_id;
     }
@@ -188,6 +191,7 @@ export async function sendConfirmed(
     if (status === 403 || status === 404) progress.mandateId = null;
     throw e;
   }
+  onHeld?.(Object.values(progress.recipients).filter(entry => entry.held).length);
   attempt.current = null;
   return Object.values(progress.recipients).flatMap((r) => (r.jobId ? [r.jobId] : []));
 }

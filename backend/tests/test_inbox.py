@@ -60,8 +60,9 @@ async def test_send_with_mandate_creates_message_receipt_and_server_payload(sess
         facts={"jurisdiction": "lagos", "amount": "500000"},
     )
     thread = await _thread(session, me, firm)
-    msg = await send_message(session, authenticated_agent_id=me.id,
-                             msg=_q(thread, firm, mandate=mandate, keys=("jurisdiction",)))
+    from tests.conftest import send_approved_request
+    msg = await send_approved_request(session, authenticated_agent_id=me.id,
+                                      msg=_q(thread, firm, mandate=mandate, keys=("jurisdiction",)))
     body = json.loads(msg.payload)
     # Server built the facts block from confirmed facts; amount is absent.
     assert body["facts"] == {"jurisdiction": "lagos"}
