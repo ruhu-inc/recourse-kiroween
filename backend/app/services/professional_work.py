@@ -104,6 +104,11 @@ async def commit_result(
              "delegation": (await professional.delegation_binding(session, current, config)
                             if config.policy_revision else None),
              "gate": asdict(prepared.decision),
+             "boundary": (
+                 prepared.decision.boundary.binding()
+                 if prepared.decision.boundary is not None
+                 else None
+             ),
              "human_control_revision": prepared.human_control_revision,
              "reply_source_receipt_id": source.id if source else None,
              "model_receipt_ids": [r.id for r in receipts],

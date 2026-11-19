@@ -43,6 +43,15 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from app.models.professional import AgentConfiguration
+from app.services.content_boundary import (
+    CHECK_OUTPUT_BOUNDARY,
+    CHECK_REQUEST_BOUNDARY,
+    NON_SUBSTANTIVE_REQUEST_TYPES,
+    BoundaryResult,
+    hash_output,
+    hash_request,
+    validate_boundary,
+)
 
 AUTOMATIC = "automatic"
 PREPARE_ONLY = "prepare_only"
@@ -56,6 +65,17 @@ ROUTE_TO_REVIEW = "route_to_review"
 # transmitted, so it opens no review and has no approve/send path (docs/09).
 PREPARE_PRIVATE = "prepare_private"
 DECLINE = "decline"
+
+# Stable failed-check names (Requirements 5.8, 5.11, 14.3).
+CHECK_CATEGORY_ACTIVE = "category_active"
+CHECK_CATEGORY_ADMISSION = "category_admission"
+CHECK_CATEGORY_HASH = "category_hash"
+CHECK_VALIDATOR_HASH = "validator_hash"
+CHECK_PIPELINE_VERSION = "pipeline_version"
+CHECK_OWNER_POLICY_MISSING = "owner_policy_missing"
+CHECK_OWNER_POLICY_INVALID = "owner_policy_invalid"
+CHECK_OWNER_POLICY_EXPIRED = "owner_policy_expired"
+CHECK_OWNER_POLICY_BROADER_THAN_CATEGORY = "owner_policy_broader_than_category"
 
 # Phrases that must never appear in an automatically released answer (steering:
 # never promise representation, guarantee outcomes or invent fees). Matched on
@@ -119,6 +139,7 @@ class GateDecision:
     mode: str                     # the resolved action mode
     reasons: tuple[str, ...] = ()  # machine-readable reason codes (audit)
     failed_checks: tuple[str, ...] = ()
+    boundary: BoundaryResult | None = None
 
 
 @dataclass
@@ -152,7 +173,26 @@ def _csv(value: str | None) -> set[str]:
     return {x.strip() for x in (value or "").split(",") if x.strip()}
 
 
-def _in_scope(config: AgentConfiguration, ctx: ReleaseContext, acc: _Accumulator) -> bool:
+def is_service_info_only_config(config: AgentConfiguration) -> bool:
+    """True iff the configuration's automatic action modes are limited to
+    non-substantive service information (Requirement 5.12)."""
+    try:
+        modes = json.loads(config.action_modes or "{}")
+    except (json.JSONDecodeError, TypeError):
+        return False
+    if not isinstance(modes, dict):
+        return False
+    auto_types = {k for k, v in modes.items() if v == AUTOMATIC}
+    return bool(auto_types) and auto_types <= NON_SUBSTANTIVE_REQUEST_TYPES
+
+
+def _in_scope(
+    config: AgentConfiguration,
+    ctx: ReleaseContext,
+    acc: _Accumulator,
+    *,
+    boundary: BoundaryResult | None = None,
+) -> bool:
     ok = True
     allowed_j = _csv(config.allowed_jurisdictions)
     if ctx.jurisdiction is not None and allowed_j and ctx.jurisdiction not in allowed_j:
@@ -164,12 +204,19 @@ def _in_scope(config: AgentConfiguration, ctx: ReleaseContext, acc: _Accumulator
         acc.failed.append("scope_jurisdiction_unknown")
         ok = False
     allowed_p = _csv(config.practice_areas)
-    if ctx.practice_area is not None and allowed_p and ctx.practice_area not in allowed_p:
+    practice_area = (ctx.practice_area or "").strip() or None
+    if practice_area is not None and allowed_p and practice_area not in allowed_p:
         acc.failed.append("scope_practice_area")
         ok = False
-    if ctx.practice_area is None and allowed_p:
-        acc.failed.append("scope_practice_area_unknown")
-        ok = False
+    if practice_area is None:
+        # Requirements 5.9, 5.10, 5.12, 16.13, 16.14:
+        # A missing category imposes no additional block ONLY when the versioned
+        # boundary validator conclusively proves non-substantive service info
+        # (and a policy-free config is itself Service-information-only).
+        policy_free_ok = bool(config.policy_revision) or is_service_info_only_config(config)
+        if not (boundary is not None and boundary.conclusive_service_info and policy_free_ok):
+            acc.failed.append("scope_practice_area_unknown")
+            ok = False
     return ok
 
 
@@ -276,6 +323,7 @@ def evaluate(
     ctx: ReleaseContext,
     *,
     autonomous_release_enabled: bool,
+    boundary: BoundaryResult | None = None,
 ) -> GateDecision:
     """Decide the release path for one request/draft. Pure function: no I/O, no
     model, no timeouts. The caller supplies the activation flag from config."""
@@ -291,7 +339,15 @@ def evaluate(
     if mode == PREPARE_ONLY:
         return GateDecision(PREPARE_PRIVATE, mode, (f"mode:{mode}",), ())
     if mode == HUMAN_REQUIRED:
-        return GateDecision(ROUTE_TO_REVIEW, mode, (f"mode:{mode}",), ())
+        return GateDecision(
+            ROUTE_TO_REVIEW,
+            mode,
+            (f"mode:{mode}",),
+            boundary.failed_checks
+            if boundary is not None and not boundary.conclusive_service_info
+            else (),
+            boundary=boundary,
+        )
 
     # From here mode == automatic. Every further check must pass, else review.
     # 2. Activation flag. Default OFF -> substantive answers go to review.
@@ -303,22 +359,49 @@ def evaluate(
         )
 
     passed = True
-    # 3. Scope (jurisdiction + practice area + listed type already resolved).
-    if not _in_scope(config, ctx, acc):
+    # 3. Separately versioned request/exact-output boundary check (task 14.3).
+    if boundary is None:
+        boundary = validate_boundary(
+            config,
+            request_type=ctx.request_type,
+            request_text=ctx.request_text,
+            draft_text=ctx.draft_text,
+        )
+    else:
+        expected_req_hash = hash_request(ctx.request_type, ctx.request_text)
+        expected_out_hash = hash_output(ctx.draft_text)
+        if boundary.request_hash != expected_req_hash or boundary.output_hash != expected_out_hash:
+            acc.failed.append(CHECK_VALIDATOR_HASH)
+            if boundary.request_hash != expected_req_hash:
+                acc.failed.append(CHECK_REQUEST_BOUNDARY)
+            if boundary.output_hash != expected_out_hash:
+                acc.failed.append(CHECK_OUTPUT_BOUNDARY)
+            passed = False
+
+    if not boundary.conclusive_service_info:
+        for check in boundary.failed_checks:
+            if check not in acc.failed:
+                acc.failed.append(check)
+        if not config.policy_revision and not is_service_info_only_config(config):
+            acc.failed.append(CHECK_OWNER_POLICY_MISSING)
         passed = False
-    # 4. Escalation triggers against request and draft.
+
+    # 4. Scope (jurisdiction + practice area + listed type already resolved).
+    if not _in_scope(config, ctx, acc, boundary=boundary):
+        passed = False
+    # 5. Escalation triggers against request and draft.
     if _escalation_hits(config, ctx, acc):
         passed = False
-    # 5. Output validation.
+    # 6. Output validation.
     if not _output_valid(ctx, acc):
         passed = False
 
     if not passed:
         return GateDecision(
             ROUTE_TO_REVIEW, mode, tuple(acc.reasons) or ("gate_failed",),
-            tuple(acc.failed),
+            tuple(acc.failed), boundary=boundary,
         )
-    return GateDecision(RELEASE_AUTOMATIC, mode, ("all_checks_passed",), ())
+    return GateDecision(RELEASE_AUTOMATIC, mode, ("all_checks_passed",), (), boundary=boundary)
 
 
 # --- Citation extraction ----------------------------------------------------

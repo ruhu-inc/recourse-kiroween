@@ -31,6 +31,7 @@ from app.services import professional_service as profiles
 from app.services import release_gate as gate
 from app.services import task_service as tasks
 from app.services.authority import PERM_REVIEW, can_act_for_agent
+from app.services.content_boundary import BoundaryResult
 from app.services.delegation_contract import ActionRule, DelegationDraft, WorkflowDraft
 from app.services.delegation_service import _hash
 
@@ -218,6 +219,8 @@ def decision(
     recipient: str,
     facts: set[str],
     now: datetime,
+    boundary: BoundaryResult | None = None,
+    platform_allowed_topics: set[str] | None = None,
 ) -> tuple[str, tuple[str, ...]]:
     if not policy.effective_at <= now < min(policy.expires_at, policy.review_at):
         return "prohibited", ("policy_inactive_or_due_for_review",)
@@ -226,7 +229,20 @@ def decision(
         return "prohibited", ("deny_default",)
     if rule.mode == "prohibited":
         return "prohibited", ("explicit_prohibition",)
-    if jurisdiction not in policy.jurisdictions or topic not in policy.topics:
+    # Requirement 5.11: an overbroad owner policy cannot authorise automatic release.
+    if (
+        platform_allowed_topics is not None
+        and rule.mode == "automatic"
+        and not set(policy.topics) <= platform_allowed_topics
+    ):
+        return "human_required", ("owner_policy_broader_than_category",)
+    clean_topic = (topic or "").strip() or None
+    # Requirement 16.4: prohibit jurisdiction outside policy or a NON-EMPTY
+    # category outside policy topics. Absence of category is NOT delegation_scope;
+    # it is decided by Requirements 16.13 and 16.14 using the boundary validator.
+    if jurisdiction not in policy.jurisdictions:
+        return "prohibited", ("delegation_scope",)
+    if clean_topic is not None and clean_topic not in policy.topics:
         return "prohibited", ("delegation_scope",)
     if rule.recipient_scope == "named_agents" and recipient not in rule.recipient_agent_ids:
         return "prohibited", ("recipient_not_named",)
@@ -236,6 +252,10 @@ def decision(
         return "prepare_only", ("required_facts_missing",)
     if not facts <= set(rule.permitted_fact_keys) or facts & set(rule.excluded_fact_keys):
         return "prohibited", ("private_fields_outside_delegation",)
+    if clean_topic is None and rule.mode == "automatic" and boundary is not None:
+        if boundary.conclusive_service_info:
+            return "automatic", ("rule_matched",)
+        return "human_required", ("missing_category_requires_review",)
     return rule.mode, ("rule_matched",)
 
 
@@ -373,6 +393,7 @@ async def effective_config(
     *,
     create: bool = False,
     lock: bool = True,
+    boundary: BoundaryResult | None = None,
 ) -> tuple[AgentConfiguration, tuple[str, ...]]:
     context = await request_context(session, inbound, config, create=create, lock=lock)
     if context is None:
@@ -408,6 +429,7 @@ async def effective_config(
             recipient=inbound.sender_agent_id,
             facts=facts,
             now=now,
+            boundary=boundary,
         )
         for s in (original, current)
     ]
@@ -420,6 +442,9 @@ async def effective_config(
         display_name=config.display_name,
         version=config.version,
         status=config.status,
+        policy_revision=config.policy_revision,
+        policy_hash=config.policy_hash,
+        workflow_hash=config.workflow_hash,
         allowed_jurisdictions=",".join(
             sorted(set(original.policy.jurisdictions) & set(current.policy.jurisdictions))
         ),

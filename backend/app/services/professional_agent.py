@@ -38,6 +38,7 @@ from app.services import inbox as inbox_svc
 from app.services import professional_service as prof_svc
 from app.services import release_gate as gate
 from app.services import task_service
+from app.services.content_boundary import BoundaryResult, validate_boundary
 from app.services.durable_step import hash_payload
 
 
@@ -186,7 +187,13 @@ async def prepare_request(
             json.loads(inbound.payload).get("facts", {}), sort_keys=True,
         )
     result = await _generate_scoped_reply(provider, effective, question)
-    decision = evaluate(effective, inbound, result.text, jurisdiction, category)
+    decision = (
+        await evaluate_current(
+            session, config, inbound, result.text, jurisdiction, category, lock=False,
+        )
+        if config.policy_revision
+        else evaluate(effective, inbound, result.text, jurisdiction, category)
+    )
     return PreparedReply(config.id, config_hash, input_hash, result.text, result.model, decision,
                          jurisdiction, category)
 
@@ -243,6 +250,7 @@ async def preparation_hash(
 def evaluate(
     config: AgentConfiguration, inbound: AgentMessage, draft: str,
     jurisdiction: str | None, category: str | None,
+    *, boundary: BoundaryResult | None = None,
 ) -> gate.GateDecision:
     ctx = gate.ReleaseContext(
         request_type=inbound.message_type, jurisdiction=jurisdiction,
@@ -250,8 +258,12 @@ def evaluate(
         request_text=_request_text(inbound), draft_text=draft,
         cited_ids=gate.extract_cited_ids(draft), available_ids=_available_ids(config),
     )
-    return gate.evaluate(config, ctx,
-                         autonomous_release_enabled=get_settings().autonomous_release_enabled)
+    return gate.evaluate(
+        config,
+        ctx,
+        autonomous_release_enabled=get_settings().autonomous_release_enabled,
+        boundary=boundary,
+    )
 
 
 async def validate_prepared(
@@ -479,8 +491,17 @@ async def evaluate_current(
     lock: bool = True,
 ) -> gate.GateDecision:
     from app.services.delegation_runtime import effective_config
-    effective, _ = await effective_config(session, inbound, config, lock=lock)
+
+    boundary = validate_boundary(
+        config,
+        request_type=inbound.message_type,
+        request_text=_request_text(inbound),
+        draft_text=draft,
+    )
+    effective, _ = await effective_config(
+        session, inbound, config, lock=lock, boundary=boundary,
+    )
     mode = gate.resolve_mode(effective, inbound.message_type)
     if mode == gate.PROHIBITED:
-        return gate.GateDecision(gate.DECLINE, mode, ("prohibited",))
-    return evaluate(effective, inbound, draft, jurisdiction, category)
+        return gate.GateDecision(gate.DECLINE, mode, ("prohibited",), boundary=boundary)
+    return evaluate(effective, inbound, draft, jurisdiction, category, boundary=boundary)
