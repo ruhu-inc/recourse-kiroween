@@ -378,6 +378,20 @@ async def apply_prepared(
     await session.flush()
     if private:
         return ProfessionalReply(None, None, "prepared_private", None, review.id)
+    from app.models.notification import OBJ_REVIEW, REVIEW_NEEDED
+    from app.services import notifications
+    from app.services.authority import PERM_REVIEW
+
+    await notifications.notify_agent_principals(
+        session,
+        agent_id=review.reviewer_agent_id,
+        permission=PERM_REVIEW,
+        notification_type=REVIEW_NEEDED,
+        object_type=OBJ_REVIEW,
+        object_id=review.id,
+        status_code="review_pending",
+        revision=1,
+    )
     if prepared.configuration_id:
         from app.services.delegation_followup import schedule_review
         await schedule_review(session, inbound, review)

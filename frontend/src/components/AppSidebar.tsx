@@ -3,14 +3,14 @@
 // the agents that act for them. On phones this is a drawer opened from the top
 // bar, and behaves as a modal dialog while open.
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
-import { Bot, Briefcase, Handshake, Inbox, MessageSquare, MessagesSquare, SquarePen, UserSearch, Users, X } from "lucide-react";
+import { Bell, Bot, Briefcase, Handshake, Inbox, MessageSquare, MessagesSquare, SquarePen, UserSearch, Users, X } from "lucide-react";
 import type { AccountRole } from "../lib/accountRole";
 import { BrandMark } from "./BrandMark";
 import { ThemeToggle } from "./ThemeToggle";
 import type { MatterItem } from "../lib/api";
 import { matterTitle } from "../lib/matters";
 
-export type AppView = "chat" | "practice" | "directory";
+export type AppView = "chat" | "practice" | "directory" | "notifications";
 const PRACTICE_NAV = [
   { id: "inbox", label: "Inbox", icon: Inbox },
   { id: "agent", label: "Agents", icon: Bot },
@@ -20,8 +20,8 @@ const PRACTICE_NAV = [
 ];
 
 export function AppSidebar({
-  matters, selectedId, view, role, practiceTab, practice, agent, coverage, open, onClose, onNewChat, onOpenMatter,
-  onOpenPractice, onOpenDirectory, onSwitchRole,
+  matters, selectedId, view, role, practiceTab, practice, unreadNotifications = 0, agent, coverage, open, onClose, onNewChat, onOpenMatter,
+  onOpenPractice, onOpenDirectory, onOpenNotifications, onSwitchRole,
 }: {
   matters: MatterItem[] | null;
   selectedId: string | null;
@@ -29,6 +29,7 @@ export function AppSidebar({
   role: AccountRole;
   practiceTab: string;
   practice: { agents: number; awaitingReview: number } | null;
+  unreadNotifications?: number;
   agent: ReactNode;
   coverage: ReactNode;
   open: boolean;
@@ -37,6 +38,7 @@ export function AppSidebar({
   onOpenMatter: (id: string) => void;
   onOpenPractice: (tab?: string) => void;
   onOpenDirectory: () => void;
+  onOpenNotifications?: () => void;
   // Personal accounts can set up a practice; a professional without an agent yet
   // can go back to personal use.
   onSwitchRole: (role: AccountRole) => void;
@@ -122,6 +124,21 @@ export function AppSidebar({
           <UserSearch size={15} aria-hidden="true" />
           <span className="nav-label">Find a lawyer</span>
         </button>
+        {onOpenNotifications && (
+          <button
+            className="nav-item"
+            aria-current={view === "notifications" ? "page" : undefined}
+            onClick={onOpenNotifications}
+          >
+            <Bell size={15} aria-hidden="true" />
+            <span className="nav-label">Notifications</span>
+            {unreadNotifications > 0 && (
+              <span className="tab-count" aria-label={`${unreadNotifications} unread notifications`}>
+                {unreadNotifications}
+              </span>
+            )}
+          </button>
+        )}
       </nav>
       <div className="sidebar-footer">
         {role === "personal" && <button className="nav-item nav-item-practice" onClick={() => onSwitchRole("professional")}>

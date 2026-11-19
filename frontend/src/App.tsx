@@ -22,7 +22,10 @@ import { DisclosurePreview } from "./components/DisclosurePreview";
 import { FactsPanel } from "./components/FactsPanel";
 import { JurisdictionConfirmation } from "./components/JurisdictionConfirmation";
 import { MatterTimeline, type TimelineItem } from "./components/MatterTimeline";
+import { NotificationsPanel } from "./components/NotificationsPanel";
 import { ProfessionalConsole } from "./components/ProfessionalConsole";
+import { resolveNavigationTarget, type SafeNotificationView } from "./lib/notifications";
+import { useNotifications } from "./lib/useNotifications";
 import { useConversationWork } from "./lib/useConversationWork";
 import {
   isPreviewChanged,
@@ -134,6 +137,7 @@ export function App() {
   }, [error, notify]);
   const conversation = useConversationWork(selectedMatter.current,
     async (id) => refreshMatter(id));
+  const notifications = useNotifications();
 
   // On load: the persistent agent, coverage, and the user's existing matters so
   // they can resume where they left off (nothing lives only in React state).
@@ -602,6 +606,17 @@ export function App() {
     }
   }, [view, pendingRecipient, summary?.inquiry.id, summary?.inquiry.jurisdiction]);
 
+  function openNotificationTarget(notice: SafeNotificationView) {
+    const target = resolveNavigationTarget(notice);
+    if (target.kind === "matter") {
+      void openMatter(target.matterId);
+      return;
+    }
+    if (target.kind === "practice") {
+      openPractice(target.tab);
+    }
+  }
+
   const needsJurisdiction = summary != null && !summary.inquiry.jurisdiction;
   const items = [...serverItems, ...localNotes];
   const busy = loadingMatter || selectedMatter.current !== (summary?.inquiry.id ?? null) || Boolean(conversation.pending) || presence === "working";
@@ -615,12 +630,19 @@ export function App() {
       role={role ?? "personal"}
       practiceTab={practiceTab}
       practice={practice}
+      unreadNotifications={notifications.unreadCount}
       open={navOpen}
       onClose={() => setNavOpen(false)}
       onNewChat={newChat}
       onOpenMatter={openMatter}
       onOpenPractice={openPractice}
       onOpenDirectory={() => { setNavOpen(false); setFactsOpen(false); setView("directory"); }}
+      onOpenNotifications={() => {
+        setNavOpen(false);
+        setFactsOpen(false);
+        setView("notifications");
+        void notifications.refresh();
+      }}
       onSwitchRole={chooseRole}
       agent={agent && (
         <AgentPresence
@@ -679,6 +701,26 @@ export function App() {
             matters={matters ?? []}
             currentMatterId={summary?.inquiry.id ?? null}
             onAsk={(target, matterId) => void askAgent(target, matterId)}
+          />
+        </main>
+      </div>
+    );
+  }
+
+  if (view === "notifications") {
+    return (
+      <div className="app app-practice">
+        {mobileBar}
+        {sidebar}
+        <main className="practice">
+          <NotificationsPanel
+            notifications={notifications.notifications}
+            unreadCount={notifications.unreadCount}
+            loading={notifications.loading}
+            error={notifications.error}
+            onRefresh={() => void notifications.refresh()}
+            onMarkRead={(id) => void notifications.markRead(id)}
+            onOpenNotice={openNotificationTarget}
           />
         </main>
       </div>

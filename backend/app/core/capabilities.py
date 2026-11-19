@@ -168,6 +168,20 @@ def capability_report(settings: Settings) -> dict[str, Any]:
             "database": database,
             "professional.substantive_responses": substantive_responses(),
             "documents": document_capability(settings),
+            "notifications.in_app": {
+                "state": "available",
+                "detail": (
+                    "durable in-app notification record and principal-scoped API implemented; "
+                    "deployed smoke check required for live verification"
+                ),
+                "live_access": NOT_VERIFIED,
+            },
+            "notifications.email": {
+                "state": "not_built",
+                "detail": (
+                    "no SES sender, outbox dispatch, receipt reconciliation or live check exists"
+                ),
+            },
         },
         "limits": {
             "step_budget_seconds": settings.worker_step_budget_seconds,

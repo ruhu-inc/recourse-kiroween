@@ -669,6 +669,15 @@ export const api = {
   controlConversation: (reviewId: string, body: HumanControlRequest) => req<{
     action: string; control_revision: number; sent_message_id: string | null;
   }>("POST", `/v1/reviews/${reviewId}/conversation`, body),
+  listNotifications: (afterId?: string, limit?: number) => {
+    const params = new URLSearchParams();
+    if (afterId) params.set("after_id", afterId);
+    if (limit !== undefined) params.set("limit", String(limit));
+    const q = params.toString();
+    return req<NotificationListResponse>("GET", `/v1/notifications${q ? `?${q}` : ""}`);
+  },
+  markNotificationRead: (notificationId: string) =>
+    req<NotificationReadResponse>("POST", `/v1/notifications/${encodeURIComponent(notificationId)}/read`),
 };
 // Poll a durable job until it settles. Processing happens in the worker, not
 // in the HTTP request, so the UI waits on job state.
@@ -720,4 +729,25 @@ export interface BuilderAction {
   action: "say" | "confirm" | "discard" | "simulate" | "publish" | "revise" | "withdraw_requirement";
   operation_id: string; expected_revision: number; expected_hash?: string;
   field?: string; text?: string; requirement_id?: string;
+}
+export interface InAppNotification {
+  id: string;
+  type: string;
+  object_type: string;
+  object_id: string;
+  status_code: string;
+  display_label?: string;
+  created_at: string;
+  read_at: string | null;
+  deduplication_key: string;
+  matter_id?: string | null;
+  task_id?: string | null;
+}
+export interface NotificationListResponse {
+  notifications: InAppNotification[];
+  unread_count: number;
+}
+export interface NotificationReadResponse {
+  notification: InAppNotification;
+  unread_count: number;
 }

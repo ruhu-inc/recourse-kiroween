@@ -146,6 +146,18 @@ async def stage(
         )
         session.add(row)
         await session.flush()
+        from app.models.notification import EXACT_CONSENT_REQUESTED, OBJ_DISCLOSURE_REQUEST
+        from app.services import notifications
+
+        await notifications.create_notification(
+            session,
+            principal_id=mandate.grantor_user_id,
+            notification_type=EXACT_CONSENT_REQUESTED,
+            object_type=OBJ_DISCLOSURE_REQUEST,
+            object_id=row.id,
+            status_code="consent_required",
+            revision=1,
+        )
     elif (
         row.mandate_id != mandate.id
         or row.package_hash != digest

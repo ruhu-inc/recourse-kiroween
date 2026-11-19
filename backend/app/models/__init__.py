@@ -79,6 +79,7 @@ from app.models.network import (
                                 ProfessionalThreadControl,
                                 ThreadControlOperation,
 )
+from app.models.notification import InAppNotification
 from app.models.professional import (
                                 AgentConfiguration,
                                 AgentCoverageRecord,
@@ -125,7 +126,7 @@ __all__ = [
     "ModelUsageDisputeDecision",
     "ModelBudgetPolicy", "ModelBudgetPolicyVersion", "ModelCallBudgetPolicy",
     "AgentMandate", "MandatePreview", "NetworkThread", "AgentMessage",
-    "AgentInboxReceipt", "HumanReview",
+    "AgentInboxReceipt", "HumanReview", "InAppNotification",
     "ProfessionalThreadControl", "ThreadControlOperation",
     "LawyerProfile", "Verification", "AgentConfiguration", "AgentCoverageRecord",
     "AgentHandle", "FirmDomain",

@@ -1697,3 +1697,118 @@ details li { margin: var(--space-1) 0; }
 .domain-item .builder-actions button { display: inline-flex; align-items: center; gap: var(--space-1); }
 .domain-add { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2); }
 .domain-add .field-label { flex: 1 1 14rem; margin: 0; }
+
+/* Durable in-app notifications surface (personal-agent Requirement 24) */
+.notifications-view {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 24px 20px 48px;
+}
+
+.notifications-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.notifications-header h1 {
+  margin: 0 0 6px;
+}
+
+.notifications-note {
+  margin: 0;
+  color: var(--ink-muted, #64748b);
+  font-size: 0.9rem;
+  max-width: 52ch;
+}
+
+.notifications-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.notifications-summary {
+  font-size: 0.875rem;
+  color: var(--ink-muted, #64748b);
+}
+
+.notifications-error {
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--danger, #b91c1c);
+  color: var(--danger, #b91c1c);
+  margin-bottom: 16px;
+}
+
+.notifications-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 40px 16px;
+  color: var(--ink-muted, #64748b);
+}
+
+.notifications-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.notification-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--border, #e2e8f0);
+  background: var(--surface, #ffffff);
+}
+
+.notification-unread {
+  border-left: 3px solid var(--accent, #0f766e);
+}
+
+.notification-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+  font-size: 0.82rem;
+}
+
+.notification-type {
+  font-weight: 600;
+}
+
+.notification-state-badge {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--surface-alt, #f1f5f9);
+  font-size: 0.75rem;
+}
+
+.notification-time {
+  color: var(--ink-muted, #64748b);
+}
+
+.notification-status {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.notification-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

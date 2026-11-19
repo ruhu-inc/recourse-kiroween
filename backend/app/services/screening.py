@@ -276,6 +276,19 @@ async def request_screening(
     await _transition(session, s, REQUESTED, actor_user_id=user_id, actor_kind="client",
                       reason_code=None, operation_id="request",
                       intent_hash=_intent(action="request", hash=package.package_hash), now=now)
+    from app.models.notification import OBJ_SCREENING, SCREENING_REQUESTED
+    from app.services import notifications
+
+    await notifications.notify_agent_principals(
+        session,
+        agent_id=recipient_agent_id,
+        permission=PERM_SCREEN,
+        notification_type=SCREENING_REQUESTED,
+        object_type=OBJ_SCREENING,
+        object_id=s.id,
+        status_code="screening_requested",
+        revision=s.revision,
+    )
     return s, False
 
 
@@ -360,6 +373,20 @@ async def decide(
                       now=now)
     if target in (CONFLICT, NEEDS_INFORMATION):
         await _revoke_consent(session, s, now)
+    if target in (CLEARED, CONFLICT, NEEDS_INFORMATION):
+        from app.models.notification import OBJ_SCREENING, SCREENING_UPDATED
+        from app.services import notifications
+
+        status_code = "screening_unavailable" if target == CONFLICT else f"screening_{target}"
+        await notifications.create_notification(
+            session,
+            principal_id=s.owner_user_id,
+            notification_type=SCREENING_UPDATED,
+            object_type=OBJ_SCREENING,
+            object_id=s.id,
+            status_code=status_code,
+            revision=s.revision,
+        )
     return s
 
 

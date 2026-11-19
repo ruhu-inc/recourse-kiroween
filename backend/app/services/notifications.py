@@ -1,0 +1,484 @@
+"""Durable in-app notification writer, deduplication, and authorised projection
+(operations Requirement 35, tasks 17.2 and 17.3).
+
+Rules:
+- Notifications are created inside the producer's existing transaction (flush only;
+  the caller commits, so a rolled-back event leaves no notification).
+- Takes no row locks that alter durable-runtime lock ordering.
+- Deduplication key is derived from event kind, protected object id, revision and
+  recipient principal; retries create at most one row via ON CONFLICT DO NOTHING.
+- Only safe closed-vocabulary types and status codes are accepted. No party name,
+  client name, matter narrative, fact value, document name, quote, draft or
+  package content is ever stored or projected.
+- Every list and mark-read call re-verifies current authorisation for the
+  protected object at read time; unauthorised or authority-withdrawn objects are
+  omitted without revealing that they exist, leaving only the content-free row.
+"""
+from __future__ import annotations
+
+import hashlib
+import re
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any
+
+from sqlalchemy import and_, or_, select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.durable import DurableTask
+from app.models.identity import AgentIdentity, Membership, Organisation
+from app.models.inquiry import Inquiry
+from app.models.network import AgentMandate, HumanReview, NetworkThread
+from app.models.notification import (
+    CONSULTATION_UPDATE,
+    EXACT_CONSENT_REQUESTED,
+    NOTIFICATION_TYPES,
+    OBJ_DISCLOSURE_REQUEST,
+    OBJ_MATTER,
+    OBJ_REVIEW,
+    OBJ_SCREENING,
+    OBJ_TASK,
+    OBJ_THREAD,
+    OBJECT_TYPES,
+    REQUEST_HELD,
+    REVIEW_NEEDED,
+    SCREENING_REQUESTED,
+    SCREENING_UPDATED,
+    InAppNotification,
+)
+from app.models.screening import (
+    EXPIRED,
+    WITHDRAWN,
+    ConflictScreening,
+    DisclosureRequest,
+    ScreeningConsent,
+)
+from app.services.authority import (
+    PERM_REVIEW,
+    PERM_SCREEN,
+    PROFESSIONAL_TYPES,
+    can_act_for_agent,
+)
+
+_SAFE_CODE_RE = re.compile(r"^[a-z0-9_]{1,48}$")
+_SAFE_DEDUP_RE = re.compile(r"^[a-zA-Z0-9:_.-]{1,128}$")
+
+SAFE_STATUS_LABELS: dict[str, str] = {
+    "action_required": "Action required",
+    "screening_requested": "Conflict screening requested",
+    "screening_in_review": "Conflict screening in review",
+    "screening_cleared": "Conflict screening cleared",
+    "screening_conflict": "Conflict screening update: unavailable",
+    "screening_unavailable": "Conflict screening update: unavailable",
+    "screening_needs_information": "Conflict screening needs more information",
+    "screening_withdrawn": "Conflict screening withdrawn",
+    "screening_expired": "Conflict screening expired",
+    "consent_required": "Exact disclosure consent required",
+    "request_held": "Request held pending screening or consent",
+    "review_pending": "Draft awaiting human review",
+    "review_approved": "Draft review completed",
+    "review_rejected": "Draft review rejected",
+    "consultation_updated": "Consultation state updated",
+    "task_waiting": "Task waiting for your decision",
+    "task_updated": "Task state updated",
+}
+
+SAFE_STATUS_CODES: frozenset[str] = frozenset(SAFE_STATUS_LABELS.keys())
+
+SAFE_TYPE_LABELS: dict[str, str] = {
+    SCREENING_REQUESTED: "Conflict screening",
+    SCREENING_UPDATED: "Conflict screening update",
+    EXACT_CONSENT_REQUESTED: "Disclosure consent",
+    REQUEST_HELD: "Held request",
+    REVIEW_NEEDED: "Human review",
+    CONSULTATION_UPDATE: "Consultation update",
+}
+
+
+class NotificationError(ValueError):
+    """Invalid notification payload (always raised with a safe, content-free message)."""
+
+
+@dataclass(frozen=True)
+class AuthorisedObject:
+    """Resolved current authorisation and opaque navigation handles for an object."""
+
+    matter_id: str | None = None
+    task_id: str | None = None
+
+
+def build_dedup_key(
+    *,
+    principal_id: str,
+    notification_type: str,
+    object_type: str,
+    object_id: str,
+    revision: int | str,
+) -> str:
+    """Stable, content-free deduplication key for (event, object, revision, principal)."""
+    raw = f"{notification_type}:{object_type}:{object_id}:r{revision}:{principal_id}"
+    if len(raw) <= 128 and _SAFE_DEDUP_RE.match(raw):
+        return raw
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def _validate_fields(
+    *,
+    notification_type: str,
+    object_type: str,
+    object_id: str,
+    status_code: str,
+    dedup_key: str,
+) -> None:
+    if notification_type not in NOTIFICATION_TYPES:
+        raise NotificationError("invalid notification type")
+    if object_type not in OBJECT_TYPES:
+        raise NotificationError("invalid protected object type")
+    if not object_id or len(object_id) > 32 or not re.match(r"^[a-zA-Z0-9_-]+$", object_id):
+        raise NotificationError("invalid protected object id")
+    if status_code not in SAFE_STATUS_CODES or not _SAFE_CODE_RE.match(status_code):
+        raise NotificationError("invalid notification status code")
+    if not _SAFE_DEDUP_RE.match(dedup_key):
+        raise NotificationError("invalid deduplication key")
+
+
+async def create_notification(
+    session: AsyncSession,
+    *,
+    principal_id: str,
+    notification_type: str,
+    object_type: str,
+    object_id: str,
+    status_code: str,
+    revision: int | str = 1,
+    dedup_key: str | None = None,
+) -> InAppNotification:
+    """Create at most one durable notification inside the caller's transaction.
+
+    Uses ON CONFLICT (dedup_key) DO NOTHING so retries produce no duplicate row
+    and no extra row locks are taken. Does not commit; rollback leaves no row.
+    """
+    key = dedup_key or build_dedup_key(
+        principal_id=principal_id,
+        notification_type=notification_type,
+        object_type=object_type,
+        object_id=object_id,
+        revision=revision,
+    )
+    _validate_fields(
+        notification_type=notification_type,
+        object_type=object_type,
+        object_id=object_id,
+        status_code=status_code,
+        dedup_key=key,
+    )
+    stmt = (
+        insert(InAppNotification)
+        .values(
+            principal_id=principal_id,
+            notification_type=notification_type,
+            object_type=object_type,
+            object_id=object_id,
+            status_code=status_code,
+            dedup_key=key,
+        )
+        .on_conflict_do_nothing(index_elements=["dedup_key"])
+    )
+    await session.execute(stmt)
+    await session.flush()
+    row = await session.scalar(
+        select(InAppNotification).where(InAppNotification.dedup_key == key)
+    )
+    assert row is not None
+    return row
+
+
+async def _principals_for_agent(
+    session: AsyncSession, agent_id: str, permission: str
+) -> list[str]:
+    """Return user IDs currently authorised to act for `agent_id` with `permission`."""
+    agent = await session.get(AgentIdentity, agent_id)
+    if agent is None or agent.status != "active" or agent.agent_type not in PROFESSIONAL_TYPES:
+        return []
+    if agent.owner_user_id is not None:
+        return [agent.owner_user_id]
+    if agent.owner_org_id is None:
+        return []
+    org = await session.get(Organisation, agent.owner_org_id)
+    if org is None or org.status != "active":
+        return []
+    memberships = (
+        await session.execute(
+            select(Membership).where(
+                Membership.organisation_id == agent.owner_org_id,
+                Membership.status == "active",
+            )
+        )
+    ).scalars().all()
+    recipients: list[str] = []
+    for m in memberships:
+        perms = {p.strip() for p in m.permissions.split(",") if p.strip()}
+        if permission in perms:
+            recipients.append(m.user_id)
+    return sorted(set(recipients))
+
+
+async def notify_agent_principals(
+    session: AsyncSession,
+    *,
+    agent_id: str,
+    permission: str,
+    notification_type: str,
+    object_type: str,
+    object_id: str,
+    status_code: str,
+    revision: int | str = 1,
+) -> list[InAppNotification]:
+    """Emit one deduplicated notification per authorised principal of an agent."""
+    principals = await _principals_for_agent(session, agent_id, permission)
+    created: list[InAppNotification] = []
+    for pid in principals:
+        created.append(
+            await create_notification(
+                session,
+                principal_id=pid,
+                notification_type=notification_type,
+                object_type=object_type,
+                object_id=object_id,
+                status_code=status_code,
+                revision=revision,
+            )
+        )
+    return created
+
+
+async def _matter_owned_and_active(
+    session: AsyncSession, matter_id: str, user_id: str
+) -> bool:
+    matter = await session.get(Inquiry, matter_id)
+    return bool(
+        matter is not None
+        and matter.owner_user_id == user_id
+        and matter.status != "deleted"
+    )
+
+
+async def authorize_notification_object(
+    session: AsyncSession,
+    *,
+    user_id: str,
+    object_type: str,
+    object_id: str,
+) -> AuthorisedObject | None:
+    """Re-verify current access to the protected object at read time.
+
+    Returns an AuthorisedObject with opaque navigation handles when authorised,
+    or None when the object is missing, unauthorised, or authority was withdrawn.
+    """
+    if object_type == OBJ_MATTER:
+        if await _matter_owned_and_active(session, object_id, user_id):
+            return AuthorisedObject(matter_id=object_id)
+        return None
+
+    if object_type == OBJ_TASK:
+        task = await session.get(DurableTask, object_id)
+        if task is None or task.owner_user_id != user_id:
+            return None
+        if task.matter_id is not None and not await _matter_owned_and_active(
+            session, task.matter_id, user_id
+        ):
+            return None
+        return AuthorisedObject(matter_id=task.matter_id, task_id=task.id)
+
+    if object_type == OBJ_SCREENING:
+        screening = await session.get(ConflictScreening, object_id)
+        if screening is None:
+            return None
+        if screening.owner_user_id == user_id:
+            if not await _matter_owned_and_active(session, screening.matter_id, user_id):
+                return None
+            return AuthorisedObject(matter_id=screening.matter_id)
+        # Screener access stops immediately when withdrawn, expired, consent revoked,
+        # or screening permission is removed.
+        if screening.state in (WITHDRAWN, EXPIRED):
+            return None
+        if screening.consent_id:
+            consent = await session.get(ScreeningConsent, screening.consent_id)
+            if consent is None or consent.revoked_at is not None:
+                return None
+        agent = await session.get(AgentIdentity, screening.recipient_agent_id)
+        if agent is None:
+            return None
+        if await can_act_for_agent(session, user_id, agent, PERM_SCREEN, lock=False):
+            return AuthorisedObject()
+        return None
+
+    if object_type == OBJ_DISCLOSURE_REQUEST:
+        req = await session.get(DisclosureRequest, object_id)
+        if req is None or req.owner_user_id != user_id or req.revoked_at is not None:
+            return None
+        if not await _matter_owned_and_active(session, req.matter_id, user_id):
+            return None
+        return AuthorisedObject(matter_id=req.matter_id)
+
+    if object_type == OBJ_REVIEW:
+        review = await session.get(HumanReview, object_id)
+        if review is None:
+            return None
+        agent = await session.get(AgentIdentity, review.reviewer_agent_id)
+        if agent is None or not await can_act_for_agent(
+            session, user_id, agent, PERM_REVIEW, lock=False
+        ):
+            return None
+        if review.task_id is not None:
+            task = await session.get(DurableTask, review.task_id)
+            if task is not None and task.mandate_id is not None:
+                mandate = await session.get(AgentMandate, task.mandate_id)
+                if mandate is not None and mandate.state == "revoked":
+                    return None
+        return AuthorisedObject(task_id=review.task_id)
+
+    if object_type == OBJ_THREAD:
+        thread = await session.get(NetworkThread, object_id)
+        if thread is None:
+            return None
+        if thread.matter_id is not None and await _matter_owned_and_active(
+            session, thread.matter_id, user_id
+        ):
+            return AuthorisedObject(matter_id=thread.matter_id)
+        for aid in (thread.recipient_agent_id, thread.initiator_agent_id):
+            agent = await session.get(AgentIdentity, aid)
+            if agent is not None and await can_act_for_agent(
+                session, user_id, agent, PERM_REVIEW, lock=False
+            ):
+                return AuthorisedObject()
+        return None
+
+    return None
+
+
+def project_notification(
+    row: InAppNotification,
+    auth: AuthorisedObject,
+) -> dict[str, Any]:
+    """Return a safe, content-free notification view resolved from current records."""
+    return {
+        "id": row.id,
+        "type": row.notification_type,
+        "object_type": row.object_type,
+        "object_id": row.object_id,
+        "status_code": row.status_code,
+        "display_label": SAFE_STATUS_LABELS.get(row.status_code, "State update available"),
+        "created_at": row.created_at.isoformat(),
+        "read_at": row.read_at.isoformat() if row.read_at else None,
+        "deduplication_key": row.dedup_key,
+        "matter_id": auth.matter_id,
+        "task_id": auth.task_id,
+    }
+
+
+async def count_authorised_unread(session: AsyncSession, *, user_id: str) -> int:
+    """Count unread notifications whose protected objects are currently authorised."""
+    rows = (
+        await session.execute(
+            select(InAppNotification).where(
+                InAppNotification.principal_id == user_id,
+                InAppNotification.read_at.is_(None),
+            )
+        )
+    ).scalars().all()
+    count = 0
+    for row in rows:
+        if (
+            await authorize_notification_object(
+                session,
+                user_id=user_id,
+                object_type=row.object_type,
+                object_id=row.object_id,
+            )
+            is not None
+        ):
+            count += 1
+    return count
+
+
+async def list_notifications(
+    session: AsyncSession,
+    *,
+    user_id: str,
+    after_id: str | None = None,
+    limit: int = 50,
+) -> tuple[list[dict[str, Any]], int]:
+    """Return newest-first authorised notifications for `user_id` and unread count.
+
+    Unauthorised notices are silently omitted without revealing existence.
+    """
+    stmt = select(InAppNotification).where(InAppNotification.principal_id == user_id)
+    if after_id is not None:
+        cursor = await session.scalar(
+            select(InAppNotification).where(
+                InAppNotification.id == after_id,
+                InAppNotification.principal_id == user_id,
+            )
+        )
+        if cursor is None:
+            return [], await count_authorised_unread(session, user_id=user_id)
+        stmt = stmt.where(
+            or_(
+                InAppNotification.created_at < cursor.created_at,
+                and_(
+                    InAppNotification.created_at == cursor.created_at,
+                    InAppNotification.id < cursor.id,
+                ),
+            )
+        )
+    stmt = stmt.order_by(InAppNotification.created_at.desc(), InAppNotification.id.desc())
+    rows = (await session.execute(stmt)).scalars().all()
+
+    items: list[dict[str, Any]] = []
+    for row in rows:
+        if len(items) >= limit:
+            break
+        auth = await authorize_notification_object(
+            session,
+            user_id=user_id,
+            object_type=row.object_type,
+            object_id=row.object_id,
+        )
+        if auth is None:
+            continue
+        items.append(project_notification(row, auth))
+
+    unread_count = await count_authorised_unread(session, user_id=user_id)
+    return items, unread_count
+
+
+async def mark_read(
+    session: AsyncSession,
+    *,
+    user_id: str,
+    notification_id: str,
+) -> tuple[dict[str, Any], int] | None:
+    """Mark one authorised notification read. Returns None if missing or unauthorised."""
+    row = await session.scalar(
+        select(InAppNotification).where(
+            InAppNotification.id == notification_id,
+            InAppNotification.principal_id == user_id,
+        )
+    )
+    if row is None:
+        return None
+    auth = await authorize_notification_object(
+        session,
+        user_id=user_id,
+        object_type=row.object_type,
+        object_id=row.object_id,
+    )
+    if auth is None:
+        return None
+    if row.read_at is None:
+        row.read_at = datetime.now(UTC)
+        await session.flush()
+    unread_count = await count_authorised_unread(session, user_id=user_id)
+    return project_notification(row, auth), unread_count

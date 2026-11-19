@@ -21,6 +21,7 @@ from app.api import (
     model_budget,
     model_usage,
     network,
+    notifications,
     professional,
     public_pages,
     readings,
@@ -78,6 +79,7 @@ def create_app() -> FastAPI:
     app.include_router(research.router)
     app.include_router(screening.router)
     app.include_router(advisory.router)
+    app.include_router(notifications.router)
     log_capabilities(settings, component="api")
     return app
 
