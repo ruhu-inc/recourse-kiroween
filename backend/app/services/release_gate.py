@@ -140,6 +140,7 @@ class GateDecision:
     reasons: tuple[str, ...] = ()  # machine-readable reason codes (audit)
     failed_checks: tuple[str, ...] = ()
     boundary: BoundaryResult | None = None
+    admission_binding: dict[str, Any] | None = None
 
 
 @dataclass
@@ -324,6 +325,7 @@ def evaluate(
     *,
     autonomous_release_enabled: bool,
     boundary: BoundaryResult | None = None,
+    admission: Any = None,
 ) -> GateDecision:
     """Decide the release path for one request/draft. Pure function: no I/O, no
     model, no timeouts. The caller supplies the activation flag from config."""
@@ -359,6 +361,9 @@ def evaluate(
         )
 
     passed = True
+    expected_req_hash = hash_request(ctx.request_type, ctx.request_text)
+    expected_out_hash = hash_output(ctx.draft_text)
+
     # 3. Separately versioned request/exact-output boundary check (task 14.3).
     if boundary is None:
         boundary = validate_boundary(
@@ -368,8 +373,6 @@ def evaluate(
             draft_text=ctx.draft_text,
         )
     else:
-        expected_req_hash = hash_request(ctx.request_type, ctx.request_text)
-        expected_out_hash = hash_output(ctx.draft_text)
         if boundary.request_hash != expected_req_hash or boundary.output_hash != expected_out_hash:
             acc.failed.append(CHECK_VALIDATOR_HASH)
             if boundary.request_hash != expected_req_hash:
@@ -378,7 +381,33 @@ def evaluate(
                 acc.failed.append(CHECK_OUTPUT_BOUNDARY)
             passed = False
 
-    if not boundary.conclusive_service_info:
+    # 3b. Substantive category admission & Professional-owner policy narrowing (task 7.2).
+    admission_binding: dict[str, Any] | None = (
+        admission.authority_binding() if admission is not None else None
+    )
+    if admission is not None:
+        # Policy-free Service-information-only configs can never carry a legal-research finding.
+        if not config.policy_revision and is_service_info_only_config(config):
+            acc.failed.append(CHECK_OWNER_POLICY_MISSING)
+            acc.reasons.append("service_info_only_cannot_admit_substantive_finding")
+            passed = False
+        if (admission.request_hash != expected_req_hash
+                or admission.output_hash != expected_out_hash):
+            acc.failed.append(CHECK_VALIDATOR_HASH)
+            acc.reasons.append("admission_output_hash_mismatch")
+            passed = False
+        if not admission.admitted:
+            for check in admission.failed_checks:
+                if check not in acc.failed:
+                    acc.failed.append(check)
+            for reason in admission.reasons:
+                if reason not in acc.reasons:
+                    acc.reasons.append(reason)
+            passed = False
+        elif boundary.classification == "unknown":
+            acc.failed.append(CHECK_OUTPUT_BOUNDARY)
+            passed = False
+    elif not boundary.conclusive_service_info:
         for check in boundary.failed_checks:
             if check not in acc.failed:
                 acc.failed.append(check)
@@ -399,9 +428,13 @@ def evaluate(
     if not passed:
         return GateDecision(
             ROUTE_TO_REVIEW, mode, tuple(acc.reasons) or ("gate_failed",),
-            tuple(acc.failed), boundary=boundary,
+            tuple(dict.fromkeys(acc.failed)), boundary=boundary,
+            admission_binding=admission_binding,
         )
-    return GateDecision(RELEASE_AUTOMATIC, mode, ("all_checks_passed",), (), boundary=boundary)
+    return GateDecision(
+        RELEASE_AUTOMATIC, mode, ("all_checks_passed",), (),
+        boundary=boundary, admission_binding=admission_binding,
+    )
 
 
 # --- Citation extraction ----------------------------------------------------

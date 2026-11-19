@@ -61,6 +61,7 @@ from app.models.durable import (
                                 ProcessingJob,
                                 TaskProjection,
 )
+from app.models.held_review import HeldAssessmentReviewRequest
 from app.models.identity import AgentIdentity, Membership, Organisation, User
 from app.models.inquiry import Fact, Inquiry
 from app.models.matter_lifecycle import (
@@ -135,6 +136,7 @@ __all__ = [
     "LegalAssessmentRevision", "ChangeFeedCursor",
     "AgentSimulationRun", "DelegationExecution", "DelegationGuard", "DelegationFollowup",
     "DirectChatPreview", "DirectChatGrant", "DirectChatHeldMessage",
+    "HeldAssessmentReviewRequest",
     "Base", "AgentBuilderDraft", "BuilderCommand", "BuilderGeneration", "BuilderRequirement",
     "ProfessionalConnection", "ConnectionCommand",
     "User", "Organisation", "Membership", "AgentIdentity",
