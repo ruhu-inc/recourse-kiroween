@@ -1,0 +1,21 @@
+backend/tests/test_model_admission.py
+  s_189a5c33f2d00b::t_7213a1658300ae 359-368
+backend/tests/test_private_step_ledger.py
+  s_189a5c33f2d00b::t_982212cc18c207 196-197,200,202-203
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "87fb0080aac86ab7aeb808f28d716fa05828fcc5",
+  "prompts": {},
+  "sessions": {
+    "s_189a5c33f2d00b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d18c2e19-75db-443e-b605-9b5e2a9ea129",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
