@@ -20,8 +20,22 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 correlation_id: ContextVar[str | None] = ContextVar("request_correlation_id", default=None)
 log = logging.getLogger("recourse.operations")
-Operation = Literal["dispatch_lookup", "dispatch_send", "dispatch_record", "dispatch_rollback",
-                    "worker_step", "worker_release"]
+Operation = Literal[
+    "dispatch_lookup",
+    "dispatch_send",
+    "dispatch_record",
+    "dispatch_rollback",
+    "worker_step",
+    "worker_release",
+    "outbox_dispatch_lookup",
+    "outbox_dispatch_send",
+    "outbox_dispatch_record",
+    "outbox_dispatch_rollback",
+    "outbox_send_uncertain",
+    "outbox_reconcile_lookup",
+    "outbox_dispatch_timeout",
+    "outbox_conflict",
+]
 _LIBRARY_LOGGERS = (
     "LiteLLM", "LiteLLM Router", "LiteLLM Proxy", "httpx", "httpcore", "urllib3",
     "boto3", "botocore", "google", "vertexai", "sqlalchemy.engine", "sqlalchemy.pool",

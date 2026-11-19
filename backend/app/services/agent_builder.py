@@ -674,9 +674,11 @@ async def _apply_restrict(
         narrowed_rules = []
         for rule in policy_data["rules"]:
             rule_copy = dict(rule)
-            rule_modes = [new_modes.get(rt, rule_copy["mode"]) for rt in rule_copy["request_types"]]
+            rule_modes: list[str] = [
+                str(new_modes.get(rt, rule_copy["mode"])) for rt in rule_copy["request_types"]
+            ]
             tightest = max(rule_modes, key=_MODE_RANK.__getitem__)
-            if _MODE_RANK[tightest] > _MODE_RANK[rule_copy["mode"]]:
+            if _MODE_RANK[tightest] > _MODE_RANK[str(rule_copy["mode"])]:
                 rule_copy["mode"] = tightest
             narrowed_rules.append(rule_copy)
         policy_data = {

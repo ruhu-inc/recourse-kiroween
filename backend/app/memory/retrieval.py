@@ -222,7 +222,7 @@ async def retrieve_memories(
         matter_ltm_excluded = bool(matter.exclude_from_long_term_memory)
 
     # Gate 1 (BEFORE search): permission & partition filter in SQL.
-    class_filters = []
+    class_filters: list[Any] = []
     for cls in effective:
         if cls == "matter":
             class_filters.append(

@@ -457,7 +457,7 @@ async def list_memories(
     if memory_class is not None:
         if memory_class not in CLIENT_VISIBLE_CLASSES:
             return []
-        classes = (memory_class,)
+        classes: tuple[str, ...] = (memory_class,)
     else:
         classes = CLIENT_VISIBLE_CLASSES
 

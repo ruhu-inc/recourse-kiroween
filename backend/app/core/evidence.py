@@ -19,15 +19,16 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from datetime import date, datetime
+from datetime import date as CalendarDate
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-BASE_SCHEMA = "recourse-evidence-v1"
-GATE_SCHEMA = "recourse-gate-evidence-v1"
-APPROVAL_SCHEMA = "recourse-approval-v1"
+BASE_SCHEMA: Literal["recourse-evidence-v1"] = "recourse-evidence-v1"
+GATE_SCHEMA: Literal["recourse-gate-evidence-v1"] = "recourse-gate-evidence-v1"
+APPROVAL_SCHEMA: Literal["recourse-approval-v1"] = "recourse-approval-v1"
 
 BASE_KINDS = ("local", "synthetic", "deployed", "live")
 GATE_KINDS = ("local", "deployed", "live", "review", "approval", "pilot")
@@ -58,8 +59,8 @@ class RateReviewInfo(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     source: str = Field(min_length=1, max_length=256)
-    reviewed_on: date
-    valid_until: date
+    reviewed_on: CalendarDate
+    valid_until: CalendarDate
     loaded_automatically: Literal[False] = False
 
 
@@ -69,7 +70,7 @@ class BaseEvidenceRecord(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     schema_name: str = Field(alias="schema", default=BASE_SCHEMA)
-    date: date
+    date: CalendarDate
     scope: str = Field(min_length=1, max_length=512)
     boundaries: dict[str, Any] = Field(min_length=1)
     kind: str
@@ -175,17 +176,17 @@ class ApprovalRecord(BaseEvidenceRecord):
     approval_scope: dict[str, Any] = Field(min_length=1)
     inputs: list[ApprovalInputRef] = Field(min_length=1)
     approvers: list[ApproverEntry] = Field(min_length=1)
-    valid_until: date
+    valid_until: CalendarDate
     supersedes: str | None = Field(default=None, max_length=128)
 
     def is_stale(
         self,
         *,
         current_input_hashes: dict[str, str],
-        today: date | None = None,
+        today: CalendarDate | None = None,
     ) -> bool:
         """Stale if any bound input hash changed, is missing, or `valid_until` passed."""
-        check_day = today or date.today()
+        check_day = today or CalendarDate.today()
         if check_day > self.valid_until:
             return True
         for ref in self.inputs:
@@ -194,11 +195,15 @@ class ApprovalRecord(BaseEvidenceRecord):
         return False
 
 
-def gate_evidence_filename(requirement: str, item: str, recorded_on: date | str) -> str:
+def gate_evidence_filename(requirement: str, item: str, recorded_on: CalendarDate | str) -> str:
     """Canonical filename `gate-<requirement>-<item>-<date>.json`."""
     req = re.sub(r"[^a-zA-Z0-9._-]+", "-", requirement.strip()).strip("-")
     slug = re.sub(r"[^a-zA-Z0-9._-]+", "-", item.strip()).strip("-")
-    day = recorded_on.isoformat() if isinstance(recorded_on, date) else str(recorded_on).strip()
+    day = (
+        recorded_on.isoformat()
+        if isinstance(recorded_on, CalendarDate)
+        else str(recorded_on).strip()
+    )
     return f"gate-{req}-{slug}-{day}.json"
 
 

@@ -46,11 +46,13 @@ from app.models.professional import AgentConfiguration
 from app.services.content_boundary import (
     CHECK_OUTPUT_BOUNDARY,
     CHECK_REQUEST_BOUNDARY,
-    NON_SUBSTANTIVE_REQUEST_TYPES,
     BoundaryResult,
     hash_output,
     hash_request,
     validate_boundary,
+)
+from app.services.content_boundary import (
+    NON_SUBSTANTIVE_REQUEST_TYPES as NON_SUBSTANTIVE_REQUEST_TYPES,
 )
 
 AUTOMATIC = "automatic"

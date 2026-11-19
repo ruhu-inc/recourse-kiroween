@@ -40,6 +40,7 @@ from app.services.durable_step import (
 )
 
 if TYPE_CHECKING:
+    from app.memory.retrieval import SeparatedContext
     from app.workers.processor import Claim
 
 
@@ -92,7 +93,7 @@ async def context(
 
 async def separated_context(
     session: AsyncSession, request: ConversationRequest,
-):
+) -> SeparatedContext:
     """Build four-group separated context for a matter (Requirement 15.7)."""
     from app.memory.retrieval import assemble_separated_context
 

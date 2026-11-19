@@ -858,7 +858,11 @@ async def reconcile_outbox_event(
     if taken is None:
         await session.rollback()
         return DispatchRunResult("leased_elsewhere", event_id, status=event_status)
-    lease_token, revision, action_hash, dispatch_identity, attempts, _ = taken
+    lease_token = int(taken[0])
+    revision = int(taken[1])
+    action_hash = str(taken[2])
+    dispatch_identity = str(taken[3])
+    attempts = int(taken[4])
     await session.commit()
 
     try:
@@ -1165,7 +1169,7 @@ async def reconcile_outbox_rows(
 ) -> OutboxReconcileReport:
     """Bounded reconciliation pass for uncertain and lease-expired outbox rows."""
     now = now or await task_service.database_time(session)
-    rows = list((await session.execute(
+    query_result = await session.execute(
         text(
             "SELECT id FROM outbox_events "
             "WHERE ("
@@ -1177,7 +1181,8 @@ async def reconcile_outbox_rows(
             "ORDER BY created_at, id LIMIT :limit"
         ),
         {"op_reason": OPERATIONAL_RESOLUTION_REASON, "now": now, "limit": limit},
-    )).scalars())
+    )
+    rows: list[str] = [str(row[0]) for row in query_result.all()]
     await session.commit()
 
     report = OutboxReconcileReport(examined=len(rows))
