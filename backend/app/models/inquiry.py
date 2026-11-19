@@ -5,7 +5,9 @@ marks the prior one superseded. Current retrieval excludes superseded rows.
 Extracted facts carry provenance to the exact conversation turn and quote they
 were derived from, and start as candidates until the user confirms them.
 """
-from sqlalchemy import ForeignKey, Index, Integer, String, Text, text
+from datetime import datetime
+
+from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, IdMixin, RevisionMixin, TimestampMixin
@@ -19,6 +21,13 @@ class Inquiry(Base, IdMixin, TimestampMixin, RevisionMixin):
     conversation_language: Mapped[str] = mapped_column(String(16), default="en", nullable=False)
     desired_outcome: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(String(32), default="draft", nullable=False)
+    memory_epoch: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0", nullable=False
+    )
+    deletion_generation: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0", nullable=False
+    )
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class Fact(Base, IdMixin, TimestampMixin):
@@ -61,3 +70,8 @@ class Fact(Base, IdMixin, TimestampMixin):
     )
     source_pointer: Mapped[str] = mapped_column(String(255), nullable=True)
     version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    # normal | retained | deleted
+    retention_state: Mapped[str] = mapped_column(
+        String(16), default="normal", server_default="normal", nullable=False
+    )
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

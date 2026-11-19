@@ -68,7 +68,7 @@ async def context(
     )
     facts = (await session.execute(select(
         Fact.id, Fact.key, Fact.value, Fact.version, Fact.confirmation_state,
-        Fact.source_turn_id, Fact.source_quote,
+        Fact.source_turn_id, Fact.source_quote, Fact.retention_state,
     ).where(Fact.inquiry_id == matter.id).order_by(Fact.id))).all()
     # This request's own unconfirmed output is not part of its input. Confirming,
     # rejecting or correcting it later changes the context for future work.
@@ -76,13 +76,15 @@ async def context(
         f.source_turn_id == turn.id and f.confirmation_state == inquiry_service.CANDIDATE
     )]
     digest = _hash({
-        "matter": [matter.id, matter.revision, matter.jurisdiction, matter.topic,
+        "matter": [matter.id, matter.revision, matter.memory_epoch,
+                   matter.deletion_generation, matter.jurisdiction, matter.topic,
                    matter.desired_outcome, matter.conversation_language],
         "facts": basis, "message": turn.text,
         "history": [[m.role, m.content] for m in history],
     })
     confirmed = {f.key: f.value for f in facts
-                 if f.confirmation_state == inquiry_service.CONFIRMED}
+                 if f.confirmation_state == inquiry_service.CONFIRMED
+                 and f.retention_state == "normal"}
     if matter.jurisdiction:
         confirmed["jurisdiction"] = matter.jurisdiction
     return turn.text, history, confirmed, digest
@@ -110,7 +112,10 @@ async def require_personal_authority(session: AsyncSession, task: DurableTask) -
         task.max_model_calls is None or task.max_model_calls > request.max_model_calls
     ):
         raise task_service.TaskPermissionError("private model-call allowance exceeds its request")
-    _, _, _, digest = await context(session, request)
+    try:
+        _, _, _, digest = await context(session, request)
+    except inquiry_service.OwnershipError as exc:
+        raise task_service.TaskPermissionError("matter is no longer accessible") from exc
     if digest != request.context_hash:
         raise task_service.TaskPermissionError("Facts or context changed; send a new message")
 

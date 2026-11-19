@@ -93,11 +93,14 @@ async def create_inquiry(
 
 
 async def list_inquiries(session: AsyncSession, *, owner_user_id: str) -> list[Inquiry]:
-    """All matters owned by the caller, newest first (discovery/resume)."""
+    """All active matters owned by the caller, newest first (discovery/resume)."""
     rows = (
         await session.execute(
             select(Inquiry)
-            .where(Inquiry.owner_user_id == owner_user_id)
+            .where(
+                Inquiry.owner_user_id == owner_user_id,
+                Inquiry.deletion_generation == 0,
+            )
             .order_by(Inquiry.created_at.desc())
         )
     ).scalars().all()
@@ -105,7 +108,12 @@ async def list_inquiries(session: AsyncSession, *, owner_user_id: str) -> list[I
 
 
 async def _load_owned(
-    session: AsyncSession, inquiry_id: str, owner_user_id: str, *, lock: bool = False
+    session: AsyncSession,
+    inquiry_id: str,
+    owner_user_id: str,
+    *,
+    lock: bool = False,
+    include_deleted: bool = False,
 ) -> Inquiry:
     stmt = select(Inquiry).where(Inquiry.id == inquiry_id)
     if lock:
@@ -113,6 +121,8 @@ async def _load_owned(
     inquiry = (await session.execute(stmt)).scalar_one_or_none()
     if inquiry is None or inquiry.owner_user_id != owner_user_id:
         # Do not distinguish "not found" from "not yours" — avoid enumeration.
+        raise OwnershipError("inquiry not accessible")
+    if not include_deleted and inquiry.deletion_generation > 0:
         raise OwnershipError("inquiry not accessible")
     return inquiry
 
@@ -163,7 +173,10 @@ async def timeline(
     rows = (
         await session.execute(
             select(ConversationTurn)
-            .where(ConversationTurn.inquiry_id == inquiry_id)
+            .where(
+                ConversationTurn.inquiry_id == inquiry_id,
+                ConversationTurn.excluded_from_context.is_(False),
+            )
             .order_by(ConversationTurn.created_at, ConversationTurn.seq)
         )
     ).scalars().all()
@@ -186,6 +199,7 @@ async def conversation_context(
                 ConversationTurn.inquiry_id == inquiry_id,
                 ConversationTurn.owner_user_id == owner_user_id,
                 ConversationTurn.role.in_(("user", "agent")),
+                ConversationTurn.excluded_from_context.is_(False),
                 ConversationTurn.seq < before_seq if before_seq is not None else true(),
             ).order_by(ConversationTurn.created_at.desc(), ConversationTurn.seq.desc()).limit(20)
         )
@@ -458,11 +472,12 @@ async def correct_fact(
 async def current_facts(
     session: AsyncSession, *, inquiry_id: str, owner_user_id: str, confirmed_only: bool = False
 ) -> list[Fact]:
-    """Return non-superseded facts. confirmed_only excludes candidate facts."""
+    """Return non-superseded, non-deleted facts. confirmed_only excludes candidate facts."""
     await _load_owned(session, inquiry_id, owner_user_id)
     stmt = select(Fact).where(
         Fact.inquiry_id == inquiry_id,
         Fact.confirmation_state != SUPERSEDED,
+        Fact.retention_state == "normal",
     )
     if confirmed_only:
         stmt = stmt.where(Fact.confirmation_state == CONFIRMED)

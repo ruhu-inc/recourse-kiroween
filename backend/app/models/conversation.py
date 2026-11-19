@@ -11,7 +11,7 @@ facts and turns, never an authority of its own; a fact correction marks it stale
 in the same transaction so a superseded value can never survive in a summary
 (trust-and-implementation: derived summaries must not revive superseded facts).
 """
-from sqlalchemy import BigInteger, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import BigInteger, Boolean, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, IdMixin, TimestampMixin
@@ -50,6 +50,10 @@ class ConversationTurn(Base, IdMixin, TimestampMixin):
     data: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
     # Monotonic per-matter sequence to make ordering stable and deterministic.
     seq: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    # Set when forgotten or when the matter is deleted; excluded from context.
+    excluded_from_context: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false", nullable=False
+    )
 
 
 class MatterSummary(Base, IdMixin, TimestampMixin):

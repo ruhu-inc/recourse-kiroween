@@ -83,7 +83,11 @@ def validate_upload(
 
 async def load_matter(session: AsyncSession, matter_id: str, owner_user_id: str) -> Inquiry:
     inq = (await session.execute(
-        select(Inquiry).where(Inquiry.id == matter_id, Inquiry.owner_user_id == owner_user_id)
+        select(Inquiry).where(
+            Inquiry.id == matter_id,
+            Inquiry.owner_user_id == owner_user_id,
+            Inquiry.deletion_generation == 0,
+        )
     )).scalar_one_or_none()
     if inq is None:
         raise DocumentNotFound("matter not accessible")
@@ -284,7 +288,7 @@ async def tombstone_document(
 
 async def purge_originals(
     session: AsyncSession, storage: ObjectStorage | None, *,
-    document_id: str | None = None, limit: int = 50,
+    document_id: str | None = None, matter_id: str | None = None, limit: int = 50,
 ) -> int:
     """Delete the stored originals of deleted documents; returns how many went.
 
@@ -300,6 +304,8 @@ async def purge_originals(
     )
     if document_id is not None:
         query = query.where(PrivateDocumentVersion.document_id == document_id)
+    if matter_id is not None:
+        query = query.where(PrivateDocumentVersion.matter_id == matter_id)
     versions = (await session.execute(
         query.order_by(PrivateDocumentVersion.id).limit(limit)
         .with_for_update(skip_locked=True).execution_options(populate_existing=True)

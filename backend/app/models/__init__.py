@@ -57,6 +57,11 @@ from app.models.durable import (
 )
 from app.models.identity import AgentIdentity, Membership, Organisation, User
 from app.models.inquiry import Fact, Inquiry
+from app.models.matter_lifecycle import (
+                                MatterDeletionIntent,
+                                MatterDeletionRequest,
+                                MatterExportPackage,
+)
 from app.models.message_budget import (
                                 MessageAdmission,
                                 MessageAdmissionScope,
@@ -110,6 +115,7 @@ __all__ = [
     "ProfessionalConnection", "ConnectionCommand",
     "User", "Organisation", "Membership", "AgentIdentity",
     "Inquiry", "Fact",
+    "MatterExportPackage", "MatterDeletionRequest", "MatterDeletionIntent",
     "ConversationTurn", "MatterSummary", "ConversationRequest", "ConversationExtraction",
     "DurableTask", "ApplicationStepCommit", "AuthorityDecision", "TaskProjection",
     "OutboxEvent", "ProcessingJob", "ModelCall",

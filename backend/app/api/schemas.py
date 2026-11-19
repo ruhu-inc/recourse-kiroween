@@ -614,3 +614,52 @@ class CoverageRecordResponse(BaseModel):
     scenarios_total: int
     scenarios_passed: int
     scenarios: list[SimulationScenarioResult] = Field(default_factory=list)
+
+
+# --- Matter export & deletion schemas (Requirement 25) ----------------------
+class MatterExportResponse(BaseModel):
+    id: str
+    matter_id: str
+    matter_revision: int
+    state: str
+    format_version: str
+    exported_at: str | None = None
+    package_hash: str | None = None
+    package_reference: str | None = None
+    stale_reason: str | None = None
+    package: dict[str, Any] | None = None
+
+
+class MatterExportListResponse(BaseModel):
+    exports: list[MatterExportResponse]
+
+
+class RetainedWindowDisclosure(BaseModel):
+    retention_class: str
+    window_kind: str
+    erased: bool
+    expiry_state: str
+    disclosure: str
+
+
+class MatterDeletionIntentView(BaseModel):
+    id: str
+    target: str
+    retention_class: str
+    status: str
+    receipt_reference: str | None = None
+    acknowledged_at: str | None = None
+    attempts: int
+    last_error_code: str | None = None
+
+
+class MatterDeletionStatusResponse(BaseModel):
+    id: str
+    matter_id: str
+    deletion_generation: int
+    state: str
+    committed_at: str
+    completed_at: str | None = None
+    outstanding_retention_classes: list[str] = Field(default_factory=list)
+    retained_windows: list[RetainedWindowDisclosure] = Field(default_factory=list)
+    intents: list[MatterDeletionIntentView] = Field(default_factory=list)

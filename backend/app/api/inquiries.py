@@ -16,10 +16,11 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from fastapi import APIRouter, Depends, Header
+from fastapi import APIRouter, Depends, Header, Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.documents import get_storage
 from app.api.schemas import (
     AddFactRequest,
     AgentReplyResponse,
@@ -30,8 +31,13 @@ from app.api.schemas import (
     FactView,
     InquiryResponse,
     InquirySummaryResponse,
+    MatterDeletionIntentView,
+    MatterDeletionStatusResponse,
+    MatterExportListResponse,
+    MatterExportResponse,
     MatterListResponse,
     MatterSummaryItem,
+    RetainedWindowDisclosure,
     TimelineResponse,
     TimelineTurnView,
     UpdateInquiryRequest,
@@ -39,12 +45,18 @@ from app.api.schemas import (
 from app.core.auth import Principal, get_principal
 from app.core.problem import Problem, conflict, not_found
 from app.db.session import get_session
+from app.documents.interfaces import ObjectStorage
 from app.models.conversation import ConversationRequest, ConversationTurn
 from app.models.durable import DurableTask, ProcessingJob
 from app.models.identity import AgentIdentity
 from app.models.inquiry import Fact, Inquiry
+from app.models.matter_lifecycle import (
+    MatterDeletionIntent,
+    MatterDeletionRequest,
+    MatterExportPackage,
+)
 from app.models.network import AgentMessage, ThreadControlOperation
-from app.services import conversation_work, people, task_service
+from app.services import conversation_work, matter_lifecycle, people, task_service
 from app.services import inquiry_service as svc
 from app.services import mandate_service as mandate_svc
 from app.services import professional_service as prof_svc
@@ -412,3 +424,154 @@ async def conversation_request(
     if row is None:
         raise not_found()
     return await _conversation_view(session, row[0], row[1], include_reply=True)
+
+
+# --- Owner-only revisioned Matter export & atomic deletion (Req 25) ---------
+
+
+def _to_export_response(pkg: MatterExportPackage) -> MatterExportResponse:
+    payload: dict[str, Any] | None = None
+    if pkg.state == "ready" and pkg.package_payload:
+        payload = json.loads(pkg.package_payload)
+    return MatterExportResponse(
+        id=pkg.id,
+        matter_id=pkg.matter_id,
+        matter_revision=pkg.matter_revision,
+        state=pkg.state,
+        format_version=pkg.format_version,
+        exported_at=pkg.exported_at.isoformat() if pkg.exported_at else None,
+        package_hash=pkg.package_hash,
+        package_reference=pkg.package_reference,
+        stale_reason=pkg.stale_reason,
+        package=payload,
+    )
+
+
+def _to_deletion_response(
+    req: MatterDeletionRequest, intents: list[MatterDeletionIntent]
+) -> MatterDeletionStatusResponse:
+    return MatterDeletionStatusResponse(
+        id=req.id,
+        matter_id=req.matter_id,
+        deletion_generation=req.deletion_generation,
+        state=req.state,
+        committed_at=req.committed_at.isoformat(),
+        completed_at=req.completed_at.isoformat() if req.completed_at else None,
+        outstanding_retention_classes=list(req.outstanding_retention_classes or []),
+        retained_windows=[
+            RetainedWindowDisclosure(**w) for w in (req.retained_windows or [])
+        ],
+        intents=[
+            MatterDeletionIntentView(
+                id=i.id,
+                target=i.target,
+                retention_class=i.retention_class,
+                status=i.status,
+                receipt_reference=i.receipt_reference,
+                acknowledged_at=i.acknowledged_at.isoformat() if i.acknowledged_at else None,
+                attempts=i.attempts,
+                last_error_code=i.last_error_code,
+            )
+            for i in intents
+        ],
+    )
+
+
+@router.post(
+    "/inquiries/{inquiry_id}/exports",
+    response_model=MatterExportResponse,
+    status_code=201,
+)
+async def create_matter_export(
+    inquiry_id: str,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> MatterExportResponse:
+    try:
+        pkg = await matter_lifecycle.create_matter_export(
+            session, inquiry_id=inquiry_id, owner_user_id=principal.user_id
+        )
+    except svc.OwnershipError as exc:
+        raise not_found() from exc
+    if pkg.state == "stale":
+        raise conflict("export_stale", "Matter changed before export finalised")
+    return _to_export_response(pkg)
+
+
+@router.get("/inquiries/{inquiry_id}/exports", response_model=MatterExportListResponse)
+async def list_matter_exports(
+    inquiry_id: str,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> MatterExportListResponse:
+    try:
+        packages = await matter_lifecycle.list_matter_exports(
+            session, inquiry_id=inquiry_id, owner_user_id=principal.user_id
+        )
+    except svc.OwnershipError as exc:
+        raise not_found() from exc
+    return MatterExportListResponse(exports=[_to_export_response(p) for p in packages])
+
+
+@router.get(
+    "/inquiries/{inquiry_id}/exports/{export_id}",
+    response_model=MatterExportResponse,
+)
+async def get_matter_export(
+    inquiry_id: str,
+    export_id: str,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> MatterExportResponse:
+    try:
+        pkg = await matter_lifecycle.get_matter_export(
+            session,
+            inquiry_id=inquiry_id,
+            export_id=export_id,
+            owner_user_id=principal.user_id,
+        )
+    except svc.OwnershipError as exc:
+        raise not_found() from exc
+    return _to_export_response(pkg)
+
+
+@router.delete("/inquiries/{inquiry_id}", response_model=MatterDeletionStatusResponse)
+async def delete_matter(
+    inquiry_id: str,
+    response: Response,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+    storage: ObjectStorage | None = Depends(get_storage),
+) -> MatterDeletionStatusResponse:
+    try:
+        req = await matter_lifecycle.delete_matter(
+            session, inquiry_id=inquiry_id, owner_user_id=principal.user_id
+        )
+    except svc.OwnershipError as exc:
+        raise not_found() from exc
+    except matter_lifecycle.MatterDeletionError as exc:
+        raise Problem(500, "deletion_rolled_back", "Matter deletion was not saved.") from exc
+    if req.state == "pending":
+        req = await matter_lifecycle.reconcile_matter_deletion(
+            session, storage, inquiry_id=inquiry_id, owner_user_id=principal.user_id
+        )
+    req, intents = await matter_lifecycle.get_matter_deletion(
+        session, inquiry_id=inquiry_id, owner_user_id=principal.user_id
+    )
+    response.status_code = 200 if req.state == "completed" else 202
+    return _to_deletion_response(req, intents)
+
+
+@router.get("/inquiries/{inquiry_id}/deletion", response_model=MatterDeletionStatusResponse)
+async def get_matter_deletion(
+    inquiry_id: str,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> MatterDeletionStatusResponse:
+    try:
+        req, intents = await matter_lifecycle.get_matter_deletion(
+            session, inquiry_id=inquiry_id, owner_user_id=principal.user_id
+        )
+    except svc.OwnershipError as exc:
+        raise not_found() from exc
+    return _to_deletion_response(req, intents)
