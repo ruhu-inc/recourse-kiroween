@@ -90,6 +90,22 @@ async def context(
     return turn.text, history, confirmed, digest
 
 
+async def separated_context(
+    session: AsyncSession, request: ConversationRequest,
+):
+    """Build four-group separated context for a matter (Requirement 15.7)."""
+    from app.memory.retrieval import assemble_separated_context
+
+    turn = await session.get(ConversationTurn, request.user_turn_id, populate_existing=True)
+    before_seq = turn.seq if turn is not None else None
+    return await assemble_separated_context(
+        session,
+        inquiry_id=request.inquiry_id,
+        owner_user_id=request.owner_user_id,
+        before_seq=before_seq,
+    )
+
+
 async def require_personal_authority(session: AsyncSession, task: DurableTask) -> None:
     request = (await session.execute(select(ConversationRequest).where(
         ConversationRequest.task_id == task.id,

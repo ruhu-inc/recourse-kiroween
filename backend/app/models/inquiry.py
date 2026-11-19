@@ -7,7 +7,7 @@ were derived from, and start as candidates until the user confirms them.
 """
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text, text
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, IdMixin, RevisionMixin, TimestampMixin
@@ -28,6 +28,9 @@ class Inquiry(Base, IdMixin, TimestampMixin, RevisionMixin):
         Integer, default=0, server_default="0", nullable=False
     )
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    exclude_from_long_term_memory: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false", nullable=False
+    )
 
 
 class Fact(Base, IdMixin, TimestampMixin):

@@ -62,6 +62,14 @@ from app.models.matter_lifecycle import (
                                 MatterDeletionRequest,
                                 MatterExportPackage,
 )
+from app.models.memory import (
+                                AgentMemoryItem,
+                                MemoryDependency,
+                                MemoryEmbedding,
+                                MemoryPreference,
+                                MemoryRevision,
+                                MemoryTombstone,
+)
 from app.models.message_budget import (
                                 MessageAdmission,
                                 MessageAdmissionScope,
@@ -116,6 +124,8 @@ __all__ = [
     "User", "Organisation", "Membership", "AgentIdentity",
     "Inquiry", "Fact",
     "MatterExportPackage", "MatterDeletionRequest", "MatterDeletionIntent",
+    "AgentMemoryItem", "MemoryRevision", "MemoryDependency",
+    "MemoryEmbedding", "MemoryTombstone", "MemoryPreference",
     "ConversationTurn", "MatterSummary", "ConversationRequest", "ConversationExtraction",
     "DurableTask", "ApplicationStepCommit", "AuthorityDecision", "TaskProjection",
     "OutboxEvent", "ProcessingJob", "ModelCall",

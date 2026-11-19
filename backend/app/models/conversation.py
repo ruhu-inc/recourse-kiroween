@@ -52,7 +52,7 @@ class ConversationTurn(Base, IdMixin, TimestampMixin):
     seq: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     # Set when forgotten or when the matter is deleted; excluded from context.
     excluded_from_context: Mapped[bool] = mapped_column(
-        Boolean, default=False, server_default="false", nullable=False
+        Boolean, default=False, server_default="false", nullable=False,
     )
 
 

@@ -17,6 +17,7 @@ from app.api import (
     firm_presence,
     health,
     inquiries,
+    memories,
     message_budget,
     model_budget,
     model_usage,
@@ -62,6 +63,7 @@ def create_app() -> FastAPI:
     app.include_router(health.router)
     app.include_router(coverage.router)
     app.include_router(inquiries.router)
+    app.include_router(memories.router)
     app.include_router(network.router)
     app.include_router(professional.router)
     app.include_router(builder.router)

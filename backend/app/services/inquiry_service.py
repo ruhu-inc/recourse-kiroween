@@ -250,6 +250,10 @@ async def add_fact(
         version=1,
     )
     session.add(row)
+    await session.flush()
+    from app.memory.store import project_fact_to_memory
+
+    await project_fact_to_memory(session, row, owner_user_id=owner_user_id)
     if commit:
         await session.commit()
     else:
@@ -278,6 +282,9 @@ async def confirm_fact(
             inquiry.jurisdiction = value
             inquiry.revision += 1
     fact.confirmation_state = CONFIRMED
+    from app.memory.store import project_fact_to_memory
+
+    await project_fact_to_memory(session, fact, owner_user_id=owner_user_id)
     await session.commit()
     return fact
 
@@ -295,6 +302,9 @@ async def reject_fact(
     if fact.confirmation_state != CANDIDATE:
         raise StaleRevisionError("only a candidate fact can be rejected")
     fact.confirmation_state = SUPERSEDED
+    from app.memory.store import project_fact_to_memory
+
+    await project_fact_to_memory(session, fact, owner_user_id=owner_user_id)
     await session.commit()
     return fact
 
@@ -458,6 +468,18 @@ async def correct_fact(
         # Unique guard on facts.supersedes_id: a competing correction won.
         await session.rollback()
         raise StaleRevisionError("fact was corrected concurrently") from exc
+    from sqlalchemy import delete as sa_delete
+
+    from app.memory.store import project_fact_to_memory
+    from app.models.memory import MemoryEmbedding
+
+    old_item = await project_fact_to_memory(session, old, owner_user_id=owner_user_id)
+    await session.execute(
+        sa_delete(MemoryEmbedding).where(MemoryEmbedding.item_id == old_item.id)
+    )
+    await project_fact_to_memory(
+        session, new, owner_user_id=owner_user_id, supersedes_item_id=old_item.id,
+    )
     # Invalidate dependents in the SAME transaction; rollback everything on error.
     try:
         await _invalidate_dependents(
@@ -472,7 +494,7 @@ async def correct_fact(
 async def current_facts(
     session: AsyncSession, *, inquiry_id: str, owner_user_id: str, confirmed_only: bool = False
 ) -> list[Fact]:
-    """Return non-superseded, non-deleted facts. confirmed_only excludes candidate facts."""
+    """Return non-superseded, non-deleted facts. confirmed_only excludes candidates and disputed."""
     await _load_owned(session, inquiry_id, owner_user_id)
     stmt = select(Fact).where(
         Fact.inquiry_id == inquiry_id,
@@ -480,7 +502,17 @@ async def current_facts(
         Fact.retention_state == "normal",
     )
     if confirmed_only:
-        stmt = stmt.where(Fact.confirmation_state == CONFIRMED)
+        from app.models.memory import AgentMemoryItem
+
+        blocked_fact_ids = select(AgentMemoryItem.fact_id).where(
+            AgentMemoryItem.fact_id.is_not(None),
+            AgentMemoryItem.inquiry_id == inquiry_id,
+            AgentMemoryItem.state.in_(("disputed", "expired", "deleted")),
+        )
+        stmt = stmt.where(
+            Fact.confirmation_state == CONFIRMED,
+            Fact.id.not_in(blocked_fact_ids),
+        )
     result = await session.execute(stmt)
     return list(result.scalars().all())
 
