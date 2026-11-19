@@ -1,0 +1,39 @@
+backend/app/api/documents.py
+  s_42e3bddac568c7::t_08bf02ec4482c9 28,398-439
+backend/app/api/screening.py
+  s_42e3bddac568c7::t_87ed4708ad1efb 334-460
+backend/app/documents/recipient_read.py
+  s_3a706c130a48b0::t_3d00a99f9d8cdc 1-234
+backend/app/main.py
+  s_42e3bddac568c7::t_a2dbf6c49bafde 82
+backend/app/services/file_sharing.py
+  s_42e3bddac568c7::t_a4637bd67a87bf 1-250
+backend/app/services/screening.py
+  s_42e3bddac568c7::t_865fe6b0c15ace 953-1020
+backend/tests/test_doc_sharing_and_direct_entry.py
+  s_42e3bddac568c7::t_4b40674a10b651 1-574
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c56504f7044ed3992843e1e1560f5d560ba18ea7",
+  "prompts": {},
+  "sessions": {
+    "s_3a706c130a48b0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5c7d133e-8355-4967-b6d1-8d02347a03fa",
+        "model": "unknown"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    },
+    "s_42e3bddac568c7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ecf6b2a8-725c-47b6-8561-ec5124ba03d7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
