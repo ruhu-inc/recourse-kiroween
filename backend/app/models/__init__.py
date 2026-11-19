@@ -25,6 +25,11 @@ from app.models.delegation_runtime import (
                                 DelegationFollowup,
                                 DelegationGuard,
 )
+from app.models.direct_chat import (
+                                DirectChatGrant,
+                                DirectChatHeldMessage,
+                                DirectChatPreview,
+)
 from app.models.documents import (
                                 ContractSetMember,
                                 ContractSetVersion,
@@ -129,6 +134,7 @@ __all__ = [
     "ResearchPlan", "ResearchIssue", "ResearchQueryRecord", "EvidenceSnapshot",
     "LegalAssessmentRevision", "ChangeFeedCursor",
     "AgentSimulationRun", "DelegationExecution", "DelegationGuard", "DelegationFollowup",
+    "DirectChatPreview", "DirectChatGrant", "DirectChatHeldMessage",
     "Base", "AgentBuilderDraft", "BuilderCommand", "BuilderGeneration", "BuilderRequirement",
     "ProfessionalConnection", "ConnectionCommand",
     "User", "Organisation", "Membership", "AgentIdentity",

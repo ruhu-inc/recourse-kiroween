@@ -13,6 +13,7 @@ from app.api import (
     connections,
     coverage,
     delegation,
+    direct_chat,
     documents,
     firm_presence,
     health,
@@ -65,6 +66,7 @@ def create_app() -> FastAPI:
     app.include_router(inquiries.router)
     app.include_router(memories.router)
     app.include_router(network.router)
+    app.include_router(direct_chat.router)
     app.include_router(professional.router)
     app.include_router(builder.router)
     app.include_router(firm_presence.router)

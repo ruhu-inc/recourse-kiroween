@@ -1,0 +1,379 @@
+"""Direct client-to-professional chat under immutable entry grants (R26, Property 12).
+
+Covers consent-and-agent-network task 8.2:
+- Entry preview shows & hashes exact Matter, Recipient, purpose, permitted fields,
+  fact keys, files, excerpts, workflow version, and expiry.
+- Stale preview after fact correction fails closed with 409 stale_preview.
+- Property 12: later text/requests cannot widen the grant; revocation or expiry
+  between two protected steps denies the second and stops pending work; a fresh
+  workflow version requires a fresh confirmation.
+- Screening Gate separation: direct-chat grant is disclosure authority only,
+  never substantive consent; closed Gate quarantines confidential messages under
+  the client principal with zero Recipient rows.
+- Same typed-message, idempotency, conflict, and job-status rules as Personal_Agent sends.
+"""
+from __future__ import annotations
+
+import uuid
+from datetime import timedelta
+
+import httpx
+import pytest
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.db.session import get_session
+from app.main import create_app
+from app.models.direct_chat import DirectChatGrant, DirectChatHeldMessage
+from app.models.durable import DurableTask, ProcessingJob
+from app.models.identity import User
+from app.models.network import AgentInboxReceipt, AgentMessage
+from app.models.screening import CLEARED, ConflictScreening
+from app.services import direct_chat, inquiry_service, task_service
+from app.services.direct_chat import DirectChatAuthorityError
+from tests.conftest import auth_headers, clear_screening, published_professional, requires_pg
+
+pytestmark = requires_pg
+
+
+async def _setup_client_and_firm(session: AsyncSession):
+    client_user = User(auth_subject="dc_" + uuid.uuid4().hex, display_name="Client")
+    session.add(client_user)
+    await session.flush()
+    matter = await inquiry_service.create_inquiry(
+        session, owner_user_id=client_user.id, topic="contract", jurisdiction="lagos",
+    )
+    amount_fact = await inquiry_service.add_fact(
+        session, inquiry_id=matter.id, owner_user_id=client_user.id,
+        fact=inquiry_service.FactInput(
+            key="amount", value="25000 USD", origin=inquiry_service.USER_ASSERTION,
+        ),
+    )
+    secret_fact = await inquiry_service.add_fact(
+        session, inquiry_id=matter.id, owner_user_id=client_user.id,
+        fact=inquiry_service.FactInput(
+            key="counterparty", value="SecretCounterpartyLLC",
+            origin=inquiry_service.USER_ASSERTION,
+        ),
+    )
+    _lawyer, prof_agent, _profile, _cfg = await published_professional(
+        session, action_modes={"service_query": "automatic"},
+    )
+    return client_user, matter, amount_fact, secret_fact, prof_agent
+
+
+async def _http_client(session: AsyncSession) -> httpx.AsyncClient:
+    app = create_app()
+    maker = async_sessionmaker(session.bind, expire_on_commit=False, class_=AsyncSession)
+
+    async def _override():
+        async with maker() as s:
+            yield s
+
+    app.dependency_overrides[get_session] = _override
+    return httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="https://api.test",
+    )
+
+
+async def test_preview_drift_rejected_and_confirm_creates_immutable_grant(session: AsyncSession):
+    user, matter, amount_fact, _secret, prof = await _setup_client_and_firm(session)
+    other = User(auth_subject="stranger_" + uuid.uuid4().hex, display_name="Other")
+    session.add(other)
+    await session.commit()
+
+    async with await _http_client(session) as client:
+        h = auth_headers(user.auth_subject)
+        h_other = auth_headers(other.auth_subject)
+
+        # Foreign user gets 404 on preview.
+        assert (await client.post(
+            "/v1/direct-chats/preview",
+            json={
+                "matter_id": matter.id, "recipient_agent_id": prof.id,
+                "purpose": "Discuss contract",
+            },
+            headers=h_other,
+        )).status_code == 404
+
+        # Valid preview binds exact Matter, Recipient, purpose, fields, facts, workflow, expiry.
+        p1 = await client.post(
+            "/v1/direct-chats/preview",
+            json={
+                "matter_id": matter.id,
+                "recipient_agent_id": prof.id,
+                "purpose": "Discuss contract claim",
+                "permitted_fields": ["free_text", "facts", "files"],
+                "permitted_fact_keys": ["amount"],
+                "selected_file_ids": ["doc-1"],
+                "workflow_version": "direct-chat-v1",
+            },
+            headers=h,
+        )
+        assert p1.status_code == 201, p1.text
+        pv1 = p1.json()
+        assert pv1["matter_id"] == matter.id and pv1["recipient_agent_id"] == prof.id
+        assert pv1["permitted_fact_keys"] == ["amount"]
+        assert pv1["selected_file_ids"] == ["doc-1"]
+        assert len(pv1["preview_hash"]) == 64
+
+        # Correcting the bound fact before confirm invalidates the preview -> 409 stale_preview.
+        await inquiry_service.correct_fact(
+            session, fact_id=amount_fact.id, owner_user_id=user.id,
+            new_value="30000 USD", if_match=str(amount_fact.version),
+        )
+        stale = await client.post(
+            "/v1/direct-chats",
+            json={"preview_id": pv1["preview_id"], "expected_hash": pv1["preview_hash"]},
+            headers=h,
+        )
+        assert stale.status_code == 409 and stale.json()["code"] == "stale_preview"
+
+        # Fresh preview after correction succeeds and creates immutable grant.
+        p2 = await client.post(
+            "/v1/direct-chats/preview",
+            json={
+                "matter_id": matter.id,
+                "recipient_agent_id": prof.id,
+                "purpose": "Discuss contract claim",
+                "permitted_fields": ["free_text", "facts", "files"],
+                "permitted_fact_keys": ["amount"],
+                "selected_file_ids": ["doc-1"],
+                "workflow_version": "direct-chat-v1",
+            },
+            headers=h,
+        )
+        assert p2.status_code == 201
+        pv2 = p2.json()
+        g = await client.post(
+            "/v1/direct-chats",
+            json={"preview_id": pv2["preview_id"], "expected_hash": pv2["preview_hash"]},
+            headers=h,
+        )
+        assert g.status_code == 201, g.text
+        grant = g.json()
+        assert grant["state"] == "active" and grant["revision"] == 1
+        assert grant["grant_hash"] == pv2["preview_hash"]
+        assert grant["thread_id"] and grant["task_id"]
+
+        # Foreign user gets 404 on GET grant.
+        assert (await client.get(
+            f"/v1/direct-chats/{grant['grant_id']}", headers=h_other,
+        )).status_code == 404
+
+
+async def test_gate_closed_quarantines_confidential_direct_messages_without_recipient_rows(
+    session: AsyncSession,
+):
+    user, matter, _amt, _secret, prof = await _setup_client_and_firm(session)
+    # Note: NO conflict screening clearance has been recorded yet!
+    pv = await direct_chat.preview_direct_chat(
+        session,
+        owner_user_id=user.id,
+        matter_id=matter.id,
+        recipient_agent_id=prof.id,
+        purpose="Discuss confidential dispute",
+        permitted_fields=["free_text", "facts"],
+        permitted_fact_keys=["amount"],
+    )
+    grant = await direct_chat.confirm_direct_chat(
+        session, owner_user_id=user.id, preview_id=pv.id, expected_hash=pv.preview_hash,
+    )
+
+    # Protected step revalidation fails closed when Gate is closed (grant != substantive consent).
+    with pytest.raises(DirectChatAuthorityError, match="screening gate is closed"):
+        await direct_chat.authorize_protected_step(
+            session,
+            grant_id=grant.id,
+            owner_user_id=user.id,
+            attempted_action="read_confidential_facts",
+            requested_fields=("facts",),
+            requested_fact_keys=("amount",),
+            requires_gate=True,
+        )
+
+    # Sending a confidential direct message while Gate is closed quarantines it under client.
+    async with await _http_client(session) as client:
+        h = auth_headers(user.auth_subject)
+        resp = await client.post(
+            f"/v1/direct-chats/{grant.id}/messages",
+            json={
+                "client_message_id": "dc-msg-1",
+                "message_type": "service_query",
+                "text": "Can you review my 25000 USD claim?",
+                "disclosed_fact_keys": ["amount"],
+            },
+            headers=h,
+        )
+        assert resp.status_code == 202, resp.text
+        body = resp.json()
+        assert body["state"] == "held"
+        assert body["held_message_id"] is not None
+        assert body["job_id"] is None and body["message_id"] is None
+        assert body["dispatch_state"] == "held"
+
+    # ZERO Recipient-owned messages, receipts, or processing jobs exist!
+    assert (await session.execute(
+        select(AgentMessage).where(AgentMessage.thread_id == grant.thread_id)
+    )).scalars().all() == []
+    assert (await session.execute(select(AgentInboxReceipt))).scalars().all() == []
+    assert (await session.execute(select(ProcessingJob))).scalars().all() == []
+    held_rows = (await session.execute(
+        select(DirectChatHeldMessage).where(DirectChatHeldMessage.grant_id == grant.id)
+    )).scalars().all()
+    assert len(held_rows) == 1 and held_rows[0].owner_user_id == user.id
+
+
+async def test_property_12_non_widening_revocation_expiry_and_new_workflow_confirmation(
+    session: AsyncSession,
+):
+    user, matter, _amt, _secret, prof = await _setup_client_and_firm(session)
+    scr = await clear_screening(
+        session, matter_id=matter.id, owner_user_id=user.id, recipient_agent_id=prof.id,
+    )
+    pv = await direct_chat.preview_direct_chat(
+        session,
+        owner_user_id=user.id,
+        matter_id=matter.id,
+        recipient_agent_id=prof.id,
+        purpose="Contract review",
+        permitted_fields=["free_text", "facts", "files"],
+        permitted_fact_keys=["amount"],
+        selected_file_ids=["doc-1"],
+        workflow_version="direct-chat-v1",
+    )
+    grant = await direct_chat.confirm_direct_chat(
+        session, owner_user_id=user.id, preview_id=pv.id, expected_hash=pv.preview_hash,
+    )
+
+    async with await _http_client(session) as client:
+        h = auth_headers(user.auth_subject)
+
+        # 1. Multiple messages inside unchanged workflow succeed without fresh confirmation.
+        m1 = await client.post(
+            f"/v1/direct-chats/{grant.id}/messages",
+            json={
+                "client_message_id": "m1",
+                "text": "Here is our claim amount.",
+                "disclosed_fact_keys": ["amount"],
+                "selected_file_ids": ["doc-1"],
+                "workflow_version": "direct-chat-v1",
+            },
+            headers=h,
+        )
+        assert m1.status_code == 202 and m1.json()["state"] == "accepted"
+        assert m1.json()["job_id"] is not None
+
+        # Exact replay is idempotent; changed payload on same client_message_id -> 409 conflict.
+        m1_dup = await client.post(
+            f"/v1/direct-chats/{grant.id}/messages",
+            json={
+                "client_message_id": "m1",
+                "text": "Here is our claim amount.",
+                "disclosed_fact_keys": ["amount"],
+                "selected_file_ids": ["doc-1"],
+                "workflow_version": "direct-chat-v1",
+            },
+            headers=h,
+        )
+        assert m1_dup.status_code == 202 and m1_dup.json()["duplicate"] is True
+        m1_conflict = await client.post(
+            f"/v1/direct-chats/{grant.id}/messages",
+            json={
+                "client_message_id": "m1",
+                "text": "Different text on same id",
+                "disclosed_fact_keys": ["amount"],
+            },
+            headers=h,
+        )
+        assert m1_conflict.status_code == 409 and m1_conflict.json()["code"] == "duplicate_conflict"
+
+        # 2. Property 12: later message CANNOT widen facts, files, excerpts, leak secrets,
+        # or switch workflow_version.
+        widen_fact = await client.post(
+            f"/v1/direct-chats/{grant.id}/messages",
+            json={
+                "client_message_id": "m-wide-fact",
+                "text": "Adding counterparty",
+                "disclosed_fact_keys": ["counterparty"],
+            },
+            headers=h,
+        )
+        assert widen_fact.status_code == 403
+
+        widen_file = await client.post(
+            f"/v1/direct-chats/{grant.id}/messages",
+            json={
+                "client_message_id": "m-wide-file",
+                "text": "Adding extra doc",
+                "selected_file_ids": ["doc-2"],
+            },
+            headers=h,
+        )
+        assert widen_file.status_code == 403
+
+        leak_secret = await client.post(
+            f"/v1/direct-chats/{grant.id}/messages",
+            json={
+                "client_message_id": "m-leak",
+                "text": "The other side is SecretCounterpartyLLC",
+            },
+            headers=h,
+        )
+        assert leak_secret.status_code == 403
+
+        new_workflow = await client.post(
+            f"/v1/direct-chats/{grant.id}/messages",
+            json={
+                "client_message_id": "m-wf2",
+                "text": "Switching workflow",
+                "workflow_version": "direct-chat-v2",
+            },
+            headers=h,
+        )
+        assert new_workflow.status_code == 403
+
+        # 3. Revocation between two protected steps denies the second, cancels task/jobs,
+        # and does NOT touch Screening clearance!
+        rev = await client.post(f"/v1/direct-chats/{grant.id}/revoke", headers=h)
+        assert rev.status_code == 200 and rev.json()["state"] == "revoked"
+
+        after_rev = await client.post(
+            f"/v1/direct-chats/{grant.id}/messages",
+            json={"client_message_id": "m-after-rev", "text": "Second step after revoke"},
+            headers=h,
+        )
+        assert after_rev.status_code == 403
+
+        task_row = await session.get(DurableTask, grant.task_id, populate_existing=True)
+        assert task_row is not None and task_row.state == "cancelled"
+        scr_row = await session.get(ConflictScreening, scr.id, populate_existing=True)
+        assert scr_row is not None and scr_row.state == CLEARED
+
+    # 4. Expiry between two protected steps denies the second step.
+    pv_exp = await direct_chat.preview_direct_chat(
+        session,
+        owner_user_id=user.id,
+        matter_id=matter.id,
+        recipient_agent_id=prof.id,
+        purpose="Short workflow",
+        permitted_fields=["free_text"],
+    )
+    grant_exp = await direct_chat.confirm_direct_chat(
+        session, owner_user_id=user.id, preview_id=pv_exp.id, expected_hash=pv_exp.preview_hash,
+    )
+    # First protected step succeeds.
+    await direct_chat.authorize_protected_step(
+        session, grant_id=grant_exp.id, owner_user_id=user.id,
+        attempted_action="step_1", requested_fields=("free_text",), requires_gate=True,
+    )
+    # Advance expiry into the past (by DB time) -> second protected step denied.
+    row_exp = await session.get(DirectChatGrant, grant_exp.id, populate_existing=True)
+    assert row_exp is not None
+    row_exp.expires_at = await task_service.database_time(session) - timedelta(seconds=5)
+    await session.commit()
+    with pytest.raises(DirectChatAuthorityError, match="expired"):
+        await direct_chat.authorize_protected_step(
+            session, grant_id=grant_exp.id, owner_user_id=user.id,
+            attempted_action="step_2", requested_fields=("free_text",), requires_gate=True,
+        )
