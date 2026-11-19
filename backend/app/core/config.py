@@ -66,7 +66,7 @@ class Settings(BaseSettings):
     # back to gcp_project_id. Configured names do not prove model availability
     # in the region or account access: that is checked under task 10.11.
     vertex_project: str = ""
-    vertex_location: str = "europe-west1"
+    vertex_location: str = "global"
     aws_region: str = "eu-north-1"
     # D39: Cloud Run reaches Bedrock by exchanging its Google ID token for this AWS
     # role (AssumeRoleWithWebIdentity). Empty -> the ambient AWS credential chain

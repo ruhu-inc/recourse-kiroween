@@ -22,7 +22,7 @@ def deployment_settings(**changes):
             "valid_until": datetime.now(UTC) + timedelta(days=1),
         }
         for model, location in (
-            ("vertex_ai/test-primary", "europe-west1"),
+            ("vertex_ai/test-primary", "global"),
             ("bedrock/test-bulk", "eu-north-1"), ("bedrock/test-fallback", "eu-north-1"),
         )
     }
@@ -84,13 +84,16 @@ def test_development_or_incomplete_configuration_cannot_start(field, value, expe
 
 
 def test_vertex_model_calls_may_use_global_by_owner_decision_d39():
+    settings = deployment_settings(vertex_location="global")
+    assert deployment_errors(settings, "api") == []
+    # D39 & Requirement 5.2: europe-west1 is refused for Vertex model calls.
+    regional = deployment_settings(vertex_location="europe-west1")
+    assert any("VERTEX_LOCATION" in issue for issue in deployment_errors(regional, "api"))
+    # The rate must match the global location the calls really use.
     rates = deployment_settings().model_budget_rates
     rates["vertex_ai/test-primary"] = rates["vertex_ai/test-primary"].model_copy(
-        update={"location": "global"})
-    settings = deployment_settings(vertex_location="global", model_budget_rates=rates)
-    assert deployment_errors(settings, "api") == []
-    # The rate must match the location the calls really use.
-    mismatched = deployment_settings(vertex_location="global")
+        update={"location": "europe-west1"})
+    mismatched = deployment_settings(vertex_location="global", model_budget_rates=rates)
     assert any("PRIMARY_MODEL" in issue for issue in deployment_errors(mismatched, "api"))
 
 
@@ -134,7 +137,7 @@ def test_model_rates_must_match_region_and_stay_current():
     rate.valid_until = datetime.now(UTC) - timedelta(seconds=1)
     assert any("PRIMARY_MODEL" in issue for issue in deployment_errors(settings, "api"))
     rate.valid_until = datetime.now(UTC) + timedelta(days=1)
-    rate.location = "global"
+    rate.location = "europe-west1"
     assert any("PRIMARY_MODEL" in issue for issue in deployment_errors(settings, "api"))
 
 

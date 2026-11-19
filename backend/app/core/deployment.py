@@ -48,9 +48,9 @@ def deployment_errors(settings: Settings, component: Component) -> list[str]:
          "DATABASE_CONNECTION_MODE must be cloud_sql_iam"),
         (settings.gcp_region == settings.cloud_tasks_location == "europe-west1",
          "GCP and Cloud Tasks regions must be europe-west1"),
-        # D39: model calls only may use the Vertex global endpoint.
-        (settings.vertex_location in ("europe-west1", "global"),
-         "VERTEX_LOCATION must be europe-west1 or global (D39)"),
+        # D39 & Requirement 5.2: primary Vertex model calls require the global endpoint.
+        (settings.vertex_location == "global",
+         "VERTEX_LOCATION must be global for Vertex model calls (D39)"),
         (not settings.aws_role_arn
          or bool(_ROLE_ARN.fullmatch(settings.aws_role_arn)),
          "AWS_ROLE_ARN must be an IAM role ARN"),
@@ -88,6 +88,8 @@ def deployment_errors(settings: Settings, component: Component) -> list[str]:
     if component == "api":
         parties = [p.strip() for p in settings.clerk_authorized_parties.split(",")]
         checks.extend([
+            (not settings.aws_role_arn,
+             "AWS_ROLE_ARN must not be configured on the API component"),
             (_https_url(settings.clerk_jwks_url) and _https_url(settings.clerk_issuer),
              "CLERK_JWKS_URL and CLERK_ISSUER must be HTTPS URLs"),
             (bool(parties) and all(_https_url(p, origin=True) for p in parties),

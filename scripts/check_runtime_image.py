@@ -22,7 +22,7 @@ def docker(*args: str, timeout: int = 120) -> str:
 def fixture_environment() -> list[str]:
     """Synthetic configuration for action-free image checks, never deployment."""
     models = {
-        "vertex_ai/test-primary": "europe-west1",
+        "vertex_ai/test-primary": "global",
         "bedrock/test-bulk": "eu-north-1", "bedrock/test-fallback": "eu-north-1",
     }
     rates = {model: {
