@@ -42,7 +42,7 @@ def sdk(monkeypatch):
 def settings():
     return Settings(_env_file=None, model_budget_rates={
         "vertex_ai/gemini-3.8-flash": {
-            "location": "europe-west1", "input_usd_nanos_per_token": 1,
+            "location": "global", "input_usd_nanos_per_token": 1,
             "output_usd_nanos_per_token": 2, "source": "synthetic test rate",
             "valid_until": "2099-01-01T00:00:00Z",
         },

@@ -107,20 +107,65 @@ async def grant_test_mandate(
 
 
 async def clear_screening(session, *, matter_id, owner_user_id, recipient_agent_id,
-                          days=30, parties=(("Test Party", "client"),)):
+                          days=30, parties=(("Test Party", "client"),),
+                          decided_by_user_id=None):
     """Record a human-cleared screening directly (the HTTP flow is tested separately)."""
     import uuid as _uuid
     from datetime import UTC, datetime, timedelta
 
-    from app.models.screening import CLEARED, ConflictScreening, ScreeningConsent
+    from sqlalchemy import select as _select
 
-    package = {"purpose": "t", "parties": [[r, n] for n, r in parties]}
+    from app.models.identity import AgentIdentity, Membership
+    from app.models.inquiry import Inquiry
+    from app.models.screening import CLEARED, ConflictScreening, ScreeningConsent
+    from app.services import screening as _screening
+    from app.services.authority import PERM_SCREEN
+
+    matter = await session.get(Inquiry, matter_id)
+    assert matter is not None, "matter must exist for clear_screening"
+    pkg = _screening.build_package(
+        matter=matter,
+        recipient_agent_id=recipient_agent_id,
+        parties=[{"name": n, "role": r} for n, r in parties],
+    )
+    package = {"purpose": pkg.purpose, "parties": [list(t) for t in pkg.parties]}
+
+    decider_id = decided_by_user_id
+    if decider_id is None:
+        recipient = await session.get(AgentIdentity, recipient_agent_id)
+        if recipient is not None:
+            if recipient.owner_user_id is not None:
+                decider_id = recipient.owner_user_id
+            elif recipient.owner_org_id is not None:
+                members = list(
+                    (
+                        await session.execute(
+                            _select(Membership).where(
+                                Membership.organisation_id == recipient.owner_org_id,
+                                Membership.status == "active",
+                            )
+                        )
+                    ).scalars()
+                )
+                for m in members:
+                    if PERM_SCREEN in {p.strip() for p in m.permissions.split(",") if p.strip()}:
+                        decider_id = m.user_id
+                        break
+                if decider_id is None and members:
+                    m0 = members[0]
+                    perms = {p.strip() for p in m0.permissions.split(",") if p.strip()}
+                    perms.add(PERM_SCREEN)
+                    m0.permissions = ",".join(sorted(perms))
+                    decider_id = m0.user_id
+    if decider_id is None:
+        decider_id = owner_user_id
+
     now = datetime.now(UTC)
     s = ConflictScreening(
         matter_id=matter_id, owner_user_id=owner_user_id,
         recipient_agent_id=recipient_agent_id, client_request_id=_uuid.uuid4().hex,
-        state=CLEARED, package=package, package_hash=_uuid.uuid4().hex + _uuid.uuid4().hex,
-        expires_at=now + timedelta(days=days), decided_by_user_id=owner_user_id,
+        state=CLEARED, package=package, package_hash=pkg.package_hash,
+        expires_at=now + timedelta(days=days), decided_by_user_id=decider_id,
         decided_at=now, reason_code="no_conflict_found")
     session.add(s)
     await session.flush()

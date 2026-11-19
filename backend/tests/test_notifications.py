@@ -559,7 +559,9 @@ async def test_screening_end_to_end_smoke_and_authority_withdrawal(
     session.add_all([client_user, screener_user, outsider_user])
     await session.flush()
 
-    org = Organisation(name="Smoke Law LLP", jurisdiction="GB-EAW", status="active")
+    org = Organisation(
+        name="Smoke Law LLP", org_type="law_firm", jurisdiction="GB-EAW", status="active",
+    )
     session.add(org)
     await session.flush()
     membership = Membership(
@@ -579,20 +581,39 @@ async def test_screening_end_to_end_smoke_and_authority_withdrawal(
     session.add(firm_agent)
     await session.flush()
     profile = LawyerProfile(
+        owner_user_id=screener_user.id,
         organisation_id=org.id,
         agent_id=firm_agent.id,
         display_name="Smoke Law LLP",
-        jurisdiction="GB-EAW",
+        jurisdictions="GB-EAW",
         practice_areas="employment",
+        publication_state="published",
     )
     session.add(profile)
     await session.flush()
+    from app.models.professional import AgentConfiguration
+
+    session.add(
+        AgentConfiguration(
+            profile_id=profile.id,
+            agent_id=firm_agent.id,
+            version=1,
+            status="published",
+            display_name="Smoke Law LLP",
+            allowed_jurisdictions="GB-EAW",
+            practice_areas="employment",
+            approved_services="Employment law",
+            action_modes='{"service_query": "human_required"}',
+        )
+    )
     session.add(
         Verification(
-            lawyer_profile_id=profile.id,
-            status="verified",
-            regulator="SRA",
-            registration_number="SRA-999999",
+            profile_id=profile.id,
+            check_type="bar_membership",
+            reviewer="ops",
+            state="verified",
+            checked_at="2026-10-31",
+            expires_at="2099-01-01",
         )
     )
     matter = Inquiry(owner_user_id=client_user.id, topic="Confidential Severance")
@@ -721,17 +742,35 @@ async def test_screening_decision_notifies_client_with_neutral_conflict_status(
         owner_user_id=lawyer_user.id,
         agent_id=lawyer_agent.id,
         display_name="Lawyer",
-        jurisdiction="GB-EAW",
+        jurisdictions="GB-EAW",
         practice_areas="employment",
+        publication_state="published",
     )
     session.add(profile)
     await session.flush()
+    from app.models.professional import AgentConfiguration
+
+    session.add(
+        AgentConfiguration(
+            profile_id=profile.id,
+            agent_id=lawyer_agent.id,
+            version=1,
+            status="published",
+            display_name="Lawyer",
+            allowed_jurisdictions="GB-EAW",
+            practice_areas="employment",
+            approved_services="Employment law",
+            action_modes='{"service_query": "human_required"}',
+        )
+    )
     session.add(
         Verification(
-            lawyer_profile_id=profile.id,
-            status="verified",
-            regulator="SRA",
-            registration_number="SRA-888888",
+            profile_id=profile.id,
+            check_type="bar_membership",
+            reviewer="ops",
+            state="verified",
+            checked_at="2026-10-31",
+            expires_at="2099-01-01",
         )
     )
     matter = Inquiry(owner_user_id=client_user.id, topic="Contract Claim")

@@ -454,19 +454,22 @@ async def evaluate_professional_admission(
     decision_id: str | None = None
     if persist_decision and assessment_row is not None:
         dec = AdviceAdmissionDecision(
+            owner_user_id=assessment_row.owner_user_id,
             plan_id=assessment_row.plan_id,
             matter_id=matter_id,
             run_number=assessment_row.run_number,
-            assessment_revision_id=assessment_row.id,
+            kind="evaluate",
             category_version_id=category.id,
             category_key=category.category_key,
             category_version=category.version,
             category_hash=category.content_hash,
-            rule_id=admission.RULE_ID,
             decision=decision_str,
+            autonomous_release_enabled=bool(settings.autonomous_release_enabled),
             predicates=[{"id": f, "result": "false"} for f in failed],
             per_issue={},
-            output_boundary={
+            boundary={
+                "assessment_revision_id": assessment_row.id,
+                "rule_id": admission.RULE_ID,
                 "request_hash": req_hash,
                 "output_hash": out_hash,
                 "owner_policy_id": owner_policy.policy_id if owner_policy else None,
@@ -482,6 +485,8 @@ async def evaluate_professional_admission(
             generator_version=expected_generator_version,
             validator_version=expected_validator_version,
             prompt_version=expected_prompt_version,
+            input_hash=req_hash,
+            output_hash=out_hash,
         )
         session.add(dec)
         await session.flush()

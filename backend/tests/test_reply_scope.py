@@ -163,7 +163,7 @@ async def test_capability_report_states_substantive_responses_are_gated(client):
     entry = capability_report(get_settings())["capabilities"][
         "professional.substantive_responses"]
     assert entry["state"] == "gated" and entry["task"] == "8.10"
-    assert "conflict screening" in entry["detail"] and "task 8.10" in entry["detail"]
+    assert "conflict screening" in entry["detail"] and "disclosure consent" in entry["detail"]
     assert set(entry["allowed_reply_scopes"]) == {
         "service_information", "scheduling", "intake_question"}
     api = (await client.get("/v1/operator/capabilities", headers=_auth(OPERATOR))).json()

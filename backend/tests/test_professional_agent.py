@@ -84,12 +84,15 @@ async def test_out_of_scope_category_escalates(session, enable_autonomous_releas
 
 
 async def test_unknown_category_fails_closed_to_review(session, enable_autonomous_release):
-    """A category-scoped config with no resolved category cannot auto-release:
-    message type alone never grants automatic mode."""
+    """A category-scoped config with no resolved category cannot auto-release
+    a substantive or out-of-catalogue request: message type alone never grants automatic mode."""
     _, firm, _, _ = await published_professional(
         session, action_modes={"service_query": "automatic"})
     me = await personal_agent(session)
-    _, inbound = await inbound_request(session, personal=me, professional=firm)  # no category
+    _, inbound = await inbound_request(
+        session, personal=me, professional=firm,
+        question="Please advise me on my dispute.",
+    )  # no category
     reply = await pa.handle_request(session, MockProvider(), inbound=inbound, jurisdiction="j")
     assert reply.outcome == "review_opened"
 

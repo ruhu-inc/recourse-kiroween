@@ -252,7 +252,7 @@ async def recheck_held_review(
         cur_hash = ""
     else:
         cur_hash = row.content_hash
-        if row.stale:
+        if row.state != "current":
             reasons.append("assessment_stale")
         if row.content_hash != review_req.assessment_hash:
             reasons.append("assessment_hash_changed")

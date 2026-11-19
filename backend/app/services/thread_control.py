@@ -448,8 +448,9 @@ async def _authorize(session: AsyncSession, operation_id: str, result_hash: str)
         prepared = professional_agent.PreparedReply(
             config.id, professional_service.compute_content_hash(config), context,
             operation.input_text, None,
-            professional_agent.evaluate(config, origin, operation.input_text,
-                                        jurisdiction, category),
+            await professional_agent.evaluate_current(
+                session, config, origin, operation.input_text, jurisdiction, category, lock=False,
+            ),
         )
         await professional_agent.validate_prepared(
             session, origin, prepared, jurisdiction, category, allow_human_control=True,

@@ -208,7 +208,7 @@ async def test_an_at_search_for_a_firm_lists_its_agents(client):
     person = "u_" + uuid.uuid4().hex
     found = (await client.get("/v1/lawyer-matches", headers=_auth(person),
                               params={"q": f"@{root}"})).json()
-    assert [m["display_name"] for m in found["matches"]] == ["Tenancy desk"]
+    assert [m["display_name"] for m in found["matches"]] == ["Tenancy desk assistant"]
     assert found["matches"][0]["firm_handle"] == root
 
 

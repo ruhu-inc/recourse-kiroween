@@ -689,7 +689,7 @@ def test_capability_report_states_configuration_not_live_access(monkeypatch):
     assert caps["worker.oidc"]["state"] == "not_configured"
     primary = caps["models"]["primary"]
     assert primary["model_id"] == "vertex_ai/gemini-3.8-flash"
-    assert primary["region"] == "europe-west1" and primary["live_access"] == "not_verified"
+    assert primary["region"] == "global" and primary["live_access"] == "not_verified"
     assert caps["models"]["bulk"]["region"] == "eu-north-1"
     assert secret not in json.dumps(report)
 

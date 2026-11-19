@@ -349,6 +349,8 @@ async def test_pg_anchor_and_scope_owner_isolation_rda17(session: AsyncSession) 
 
     quote = "Termination requires 30 days notice."
     ext = ExtractionVersion(
+        owner_user_id=u1.id,
+        matter_id=m1.id,
         document_version_id=ver.id,
         document_sha256="1" * 64,
         parser_version="pdf-v1",

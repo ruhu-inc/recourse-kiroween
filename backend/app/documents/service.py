@@ -602,7 +602,7 @@ async def create_review_scope(
     contract_set_version_id: str | None = None,
 ) -> ReviewScope:
     await load_matter(session, matter_id, owner_user_id)
-    if not document_version_ids:
+    if not document_version_ids and not (reading_version_ids or contract_set_version_id):
         raise DocumentRejected("empty_scope")
     rows = (await session.execute(
         select(PrivateDocumentVersion).where(
@@ -611,7 +611,7 @@ async def create_review_scope(
             PrivateDocumentVersion.matter_id == matter_id,
             PrivateDocumentVersion.retention_state == "retained",
             PrivateDocumentVersion.superseded.is_(False),
-        ))).scalars().all()
+        ))).scalars().all() if document_version_ids else []
     if len(rows) != len(set(document_version_ids)):
         raise DocumentNotFound("document version not accessible")
     if any(v.state not in states.MODEL_ELIGIBLE for v in rows):
@@ -649,6 +649,8 @@ async def create_review_scope(
             raise DocumentRejected("reading_not_confirmed")
         if any(r.document_version_id not in set(document_version_ids) for r in picked):
             raise DocumentRejected("reading_not_in_scope")
+    if not document_version_ids:
+        raise DocumentRejected("empty_scope")
     scope = ReviewScope(
         owner_user_id=owner_user_id, matter_id=matter_id,
         document_version_ids=sorted(set(document_version_ids)), objective=objective,

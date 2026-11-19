@@ -129,7 +129,7 @@ def _sample_assessment(
                         byte_end=14,
                         quote="written notice",
                         currentness="in_force",
-                        binds="binding",
+                        binds="binds",
                         rights=RightsRef(quotation_allowed=True),
                     )
                 ],
@@ -346,10 +346,12 @@ async def _seed_research_fixture(
     plan = ResearchPlan(
         matter_id=matter.id,
         owner_user_id=client.id,
+        client_request_id="req_" + uuid.uuid4().hex,
+        request_hash=hash_payload({"matter": matter.id, "q": "What notice is required?"}),
         jurisdiction="lagos",
         question="What notice is required?",
         reading_version_ids=["rv-1"],
-        status="done",
+        state="completed",
         run_number=1,
     )
     session.add(plan)
@@ -357,17 +359,18 @@ async def _seed_research_fixture(
 
     snap = EvidenceSnapshot(
         plan_id=plan.id,
+        owner_user_id=client.id,
         matter_id=matter.id,
         provider="open_alvary",
         source_id="ng:statute:s18",
         anchor_id="anc-1",
+        span_hash=hash_payload("written notice"),
         version_id="v1",
         content_hash=hash_payload("written notice"),
         state=snapshot_state,
-        source_class="statute",
-        text_excerpt="written notice",
+        text="written notice",
         quotation_allowed=True,
-        retrieved_at=now,
+        checked_at=now,
     )
     session.add(snap)
     await session.flush()
@@ -375,8 +378,10 @@ async def _seed_research_fixture(
     assessment = _sample_assessment(outcome=outcome, anchor_id="anc-1")
     row = LegalAssessmentRevision(
         plan_id=plan.id,
+        owner_user_id=client.id,
         matter_id=matter.id,
         run_number=1,
+        revision=1,
         outcome=outcome,
         payload=assessment.model_dump(mode="json"),
         content_hash=assessment.content_hash(),
@@ -516,7 +521,7 @@ async def test_category_transition_receipt_gating_and_isolation(session: AsyncSe
     assert admitted.transition_receipt_id == good_rec.id
     assert admitted.admission_decision_id is not None
     stored_dec = await session.get(AdviceAdmissionDecision, admitted.admission_decision_id)
-    assert stored_dec is not None and stored_dec.output_boundary["owner_policy_hash"] == "p" * 64
+    assert stored_dec is not None and stored_dec.boundary["owner_policy_hash"] == "p" * 64
 
     # Another category ('employment') stays un-admitted.
     other_cat = await evaluate_professional_admission(

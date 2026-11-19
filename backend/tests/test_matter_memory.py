@@ -171,10 +171,10 @@ async def test_network_events_are_persisted_on_the_timeline(client):
     reply = next(t for t in turns if t["kind"] == "reply")
     assert reply["data"]["reply_text"]                        # real text, not canned
     assert reply["data"]["provenance"] == "automated_under_policy"
-    assert reply["data"]["recipient_display_name"] == "Firm A"
+    assert reply["data"]["recipient_display_name"] == "Firm A assistant"
     assert reply["data"]["responding_owner_display_name"]
     waiting = next(t for t in turns if t["kind"] == "waiting")
-    assert waiting["data"]["recipient_display_name"] == "Firm B"
+    assert waiting["data"]["recipient_display_name"] == "Firm B assistant"
     assert "reply_text" not in waiting["data"]
     # Another user cannot read these events.
     other = "user_" + uuid.uuid4().hex

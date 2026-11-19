@@ -91,8 +91,37 @@ async def test_duplicate_send_processes_once(session):
 
 
 async def test_worker_crash_then_takeover_without_duplicate(session, enable_autonomous_release):
-    me, firm, thread, mandate = await _setup(session, {"review_request": "automatic"})
-    origin, job, _ = await _send(session, me, firm, thread, mandate)
+    from app.models.network import NetworkThread
+
+    _, firm, _, _ = await published_professional(
+        session, action_modes={"service_query": "automatic"},
+    )
+    me = await personal_agent(session)
+    payload = json.dumps({"question": "Do you handle this?", "category": "p"})
+    matter, mandate = await grant_test_mandate(
+        session, personal_agent=me, recipients=[firm],
+        message_types=("service_query",), question=payload,
+    )
+    thread = NetworkThread(
+        initiator_agent_id=me.id, recipient_agent_id=firm.id, matter_id=matter.id,
+    )
+    session.add(thread)
+    await session.commit()
+    origin, _ = await stage_approved_request(
+        session,
+        authenticated_agent_id=me.id,
+        msg=OutboundMessage(
+            thread_id=thread.id,
+            client_message_id="q1",
+            recipient_agent_id=firm.id,
+            message_type="service_query",
+            purpose="service_query",
+            payload=payload,
+            mandate_id=mandate.id,
+        ),
+    )
+    job = await processor.enqueue_for_message(session, origin, "j", "p")
+    await session.commit()
     crashed = await processor.claim_job(session, job.id)  # worker A claims, then dies
     assert crashed is not None
     expired = await database_time(session) - timedelta(seconds=1)

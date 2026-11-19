@@ -183,12 +183,8 @@ async def prepare_request(
             json.loads(inbound.payload).get("facts", {}), sort_keys=True,
         )
     result = await _generate_scoped_reply(provider, effective, question)
-    decision = (
-        await evaluate_current(
-            session, config, inbound, result.text, jurisdiction, category, lock=False,
-        )
-        if config.policy_revision
-        else evaluate(effective, inbound, result.text, jurisdiction, category)
+    decision = await evaluate_current(
+        session, config, inbound, result.text, jurisdiction, category, lock=False,
     )
     return PreparedReply(config.id, config_hash, input_hash, result.text, result.model, decision,
                          jurisdiction, category)

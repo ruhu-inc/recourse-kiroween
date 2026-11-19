@@ -109,7 +109,7 @@ async def test_a_firm_page_lists_its_listed_agents_and_a_domain_opens_it(client,
     assert page.status_code == 200
     assert "Okafor &amp; Partners" in page.text and "Tenancy desk" in page.text
     assert "Draft desk" not in page.text
-    agent_links = re.findall(r'<a href="/@([a-z0-9-]+)">Tenancy desk</a>', page.text)
+    agent_links = re.findall(r'<a href="/@([a-z0-9-]+)">Tenancy desk assistant</a>', page.text)
     assert len(agent_links) == 1
     agent_page = (await client.get(f"/@{agent_links[0]}")).text
     assert f'<a href="/@{root}">@{root}</a>' in agent_page

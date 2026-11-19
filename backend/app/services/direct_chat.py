@@ -38,7 +38,7 @@ from app.models.identity import AgentIdentity, User
 from app.models.inquiry import Fact
 from app.models.network import AgentInboxReceipt, AgentMessage, NetworkThread
 from app.models.professional import AgentConfiguration, LawyerProfile, Verification
-from app.services import advisory_category, disclosures, inquiry_service, screening, task_service
+from app.services import disclosures, inquiry_service, screening, task_service
 from app.services.durable_step import hash_payload
 from app.services.inbox import PERSONAL_REQUEST_TYPES
 from app.workers import processor
@@ -728,7 +728,7 @@ async def send_direct_message(
         recipient_agent_id=grant.recipient_agent_id,
         status="received",
     ))
-    category = advisory_category.resolve_category(matter.topic)
+    category = (matter.topic or "").strip() or None
     job = await processor.enqueue_for_message(
         session, msg, jurisdiction=matter.jurisdiction, category=category,
     )

@@ -188,7 +188,7 @@ async def test_console_published_agents_complete_the_exchange(client):
     assert a["reply_message_id"]
     assert a["reply_text"]
     assert a["provenance"] == "automated_under_policy"
-    assert a["responding_agent_display_name"] == "Firm A"
+    assert a["responding_agent_display_name"] == "Firm A assistant"
     assert a["responding_owner_display_name"]
     assert a["waiting_for_review"] is False
 

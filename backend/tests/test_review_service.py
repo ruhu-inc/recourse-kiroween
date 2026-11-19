@@ -73,7 +73,7 @@ async def test_changed_configuration_invalidates(session):
     cfg = await session.get(AgentConfiguration, review.configuration_id)
     cfg.status = "revoked"
     await session.commit()
-    with pytest.raises(rv.ReviewStateError, match="no longer published"):
+    with pytest.raises(rv.ReviewStateError, match="no longer published|No published configuration"):
         await rv.approve(session, review_id=review.id, reviewer_user_id=lawyer.id,
                          reply_scope=SCOPE, approved_content=review.draft_content)
 

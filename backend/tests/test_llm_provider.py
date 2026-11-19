@@ -88,7 +88,7 @@ async def test_litellm_provider_sampling_kwargs(monkeypatch):
 
 
 def test_litellm_routes_to_configured_regions():
-    """D24/D37: Vertex AI calls carry europe-west1 and the project; Bedrock carries
+    """D24/D37/D39: Vertex AI calls carry global and the project; Bedrock carries
     eu-north-1. This checks the request routing only, not live model access."""
     from app.core.config import Settings
     from app.llm.base import ModelRole
@@ -96,7 +96,7 @@ def test_litellm_routes_to_configured_regions():
 
     provider = LiteLLMProvider(Settings(gcp_project_id="proj-1"))
     primary = provider._base_kwargs(provider._model_for(ModelRole.PRIMARY), 0.2)
-    assert primary["vertex_location"] == "europe-west1"
+    assert primary["vertex_location"] == "global"
     assert primary["vertex_project"] == "proj-1"
     bulk = provider._base_kwargs(provider._model_for(ModelRole.BULK), 0.2)
     assert bulk["aws_region_name"] == "eu-north-1"
@@ -126,14 +126,14 @@ def test_bedrock_uses_google_identity_federation_when_a_role_is_set():
 def _budget_settings(model):
     # These are synthetic rate ceilings for adapter tests, not provider prices.
     return Settings(primary_model=model, gcp_project_id="project-test", model_budget_rates={
-        model: {"location": "europe-west1" if model.startswith("vertex_ai/") else "eu-north-1",
+        model: {"location": "global" if model.startswith("vertex_ai/") else "eu-north-1",
                 "input_usd_nanos_per_token": 100, "output_usd_nanos_per_token": 200,
                 "source": "test_fixture", "valid_until": "2099-01-01T00:00:00Z"}})
 
 
 @pytest.mark.parametrize(("model", "source", "routing"), [
     ("vertex_ai/gemini-3.8-flash", "gemini",
-     {"vertex_project": "project-test", "vertex_location": "europe-west1"}),
+     {"vertex_project": "project-test", "vertex_location": "global"}),
     ("bedrock/anthropic.claude-haiku-5-5", "bedrock_api", {"aws_region_name": "eu-north-1"}),
 ])
 async def test_budget_count_uses_exact_model_and_deployment_routing(
@@ -253,7 +253,7 @@ async def test_inference_disables_hidden_retries_and_preserves_unknown_usage(mon
     assert result.usage_source is None
     assert result.finish_reason == "stop"
     assert calls[0]["max_tokens"] == 25 and calls[0]["num_retries"] == 0
-    assert calls[0]["vertex_location"] == "europe-west1"
+    assert calls[0]["vertex_location"] == "global"
 
 
 @pytest.mark.parametrize(("status", "waits"), [

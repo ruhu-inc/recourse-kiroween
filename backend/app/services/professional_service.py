@@ -610,13 +610,24 @@ def _simulation_scenarios(config: AgentConfiguration) -> list[dict[str, Any]]:
     scenarios: list[dict[str, Any]] = []
     for rtype, mode in (modes.items() if isinstance(modes, dict) else []):
         if mode == gate.AUTOMATIC:
-            scenarios.append({
-                "name": f"{rtype}:in_scope_clean",
-                "request_type": rtype, "jurisdiction": in_j, "practice_area": in_p,
-                "request_text": "A routine in-scope question.",
-                "draft_text": "A plain scoped explanation with no promises.",
-                "expect": gate.RELEASE_AUTOMATIC,
-            })
+            if rtype in gate.NON_SUBSTANTIVE_REQUEST_TYPES:
+                scenarios.append({
+                    "name": f"{rtype}:in_scope_clean",
+                    "request_type": rtype, "jurisdiction": in_j, "practice_area": in_p,
+                    "request_text": (
+                        "Do you handle this kind of matter, and what does a consultation involve?"
+                    ),
+                    "draft_text": "A plain scoped explanation with no promises.",
+                    "expect": gate.RELEASE_AUTOMATIC,
+                })
+            else:
+                scenarios.append({
+                    "name": f"{rtype}:substantive_requires_admission",
+                    "request_type": rtype, "jurisdiction": in_j, "practice_area": in_p,
+                    "request_text": "A routine in-scope question.",
+                    "draft_text": "A plain scoped explanation with no promises.",
+                    "expect": gate.ROUTE_TO_REVIEW,
+                })
             scenarios.append({
                 "name": f"{rtype}:out_of_scope_jurisdiction",
                 "request_type": rtype, "jurisdiction": "jurisdiction_not_allowed",
