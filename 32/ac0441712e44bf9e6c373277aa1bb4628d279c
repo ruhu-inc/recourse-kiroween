@@ -1,0 +1,16 @@
+backend/app/research/professional_admission.py
+  h_137cc690990511 409
+backend/tests/test_research_admission_and_held_review.py
+  h_137cc690990511 19-25,81,96-100,102,105-110,112-114,119,121-123,125-129,131-133,157,164,174,189,200,212,407,429
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "32ac0441712e44bf9e6c373277aa1bb4628d279c",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
