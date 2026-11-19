@@ -1,0 +1,24 @@
+backend/app/db/migrations/versions/a4f8c1d2e309_outbox_dispatch_lease_and_reconciliation.py
+  h_137cc690990511 16
+backend/app/db/migrations/versions/b4c8d1e2f903_advisory_category_controls.py
+  h_137cc690990511 16
+backend/app/db/migrations/versions/c3b7a9e1d402_long_term_memory_lifecycle.py
+  h_137cc690990511 16
+backend/app/db/migrations/versions/c7e2b9f4a811_substantive_consents_and_held_requests.py
+  h_137cc690990511 17
+backend/app/db/migrations/versions/e7a4c2b910f3_matter_export_and_deletion.py
+  h_137cc690990511 16
+backend/app/db/migrations/versions/f2a9c4b8e107_direct_client_chat_grants.py
+  h_137cc690990511 16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b9ea6712096e6f09ac5e3052c1b93e53258e8e08",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
