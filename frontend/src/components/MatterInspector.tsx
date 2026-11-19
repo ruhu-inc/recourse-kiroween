@@ -1,0 +1,407 @@
+// Unified right-hand tabbed Matter Inspector drawer:
+// Facts · Docs · Sharing · Notices · Activity (with All / Security / Firms filter).
+// Collapsible on desktop (⌘. / Ctrl+.) and opens as a slide-over sheet on mobile
+// so clients can confirm facts, review documents, manage disclosures, and inspect
+// matter activity on any screen size.
+import React, { useEffect, useRef, useState } from "react";
+import { X } from "lucide-react";
+import type { FactView, MatterDocument } from "../lib/api";
+import type { SafeNotificationView } from "../lib/notifications";
+import { ClientDisclosures } from "./Disclosures";
+import { FactsPanel } from "./FactsPanel";
+import { MatterDocuments, type PendingUpload } from "./MatterDocuments";
+import { messageTime, type TimelineItem } from "./MatterTimeline";
+import { NotificationsPanel } from "./NotificationsPanel";
+import "../styles/ux-inspector.css";
+
+export type InspectorTab = "facts" | "docs" | "sharing" | "notices" | "activity";
+export type ActivityFilter = "all" | "security" | "firms";
+export type ActivityCategory = "security" | "firms" | "matter";
+
+export interface ActivityEntry {
+  id: string;
+  category: ActivityCategory;
+  categoryLabel: string;
+  title: string;
+  detail: string;
+  at?: string | null;
+}
+
+const SECURITY_PATTERN =
+  /\b(conflict|screen(?:ing|ed)?|consent|approv(?:e|ed|al)|withdraw(?:n)?|revok(?:e|ed|ing)|disclos(?:e|ed|ure)|invalidat(?:e|ed)|privacy|security|held|review(?:ed|ing)?|authority|permission)\b/i;
+const FIRMS_PATTERN =
+  /\b(firm|lawyer|solicitor|counsel|peer|practice|sent|waiting|declin(?:e|ed)|request(?:ed)?|professional|agent)\b/i;
+
+export function classifyActivityItem(item: TimelineItem): ActivityCategory {
+  if (item.kind === "consent" || item.kind === "review") return "security";
+  if (item.kind === "peer") return "firms";
+  if (item.kind === "system") {
+    if (SECURITY_PATTERN.test(item.text)) return "security";
+    if (item.actor?.kind === "agent" || FIRMS_PATTERN.test(item.text)) return "firms";
+    return "matter";
+  }
+  return "matter";
+}
+
+function categoryLabel(category: ActivityCategory): string {
+  switch (category) {
+    case "security":
+      return "Security";
+    case "firms":
+      return "Firms";
+    default:
+      return "Matter";
+  }
+}
+
+function entryTitle(item: TimelineItem): string {
+  switch (item.kind) {
+    case "user":
+      return "You";
+    case "agent":
+      return "Personal agent";
+    case "consent":
+      return "Sharing permission";
+    case "review":
+      return `Review · ${item.reviewer}`;
+    case "peer":
+      return `${item.sender} · ${item.ownerDisplayName}`;
+    case "system":
+      return item.actor?.name ?? "Matter update";
+  }
+}
+
+export function buildActivityEntries(items: TimelineItem[]): ActivityEntry[] {
+  return items
+    .map((item, index) => {
+      const category = classifyActivityItem(item);
+      return {
+        id: `${item.kind}-${index}-${item.at ?? "no-time"}`,
+        category,
+        categoryLabel: categoryLabel(category),
+        title: entryTitle(item),
+        detail: item.text,
+        at: item.at ?? null,
+      };
+    })
+    .reverse();
+}
+
+export function filterActivityItems(
+  items: TimelineItem[],
+  filter: ActivityFilter,
+): ActivityEntry[] {
+  const entries = buildActivityEntries(items);
+  if (filter === "all") return entries;
+  return entries.filter((entry) => entry.category === filter);
+}
+
+export function isNearBottom(
+  scrollTop: number,
+  clientHeight: number,
+  scrollHeight: number,
+  threshold = 80,
+): boolean {
+  return scrollHeight - scrollTop - clientHeight <= threshold;
+}
+
+export function matchWorkspaceShortcut(event: {
+  key: string;
+  metaKey?: boolean;
+  ctrlKey?: boolean;
+  altKey?: boolean;
+  target?: EventTarget | null;
+}): "toggle-inspector" | "toggle-sidebar" | null {
+  if (!(event.metaKey || event.ctrlKey) || event.altKey) return null;
+  const target = event.target as { tagName?: string; isContentEditable?: boolean } | null | undefined;
+  if (target) {
+    const tag = target.tagName?.toUpperCase();
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable) {
+      return null;
+    }
+  }
+  if (event.key === ".") return "toggle-inspector";
+  if (event.key === "\\") return "toggle-sidebar";
+  return null;
+}
+
+const TABS: { id: InspectorTab; label: string }[] = [
+  { id: "facts", label: "Facts" },
+  { id: "docs", label: "Docs" },
+  { id: "sharing", label: "Sharing" },
+  { id: "notices", label: "Notices" },
+  { id: "activity", label: "Activity" },
+];
+
+const ACTIVITY_FILTERS: { id: ActivityFilter; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "security", label: "Security" },
+  { id: "firms", label: "Firms" },
+];
+
+export interface MatterInspectorProps {
+  open: boolean;
+  onClose: () => void;
+  activeTab: InspectorTab;
+  onTabChange: (tab: InspectorTab) => void;
+  matterId: string;
+  facts: {
+    confirmed: FactView[];
+    candidates: FactView[];
+    notice: string | null;
+    error?: string | null;
+    onConfirm: (fact: FactView) => Promise<void>;
+    onReject: (fact: FactView) => Promise<void>;
+    onCorrect: (fact: FactView, newValue: string) => Promise<void>;
+  };
+  docs: {
+    documents: MatterDocument[];
+    uploads: PendingUpload[];
+    onChanged: () => void;
+  };
+  sharing: {
+    version: number;
+    onSent: () => Promise<void>;
+  };
+  notices: {
+    notifications: SafeNotificationView[];
+    unreadCount: number;
+    loading: boolean;
+    error: string | null;
+    onRefresh: () => void;
+    onMarkRead: (id: string) => void;
+    onOpenNotice: (notice: SafeNotificationView) => void;
+  };
+  timelineItems: TimelineItem[];
+}
+
+export function MatterInspector({
+  open,
+  onClose,
+  activeTab,
+  onTabChange,
+  matterId,
+  facts,
+  docs,
+  sharing,
+  notices,
+  timelineItems,
+}: MatterInspectorProps) {
+  const [activityFilter, setActivityFilter] = useState<ActivityFilter>("all");
+  const panelRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!open || typeof window === "undefined") return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") onClose();
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  const docCount = docs.documents.length + docs.uploads.length;
+  const badges: Partial<Record<InspectorTab, number>> = {
+    facts: facts.candidates.length,
+    docs: docCount,
+    notices: notices.unreadCount,
+  };
+
+  const filteredActivity = filterActivityItems(timelineItems, activityFilter);
+
+  function handleTabKeyDown(e: React.KeyboardEvent, index: number) {
+    if (e.key === "ArrowRight") {
+      e.preventDefault();
+      onTabChange(TABS[(index + 1) % TABS.length].id);
+    } else if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      onTabChange(TABS[(index - 1 + TABS.length) % TABS.length].id);
+    }
+  }
+
+  return (
+    <>
+      <div
+        className="inspector-backdrop"
+        aria-hidden="true"
+        onClick={onClose}
+      />
+      <aside
+        id="matter-inspector"
+        ref={panelRef}
+        className="matter-inspector open"
+        aria-label="Matter inspector"
+      >
+        <header className="inspector-header">
+          <div className="inspector-title-group">
+            <h2 className="inspector-title">Matter inspector</h2>
+            <kbd className="inspector-kbd" title="Toggle inspector (⌘. or Ctrl+.)">
+              ⌘.
+            </kbd>
+          </div>
+          <button
+            type="button"
+            className="icon-btn inspector-close"
+            aria-label="Close matter inspector"
+            onClick={onClose}
+          >
+            <X size={16} aria-hidden="true" />
+          </button>
+        </header>
+
+        <div className="inspector-tabs" role="tablist" aria-label="Matter inspector sections">
+          {TABS.map((tab, index) => {
+            const count = badges[tab.id] ?? 0;
+            const selected = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                id={`inspector-tab-${tab.id}`}
+                type="button"
+                role="tab"
+                className="inspector-tab"
+                aria-selected={selected}
+                aria-controls={`inspector-panel-${tab.id}`}
+                tabIndex={selected ? 0 : -1}
+                onClick={() => onTabChange(tab.id)}
+                onKeyDown={(e) => handleTabKeyDown(e, index)}
+              >
+                <span>{tab.label}</span>
+                {count > 0 && (
+                  <span className="inspector-tab-badge" aria-label={`${count} ${tab.label.toLowerCase()}`}>
+                    {count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="inspector-body">
+          {activeTab === "facts" && (
+            <div
+              id="inspector-panel-facts"
+              role="tabpanel"
+              aria-labelledby="inspector-tab-facts"
+              className="inspector-panel"
+            >
+              <FactsPanel
+                confirmed={facts.confirmed}
+                candidates={facts.candidates}
+                notice={facts.notice}
+                error={facts.error}
+                onConfirm={facts.onConfirm}
+                onReject={facts.onReject}
+                onCorrect={facts.onCorrect}
+              />
+            </div>
+          )}
+
+          {activeTab === "docs" && (
+            <div
+              id="inspector-panel-docs"
+              role="tabpanel"
+              aria-labelledby="inspector-tab-docs"
+              className="inspector-panel"
+            >
+              <MatterDocuments
+                matterId={matterId}
+                documents={docs.documents}
+                uploads={docs.uploads}
+                onChanged={docs.onChanged}
+              />
+            </div>
+          )}
+
+          {activeTab === "sharing" && (
+            <div
+              id="inspector-panel-sharing"
+              role="tabpanel"
+              aria-labelledby="inspector-tab-sharing"
+              className="inspector-panel"
+            >
+              <p className="inspector-section-note">
+                Private requests, conflict checks, and active disclosure permissions for this matter.
+                Nothing is sent without your explicit approval.
+              </p>
+              <ClientDisclosures
+                key={matterId}
+                matter={matterId}
+                version={sharing.version}
+                onSent={sharing.onSent}
+              />
+            </div>
+          )}
+
+          {activeTab === "notices" && (
+            <div
+              id="inspector-panel-notices"
+              role="tabpanel"
+              aria-labelledby="inspector-tab-notices"
+              className="inspector-panel"
+            >
+              <NotificationsPanel
+                notifications={notices.notifications}
+                unreadCount={notices.unreadCount}
+                loading={notices.loading}
+                error={notices.error}
+                onRefresh={notices.onRefresh}
+                onMarkRead={notices.onMarkRead}
+                onOpenNotice={notices.onOpenNotice}
+              />
+            </div>
+          )}
+
+          {activeTab === "activity" && (
+            <div
+              id="inspector-panel-activity"
+              role="tabpanel"
+              aria-labelledby="inspector-tab-activity"
+              className="inspector-panel"
+            >
+              <div className="inspector-activity-filters" role="group" aria-label="Filter matter activity">
+                {ACTIVITY_FILTERS.map((filter) => (
+                  <button
+                    key={filter.id}
+                    type="button"
+                    className="inspector-filter-pill"
+                    aria-pressed={activityFilter === filter.id}
+                    onClick={() => setActivityFilter(filter.id)}
+                  >
+                    {filter.label}
+                  </button>
+                ))}
+              </div>
+              {filteredActivity.length === 0 ? (
+                <p className="inspector-empty">
+                  {activityFilter === "all"
+                    ? "No matter activity yet."
+                    : `No ${activityFilter} activity recorded for this matter yet.`}
+                </p>
+              ) : (
+                <ul className="inspector-activity-list" aria-label="Matter activity feed">
+                  {filteredActivity.map((entry) => {
+                    const time = messageTime(entry.at);
+                    return (
+                      <li key={entry.id} className="inspector-activity-item">
+                        <div className="inspector-activity-meta">
+                          <span className={`inspector-activity-tag inspector-activity-tag-${entry.category}`}>
+                            {entry.categoryLabel}
+                          </span>
+                          {time && <time dateTime={entry.at ?? undefined}>{time}</time>}
+                        </div>
+                        <span className="inspector-activity-title">{entry.title}</span>
+                        <p className="inspector-activity-detail">{entry.detail}</p>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          )}
+        </div>
+      </aside>
+    </>
+  );
+}

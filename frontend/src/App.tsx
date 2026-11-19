@@ -1,16 +1,15 @@
-import { ClientDisclosures } from "./components/Disclosures";
 import { useEffect, useRef, useState } from "react";
 import { AgentPresence, type Presence } from "./components/AgentPresence";
 import { Avatar } from "./components/Avatar";
 import { BrandMark } from "./components/BrandMark";
-import { FileText, ListChecks, Menu, RefreshCw, Scale, SquarePen, UserSearch } from "lucide-react";
+import { ArrowDown, FileText, Menu, PanelRight, RefreshCw, Scale, SquarePen, UserSearch } from "lucide-react";
 import { AppSidebar, type AppView } from "./components/AppSidebar";
 import { LawyerDirectory } from "./components/LawyerDirectory";
 import { Onboarding } from "./components/Onboarding";
 import { accountRole, saveRole, savedRole, type AccountRole } from "./lib/accountRole";
 import { Composer } from "./components/Composer";
 import { EmptyState } from "./components/EmptyState";
-import { MatterDocuments, type PendingUpload } from "./components/MatterDocuments";
+import { type PendingUpload } from "./components/MatterDocuments";
 import { useToast } from "./components/Toast";
 import { factLabel } from "./lib/factLabels";
 import { turnContent } from "./lib/turnContent";
@@ -19,7 +18,12 @@ import { agentFromLink } from "./lib/handles";
 import { AgentDomains } from "./components/HandleField";
 import { rememberDocumentName } from "./lib/documentNames";
 import { DisclosurePreview } from "./components/DisclosurePreview";
-import { FactsPanel } from "./components/FactsPanel";
+import {
+  MatterInspector,
+  isNearBottom,
+  matchWorkspaceShortcut,
+  type InspectorTab,
+} from "./components/MatterInspector";
 import { JurisdictionConfirmation } from "./components/JurisdictionConfirmation";
 import { MatterTimeline, type TimelineItem } from "./components/MatterTimeline";
 import { NotificationsPanel } from "./components/NotificationsPanel";
@@ -88,8 +92,18 @@ export function App() {
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [factNotice, setFactNotice] = useState<string | null>(null);
-  // Narrow screens only: whether the facts sheet is open over the conversation.
-  const [factsOpen, setFactsOpen] = useState(false);
+  const isNarrowViewport = () =>
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(max-width: 860px)").matches;
+  // Unified right-hand Matter Inspector (open by default on desktop, drawer on mobile).
+  const [inspectorOpen, setInspectorOpen] = useState(() => !isNarrowViewport());
+  const [inspectorTab, setInspectorTab] = useState<InspectorTab>("facts");
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const timelineShellRef = useRef<HTMLDivElement | null>(null);
+  const nearBottomRef = useRef(true);
+  const prevItemCountRef = useRef(0);
+  const [hasNewActivity, setHasNewActivity] = useState(false);
   // "Talk to this agent" on a public page opens the app at `?agent=@handle`:
   // Find a lawyer, searching for that handle (Requirement 36.9).
   const [agentLink] = useState(() => agentFromLink(window.location.search));
@@ -233,7 +247,7 @@ export function App() {
     setServerItems([]);
     setError(null);
     setFactNotice(null);
-    setFactsOpen(false);
+    if (isNarrowViewport()) setInspectorOpen(false);
     setNavOpen(false);
     setView("chat");
     setPresence("thinking");
@@ -258,7 +272,7 @@ export function App() {
     selectedMatter.current = null;
     setPresence("idle");
     setLoadingMatter(false);
-    setFactsOpen(false);
+    if (isNarrowViewport()) setInspectorOpen(false);
     setNavOpen(false);
     setView("chat");
     setSummary(null);
@@ -311,7 +325,7 @@ export function App() {
     setUploads((u) => [...u, ...pending]);
     try {
       if (!id) id = await createMatter();
-      setFactsOpen(false);
+      if (isNarrowViewport()) setInspectorOpen(false);
       for (const [i, file] of files.entries()) {
         try {
           const { document, deduplicated } = await api.uploadDocument(id, file);
@@ -581,7 +595,7 @@ export function App() {
 
   function openPractice(tab?: string) {
     setNavOpen(false);
-    setFactsOpen(false);
+    if (isNarrowViewport()) setInspectorOpen(false);
     if (tab) setPracticeTab(tab);
     setView("practice");
   }
@@ -622,6 +636,70 @@ export function App() {
   const busy = loadingMatter || selectedMatter.current !== (summary?.inquiry.id ?? null) || Boolean(conversation.pending) || presence === "working";
   const agentName = agent?.display_name ?? "Your agent";
   const composerHint = "Enter to send · Shift + Enter for a new line · Your agent can make mistakes, so check important points.";
+
+  // Workspace keyboard shortcuts: ⌘./Ctrl+. toggles the inspector, ⌘\/Ctrl+\ toggles the sidebar.
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      const action = matchWorkspaceShortcut(e);
+      if (action === "toggle-inspector") {
+        e.preventDefault();
+        setInspectorOpen((open) => !open);
+      } else if (action === "toggle-sidebar") {
+        e.preventDefault();
+        if (isNarrowViewport()) {
+          setNavOpen((open) => !open);
+        } else {
+          setSidebarCollapsed((collapsed) => !collapsed);
+        }
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  // Smart near-bottom auto-scroll and "New activity" jump pill.
+  useEffect(() => {
+    nearBottomRef.current = true;
+    prevItemCountRef.current = 0;
+    setHasNewActivity(false);
+  }, [summary?.inquiry.id]);
+
+  useEffect(() => {
+    const el = timelineShellRef.current?.querySelector<HTMLElement>(".timeline");
+    if (!el) return;
+    const onScroll = () => {
+      const near = isNearBottom(el.scrollTop, el.clientHeight, el.scrollHeight);
+      nearBottomRef.current = near;
+      if (near) setHasNewActivity(false);
+    };
+    el.addEventListener("scroll", onScroll, { passive: true });
+    return () => el.removeEventListener("scroll", onScroll);
+  }, [summary?.inquiry.id]);
+
+  useEffect(() => {
+    const prev = prevItemCountRef.current;
+    prevItemCountRef.current = items.length;
+    if (items.length <= prev) return;
+    const el = timelineShellRef.current?.querySelector<HTMLElement>(".timeline");
+    if (nearBottomRef.current) {
+      if (el && typeof el.scrollTo === "function") {
+        el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+      }
+      setHasNewActivity(false);
+    } else {
+      setHasNewActivity(true);
+    }
+  }, [items.length]);
+
+  function jumpToLatest() {
+    const el = timelineShellRef.current?.querySelector<HTMLElement>(".timeline");
+    if (el && typeof el.scrollTo === "function") {
+      el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+    }
+    nearBottomRef.current = true;
+    setHasNewActivity(false);
+  }
+
   const sidebar = (
     <AppSidebar
       matters={matters}
@@ -636,10 +714,14 @@ export function App() {
       onNewChat={newChat}
       onOpenMatter={openMatter}
       onOpenPractice={openPractice}
-      onOpenDirectory={() => { setNavOpen(false); setFactsOpen(false); setView("directory"); }}
+      onOpenDirectory={() => {
+        setNavOpen(false);
+        if (isNarrowViewport()) setInspectorOpen(false);
+        setView("directory");
+      }}
       onOpenNotifications={() => {
         setNavOpen(false);
-        setFactsOpen(false);
+        if (isNarrowViewport()) setInspectorOpen(false);
         setView("notifications");
         void notifications.refresh();
       }}
@@ -678,9 +760,11 @@ export function App() {
     return <Onboarding onChoose={chooseRole} />;
   }
 
+  const practiceAppClass = sidebarCollapsed ? "app app-practice sidebar-collapsed" : "app app-practice";
+
   if (view === "practice") {
     return (
-      <div className="app app-practice">
+      <div className={practiceAppClass}>
         {mobileBar}
         {sidebar}
         <main className="practice">
@@ -692,7 +776,7 @@ export function App() {
 
   if (view === "directory") {
     return (
-      <div className="app app-practice">
+      <div className={practiceAppClass}>
         {mobileBar}
         {sidebar}
         <main className="practice">
@@ -709,7 +793,7 @@ export function App() {
 
   if (view === "notifications") {
     return (
-      <div className="app app-practice">
+      <div className={practiceAppClass}>
         {mobileBar}
         {sidebar}
         <main className="practice">
@@ -727,8 +811,16 @@ export function App() {
     );
   }
 
+  const appClass = [
+    "app",
+    !summary && "app-home",
+    sidebarCollapsed && "sidebar-collapsed",
+    summary && (inspectorOpen ? "inspector-open" : "inspector-collapsed"),
+  ].filter(Boolean).join(" ");
+  const inspectorBadgeCount = (summary?.open_questions.length ?? 0) + notifications.unreadCount;
+
   return (
-    <div className={summary ? "app" : "app app-home"}>
+    <div className={appClass}>
       {mobileBar}
       {sidebar}
       <main className="matter">
@@ -791,30 +883,42 @@ export function App() {
                   <RefreshCw size={16} aria-hidden="true" />
                 </button>
                 <button
-                  className="secondary facts-toggle"
-                  aria-expanded={factsOpen}
-                  aria-controls="matter-facts"
-                  onClick={() => setFactsOpen(true)}
+                  type="button"
+                  className="secondary inspector-toggle"
+                  aria-expanded={inspectorOpen}
+                  aria-controls="matter-inspector"
+                  title="Toggle matter inspector (⌘. or Ctrl+.)"
+                  onClick={() => setInspectorOpen((open) => !open)}
                 >
-                  <ListChecks size={16} aria-hidden="true" /> Matter facts
-                  {summary.open_questions.length > 0 && (
-                    <span className="tab-count" aria-label={`${summary.open_questions.length} to review`}>
-                      {summary.open_questions.length}
+                  <PanelRight size={16} aria-hidden="true" /> Inspector
+                  {inspectorBadgeCount > 0 && (
+                    <span className="tab-count" aria-label={`${inspectorBadgeCount} items to review`}>
+                      {inspectorBadgeCount}
                     </span>
                   )}
                 </button>
               </div>
             </header>
-            <MatterTimeline
-              items={items}
-              agentName={agent?.display_name}
-              working={presence === "working" || conversation.pending?.state === "running" ||
-                conversation.pending?.state === "queued"
-                ? `${agentName} is preparing a response`
-                : null}
-            />
-            <ClientDisclosures key={summary.inquiry.id} matter={summary.inquiry.id} version={disclosureVersion}
-              onSent={() => refreshMatter(summary.inquiry.id)} />
+            <div className="timeline-shell" ref={timelineShellRef}>
+              <MatterTimeline
+                items={items}
+                agentName={agent?.display_name}
+                working={presence === "working" || conversation.pending?.state === "running" ||
+                  conversation.pending?.state === "queued"
+                  ? `${agentName} is preparing a response`
+                  : null}
+              />
+              {hasNewActivity && (
+                <button
+                  type="button"
+                  className="new-activity-pill"
+                  onClick={jumpToLatest}
+                  aria-label="Jump to new activity"
+                >
+                  <ArrowDown size={14} aria-hidden="true" /> New activity
+                </button>
+              )}
+            </div>
             {needsJurisdiction && <JurisdictionConfirmation
               key={summary.inquiry.id}
               candidates={summary.open_questions.filter((f) => f.key === "jurisdiction")}
@@ -939,23 +1043,41 @@ export function App() {
         )}
       </main>
       {summary && (
-        <FactsPanel
-          confirmed={summary.confirmed_facts}
-          candidates={summary.open_questions}
-          notice={factNotice}
-          onConfirm={confirmFact}
-          onReject={rejectFact}
-          onCorrect={correctFact}
-          open={factsOpen}
-          onClose={() => setFactsOpen(false)}
-        >
-          <MatterDocuments
-            matterId={summary.inquiry.id}
-            documents={documents}
-            uploads={uploads}
-            onChanged={() => loadDocuments(summary.inquiry.id)}
-          />
-        </FactsPanel>
+        <MatterInspector
+          open={inspectorOpen}
+          onClose={() => setInspectorOpen(false)}
+          activeTab={inspectorTab}
+          onTabChange={setInspectorTab}
+          matterId={summary.inquiry.id}
+          facts={{
+            confirmed: summary.confirmed_facts,
+            candidates: summary.open_questions,
+            notice: factNotice,
+            error,
+            onConfirm: confirmFact,
+            onReject: rejectFact,
+            onCorrect: correctFact,
+          }}
+          docs={{
+            documents,
+            uploads,
+            onChanged: () => void loadDocuments(summary.inquiry.id),
+          }}
+          sharing={{
+            version: disclosureVersion,
+            onSent: () => refreshMatter(summary.inquiry.id),
+          }}
+          notices={{
+            notifications: notifications.notifications,
+            unreadCount: notifications.unreadCount,
+            loading: notifications.loading,
+            error: notifications.error,
+            onRefresh: () => void notifications.refresh(),
+            onMarkRead: (id) => void notifications.markRead(id),
+            onOpenNotice: openNotificationTarget,
+          }}
+          timelineItems={items}
+        />
       )}
     </div>
   );
