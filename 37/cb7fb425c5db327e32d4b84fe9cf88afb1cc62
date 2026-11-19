@@ -1,0 +1,23 @@
+backend/app/api/direct_chat.py
+  s_42e3bddac568c7::t_0161ff016768b0 1-294
+backend/app/main.py
+  s_42e3bddac568c7::t_338b57a49efc36 16,66
+backend/tests/test_direct_chat.py
+  s_42e3bddac568c7::t_e8a90fc8b024c1 1-379
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "37cb7fb425c5db327e32d4b84fe9cf88afb1cc62",
+  "prompts": {},
+  "sessions": {
+    "s_42e3bddac568c7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ecf6b2a8-725c-47b6-8561-ec5124ba03d7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
