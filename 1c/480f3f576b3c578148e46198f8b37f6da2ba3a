@@ -1,0 +1,28 @@
+backend/app/core/evidence.py
+  h_137cc690990511 22-23,29-31,62-63,73,179,186,189,198,202-206
+backend/app/core/telemetry.py
+  h_137cc690990511 23-38
+backend/app/memory/retrieval.py
+  h_137cc690990511 225
+backend/app/memory/store.py
+  h_137cc690990511 460
+backend/app/services/agent_builder.py
+  h_137cc690990511 677-679,681
+backend/app/services/conversation_work.py
+  h_137cc690990511 43,96
+backend/app/services/outbox_dispatch.py
+  h_137cc690990511 861-865,1172,1184-1185
+backend/app/services/release_gate.py
+  h_137cc690990511 54-56
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1c480f3f576b3c578148e46198f8b37f6da2ba3a",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
