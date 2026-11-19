@@ -1,0 +1,24 @@
+backend/app/services/content_boundary.py
+  h_137cc690990511 1-407
+backend/app/services/delegation_runtime.py
+  h_137cc690990511 34,222-223,232-245,255-258,396,432,445-447
+backend/app/services/professional_agent.py
+  h_137cc690990511 41,190-196,253,261-266,480-489,492-493
+backend/app/services/professional_work.py
+  h_137cc690990511 107-111
+backend/app/services/release_gate.py
+  h_137cc690990511 46-54,69-79,142,176-195,207-208,211-219,326,342-350,362-390,392,395,402,404
+backend/tests/test_runtime_boundary.py
+  h_137cc690990511 1-546
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "533ce66075d142ad1b84e78fcd7a501e3bb87507",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
