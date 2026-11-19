@@ -1,0 +1,14 @@
+{
+  "name": "Open-Source Reference Reminder",
+  "description": "Remind the session to consult .opensrc/ reference patterns and steering rules for the active implementation layer.",
+  "version": "1",
+  "enabled": true,
+  "when": {
+    "type": "sessionStart",
+    "event": "SessionStart"
+  },
+  "then": {
+    "type": "askAgent",
+    "prompt": "Before modifying application code, review the relevant .kiro/steering/ files and .opensrc/ reference patterns for the active layer. Keep all model calls on the private worker through LiteLLM, preserve owner-scoped 404 isolation, and never claim live access from configuration or local runs."
+  }
+}

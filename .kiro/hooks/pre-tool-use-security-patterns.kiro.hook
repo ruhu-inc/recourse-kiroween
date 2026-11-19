@@ -1,0 +1,17 @@
+{
+  "name": "Security Pattern Verification",
+  "description": "Verify write operations follow security patterns: no hardcoded credentials, no raw SQL without parameterisation, and no private content in logs or URLs.",
+  "version": "1",
+  "enabled": true,
+  "when": {
+    "type": "preToolUse",
+    "event": "PreToolUse",
+    "toolTypes": [
+      "write"
+    ]
+  },
+  "then": {
+    "type": "askAgent",
+    "prompt": "Before applying this write, verify that it introduces no hardcoded credentials or private keys (AKIA, sk_live_, BEGIN PRIVATE KEY), no raw SQL string interpolation without bound parameters, and no party names, client narratives, document names or fact values in URLs, error bodies or log lines."
+  }
+}

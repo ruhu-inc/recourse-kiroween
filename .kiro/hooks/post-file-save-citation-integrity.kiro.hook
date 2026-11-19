@@ -1,0 +1,19 @@
+{
+  "name": "Citation Integrity Check",
+  "description": "Verify Python and TypeScript source edits contain no fabricated citation IDs and no implicit default jurisdiction.",
+  "version": "1",
+  "enabled": true,
+  "when": {
+    "type": "fileEdited",
+    "event": "PostFileSave",
+    "patterns": [
+      "backend/app/**/*.py",
+      "frontend/src/**/*.ts",
+      "frontend/src/**/*.tsx"
+    ]
+  },
+  "then": {
+    "type": "askAgent",
+    "prompt": "Check the saved file for citation integrity: ensure no fabricated [[src:...]] or [[fact:...]] citation IDs were introduced, every cited ID resolves to server-provided sources or confirmed facts, and no implicit default jurisdiction is assumed when jurisdiction is unconfirmed."
+  }
+}

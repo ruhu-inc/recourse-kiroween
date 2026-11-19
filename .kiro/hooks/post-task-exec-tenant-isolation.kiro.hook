@@ -1,0 +1,14 @@
+{
+  "name": "Tenant Isolation and Consent Mutation Tests",
+  "description": "Run tenant isolation and consent mutation tests after task completion.",
+  "version": "1",
+  "enabled": true,
+  "when": {
+    "type": "postTaskExecution",
+    "event": "PostTaskExec"
+  },
+  "then": {
+    "type": "runCommand",
+    "command": "cd backend && uv run pytest tests/test_screening.py tests/test_release_gate.py tests/test_deployment.py -q"
+  }
+}
