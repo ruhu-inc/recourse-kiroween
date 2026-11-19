@@ -337,7 +337,13 @@ def create_worker_app() -> FastAPI:
         expired_tasks = await isolated_pass(
             session, "expire_due_tasks", sweep_errors,
             lambda s, n: task_service.expire_due_tasks(s, limit=n), limit)
-        from app.services import firm_domains
+        from app.services import firm_domains, held_requests, screening
+        expired_screenings = await isolated_pass(
+            session, "expire_due_screenings", sweep_errors,
+            lambda s, n: screening.expire_due(s, limit=n), limit)
+        held_reconcile = await isolated_pass(
+            session, "reconcile_held_requests", sweep_errors,
+            lambda s, n: held_requests.reconcile_held_requests(s, limit=n), limit)
         domain_checks = await isolated_pass(
             session, "domain_recheck", sweep_errors,
             lambda s, n: firm_domains.recheck_due(s, limit=n), limit)
@@ -368,6 +374,16 @@ def create_worker_app() -> FastAPI:
             "duplicates": report.duplicates, "failed": report.failed,
             "exhausted": report.exhausted,
             "expired_tasks": expired_tasks,
+            "expired_screenings": expired_screenings,
+            "held_requests": (
+                {
+                    "examined": held_reconcile.examined,
+                    "intents_emitted": held_reconcile.intents_emitted,
+                    "terminated": held_reconcile.terminated,
+                }
+                if held_reconcile is not None
+                else None
+            ),
             "domain_checks": domain_checks,
             "projected_steps": projected_steps,
             "scheduled_jobs": len(scheduled_jobs) if scheduled_jobs is not None else None,

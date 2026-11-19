@@ -353,7 +353,12 @@ async def _record_outcome_turn(
         "review_opened": "waiting",
         "prepared_private": "prepared_private",
         "held_for_human": "waiting",
-        "declined": "declined",
+        "held_for_screening": "held_for_screening",
+        "declined": (
+            "held_for_screening"
+            if "screening_required" in reply.failed_checks
+            else "declined"
+        ),
     }.get(reply.outcome, reply.outcome)
     data = {
         "outcome": reply.outcome,

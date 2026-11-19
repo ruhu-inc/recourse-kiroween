@@ -44,6 +44,7 @@ from app.models.screening import (
     ConflictScreening,
     ScreeningConsent,
     ScreeningEvent,
+    SubstantiveConsent,
 )
 from app.services import task_service
 from app.services.authority import PERM_SCREEN, agents_user_can_act_for, can_act_for_agent
@@ -106,6 +107,39 @@ class SubstantiveAccess:
     allowed: bool
     screening_ok: bool
     consent_ok: bool
+
+
+@dataclass(frozen=True)
+class AttemptedAccess:
+    """Exact attempted protected read, model call, reply, delivery, or export (Req 12)."""
+
+    matter_id: str | None
+    recipient_agent_id: str | None
+    purpose: str | None = None
+    fields: frozenset[str] = frozenset()
+    fact_keys: frozenset[str] = frozenset()
+    file_ids: frozenset[str] = frozenset()
+    excerpt_ids: frozenset[str] = frozenset()
+    package_hash: str | None = None
+    package_revision: int | None = None
+    scope: str | None = None
+    origin_id: str | None = None
+    require_purpose: bool = False
+    require_package_revision: bool = False
+
+
+@dataclass(frozen=True)
+class GateDecision:
+    """Authoritative result of the exact substantive-access Gate (Req 12.1-12.7)."""
+
+    allowed: bool
+    screening_ok: bool
+    consent_ok: bool
+    screening_id: str | None = None
+    screening_revision: int | None = None
+    consent_id: str | None = None
+    consent_revision: int | None = None
+    reasons: tuple[str, ...] = ()
 
 
 def _clean_name(value: str) -> str:
@@ -387,6 +421,15 @@ async def decide(
             status_code=status_code,
             revision=s.revision,
         )
+    if target == CLEARED:
+        from app.services import held_requests
+
+        await held_requests.emit_held_release_intents(
+            session,
+            matter_id=s.matter_id,
+            recipient_agent_id=s.recipient_agent_id,
+            reason="screening_cleared",
+        )
     return s
 
 
@@ -456,12 +499,271 @@ async def inbox(
              "expires_at": s.expires_at.isoformat() if s.expires_at else None} for s in rows]
 
 
+# -------------------------------------------------------- substantive consent
+
+
+def _consent_package_hash(
+    *,
+    matter_id: str,
+    recipient_agent_id: str,
+    screening_id: str,
+    screening_revision: int,
+    purpose: str,
+    permitted_fields: list[str],
+    fact_keys: list[str],
+    file_ids: list[str],
+    excerpt_ids: list[str],
+    package_revision: int,
+    reply_scope: str | None,
+) -> str:
+    return hash_payload(
+        {
+            "matter_id": matter_id,
+            "recipient_agent_id": recipient_agent_id,
+            "screening_id": screening_id,
+            "screening_revision": screening_revision,
+            "purpose": purpose,
+            "permitted_fields": sorted(set(permitted_fields)),
+            "fact_keys": sorted(set(fact_keys)),
+            "file_ids": sorted(set(file_ids)),
+            "excerpt_ids": sorted(set(excerpt_ids)),
+            "package_revision": package_revision,
+            "reply_scope": reply_scope,
+        }
+    )
+
+
+async def preview_substantive_consent(
+    session: AsyncSession,
+    *,
+    user_id: str,
+    matter_id: str,
+    recipient_agent_id: str,
+    purpose: str,
+    permitted_fields: list[str] | None = None,
+    fact_keys: list[str] | None = None,
+    file_ids: list[str] | None = None,
+    excerpt_ids: list[str] | None = None,
+    package_revision: int = 1,
+    reply_scope: str | None = None,
+    valid_days: int = DEFAULT_CLEARANCE_DAYS,
+) -> dict[str, Any]:
+    """Preview an exact post-Clearance Substantive consent without persisting anything."""
+    from app.services import reply_scope as scope_svc
+
+    await _matter(session, matter_id, user_id, lock=False)
+    clean_purpose = purpose.strip()[:128]
+    if not clean_purpose:
+        raise ScreeningInputError("purpose is required for substantive consent")
+    if not 1 <= valid_days <= MAX_CLEARANCE_DAYS:
+        raise ScreeningInputError("valid_days must be between 1 and 180")
+    if package_revision < 1:
+        raise ScreeningInputError("package_revision must be >= 1")
+    if reply_scope is not None and reply_scope not in scope_svc.SUBSTANTIVE_SCOPES:
+        raise ScreeningInputError("reply_scope must be a supported substantive scope")
+    now = await task_service.database_time(session)
+    ok, latest, reasons = await _evaluate_screening(session, matter_id, recipient_agent_id, now)
+    if not ok or latest is None:
+        raise ScreeningStale(
+            "current cleared conflict screening is required before substantive consent"
+        )
+    fields_sorted = sorted({f.strip() for f in (permitted_fields or []) if f.strip()})
+    facts_sorted = sorted({k.strip() for k in (fact_keys or []) if k.strip()})
+    files_sorted = sorted({f.strip() for f in (file_ids or []) if f.strip()})
+    excerpts_sorted = sorted({e.strip() for e in (excerpt_ids or []) if e.strip()})
+    pkg_hash = _consent_package_hash(
+        matter_id=matter_id,
+        recipient_agent_id=recipient_agent_id,
+        screening_id=latest.id,
+        screening_revision=latest.revision,
+        purpose=clean_purpose,
+        permitted_fields=fields_sorted,
+        fact_keys=facts_sorted,
+        file_ids=files_sorted,
+        excerpt_ids=excerpts_sorted,
+        package_revision=package_revision,
+        reply_scope=reply_scope,
+    )
+    return {
+        "matter_id": matter_id,
+        "recipient_agent_id": recipient_agent_id,
+        "screening_id": latest.id,
+        "screening_revision": latest.revision,
+        "purpose": clean_purpose,
+        "permitted_fields": fields_sorted,
+        "fact_keys": facts_sorted,
+        "file_ids": files_sorted,
+        "excerpt_ids": excerpts_sorted,
+        "package_revision": package_revision,
+        "package_hash": pkg_hash,
+        "reply_scope": reply_scope,
+        "valid_days": valid_days,
+        "reasons": list(reasons),
+    }
+
+
+async def create_substantive_consent(
+    session: AsyncSession,
+    *,
+    user_id: str,
+    matter_id: str,
+    recipient_agent_id: str,
+    screening_id: str,
+    screening_revision: int,
+    purpose: str,
+    package_hash: str,
+    permitted_fields: list[str] | None = None,
+    fact_keys: list[str] | None = None,
+    file_ids: list[str] | None = None,
+    excerpt_ids: list[str] | None = None,
+    package_revision: int = 1,
+    reply_scope: str | None = None,
+    valid_days: int = DEFAULT_CLEARANCE_DAYS,
+) -> SubstantiveConsent:
+    """Create a fresh, immutable SubstantiveConsent record bound to a current Clearance
+    and emit idempotent held-release intents when this opens the Gate."""
+    from app.services import held_requests
+    from app.services import reply_scope as scope_svc
+
+    await _matter(session, matter_id, user_id, lock=True)
+    clean_purpose = purpose.strip()[:128]
+    if not clean_purpose:
+        raise ScreeningInputError("purpose is required for substantive consent")
+    if not 1 <= valid_days <= MAX_CLEARANCE_DAYS:
+        raise ScreeningInputError("valid_days must be between 1 and 180")
+    if package_revision < 1:
+        raise ScreeningInputError("package_revision must be >= 1")
+    if reply_scope is not None and reply_scope not in scope_svc.SUBSTANTIVE_SCOPES:
+        raise ScreeningInputError("reply_scope must be a supported substantive scope")
+    now = await task_service.database_time(session)
+    ok, latest, _ = await _evaluate_screening(session, matter_id, recipient_agent_id, now)
+    if (
+        not ok
+        or latest is None
+        or latest.id != screening_id
+        or latest.revision != screening_revision
+    ):
+        raise ScreeningStale("clearance is missing or changed; refresh before consenting")
+    fields_sorted = sorted({f.strip() for f in (permitted_fields or []) if f.strip()})
+    facts_sorted = sorted({k.strip() for k in (fact_keys or []) if k.strip()})
+    files_sorted = sorted({f.strip() for f in (file_ids or []) if f.strip()})
+    excerpts_sorted = sorted({e.strip() for e in (excerpt_ids or []) if e.strip()})
+    expected_hash = _consent_package_hash(
+        matter_id=matter_id,
+        recipient_agent_id=recipient_agent_id,
+        screening_id=latest.id,
+        screening_revision=latest.revision,
+        purpose=clean_purpose,
+        permitted_fields=fields_sorted,
+        fact_keys=facts_sorted,
+        file_ids=files_sorted,
+        excerpt_ids=excerpts_sorted,
+        package_revision=package_revision,
+        reply_scope=reply_scope,
+    )
+    if expected_hash != package_hash:
+        raise ScreeningStale("substantive consent package changed since preview")
+    expires_at = now + timedelta(days=valid_days)
+    consent_hash = hash_payload(
+        {
+            "package_hash": expected_hash,
+            "owner_user_id": user_id,
+            "expires_at": expires_at.isoformat(),
+        }
+    )
+    record = SubstantiveConsent(
+        matter_id=matter_id,
+        owner_user_id=user_id,
+        recipient_agent_id=recipient_agent_id,
+        screening_id=latest.id,
+        screening_revision=latest.revision,
+        purpose=clean_purpose,
+        permitted_fields=fields_sorted,
+        fact_keys=facts_sorted,
+        file_ids=files_sorted,
+        excerpt_ids=excerpts_sorted,
+        package_hash=expected_hash,
+        package_revision=package_revision,
+        reply_scope=reply_scope,
+        expires_at=expires_at,
+        consent_hash=consent_hash,
+        revision=1,
+    )
+    session.add(record)
+    await session.flush()
+    await held_requests.emit_held_release_intents(
+        session,
+        matter_id=matter_id,
+        recipient_agent_id=recipient_agent_id,
+        reason="substantive_consent_granted",
+    )
+    return record
+
+
+async def revoke_substantive_consent(
+    session: AsyncSession, *, user_id: str, consent_id: str
+) -> SubstantiveConsent:
+    """Revoke a SubstantiveConsent immediately without touching the underlying Screening."""
+    record = (
+        await session.execute(
+            select(SubstantiveConsent)
+            .where(SubstantiveConsent.id == consent_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one_or_none()
+    if record is None or record.owner_user_id != user_id:
+        raise ScreeningAccessError("not accessible")
+    if record.revoked_at is None:
+        record.revoked_at = await task_service.database_time(session)
+        record.revision += 1
+        await session.flush()
+    return record
+
+
+async def supersede_for_topic_change(
+    session: AsyncSession, *, matter_id: str, actor_user_id: str
+) -> int:
+    """Withdraw active/cleared screenings when a matter's topic changes so restoring
+    the old topic can never revive an earlier Clearance (Requirement 9.2, Task 1.1)."""
+    now = await task_service.database_time(session)
+    rows = list(
+        (
+            await session.execute(
+                select(ConflictScreening)
+                .where(
+                    ConflictScreening.matter_id == matter_id,
+                    ConflictScreening.state.in_(ACTIVE),
+                )
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+        ).scalars()
+    )
+    count = 0
+    for s in rows:
+        await _transition(
+            session,
+            s,
+            WITHDRAWN,
+            actor_user_id=actor_user_id,
+            actor_kind="client",
+            reason_code="superseded_by_change",
+            operation_id=f"topic_change:{s.revision}",
+            intent_hash=_intent(action="topic_change", matter_id=matter_id, revision=s.revision),
+            now=now,
+        )
+        await _revoke_consent(session, s, now)
+        count += 1
+    return count
+
+
 # ------------------------------------------------------------------------- gate
 
 
-async def _screening_ok(
-    session: AsyncSession, matter_id: str, recipient_agent_id: str, now: datetime,
-) -> bool:
+async def _evaluate_screening(
+    session: AsyncSession, matter_id: str, recipient_agent_id: str, now: datetime
+) -> tuple[bool, ConflictScreening | None, tuple[str, ...]]:
     latest = (
         await session.execute(
             select(ConflictScreening)
@@ -474,38 +776,177 @@ async def _screening_ok(
             .execution_options(populate_existing=True)
         )
     ).scalar_one_or_none()
-    if (latest is None or latest.state != CLEARED or latest.expires_at is None
-            or latest.expires_at <= now or latest.decided_by_user_id is None):
-        return False
+    if latest is None:
+        return False, None, ("screening_missing",)
+    if latest.state != CLEARED:
+        return False, latest, ("screening_not_cleared",)
+    if latest.expires_at is None or latest.expires_at <= now:
+        return False, latest, ("screening_expired",)
+    if latest.decided_by_user_id is None:
+        return False, latest, ("screening_missing_human_decider",)
     consent = (
         await session.get(ScreeningConsent, latest.consent_id, populate_existing=True)
         if latest.consent_id
         else None
     )
     if consent is None or consent.revoked_at is not None:
-        return False
+        return False, latest, ("screening_consent_revoked",)
+    # Task 1.1: rebuild the package hash from stored parties and current matter topic.
+    matter = await session.get(Inquiry, matter_id, populate_existing=True)
+    if matter is None:
+        return False, latest, ("matter_missing",)
+    stored_parties = [
+        {"role": entry[0], "name": entry[1]}
+        for entry in (latest.package or {}).get("parties", [])
+        if isinstance(entry, list | tuple) and len(entry) == 2
+    ]
+    if not stored_parties:
+        return False, latest, ("screening_package_invalid",)
+    try:
+        rebuilt = build_package(
+            matter=matter,
+            recipient_agent_id=recipient_agent_id,
+            parties=stored_parties,
+        )
+    except ScreeningInputError:
+        return False, latest, ("screening_package_invalid",)
+    if rebuilt.package_hash != latest.package_hash:
+        return False, latest, ("screening_package_stale",)
     agent = await session.get(AgentIdentity, recipient_agent_id, populate_existing=True)
-    return agent is not None and agent.status == "active"
+    if agent is None or agent.status != "active":
+        return False, latest, ("recipient_inactive",)
+    # Task 1.2: re-check live conflict_screen authority of the decider.
+    if not await can_act_for_agent(session, latest.decided_by_user_id, agent, PERM_SCREEN):
+        return False, latest, ("screener_authority_lost",)
+    return True, latest, ()
+
+
+async def _screening_ok(
+    session: AsyncSession, matter_id: str, recipient_agent_id: str, now: datetime,
+) -> bool:
+    ok, _, _ = await _evaluate_screening(session, matter_id, recipient_agent_id, now)
+    return ok
+
+
+async def evaluate_gate(session: AsyncSession, attempt: AttemptedAccess) -> GateDecision:
+    """One authoritative Gate operation for an exact AttemptedAccess (Req 12).
+
+    Reads live rows and database time on every call and caches nothing.
+    """
+    reasons: list[str] = []
+    if not attempt.matter_id or not attempt.recipient_agent_id:
+        return GateDecision(
+            allowed=False,
+            screening_ok=False,
+            consent_ok=False,
+            reasons=("missing_matter_or_recipient",),
+        )
+    if attempt.require_purpose and not (attempt.purpose or "").strip():
+        return GateDecision(
+            allowed=False,
+            screening_ok=False,
+            consent_ok=False,
+            reasons=("missing_purpose",),
+        )
+    if attempt.require_package_revision and attempt.package_revision is None:
+        return GateDecision(
+            allowed=False,
+            screening_ok=False,
+            consent_ok=False,
+            reasons=("missing_package_revision",),
+        )
+
+    now = await task_service.database_time(session)
+    screening_ok, latest, s_reasons = await _evaluate_screening(
+        session, attempt.matter_id, attempt.recipient_agent_id, now
+    )
+    reasons.extend(s_reasons)
+
+    matched_consent: SubstantiveConsent | None = None
+    consent_ok = False
+    if latest is not None:
+        consents = list(
+            (
+                await session.execute(
+                    select(SubstantiveConsent)
+                    .where(
+                        SubstantiveConsent.matter_id == attempt.matter_id,
+                        SubstantiveConsent.recipient_agent_id == attempt.recipient_agent_id,
+                        SubstantiveConsent.screening_id == latest.id,
+                        SubstantiveConsent.screening_revision == latest.revision,
+                        SubstantiveConsent.revoked_at.is_(None),
+                        SubstantiveConsent.expires_at > now,
+                    )
+                    .order_by(SubstantiveConsent.created_at.desc(), SubstantiveConsent.id.desc())
+                    .execution_options(populate_existing=True)
+                )
+            ).scalars()
+        )
+        for c in consents:
+            if attempt.purpose is not None and c.purpose != attempt.purpose.strip():
+                continue
+            if attempt.fields and not attempt.fields <= set(c.permitted_fields):
+                continue
+            if attempt.fact_keys and not attempt.fact_keys <= set(c.fact_keys):
+                continue
+            if attempt.file_ids and not attempt.file_ids <= set(c.file_ids):
+                continue
+            if attempt.excerpt_ids and not attempt.excerpt_ids <= set(c.excerpt_ids):
+                continue
+            if attempt.package_hash is not None and c.package_hash != attempt.package_hash:
+                continue
+            if (
+                attempt.package_revision is not None
+                and c.package_revision != attempt.package_revision
+            ):
+                continue
+            if attempt.scope is not None and c.reply_scope != attempt.scope:
+                continue
+            matched_consent = c
+            consent_ok = True
+            break
+
+    if not consent_ok and attempt.origin_id and not attempt.file_ids and not attempt.excerpt_ids:
+        from app.services import disclosures
+
+        origin = await session.get(AgentMessage, attempt.origin_id)
+        thread = await session.get(NetworkThread, origin.thread_id) if origin else None
+        if (
+            origin is not None
+            and thread is not None
+            and thread.matter_id == attempt.matter_id
+            and origin.recipient_agent_id == attempt.recipient_agent_id
+            and await disclosures.permits(session, origin, attempt.scope)
+        ):
+            consent_ok = True
+
+    if not consent_ok:
+        reasons.append("substantive_consent_missing_or_narrower")
+
+    return GateDecision(
+        allowed=screening_ok and consent_ok,
+        screening_ok=screening_ok,
+        consent_ok=consent_ok,
+        screening_id=latest.id if latest else None,
+        screening_revision=latest.revision if latest else None,
+        consent_id=matched_consent.id if matched_consent else None,
+        consent_revision=matched_consent.revision if matched_consent else None,
+        reasons=tuple(reasons),
+    )
 
 
 async def substantive_access(
     session: AsyncSession, *, matter_id: str | None, recipient_agent_id: str,
     origin_id: str | None = None, scope: str | None = None,
 ) -> SubstantiveAccess:
-    """Both a current cleared screening AND a separate client disclosure consent."""
-    if not matter_id:
-        return SubstantiveAccess(False, False, False)
-    now = await task_service.database_time(session)
-    screening = await _screening_ok(session, matter_id, recipient_agent_id, now)
-    from app.services import disclosures
-
-    origin = await session.get(AgentMessage, origin_id) if origin_id else None
-    thread = await session.get(NetworkThread, origin.thread_id) if origin else None
-    consent = bool(
-        origin
-        and thread
-        and thread.matter_id == matter_id
-        and origin.recipient_agent_id == recipient_agent_id
-        and await disclosures.permits(session, origin, scope)
+    """Non-authoritative convenience wrapper over `evaluate_gate`."""
+    decision = await evaluate_gate(
+        session,
+        AttemptedAccess(
+            matter_id=matter_id,
+            recipient_agent_id=recipient_agent_id,
+            origin_id=origin_id,
+            scope=scope,
+        ),
     )
-    return SubstantiveAccess(screening and consent, screening, consent)
+    return SubstantiveAccess(decision.allowed, decision.screening_ok, decision.consent_ok)

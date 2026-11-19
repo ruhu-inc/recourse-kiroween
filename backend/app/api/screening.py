@@ -52,6 +52,24 @@ class DecisionBody(_Body):
     valid_days: int | None = Field(default=None, strict=True)
 
 
+class SubstantiveConsentPreviewBody(_Body):
+    recipient_agent_id: str = Field(min_length=1, max_length=32)
+    purpose: str = Field(min_length=1, max_length=128)
+    permitted_fields: list[str] = Field(default_factory=list, max_length=50)
+    fact_keys: list[str] = Field(default_factory=list, max_length=50)
+    file_ids: list[str] = Field(default_factory=list, max_length=50)
+    excerpt_ids: list[str] = Field(default_factory=list, max_length=50)
+    package_revision: int = Field(default=1, ge=1, strict=True)
+    reply_scope: str | None = Field(default=None, max_length=32)
+    valid_days: int = Field(default=svc.DEFAULT_CLEARANCE_DAYS, ge=1, le=svc.MAX_CLEARANCE_DAYS)
+
+
+class SubstantiveConsentCreateBody(SubstantiveConsentPreviewBody):
+    screening_id: str = Field(min_length=1, max_length=32)
+    screening_revision: int = Field(ge=1, strict=True)
+    package_hash: str = Field(min_length=64, max_length=64)
+
+
 T = TypeVar("T", bound=BaseModel)
 
 
@@ -189,3 +207,127 @@ async def decide_screening(
         raise _problem(exc) from exc
     return {"id": s.id, "state": s.state, "revision": s.revision,
             "expires_at": s.expires_at.isoformat() if s.expires_at else None}
+
+
+@router.post("/v1/inquiries/{matter_id}/substantive-consents/preview")
+async def preview_substantive_consent(
+    matter_id: str,
+    request: Request,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    body = await _parse(request, SubstantiveConsentPreviewBody)
+    try:
+        return await svc.preview_substantive_consent(
+            session,
+            user_id=principal.user_id,
+            matter_id=matter_id,
+            recipient_agent_id=body.recipient_agent_id,
+            purpose=body.purpose,
+            permitted_fields=body.permitted_fields,
+            fact_keys=body.fact_keys,
+            file_ids=body.file_ids,
+            excerpt_ids=body.excerpt_ids,
+            package_revision=body.package_revision,
+            reply_scope=body.reply_scope,
+            valid_days=body.valid_days,
+        )
+    except svc.ScreeningError as exc:
+        raise _problem(exc) from exc
+
+
+@router.post("/v1/inquiries/{matter_id}/substantive-consents", status_code=201)
+async def create_substantive_consent(
+    matter_id: str,
+    request: Request,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    body = await _parse(request, SubstantiveConsentCreateBody)
+    try:
+        record = await svc.create_substantive_consent(
+            session,
+            user_id=principal.user_id,
+            matter_id=matter_id,
+            recipient_agent_id=body.recipient_agent_id,
+            screening_id=body.screening_id,
+            screening_revision=body.screening_revision,
+            purpose=body.purpose,
+            package_hash=body.package_hash,
+            permitted_fields=body.permitted_fields,
+            fact_keys=body.fact_keys,
+            file_ids=body.file_ids,
+            excerpt_ids=body.excerpt_ids,
+            package_revision=body.package_revision,
+            reply_scope=body.reply_scope,
+            valid_days=body.valid_days,
+        )
+        await session.commit()
+    except svc.ScreeningError as exc:
+        await session.rollback()
+        raise _problem(exc) from exc
+    return {
+        "id": record.id,
+        "matter_id": record.matter_id,
+        "recipient_agent_id": record.recipient_agent_id,
+        "screening_id": record.screening_id,
+        "screening_revision": record.screening_revision,
+        "purpose": record.purpose,
+        "permitted_fields": record.permitted_fields,
+        "fact_keys": record.fact_keys,
+        "file_ids": record.file_ids,
+        "excerpt_ids": record.excerpt_ids,
+        "package_hash": record.package_hash,
+        "package_revision": record.package_revision,
+        "reply_scope": record.reply_scope,
+        "revision": record.revision,
+        "consent_hash": record.consent_hash,
+        "expires_at": record.expires_at.isoformat(),
+    }
+
+
+@router.post("/v1/substantive-consents/{consent_id}/revoke")
+async def revoke_substantive_consent(
+    consent_id: str,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    try:
+        record = await svc.revoke_substantive_consent(
+            session, user_id=principal.user_id, consent_id=consent_id
+        )
+        await session.commit()
+    except svc.ScreeningError as exc:
+        await session.rollback()
+        raise _problem(exc) from exc
+    return {
+        "id": record.id,
+        "revision": record.revision,
+        "revoked_at": record.revoked_at.isoformat() if record.revoked_at else None,
+    }
+
+
+@router.post("/v1/held-requests/{held_request_id}/withdraw")
+async def withdraw_held_request(
+    held_request_id: str,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    from app.services import held_requests
+
+    try:
+        held = await held_requests.mark_held_terminal(
+            session,
+            held_request_id=held_request_id,
+            state="withdrawn",
+            reason="client_withdrew",
+            owner_user_id=principal.user_id,
+        )
+        await session.commit()
+    except held_requests.HeldRequestTerminalError as exc:
+        await session.rollback()
+        raise Problem(409, "held_request_terminal", str(exc)) from exc
+    except held_requests.HeldRequestError as exc:
+        await session.rollback()
+        raise not_found() from exc
+    return {"id": held.id, "state": held.state, "revision": held.revision}

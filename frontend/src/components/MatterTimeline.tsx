@@ -55,11 +55,19 @@ function provenanceLabel(provenance: string | null): string | null {
   }
 }
 
-const SCOPE_LABELS: Record<string, string> = {
+export const SCOPE_LABELS: Record<string, string> = {
   service_information: "Service information",
   scheduling: "Scheduling",
   intake_question: "Intake question",
+  legal_advice: "Legal advice",
+  legal_opinion: "Legal opinion",
+  document_review: "Document review",
 };
+
+export function replyScopeLabel(scope?: string | null): string | null {
+  if (!scope) return null;
+  return Object.prototype.hasOwnProperty.call(SCOPE_LABELS, scope) ? SCOPE_LABELS[scope] : null;
+}
 
 function validDate(iso?: string | null): Date | null {
   if (!iso) return null;
@@ -182,8 +190,8 @@ function renderItem(item: TimelineItem, i: number, agentName: string) {
                   ? `${item.authorDisplayName ?? "Professional"} for ${item.ownerDisplayName}`
                   : `AI agent for ${item.ownerDisplayName}`}</span>
                 {label && <span className="provenance-tag">{label}</span>}
-                {item.replyScope && SCOPE_LABELS[item.replyScope] && (
-                  <span className="provenance-tag">{SCOPE_LABELS[item.replyScope]}</span>
+                {replyScopeLabel(item.replyScope) && (
+                  <span className="provenance-tag">{replyScopeLabel(item.replyScope)}</span>
                 )}
               </div>
               {human

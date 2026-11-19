@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC, date
 from typing import Any
 
 from sqlalchemy import select
@@ -82,6 +83,16 @@ async def fact_versions(session: AsyncSession, matter_id: str, keys: list[str]) 
     return [list(row) for row in rows]
 
 
+def _mandate_unexpired(expires_at: str | None, today: date) -> bool:
+    if expires_at is None:
+        return True
+    try:
+        parsed = date.fromisoformat(expires_at)
+    except (TypeError, ValueError):
+        return False
+    return parsed.isoformat() == expires_at and parsed >= today
+
+
 async def current(session: AsyncSession, row: DisclosureRequest) -> bool:
     if not row.approved_at or row.revoked_at:
         return False
@@ -93,6 +104,7 @@ async def current(session: AsyncSession, row: DisclosureRequest) -> bool:
         return False
     clear = await latest(session, row.matter_id, row.recipient_agent_id)
     now = await task_service.database_time(session)
+    today = now.astimezone(UTC).date()
     mandate = await session.get(AgentMandate, row.mandate_id, populate_existing=True)
     return bool(
         clear
@@ -101,7 +113,7 @@ async def current(session: AsyncSession, row: DisclosureRequest) -> bool:
         and mandate
         and mandate.state == "active"
         and not mandate.needs_reconsent
-        and (mandate.expires_at is None or mandate.expires_at >= now.date().isoformat())
+        and _mandate_unexpired(mandate.expires_at, today)
         and await screening._screening_ok(session, row.matter_id, row.recipient_agent_id, now)
     )
 

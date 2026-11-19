@@ -15,6 +15,7 @@ from datetime import datetime
 from typing import Any
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -144,3 +145,102 @@ class DisclosureRequest(Base, IdMixin, TimestampMixin):
     reply_scope: Mapped[str | None] = mapped_column(String(32))
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+HELD_STATES = (
+    "held",
+    "release_queued",
+    "released",
+    "withdrawn",
+    "revoked",
+    "cancelled",
+    "expired",
+)
+HELD_TERMINAL = frozenset({"released", "withdrawn", "revoked", "cancelled", "expired"})
+HELD_NON_TERMINAL = frozenset({"held", "release_queued"})
+
+
+class SubstantiveConsent(Base, IdMixin, TimestampMixin, RevisionMixin):
+    """Separate post-Clearance client Substantive consent (Requirements 11, 12, 22.8).
+
+    Binds one exact Matter, Recipient, Clearance revision, purpose, permitted fields,
+    fact keys, immutable file/excerpt membership, package hash/revision, reply scope,
+    and expiry. Never substitutes for or mutates ConflictScreening.
+    """
+
+    __tablename__ = "substantive_consents"
+    __table_args__ = (
+        Index("ix_substantive_consent_matter_recipient", "matter_id", "recipient_agent_id"),
+        Index("ix_substantive_consent_owner", "owner_user_id"),
+    )
+
+    matter_id: Mapped[str] = mapped_column(ForeignKey("inquiries.id"), nullable=False)
+    owner_user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
+    recipient_agent_id: Mapped[str] = mapped_column(
+        ForeignKey("agent_identities.id"), nullable=False
+    )
+    screening_id: Mapped[str] = mapped_column(
+        ForeignKey("conflict_screenings.id"), nullable=False
+    )
+    screening_revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    purpose: Mapped[str] = mapped_column(String(128), nullable=False)
+    permitted_fields: Mapped[list[str]] = mapped_column(JSONB, default=list, nullable=False)
+    fact_keys: Mapped[list[str]] = mapped_column(JSONB, default=list, nullable=False)
+    file_ids: Mapped[list[str]] = mapped_column(JSONB, default=list, nullable=False)
+    excerpt_ids: Mapped[list[str]] = mapped_column(JSONB, default=list, nullable=False)
+    package_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    package_revision: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    reply_scope: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    consent_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+
+
+class HeldRequest(Base, IdMixin, TimestampMixin, RevisionMixin):
+    """Sender-principal owner-scoped quarantine for requests held until the exact Gate opens
+    (Requirements 10, 13).
+
+    Before the Gate opens, confidential payload, facts, files, and excerpts remain ONLY
+    in this sender-owned row. Any Recipient-side reference uses the random, content-free
+    `opaque_reference`.
+    """
+
+    __tablename__ = "held_requests"
+    __table_args__ = (
+        UniqueConstraint("thread_id", "client_message_id", name="uq_held_request_message"),
+        UniqueConstraint("opaque_reference", name="uq_held_request_opaque_ref"),
+        Index("ix_held_requests_matter_recipient", "matter_id", "recipient_agent_id"),
+        Index("ix_held_requests_state", "state"),
+        CheckConstraint(
+            "state IN ('held','release_queued','released','withdrawn','revoked','cancelled',"
+            "'expired')",
+            name="ck_held_request_state",
+        ),
+    )
+
+    owner_user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True, nullable=False)
+    sender_agent_id: Mapped[str] = mapped_column(
+        ForeignKey("agent_identities.id"), nullable=False
+    )
+    recipient_agent_id: Mapped[str] = mapped_column(
+        ForeignKey("agent_identities.id"), index=True, nullable=False
+    )
+    matter_id: Mapped[str] = mapped_column(ForeignKey("inquiries.id"), index=True, nullable=False)
+    thread_id: Mapped[str] = mapped_column(ForeignKey("network_threads.id"), nullable=False)
+    client_message_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    mandate_id: Mapped[str] = mapped_column(ForeignKey("agent_mandates.id"), nullable=False)
+    task_id: Mapped[str | None] = mapped_column(ForeignKey("durable_tasks.id"), nullable=True)
+    message_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    purpose: Mapped[str] = mapped_column(String(128), nullable=False)
+    quarantined_payload: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    fact_keys: Mapped[list[str]] = mapped_column(JSONB, default=list, nullable=False)
+    file_ids: Mapped[list[str]] = mapped_column(JSONB, default=list, nullable=False)
+    excerpt_ids: Mapped[list[str]] = mapped_column(JSONB, default=list, nullable=False)
+    package_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    opaque_reference: Mapped[str] = mapped_column(String(64), nullable=False)
+    state: Mapped[str] = mapped_column(String(24), default="held", nullable=False)
+    budget_reserved: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    released_message_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    release_outbox_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    terminal_reason: Mapped[str | None] = mapped_column(String(64), nullable=True)

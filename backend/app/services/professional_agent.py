@@ -50,9 +50,11 @@ class NoPublishedConfigError(RuntimeError):
 class ProfessionalReply:
     message_id: str | None          # set when a reply was sent (automatic)
     review_id: str | None           # set when a review gate was opened
-    outcome: str   # answered | review_opened | prepared_private | declined | held_for_human
+    # answered | review_opened | prepared_private | declined | held_for_human | held_for_screening
+    outcome: str
     provenance: str | None          # automated_under_policy when answered
     private_draft_id: str | None = None  # set when a prepare-only draft was stored
+    failed_checks: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -351,7 +353,12 @@ async def apply_prepared(
     if prepared.human_control_revision is not None:
         return ProfessionalReply(None, None, "held_for_human", None)
     if decision.decision == gate.DECLINE:
-        return ProfessionalReply(None, None, "declined", None)
+        outcome = (
+            "held_for_screening"
+            if "screening_required" in decision.failed_checks
+            else "declined"
+        )
+        return ProfessionalReply(None, None, outcome, None, failed_checks=decision.failed_checks)
     assert draft is not None
     if decision.decision == gate.RELEASE_AUTOMATIC:
         msg, _ = await inbox_svc.stage_message(

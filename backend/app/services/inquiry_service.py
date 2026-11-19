@@ -532,16 +532,24 @@ async def update_inquiry(
     if expected_revision is not None and inquiry.revision != expected_revision:
         raise StaleRevisionError("inquiry revision does not match If-Match")
     scope_changed = False
+    topic_changed = False
     if jurisdiction is not None:
         new_jurisdiction = jurisdiction.strip() or None
         scope_changed |= new_jurisdiction != inquiry.jurisdiction
         inquiry.jurisdiction = new_jurisdiction
     if topic is not None:
-        scope_changed |= topic != inquiry.topic
+        topic_changed = topic != inquiry.topic
+        scope_changed |= topic_changed
         inquiry.topic = topic
     if desired_outcome is not None:
         inquiry.desired_outcome = desired_outcome
     inquiry.revision += 1
+    if topic_changed:
+        from app.services import screening
+
+        await screening.supersede_for_topic_change(
+            session, matter_id=inquiry_id, actor_user_id=owner_user_id
+        )
     if scope_changed:
         # Consent, previews and pending reviews were given for the old jurisdiction or
         # topic, which travel with every request. Nothing may rely on them now.

@@ -3,6 +3,15 @@ import type { TimelineItem } from "../components/MatterTimeline";
 import type { TimelineTurn } from "./api";
 import { factLabel } from "./factLabels";
 
+export const KNOWN_REPLY_SCOPES = new Set([
+  "service_information",
+  "scheduling",
+  "intake_question",
+  "legal_advice",
+  "legal_opinion",
+  "document_review",
+]);
+
 function str(v: unknown, fallback = ""): string {
   return typeof v === "string" ? v : fallback;
 }
@@ -34,7 +43,14 @@ export function turnContent(t: TimelineTurn): TimelineItem {
     }
     case "request_sent":
       return { kind: "system", text: `Request sent to ${name}.`, actor: professional() };
-    case "reply":
+    case "reply": {
+      const rawScope = str(d.reply_scope) || null;
+      if (rawScope !== null && !KNOWN_REPLY_SCOPES.has(rawScope)) {
+        return {
+          kind: "system",
+          text: "The matter has an update this version of the app cannot show.",
+        };
+      }
       return {
         kind: "peer",
         sender: name,
@@ -44,8 +60,18 @@ export function turnContent(t: TimelineTurn): TimelineItem {
         agentType: str(d.recipient_agent_type) || null,
         provenance: str(d.provenance) || null,
         authorDisplayName: str(d.human_author_display_name) || null,
-        replyScope: str(d.reply_scope) || null,
+        replyScope: rawScope,
         text: str(d.reply_text, "(reply unavailable)"),
+      };
+    }
+    case "held_for_screening":
+      return {
+        kind: "system",
+        actor: professional("waiting"),
+        text:
+          `Your request to ${name} is waiting for conflict screening and your exact ` +
+          "substantive consent before any confidential facts are shared. You can approve " +
+          "a screening package, grant substantive consent after clearance, or withdraw.",
       };
     case "waiting":
       return {

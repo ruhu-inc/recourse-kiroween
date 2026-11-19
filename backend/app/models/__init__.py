@@ -112,12 +112,20 @@ from app.models.research import (
                                 ResearchPlan,
                                 ResearchQueryRecord,
 )
-from app.models.screening import ConflictScreening, ScreeningConsent, ScreeningEvent
+from app.models.screening import (
+                                ConflictScreening,
+                                DisclosureRequest,
+                                HeldRequest,
+                                ScreeningConsent,
+                                ScreeningEvent,
+                                SubstantiveConsent,
+)
 
 __all__ = [
     "AdvisoryCategoryVersion", "AdvisoryCategoryApproval",
     "AdvisoryCategoryTransitionReceipt", "AdviceAdmissionDecision",
     "ConflictScreening", "ScreeningConsent", "ScreeningEvent",
+    "DisclosureRequest", "SubstantiveConsent", "HeldRequest",
     "ResearchPlan", "ResearchIssue", "ResearchQueryRecord", "EvidenceSnapshot",
     "LegalAssessmentRevision", "ChangeFeedCursor",
     "AgentSimulationRun", "DelegationExecution", "DelegationGuard", "DelegationFollowup",
