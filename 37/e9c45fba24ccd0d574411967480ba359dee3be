@@ -1,0 +1,33 @@
+backend/app/models/__init__.py
+  s_42e3bddac568c7::t_b49626593150a7 16-20,131,138,140
+backend/app/models/notification.py
+  s_42e3bddac568c7::t_cebbca06ce8846 47,56,74-75
+backend/app/services/reply_scope.py
+  s_3a706c130a48b0::t_bdf3aba4764e27 34-35
+backend/app/services/screening.py
+  s_3a706c130a48b0::t_91deb6db09fea6 47,379-382,387-397,409-417,429-432,503-512,518-522,616-624,702-710,925-941
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "37e9c45fba24ccd0d574411967480ba359dee3be",
+  "prompts": {},
+  "sessions": {
+    "s_3a706c130a48b0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5c7d133e-8355-4967-b6d1-8d02347a03fa",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    },
+    "s_42e3bddac568c7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ecf6b2a8-725c-47b6-8561-ec5124ba03d7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
