@@ -1,0 +1,36 @@
+backend/app/api/professional.py
+  h_137cc690990511 23,30,69-71,124-207
+backend/app/api/schemas.py
+  h_137cc690990511 376-382
+backend/app/db/migrations/versions/c3e7a9f120b4_profile_pause_and_suspension.py
+  h_137cc690990511 1-96
+backend/app/models/professional.py
+  h_137cc690990511 45,47-59
+backend/app/services/delegation_followup.py
+  h_137cc690990511 196,199-202
+backend/app/services/inbox.py
+  h_137cc690990511 132-146
+backend/app/services/mandate_service.py
+  h_137cc690990511 123-127
+backend/app/services/professional_agent.py
+  h_137cc690990511 34,127-130,273-285
+backend/app/services/professional_service.py
+  h_137cc690990511 61-76,256-486,771-772
+backend/app/services/review_service.py
+  h_137cc690990511 193-199
+backend/app/services/thread_control.py
+  h_137cc690990511 436-439
+backend/tests/test_professional_pause_suspension.py
+  h_137cc690990511 1-519
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b6598876c71e975965bfd2af4ff5823c8a4365de",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
