@@ -124,6 +124,10 @@ export interface Profile {
   handle_state?: "pending" | "active" | null;
   handle_expires_at?: string | null;
   handle_rename_after?: string | null;
+  // Owner pause keeps the configuration and handle; operator suspension blocks resume.
+  paused_at?: string | null;
+  suspended_at?: string | null;
+  suspension_reason?: string | null;
 }
 export interface HandleCheck {
   handle: string; available: boolean;
@@ -484,6 +488,10 @@ export const api = {
     `/v1/professional/profiles/${id}/builder/generations/${generationId}/cancel`),
   builderGeneration: (id:string, generationId:string) => req<{state:string;reason:string|null;task_state:string}>("GET",
     `/v1/professional/profiles/${id}/builder/generations/${generationId}`),
+  pauseProfile: (id: string) =>
+    req<Profile>("POST", `/v1/profiles/${encodeURIComponent(id)}/pause`),
+  resumeProfile: (id: string) =>
+    req<Profile>("POST", `/v1/profiles/${encodeURIComponent(id)}/resume`),
   builder: (id: string) => req<BuilderView>("GET", `/v1/professional/profiles/${id}/builder`),
   builderAction: (id: string, body: BuilderAction) => req<BuilderView>("POST",
     `/v1/professional/profiles/${id}/builder`, body),
@@ -749,6 +757,66 @@ export const api = {
       "POST",
       `/v1/substantive-consents/${encodeURIComponent(consentId)}/revoke`,
     ),
+  // Long-term memory: inspect, correct, dispute, keep, forget; cross-session toggle.
+  memories: (opts: { matterId?: string; memoryClass?: MemoryClass; includeHistory?: boolean } = {}) => {
+    const params = new URLSearchParams();
+    if (opts.matterId) params.set("matter_id", opts.matterId);
+    if (opts.memoryClass) params.set("memory_class", opts.memoryClass);
+    if (opts.includeHistory === false) params.set("include_history", "false");
+    const query = params.toString();
+    return req<MemoryList>("GET", `/v1/my-agent/memories${query ? `?${query}` : ""}`);
+  },
+  rememberPreference: (key: string, value: string, sensitivity: MemoryItem["sensitivity"] = "ordinary") =>
+    req<MemoryItem>("POST", "/v1/my-agent/memories", { key, value, sensitivity }),
+  correctMemory: (item: Pick<MemoryItem, "id" | "revision">, newValue: string) =>
+    req<MemoryItem>("POST", `/v1/my-agent/memories/${encodeURIComponent(item.id)}/corrections`,
+      { new_value: newValue }, { "If-Match": String(item.revision) }),
+  disputeMemory: (id: string) =>
+    req<MemoryItem>("POST", `/v1/my-agent/memories/${encodeURIComponent(id)}/dispute`),
+  keepMemory: (id: string) =>
+    req<MemoryItem>("POST", `/v1/my-agent/memories/${encodeURIComponent(id)}/resolve`),
+  forgetMemory: (id: string) =>
+    req<MemoryTombstone>("DELETE", `/v1/my-agent/memories/${encodeURIComponent(id)}`),
+  setCrossSessionMemory: (enabled: boolean) =>
+    req<{ cross_session_preferences_enabled: boolean }>("PATCH", "/v1/my-agent/memory-preferences",
+      { cross_session_preferences_enabled: enabled }),
+  setMatterMemory: (matterId: string, exclude: boolean) =>
+    req<MatterMemorySettings>("PATCH", `/v1/inquiries/${encodeURIComponent(matterId)}/memory-settings`,
+      { exclude_from_long_term_memory: exclude }),
+  // Matter export (the package is returned inline) and atomic deletion.
+  exportMatter: (matterId: string) =>
+    req<MatterExport>("POST", `/v1/inquiries/${encodeURIComponent(matterId)}/exports`),
+  matterExports: (matterId: string) =>
+    req<{ exports: MatterExport[] }>("GET", `/v1/inquiries/${encodeURIComponent(matterId)}/exports`),
+  matterExport: (matterId: string, exportId: string) =>
+    req<MatterExport>("GET", `/v1/inquiries/${encodeURIComponent(matterId)}/exports/${encodeURIComponent(exportId)}`),
+  deleteMatter: (matterId: string) =>
+    req<MatterDeletionStatus>("DELETE", `/v1/inquiries/${encodeURIComponent(matterId)}`),
+  matterDeletion: (matterId: string) =>
+    req<MatterDeletionStatus>("GET", `/v1/inquiries/${encodeURIComponent(matterId)}/deletion`),
+  // Direct chat: preview the exact grant, confirm it, send within it, revoke.
+  previewDirectChat: (body: DirectChatPreviewRequest) =>
+    req<DirectChatPreview>("POST", "/v1/direct-chats/preview", body),
+  openDirectChat: (previewId: string, expectedHash: string, maxMessages = 20) =>
+    req<DirectChatGrant>("POST", "/v1/direct-chats",
+      { preview_id: previewId, expected_hash: expectedHash, max_messages: maxMessages }),
+  directChat: (grantId: string) =>
+    req<DirectChatGrant>("GET", `/v1/direct-chats/${encodeURIComponent(grantId)}`),
+  revokeDirectChat: (grantId: string) =>
+    req<DirectChatGrant>("POST", `/v1/direct-chats/${encodeURIComponent(grantId)}/revoke`),
+  sendDirectMessage: (grantId: string, body: DirectChatMessageRequest) =>
+    req<DirectChatMessageResult>("POST", `/v1/direct-chats/${encodeURIComponent(grantId)}/messages`, body),
+  // Files and excerpts shared with a recipient whose conflict check cleared.
+  previewSharedPackage: (matterId: string, body: SharedPackageRequest) =>
+    req<SharedPackagePreview>("POST", `/v1/inquiries/${encodeURIComponent(matterId)}/shared-packages/preview`, body),
+  createSharedPackage: (matterId: string, body: SharedPackageRequest & {
+    screening_id: string; screening_revision: number; package_hash: string;
+  }) => req<SharedPackage>("POST", `/v1/inquiries/${encodeURIComponent(matterId)}/shared-packages`, body),
+  sharedPackages: (matterId: string) =>
+    req<{ shared_packages: SharedPackage[] }>("GET", `/v1/inquiries/${encodeURIComponent(matterId)}/shared-packages`),
+  withdrawSharedPackage: (consentId: string) =>
+    req<{ id: string; revision: number; revoked_at: string }>("POST",
+      `/v1/shared-packages/${encodeURIComponent(consentId)}/withdraw`),
   previewConsultationPackage: (matterId: string, body: ConsultationPackagePreviewRequest) =>
     req<ConsultationPackagePreviewResponse>(
       "POST",
@@ -796,6 +864,97 @@ export const api = {
       body,
     ),
 };
+// --- Long-term memory (matters-and-memory) ----------------------------------
+export type MemoryClass = "profile" | "matter" | "task" | "professional_knowledge" | "source";
+export type MemoryState = "candidate" | "active" | "disputed" | "superseded" | "expired" | "deleted";
+export interface MemoryItem {
+  id: string; memory_class: MemoryClass; origin: string; confirmation_state: string; state: MemoryState;
+  revision: number; inquiry_id: string | null; fact_id: string | null; key: string | null;
+  value: string | null; source_turn_id: string | null; source_quote: string | null;
+  source_pointer: string | null; provenance_event_id: string | null; attributed_to_agent_id: string | null;
+  sensitivity: "ordinary" | "sensitive" | "restricted"; retention_state: string;
+  applicable_date: string | null; supersedes_id: string | null; matters_using: string[];
+}
+export interface MemoryList { items: MemoryItem[]; cross_session_preferences_enabled: boolean }
+export interface MemoryTombstone {
+  id: string; item_id: string; memory_class: string; inquiry_id: string | null; deleted_at: string;
+  status: "excluded" | "erased" | "backup_window" | "complete";
+  retention_reason: string | null; backup_expiry_note: string | null;
+}
+export interface MatterMemorySettings {
+  inquiry_id: string; exclude_from_long_term_memory: boolean; minimal_record_notice: string;
+}
+
+// --- Matter export and deletion ---------------------------------------------
+export interface MatterExport {
+  id: string; matter_id: string; matter_revision: number;
+  state: "preparing" | "ready" | "stale" | "failed"; format_version: string;
+  exported_at: string | null; package_hash: string | null; package_reference: string | null;
+  stale_reason: string | null; package: Record<string, unknown> | null;
+}
+export interface MatterDeletionStatus {
+  id: string; matter_id: string; deletion_generation: number; state: "pending" | "completed";
+  committed_at: string; completed_at: string | null; outstanding_retention_classes: string[];
+  retained_windows: Array<{ retention_class: string; window_kind: string; erased: boolean; expiry_state: string; disclosure: string }>;
+  intents: Array<{ id: string; target: string; retention_class: string; status: "pending" | "acknowledged" | "failed";
+    receipt_reference: string | null; acknowledged_at: string | null; attempts: number; last_error_code: string | null }>;
+}
+
+// --- Direct chat with a professional agent ----------------------------------
+export type DirectChatField = "free_text" | "facts" | "files" | "excerpts";
+export interface DirectChatPreviewRequest {
+  matter_id: string; recipient_agent_id: string; purpose: string;
+  permitted_fields?: DirectChatField[]; permitted_fact_keys?: string[];
+  selected_file_ids?: string[]; selected_excerpt_ids?: string[]; expires_at?: string | null;
+}
+export interface DirectChatPreview {
+  preview_id: string; matter_id: string; recipient_agent_id: string; purpose: string;
+  permitted_fields: DirectChatField[]; permitted_fact_keys: string[]; selected_file_ids: string[];
+  selected_excerpt_ids: string[]; workflow_version: string; expires_at: string; jurisdiction: string | null;
+  package: Record<string, unknown>; preview_hash: string; state: "open" | "consumed" | "stale";
+}
+export interface DirectChatGrant {
+  grant_id: string; matter_id: string; recipient_agent_id: string; thread_id: string; task_id: string | null;
+  purpose: string; permitted_fields: DirectChatField[]; permitted_fact_keys: string[];
+  selected_file_ids: string[]; selected_excerpt_ids: string[]; workflow_version: string;
+  expires_at: string; grant_hash: string; revision: number; state: "active" | "revoked" | "expired";
+  revoked_at: string | null; max_messages: number; messages_used: number;
+}
+export interface DirectChatMessageRequest {
+  client_message_id: string; message_type?: string; text: string;
+  disclosed_fact_keys?: string[]; selected_file_ids?: string[]; selected_excerpt_ids?: string[];
+}
+export interface DirectChatMessageResult {
+  state: "accepted" | "held"; grant_id: string; thread_id: string; client_message_id: string;
+  message_id: string | null; job_id: string | null; held_message_id: string | null; duplicate: boolean;
+  dispatch_state: "dispatched" | "pending_retry" | "not_configured" | "held";
+}
+
+// --- Sharing files and excerpts after a cleared conflict check --------------
+export interface SharedPackageRequest {
+  recipient_agent_id: string; purpose: string; version_ids: string[]; anchor_ids: string[];
+  package_revision?: number; reply_scope?: "legal_advice" | "legal_opinion" | "document_review" | null;
+  valid_days?: number;
+}
+export interface SharedPackagePreview {
+  matter_id: string; recipient_agent_id: string; screening_id: string; screening_revision: number;
+  purpose: string; permitted_fields: string[]; fact_keys: string[]; file_ids: string[]; excerpt_ids: string[];
+  package_revision: number; package_hash: string; reply_scope: string | null; valid_days: number; reasons: string[];
+}
+export interface SharedPackage {
+  id: string; matter_id: string; recipient_agent_id: string; purpose: string; file_ids: string[];
+  excerpt_ids: string[]; package_hash: string; package_revision: number; reply_scope: string | null;
+  status?: "active" | "expired" | "revoked"; expires_at: string | null; revoked_at?: string | null;
+}
+
+// Coverage before sign-in. `GET /v1/coverage` is the one route the signed-out
+// page may call: it carries no token and reads no account data.
+export async function publicCoverage(signal?: AbortSignal): Promise<Coverage> {
+  const res = await fetch("/v1/coverage", { method: "GET", cache: "no-store", signal });
+  if (!res.ok) throw new ApiError(res.status, `coverage unavailable (${res.status})`);
+  return res.json() as Promise<Coverage>;
+}
+
 // Poll a durable job until it settles. Processing happens in the worker, not
 // in the HTTP request, so the UI waits on job state.
 export async function waitForJob(
@@ -841,11 +1000,28 @@ export interface BuilderView {
   scope: { jurisdictions: string[]; topics: string[] };
   config: { id: string; version: number; hash: string; status: string } | null;
   coverage: SimulationScenario[]; limits: string[];
+  // Every configuration version of this agent, newest first, for rollback.
+  versions?: BuilderVersion[];
+}
+export interface BuilderVersion {
+  id: string; version: number; status: string; content_hash: string;
+  has_policy: boolean; published_by_user_id: string | null;
+}
+// Narrowing-only changes to the live agent; the server refuses anything wider.
+export interface BuilderRestrictions {
+  action_modes?: Record<string, string>;
+  remove_jurisdictions?: string[];
+  remove_practice_areas?: string[];
+  add_escalation_keywords?: string[];
+  pause_all_automatic?: boolean;
+  prohibit_all?: boolean;
 }
 export interface BuilderAction {
-  action: "say" | "confirm" | "discard" | "simulate" | "publish" | "revise" | "withdraw_requirement";
+  action: "say" | "confirm" | "discard" | "simulate" | "publish" | "revise" | "withdraw_requirement"
+    | "restrict" | "pause" | "resume" | "rollback";
   operation_id: string; expected_revision: number; expected_hash?: string;
   field?: string; text?: string; requirement_id?: string;
+  restrictions?: BuilderRestrictions; target_config_id?: string;
 }
 export interface InAppNotification {
   id: string;
@@ -1070,7 +1246,7 @@ export interface ConsultationPackagePreviewResponse {
     facts: Array<{ key: string; value: string }>;
     fact_keys: string[];
     open_questions: string[];
-    summary: string;
+    summary: string | null;
     file_ids: string[];
     excerpt_ids: string[];
   };
@@ -1126,7 +1302,7 @@ export interface ConsultationInboxItemView {
   package_hash: string;
   package_revision: number;
   approved_payload: Record<string, unknown>;
-  delivered_at: string;
+  delivered_at: string | null;
   decided_at: string | null;
   decision_reason_code: string | null;
   is_booking: boolean;

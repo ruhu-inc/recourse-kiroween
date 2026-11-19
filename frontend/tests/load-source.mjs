@@ -23,6 +23,8 @@ export function loadSource(path, resolve = require) {
   // A test's resolver can stub any import; whatever it leaves to Node's require
   // and is a relative TypeScript source is loaded from the source tree instead.
   const localRequire = (id) => {
+    // Stylesheets have no exports; Vite bundles them, the tests ignore them.
+    if (id.endsWith(".css")) return {};
     if (!id.startsWith(".")) return resolve(id);
     if (resolve === require) return loadRelative(id) ?? resolve(id);
     try {

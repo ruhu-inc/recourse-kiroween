@@ -15,6 +15,7 @@ import { factLabel } from "./lib/factLabels";
 import { turnContent } from "./lib/turnContent";
 import { matterTitle } from "./lib/matters";
 import { agentFromLink } from "./lib/handles";
+import { entryFromLink } from "./lib/entry";
 import { AgentDomains } from "./components/HandleField";
 import { rememberDocumentName } from "./lib/documentNames";
 import { DisclosurePreview } from "./components/DisclosurePreview";
@@ -28,6 +29,7 @@ import { JurisdictionConfirmation } from "./components/JurisdictionConfirmation"
 import { MatterTimeline, type TimelineItem } from "./components/MatterTimeline";
 import { NotificationsPanel } from "./components/NotificationsPanel";
 import { ProfessionalConsole } from "./components/ProfessionalConsole";
+import { MemoryPage } from "./components/MemoryPage";
 import { resolveNavigationTarget, type SafeNotificationView } from "./lib/notifications";
 import { useNotifications } from "./lib/useNotifications";
 import { useConversationWork } from "./lib/useConversationWork";
@@ -107,14 +109,18 @@ export function App() {
   // "Talk to this agent" on a public page opens the app at `?agent=@handle`:
   // Find a lawyer, searching for that handle (Requirement 36.9).
   const [agentLink] = useState(() => agentFromLink(window.location.search));
-  const [view, setView] = useState<AppView>(agentLink ? "directory" : "chat");
+  // The way in a visitor chose on the signed-out page (`?start=`).
+  const [entry] = useState(() => entryFromLink(window.location.search));
+  const [view, setView] = useState<AppView>(
+    agentLink || entry === "directory" ? "directory" : entry === "practice" ? "practice" : "chat");
   useEffect(() => {
-    if (!agentLink) return;
+    if (!agentLink && !entry) return;
     const url = new URL(window.location.href);
     url.searchParams.delete("agent");
+    url.searchParams.delete("start");
     window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
-  }, [agentLink]);
-  const [practiceTab, setPracticeTab] = useState("inbox");
+  }, [agentLink, entry]);
+  const [practiceTab, setPracticeTab] = useState(entry === "practice" ? "agent" : "inbox");
   const [chosenRole, setChosenRole] = useState<AccountRole | null>(savedRole);
   const [account, setAccount] = useState<AccountView | null>(null);
   const [accountChecked, setAccountChecked] = useState(false);
@@ -588,7 +594,7 @@ export function App() {
     }));
     setNavOpen(false);
     // Someone who came from a public page's link goes on to that agent.
-    if (agentLink) setView("directory");
+    if (agentLink || entry === "directory") setView("directory");
     else if (next === "professional") { setPracticeTab("agent"); setView("practice"); }
     else setView("chat");
   }
@@ -725,6 +731,11 @@ export function App() {
         setView("notifications");
         void notifications.refresh();
       }}
+      onOpenMemory={() => {
+        setNavOpen(false);
+        if (isNarrowViewport()) setInspectorOpen(false);
+        setView("memory");
+      }}
       onSwitchRole={chooseRole}
       agent={agent && (
         <AgentPresence
@@ -786,6 +797,18 @@ export function App() {
             currentMatterId={summary?.inquiry.id ?? null}
             onAsk={(target, matterId) => void askAgent(target, matterId)}
           />
+        </main>
+      </div>
+    );
+  }
+
+  if (view === "memory") {
+    return (
+      <div className={practiceAppClass}>
+        {mobileBar}
+        {sidebar}
+        <main className="practice">
+          <MemoryPage />
         </main>
       </div>
     );
@@ -1077,6 +1100,14 @@ export function App() {
             onOpenNotice: openNotificationTarget,
           }}
           timelineItems={items}
+          lawyers={{ jurisdictionConfirmed: !needsJurisdiction }}
+          manage={{
+            title: matterTitle(summary.inquiry),
+            onDeleted: () => {
+              newChat();
+              void reloadMatters();
+            },
+          }}
         />
       )}
     </div>

@@ -2,7 +2,8 @@ import { useLayoutEffect, type ReactNode } from "react";
 import { SignIn, useAuth } from "@clerk/react";
 import { setTokenProvider } from "./lib/api";
 import { Skeleton } from "./components/Skeleton";
-import { BrandMark } from "./components/BrandMark";
+import { PublicLanding } from "./components/PublicLanding";
+import { entryFromLink, withEntry } from "./lib/entry";
 
 // Clerk's sign-in card, drawn with the Recourse design tokens so it follows the
 // light and dark themes. Clerk supplies the heading, so the page adds only the
@@ -63,14 +64,19 @@ export function AuthGate({ children }: { children: ReactNode }) {
   }
 
   if (!isSignedIn) {
+    // A visitor first sees what the service does and chooses a way in. A
+    // sign-in already under way (Clerk keeps its step in the hash) or a path
+    // chosen earlier goes straight to the sign-in card.
+    const started = typeof window !== "undefined" && window.location.hash.length > 1;
+    const chosen = typeof window !== "undefined" ? entryFromLink(window.location.search) : null;
     return (
       <div className="app app-single">
-        <main className="signin-state">
-          <BrandMark />
-          <SignIn routing="hash" appearance={signInAppearance} />
-          <p className="signin-note">One account for everyone. If you're a lawyer or law firm,
-            you'll set up your practice after signing in.</p>
-        </main>
+        <PublicLanding
+          initialPath={chosen ?? (started ? "chat" : null)}
+          onChoose={(path) => window.history.replaceState(window.history.state, "",
+            withEntry(window.location.href, path))}
+          signIn={<SignIn routing="hash" appearance={signInAppearance} />}
+        />
       </div>
     );
   }

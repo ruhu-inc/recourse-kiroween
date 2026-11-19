@@ -28,7 +28,7 @@ if (START === "new" || START === "personal") {
   try { localStorage.removeItem("recourse-account-role"); } catch { /* preview only */ }
 }
 
-const SCREENS = ["client", "console", "new", "personal"] as const;
+const SCREENS = ["client", "console", "new", "personal", "live"] as const;
 type Screen = (typeof SCREENS)[number];
 
 function current(): Screen {
@@ -45,7 +45,7 @@ function Preview() {
   }, []);
   return <>
     {(screen === "client" || screen === "new" || screen === "personal") && <App key={screen} />}
-    {screen === "console" && <div className="app app-single">
+    {(screen === "console" || screen === "live") && <div className="app app-single">
       <div className="mode-switch">
         <BrandMark />
         <a className="link-btn" href="#client">&larr; Back to my agent</a>

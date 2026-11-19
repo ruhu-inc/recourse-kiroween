@@ -1,0 +1,40 @@
+/* Long-term memory page and the Matter Inspector "Manage" panel. */
+.memory-toggle { margin: var(--space-2) 0 var(--space-5); }
+.memory-group { margin-top: var(--space-5); }
+.memory-group h3 { margin: 0 0 var(--space-2); font-size: var(--text-md); }
+.memory-list { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--space-2); }
+.memory-item {
+  padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-md);
+  background: var(--color-surface); display: grid; gap: var(--space-1);
+}
+.memory-item-head { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.memory-item-key { font-weight: 600; text-transform: capitalize; }
+.memory-item-value { margin: 0; overflow-wrap: anywhere; }
+.memory-item p.muted { margin: 0; }
+.memory-quote {
+  margin: var(--space-1) 0 0; padding-left: var(--space-3); border-left: 2px solid var(--color-border);
+  color: var(--color-text-muted); font-size: var(--text-sm); overflow-wrap: anywhere;
+}
+.memory-actions { display: flex; gap: var(--space-3); flex-wrap: wrap; }
+.memory-confirm p { margin: 0 0 var(--space-2); }
+.memory-edit { display: grid; gap: var(--space-2); }
+.memory-history { margin-top: var(--space-2); }
+.memory-history > summary { cursor: pointer; color: var(--color-text-muted); font-size: var(--text-sm); }
+.memory-history .memory-list { margin-top: var(--space-2); }
+.memory-add { margin-top: var(--space-6); padding-top: var(--space-4); border-top: 1px solid var(--color-border); }
+.memory-add h3 { margin: 0 0 var(--space-2); font-size: var(--text-md); }
+
+.matter-manage { display: grid; gap: var(--space-5); }
+.matter-manage-section h3 { margin: 0 0 var(--space-1); font-size: var(--text-md); }
+.matter-manage-section > p { margin: 0 0 var(--space-2); }
+.matter-manage-section .field-label { margin-bottom: var(--space-2); }
+.matter-exports { list-style: none; padding: 0; margin: var(--space-3) 0 0; display: grid; gap: var(--space-2); }
+.matter-export {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-2);
+  padding: var(--space-2) var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-md);
+}
+.matter-export-text { display: grid; gap: 2px; min-width: 0; }
+.matter-manage-danger {
+  padding: var(--space-3); border: 1px solid var(--color-danger-border); border-radius: var(--radius-md);
+}
+.matter-manage-danger p { margin: 0 0 var(--space-2); }

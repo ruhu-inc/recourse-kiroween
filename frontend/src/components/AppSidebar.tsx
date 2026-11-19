@@ -3,14 +3,14 @@
 // the agents that act for them. On phones this is a drawer opened from the top
 // bar, and behaves as a modal dialog while open.
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
-import { Bell, Bot, Briefcase, Handshake, Inbox, MessageSquare, MessagesSquare, SquarePen, UserSearch, Users, X } from "lucide-react";
+import { Bell, Bot, Brain, Briefcase, Handshake, Inbox, MessageSquare, MessagesSquare, SquarePen, UserSearch, Users, X } from "lucide-react";
 import type { AccountRole } from "../lib/accountRole";
 import { BrandMark } from "./BrandMark";
 import { ThemeToggle } from "./ThemeToggle";
 import type { MatterItem } from "../lib/api";
 import { matterTitle } from "../lib/matters";
 
-export type AppView = "chat" | "practice" | "directory" | "notifications";
+export type AppView = "chat" | "practice" | "directory" | "notifications" | "memory";
 const PRACTICE_NAV = [
   { id: "inbox", label: "Inbox", icon: Inbox },
   { id: "agent", label: "Agents", icon: Bot },
@@ -21,7 +21,7 @@ const PRACTICE_NAV = [
 
 export function AppSidebar({
   matters, selectedId, view, role, practiceTab, practice, unreadNotifications = 0, agent, coverage, open, onClose, onNewChat, onOpenMatter,
-  onOpenPractice, onOpenDirectory, onOpenNotifications, onSwitchRole,
+  onOpenPractice, onOpenDirectory, onOpenNotifications, onOpenMemory, onSwitchRole,
 }: {
   matters: MatterItem[] | null;
   selectedId: string | null;
@@ -39,6 +39,7 @@ export function AppSidebar({
   onOpenPractice: (tab?: string) => void;
   onOpenDirectory: () => void;
   onOpenNotifications?: () => void;
+  onOpenMemory?: () => void;
   // Personal accounts can set up a practice; a professional without an agent yet
   // can go back to personal use.
   onSwitchRole: (role: AccountRole) => void;
@@ -137,6 +138,12 @@ export function AppSidebar({
                 {unreadNotifications}
               </span>
             )}
+          </button>
+        )}
+        {onOpenMemory && (
+          <button className="nav-item" aria-current={view === "memory" ? "page" : undefined} onClick={onOpenMemory}>
+            <Brain size={15} aria-hidden="true" />
+            <span className="nav-label">What my agent remembers</span>
           </button>
         )}
       </nav>

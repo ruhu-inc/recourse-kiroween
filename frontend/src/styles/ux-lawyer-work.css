@@ -1,0 +1,26 @@
+/* Direct chat (dc-) and shared files (sf-) with one lawyer's agent. Tokens only. */
+.dc-panel, .sf-panel { display: grid; gap: var(--space-3); }
+.dc-head h3, .sf-panel h3 { margin: 0; font-size: var(--text-md); }
+.dc-head p { margin: var(--space-1) 0 0; }
+.dc-thread, .sf-list { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--space-2); }
+.dc-msg, .sf-item {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2);
+  padding: var(--space-2) var(--space-3); border: 1px solid var(--color-border);
+  border-radius: var(--radius-md); background: var(--color-surface); font-size: var(--text-sm);
+}
+.dc-msg-mine { background: var(--color-surface-sunken); }
+.dc-msg-who { font-weight: 600; }
+.sf-item .link-btn { margin-left: auto; }
+.dc-held {
+  margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); font-size: var(--text-sm);
+  background: var(--color-warning-bg); color: var(--color-warning-text); border: 1px solid var(--color-warning-border);
+}
+.dc-composer, .dc-setup, .sf-form { display: grid; gap: var(--space-3); }
+.dc-composer textarea, .dc-setup textarea { width: 100%; resize: vertical; }
+.dc-choices { display: grid; gap: var(--space-1); padding-left: var(--space-5); }
+.dc-confirm { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.dc-grant { display: grid; gap: var(--space-2); margin: 0; }
+.dc-grant dt { font-size: var(--text-xs); color: var(--color-text-muted); }
+.dc-grant dd { margin: 0; overflow-wrap: anywhere; }
+.dc-grant ul { margin: 0; padding-left: var(--space-4); }
+.dc-ended summary { cursor: pointer; color: var(--color-text-muted); }

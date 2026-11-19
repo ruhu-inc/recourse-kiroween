@@ -6,6 +6,7 @@ import { Avatar } from "./Avatar";
 import { Composer } from "./Composer";
 import { AgentHandle, HandleField, type HandleStatus } from "./HandleField";
 import { FirmPresence } from "./FirmPresence";
+import { LiveAgentControls } from "./LiveAgentControls";
 import { useToast } from "./Toast";
 import { handleFromName, normalizeHandle, profileLink } from "../lib/handles";
 import { api, type BuilderAction, type BuilderView, type Firm, type Profile, type TeamMember } from "../lib/api";
@@ -22,6 +23,7 @@ const permissionLabels: Record<string, string> = {
 };
 const STATE_LABELS: Record<string, string> = {
   draft: "Draft", ready_for_approval: "Tested, ready to publish", published: "Published",
+  paused: "Paused", simulation_failed: "Simulation failed",
 };
 const stateLabel = (state: string) => STATE_LABELS[state] ?? state.replaceAll("_", " ");
 
@@ -253,7 +255,8 @@ export function AgentConversation({ profile, onChanged }: { profile: Profile; on
   // kept in `pending` so it can be repeated under the same operation id. Only an
   // explicit retry may send it: any other button would otherwise resend that
   // stored action in place of the one the person just chose.
-  async function command(action: BuilderAction["action"], requirementId?: string, retry = false) {
+  async function command(action: BuilderAction["action"], requirementId?: string, retry = false,
+    extra: Partial<BuilderAction> = {}) {
     if (!draft || busy) return;
     if (pending.current && !retry) {
       setError("Your last action may not have reached the server. Retry it or reload the saved draft before doing anything else.");
@@ -263,7 +266,7 @@ export function AgentConversation({ profile, onChanged }: { profile: Profile; on
     const request = pending.current ?? { action, expected_revision: draft.revision,
       operation_id: crypto.randomUUID(), ...(action === "say" ? { field, text } : {}),
       ...(action === "publish" ? {expected_hash: draft.values_hash} : {}),
-      ...(action === "withdraw_requirement" ? {requirement_id: requirementId} : {}) };
+      ...(action === "withdraw_requirement" ? {requirement_id: requirementId} : {}), ...extra };
     pending.current = request;
     try {
       const updated = await api.builderAction(profile.id, request);
@@ -282,6 +285,17 @@ export function AgentConversation({ profile, onChanged }: { profile: Profile; on
     try { const current = await api.builder(profile.id); if (live.current) {
       pending.current = null; setDraft(current); setError(""); setReview(false);
     } } catch (e) { if (live.current) setError(String(e)); }
+    finally { if (live.current) setBusy(false); }
+  }
+  // Owner pause of the whole agent (not a builder revision): the profile changes.
+  async function setPaused(pause: boolean) {
+    setBusy(true); setError("");
+    try {
+      await (pause ? api.pauseProfile(profile.id) : api.resumeProfile(profile.id));
+      if (live.current) setNotice(pause ? "Agent paused. Nothing it was configured to do will run until you resume it."
+        : "Agent resumed.");
+      await onChanged();
+    } catch (e) { if (live.current) setError(String(e)); }
     finally { if (live.current) setBusy(false); }
   }
   async function submitEvidence() {
@@ -401,6 +415,9 @@ export function AgentConversation({ profile, onChanged }: { profile: Profile; on
               <button className="secondary" disabled={busy} onClick={() => setReview(false)}>Keep draft</button>
             </div>
           </div>}
+          <LiveAgentControls profile={profile} draft={draft} busy={busy}
+            onCommand={(action, extra) => command(action, undefined, false, extra)}
+            onPause={() => setPaused(true)} onResume={() => setPaused(false)} />
           {draft.coverage.length > 0 && <details><summary>Simulation results · version {draft.config?.version}</summary>
             <p className="muted small">Action-free release-gate fixtures. No model answer or message to anyone was generated. Automatic scenarios test activation enabled; live release still follows platform settings.</p>
             <ul className="sim-results">{draft.coverage.map((s,i) => <li key={`${s.requirement_id??"platform"}:${s.name}:${i}`} className={s.ok ? "sim-pass" : "sim-fail"}>

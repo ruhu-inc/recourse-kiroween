@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Apply the worker and API service files, then publish the website to Firebase Hosting.
 # Needs a signed-in gcloud and firebase CLI. Run: bash infra/cloud-run/deploy-release.sh
+# The service files pin a backend image digest: run build-release-image.sh first so
+# the services, the migrated schema and the website all come from the same commit.
 set -euo pipefail
 trap 'echo "Release stopped at line $LINENO (exit $?)." >&2' ERR
 

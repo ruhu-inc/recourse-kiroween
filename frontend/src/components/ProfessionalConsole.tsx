@@ -1,4 +1,5 @@
 import { ScreeningInbox } from "./Disclosures";
+import { ConsultationInbox } from "./ConsultationInbox";
 import { useEffect, useState } from "react";
 import { ProfessionalBuilder } from "./ProfessionalBuilder";
 import { HumanConversation } from "./HumanConversation";
@@ -327,6 +328,7 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
   const inbox = (
     <div className="ux-console">
       <ScreeningInbox version={inboxVersion} />
+      <ConsultationInbox version={inboxVersion} onDecided={() => void refreshInbox()} />
       <div className="ux-console-split" data-mobile-view={mobileView}>
         <aside className="ux-inbox-pane" aria-label="Review inbox">
           <div className="ux-inbox-toolbar">

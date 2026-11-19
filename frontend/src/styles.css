@@ -333,7 +333,8 @@ legend { font-size: var(--text-sm); font-weight: var(--weight-semibold); padding
   height: 100vh;
   height: 100dvh;
 }
-.app:not(:has(.facts-panel)) { grid-template-columns: var(--sidebar-width) minmax(0, 1fr); }
+/* The inspector sets its own columns whichever tab is open. */
+.app:not(:has(.facts-panel)):not(.inspector-open) { grid-template-columns: var(--sidebar-width) minmax(0, 1fr); }
 
 /* Sidebar: new chat, your chats, your practice, then your agent and settings. */
 .sidebar {
@@ -1238,6 +1239,52 @@ details li { margin: var(--space-1) 0; }
 }
 .signin-state .brand { font-size: var(--text-xl); }
 .signin-note { margin: 0; max-width: 25rem; text-align: center; font-size: var(--text-sm); color: var(--color-text-muted); }
+.signin-lead { margin: 0; max-width: 25rem; text-align: center; color: var(--color-text); }
+
+/* Signed-out landing (personal-agent Requirement 16.5). */
+.landing {
+  min-height: 100vh; min-height: 100dvh; width: 100%; max-width: 64rem; margin: 0 auto;
+  padding: var(--space-5) var(--space-4) var(--space-8); display: flex; flex-direction: column; gap: var(--space-8);
+}
+.landing-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.landing-bar .brand { font-size: var(--text-lg); }
+.landing-hero { max-width: 44rem; }
+.landing-hero h1 {
+  font-family: var(--font-serif); font-size: var(--text-4xl); letter-spacing: var(--tracking-tight);
+  line-height: 1.15; margin: var(--space-6) 0 var(--space-3);
+}
+.landing-lede { margin: 0; font-size: var(--text-lg); color: var(--color-text-muted); }
+.landing-paths { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); }
+.landing-path {
+  display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3);
+  padding: var(--space-5); border: 1px solid var(--color-border); border-radius: var(--radius-lg, var(--radius-md));
+  background: var(--color-surface);
+}
+.landing-path h2 { margin: 0; font-size: var(--text-lg); }
+.landing-path p { margin: 0; color: var(--color-text-muted); flex: 1; }
+.landing-path-icon {
+  display: inline-flex; align-items: center; justify-content: center; width: 2.5rem; height: 2.5rem;
+  border-radius: var(--radius-md); background: var(--color-surface-sunken, var(--color-field)); color: var(--color-primary);
+}
+.landing-handle { width: 100%; margin-top: var(--space-2); padding-top: var(--space-3); border-top: 1px solid var(--color-border); }
+.landing-handle .field-label { margin: 0; }
+.landing-handle-row { display: flex; gap: var(--space-2); margin-top: var(--space-1); }
+.landing-handle-row input { flex: 1; min-width: 0; }
+.landing-handle .error { margin: var(--space-2) 0 0; }
+.landing-coverage {
+  padding: var(--space-5); border: 1px solid var(--color-border); border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+.landing-coverage h2 { display: flex; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-3); font-size: var(--text-lg); }
+.landing-coverage-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); margin: 0 0 var(--space-3); }
+.landing-coverage-list dt { font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-text-muted); }
+.landing-coverage-list dd { margin: var(--space-1) 0 0; font-weight: 600; }
+.landing-coverage p { margin: var(--space-2) 0 0; }
+@media (max-width: 860px) {
+  .landing-paths { grid-template-columns: minmax(0, 1fr); }
+  .landing-hero h1 { font-size: var(--text-3xl); }
+  .landing-coverage-list { grid-template-columns: minmax(0, 1fr); }
+}
 
 .firm-team li { overflow-wrap: anywhere; margin: var(--space-3) 0; }
 .firm-team .team-members { list-style: none; padding: 0; margin: var(--space-3) 0; display: grid; gap: var(--space-2); }
@@ -1906,3 +1953,28 @@ details li { margin: var(--space-1) 0; }
   flex-direction: column;
   gap: 8px;
 }
+
+/* Working with one lawyer on a matter (inspector "Lawyers" tab). */
+.lawyer-work { display: grid; gap: var(--space-3); }
+.lawyer-work .field-label { margin: 0; }
+.lawyer-work-steps { display: grid; gap: var(--space-2); }
+.lawyer-work-step {
+  border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface);
+}
+.lawyer-work-step > summary {
+  cursor: pointer; padding: var(--space-3); font-weight: 600; list-style-position: inside;
+}
+.lawyer-work-step[open] > summary { border-bottom: 1px solid var(--color-border); }
+.lawyer-work-step > :not(summary) { margin: var(--space-3); }
+
+/* Controls for an agent that is already live (pause, narrow, roll back). */
+.live-controls {
+  margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--color-border);
+  display: grid; gap: var(--space-3);
+}
+.live-controls h3 { margin: 0; font-size: var(--text-md); }
+.live-controls p { margin: 0; }
+.live-controls fieldset { border: 0; padding: 0; margin: 0 0 var(--space-2); display: grid; gap: var(--space-1); }
+.live-controls legend { font-weight: 600; font-size: var(--text-sm); margin-bottom: var(--space-1); }
+.live-rollback { display: grid; gap: var(--space-2); justify-items: start; }
+.live-rollback .field-label { margin: 0; width: 100%; }

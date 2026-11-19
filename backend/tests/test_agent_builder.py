@@ -299,7 +299,7 @@ async def test_failed_simulation_stays_visible_and_cannot_publish(client):
     headers, profile, draft = await setup(client)
     draft = await complete(client, headers, profile, draft)
     draft = (
-        await act(client, headers, profile, draft, "say", field="escalation", text="question")
+        await act(client, headers, profile, draft, "say", field="escalation", text="consultation")
     ).json()
     draft = (await act(client, headers, profile, draft, "confirm")).json()
     tested = (await act(client, headers, profile, draft, "simulate")).json()

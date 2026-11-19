@@ -374,4 +374,64 @@ export function installFixtures() {
       { id: "p3", display_name: "Westbrook Legal", connection: null, can_request: true },
     ], after: null }),
   });
+  installLaterFixtures();
+}
+
+// Memory, matter lifecycle, lawyer work and consultations (added with their UI).
+const now = "2026-11-19T10:00:00Z";
+const memory = (id: string, memory_class: string, key: string, value: string, extra: object = {}) => ({
+  id, memory_class, origin: "user_assertion", confirmation_state: "confirmed", state: "active", revision: 1,
+  inquiry_id: memory_class === "matter" ? "m-1" : null, fact_id: null, key, value, source_turn_id: null,
+  source_quote: null, source_pointer: null, provenance_event_id: null, attributed_to_agent_id: null,
+  sensitivity: "ordinary", retention_state: "normal", applicable_date: null, supersedes_id: null,
+  matters_using: memory_class === "matter" ? ["m-1"] : [], ...extra,
+});
+const screenings = [{ id: "scr1", recipient_agent_id: "r1", state: "cleared", revision: 3,
+  expires_at: "2026-12-19T10:00:00Z", package_hash: "a".repeat(64) }];
+function installLaterFixtures() {
+  Object.assign(api, {
+    memories: () => delay({ cross_session_preferences_enabled: true, items: [
+      memory("mem1", "profile", "preferred_contact", "Email, weekday mornings"),
+      memory("mem2", "matter", "deposit_amount", "£1,450", { origin: "extracted",
+        source_quote: "I paid a deposit of £1,450 when I moved in." }),
+      memory("mem3", "matter", "tenancy_end", "31 August 2026", { state: "disputed", revision: 2 }),
+      memory("mem4", "matter", "tenancy_end", "30 August 2026", { state: "superseded" }),
+    ] }),
+    setCrossSessionMemory: (enabled: boolean) => delay({ cross_session_preferences_enabled: enabled }),
+    matterExports: () => delay({ exports: [{ id: "ex1", matter_id: "m-1", matter_revision: 4, state: "ready",
+      format_version: "1", exported_at: "2026-11-18T16:20:00Z", package_hash: "9c1e".padEnd(64, "0"),
+      package_reference: null, stale_reason: null, package: null }] }),
+    setMatterMemory: (id: string, exclude: boolean) => delay({ inquiry_id: id, exclude_from_long_term_memory: exclude,
+      minimal_record_notice: "A minimal record that this chat existed is kept for 30 days." }),
+    listMatterScreenings: () => delay({ screenings }),
+    sharedPackages: () => delay({ shared_packages: [] }),
+    listMatterConsultations: () => delay({ consultations: [{
+      id: "cp1", matter_id: "m-1", recipient_agent_id: "r1", recipient_display_name: "Hale & Okafor Housing Desk",
+      purpose: "consultation_request", fields: ["facts"], state: "accepted_request", state_reason: null,
+      is_terminal: true, revision: 3, package_hash: "b".repeat(64), included_fact_keys: ["deposit_amount"],
+      included_file_ids: [], included_excerpt_ids: [], approved_at: now, delivered_at: now, decided_at: now,
+      decision_reason_code: "available_for_consultation", is_booking: false, is_engagement: false }] }),
+    consultationInbox: () => delay({ consultations: [{
+      id: "ci1", package_id: "cp2", recipient_agent_id: "r1", recipient_display_name: "Hale & Okafor Housing Desk",
+      client_display_label: "Prospective client", state: "delivered", is_terminal: false,
+      package_hash: "c".repeat(64), package_revision: 2, delivered_at: now, decided_at: null,
+      decision_reason_code: null, is_booking: false, is_engagement: false,
+      approved_payload: { facts: [{ key: "deposit_amount", value: "£1,450" }, { key: "jurisdiction", value: "England & Wales" }],
+        open_questions: ["Can I claim three times the deposit?"], summary: "Landlord has not protected or returned the deposit.",
+        file_ids: [], excerpt_ids: [] } }] }),
+  });
+  if (location.hash === "#live") {
+    const live = { ...builder, state: "published", candidate: {}, config: { id: "c3", version: 3, hash: "h3", status: "published" },
+      scope: { jurisdictions: ["England & Wales", "Wales"], topics: ["housing", "landlord_and_tenant"] },
+      versions: [
+        { id: "c3", version: 3, status: "published", content_hash: "h3", has_policy: false, published_by_user_id: "u1" },
+        { id: "c2", version: 2, status: "revoked", content_hash: "h2", has_policy: false, published_by_user_id: "u1" },
+      ] };
+    Object.assign(api, {
+      builder: () => delay(live),
+      myProfiles: () => delay([{ id: "p1", agent_id: "r1", agent_type: "firm", display_name: "Hale & Okafor Housing Desk",
+        organisation_id: "f1", jurisdictions: ["England & Wales"], practice_areas: ["Housing"], languages: ["en"],
+        publication_state: "published", verified: true, handle: "hale-okafor-housing", handle_state: "active" }]),
+    });
+  }
 }

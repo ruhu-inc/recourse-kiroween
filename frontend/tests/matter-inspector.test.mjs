@@ -22,6 +22,22 @@ function inspectorResolver(id) {
         ),
     };
   }
+  if (id === "./LawyerWork") {
+    return {
+      LawyerWork: ({ matterId, jurisdictionConfirmed }) =>
+        React.createElement("div", {
+          "data-testid": "lawyer-work", "data-matter": matterId, "data-ready": String(jurisdictionConfirmed),
+        }, "Lawyer work stub"),
+    };
+  }
+  if (id === "./MatterManage") {
+    return {
+      MatterManage: ({ matterId, matterTitle, onDeleted }) =>
+        React.createElement("button", {
+          "data-testid": "matter-manage", "data-matter": matterId, "data-title": matterTitle, onClick: onDeleted,
+        }, "Manage stub"),
+    };
+  }
   if (id === "./MatterDocuments") {
     return {
       MatterDocuments: ({ matterId, documents, uploads }) =>
@@ -138,7 +154,7 @@ function renderInspector(overrides = {}) {
   return view;
 }
 
-test("MatterInspector renders nothing when closed and renders all 5 tabs with badges when open", () => {
+test("MatterInspector renders nothing when closed and renders all 7 tabs with badges when open", () => {
   const closed = renderInspector({ open: false });
   try {
     assert.equal(closed.toJSON(), null);
@@ -156,9 +172,11 @@ test("MatterInspector renders nothing when closed and renders all 5 tabs with ba
       [
         "inspector-tab-facts",
         "inspector-tab-docs",
+        "inspector-tab-lawyers",
         "inspector-tab-sharing",
         "inspector-tab-notices",
         "inspector-tab-activity",
+        "inspector-tab-manage",
       ],
     );
     const badges = open.root.findAllByProps({ className: "inspector-tab-badge" });
@@ -185,7 +203,7 @@ test("MatterInspector switches across Facts, Docs, Sharing, Notices, and Activit
       factsTab.props.onKeyDown({ key: "ArrowRight", preventDefault: () => {} });
       factsTab.props.onKeyDown({ key: "ArrowLeft", preventDefault: () => {} });
     });
-    assert.deepEqual(switched, ["docs", "activity"]);
+    assert.deepEqual(switched, ["docs", "manage"]);
   } finally {
     TestRenderer.act(() => view.unmount());
   }
@@ -206,6 +224,26 @@ test("MatterInspector switches across Facts, Docs, Sharing, Notices, and Activit
     assert.equal(sharingNode.props["data-version"], 2);
   } finally {
     TestRenderer.act(() => sharingView.unmount());
+  }
+
+  const lawyersView = renderInspector({ activeTab: "lawyers", lawyers: { jurisdictionConfirmed: true } });
+  try {
+    const node = lawyersView.root.findByProps({ "data-testid": "lawyer-work" });
+    assert.equal(node.props["data-matter"], "m-1");
+    assert.equal(node.props["data-ready"], "true");
+  } finally {
+    TestRenderer.act(() => lawyersView.unmount());
+  }
+
+  const deleted = [];
+  const manageView = renderInspector({ activeTab: "manage", manage: { title: "Deposit", onDeleted: () => deleted.push(1) } });
+  try {
+    const node = manageView.root.findByProps({ "data-testid": "matter-manage" });
+    assert.equal(node.props["data-title"], "Deposit");
+    TestRenderer.act(() => node.props.onClick());
+    assert.deepEqual(deleted, [1]);
+  } finally {
+    TestRenderer.act(() => manageView.unmount());
   }
 
   const noticesView = renderInspector({ activeTab: "notices" });

@@ -9,12 +9,14 @@ import type { FactView, MatterDocument } from "../lib/api";
 import type { SafeNotificationView } from "../lib/notifications";
 import { ClientDisclosures } from "./Disclosures";
 import { FactsPanel } from "./FactsPanel";
+import { LawyerWork } from "./LawyerWork";
+import { MatterManage } from "./MatterManage";
 import { MatterDocuments, type PendingUpload } from "./MatterDocuments";
 import { messageTime, type TimelineItem } from "./MatterTimeline";
 import { NotificationsPanel } from "./NotificationsPanel";
 import "../styles/ux-inspector.css";
 
-export type InspectorTab = "facts" | "docs" | "sharing" | "notices" | "activity";
+export type InspectorTab = "facts" | "docs" | "lawyers" | "sharing" | "notices" | "activity" | "manage";
 export type ActivityFilter = "all" | "security" | "firms";
 export type ActivityCategory = "security" | "firms" | "matter";
 
@@ -128,9 +130,11 @@ export function matchWorkspaceShortcut(event: {
 const TABS: { id: InspectorTab; label: string }[] = [
   { id: "facts", label: "Facts" },
   { id: "docs", label: "Docs" },
+  { id: "lawyers", label: "Lawyers" },
   { id: "sharing", label: "Sharing" },
   { id: "notices", label: "Notices" },
   { id: "activity", label: "Activity" },
+  { id: "manage", label: "Manage" },
 ];
 
 const ACTIVITY_FILTERS: { id: ActivityFilter; label: string }[] = [
@@ -173,6 +177,10 @@ export interface MatterInspectorProps {
     onOpenNotice: (notice: SafeNotificationView) => void;
   };
   timelineItems: TimelineItem[];
+  // Working with one lawyer: conflict check, files, direct chat, consultation.
+  lawyers?: { jurisdictionConfirmed: boolean };
+  // Export, long-term memory and deletion of this matter.
+  manage?: { title: string; onDeleted: () => void };
 }
 
 export function MatterInspector({
@@ -186,6 +194,8 @@ export function MatterInspector({
   sharing,
   notices,
   timelineItems,
+  lawyers,
+  manage,
 }: MatterInspectorProps) {
   const [activityFilter, setActivityFilter] = useState<ActivityFilter>("all");
   const panelRef = useRef<HTMLElement | null>(null);
@@ -310,6 +320,39 @@ export function MatterInspector({
                 documents={docs.documents}
                 uploads={docs.uploads}
                 onChanged={docs.onChanged}
+              />
+            </div>
+          )}
+
+          {activeTab === "lawyers" && (
+            <div
+              id="inspector-panel-lawyers"
+              role="tabpanel"
+              aria-labelledby="inspector-tab-lawyers"
+              className="inspector-panel"
+            >
+              <LawyerWork
+                key={matterId}
+                matterId={matterId}
+                jurisdictionConfirmed={lawyers?.jurisdictionConfirmed ?? false}
+                confirmedFacts={facts.confirmed}
+                documents={docs.documents}
+              />
+            </div>
+          )}
+
+          {activeTab === "manage" && (
+            <div
+              id="inspector-panel-manage"
+              role="tabpanel"
+              aria-labelledby="inspector-tab-manage"
+              className="inspector-panel"
+            >
+              <MatterManage
+                key={matterId}
+                matterId={matterId}
+                matterTitle={manage?.title ?? "this chat"}
+                onDeleted={() => manage?.onDeleted()}
               />
             </div>
           )}
