@@ -16,7 +16,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.legal.assessment import Assessment
-from app.legal.assessment.models import Citation, Finding
+from app.legal.assessment.models import (
+    Finding,
+    Freshness,
+    OpenAlvaryCitation,
+    RightsRef,
+    Summary,
+)
 from app.models.advisory import (
     ACTIVE,
     AdviceAdmissionDecision,
@@ -72,7 +78,7 @@ def _sample_category_authority() -> Authority:
         topic_families=frozenset({"contract", "commercial"}),
         issue_families=frozenset(),
         party_roles=frozenset({"client"}),
-        claim_kinds=frozenset({"statutory_rule", "procedural_step"}),
+        claim_kinds=frozenset({"legal_rule", "application"}),
         recommendation_types=frozenset({"notice_option"}),
         prohibited_outputs=frozenset({"guaranteed win"}),
         review_triggers=frozenset({"litigation threat"}),
@@ -87,23 +93,44 @@ def _sample_category_authority() -> Authority:
 
 
 def _sample_assessment(
-    *, outcome: str = "answer", anchor_id: str = "anc-1", claim_kind: str = "statutory_rule",
+    *,
+    outcome: str = "answer",
+    anchor_id: str = "anc-1",
+    claim_kind: str = "legal_rule",
+    matter_id: str = "m-1",
 ) -> Assessment:
+    now = datetime.now(UTC)
     return Assessment(
         schema_version=CURRENT_VALIDATOR_VERSION,
-        outcome=outcome,
+        assessment_id="assess-" + uuid.uuid4().hex[:8],
+        revision=1,
+        matter_id=matter_id,
+        task_id="task-1",
+        goal="Determine written notice requirement",
+        output_type="legal_assessment",
         jurisdiction="lagos",
+        outcome=outcome,  # type: ignore[arg-type]
+        summary=Summary(text="Written notice is required under section 18.", finding_ids=["f-1"]),
+        freshness=Freshness(assessed_at=now, evidence_checked_at=now),
         findings=[
             Finding(
                 id="f-1",
                 issue_id="iss-1",
-                claim_kind=claim_kind,
+                claim_kind=claim_kind,  # type: ignore[arg-type]
                 statement="Written notice is required under section 18.",
-                citations=[
-                    Citation(
-                        anchor_id=anchor_id,
+                legal_refs=[
+                    OpenAlvaryCitation(
+                        provider="open_alvary",
                         source_id="ng:statute:s18",
+                        version_id="v1",
+                        anchor_id=anchor_id,
+                        span_hash=hash_payload("written notice"),
+                        byte_start=0,
+                        byte_end=14,
                         quote="written notice",
+                        currentness="in_force",
+                        binds="binding",
+                        rights=RightsRef(quotation_allowed=True),
                     )
                 ],
             )
@@ -127,14 +154,14 @@ def test_owner_policy_narrowing_equal_missing_invalid_expired_and_overbroad(owne
         owner_kind=owner_kind,  # type: ignore[arg-type]
         jurisdictions=frozenset({"lagos"}),
         topic_families=frozenset({"contract"}),
-        claim_kinds=frozenset({"statutory_rule"}),
+        claim_kinds=frozenset({"legal_rule"}),
         recommendation_types=frozenset({"notice_option"}),
         expires_at=now + timedelta(days=30),
     )
     eff, failed, _ = intersect_owner_policy(cat_auth, narrow, now=now)
     assert eff is not None and not failed
     assert eff.jurisdictions == frozenset({"lagos"})
-    assert eff.claim_kinds == frozenset({"statutory_rule"})
+    assert eff.claim_kinds == frozenset({"legal_rule"})
 
     # 2. Equal policy -> admitted.
     equal = OwnerPolicyBinding(
@@ -144,7 +171,7 @@ def test_owner_policy_narrowing_equal_missing_invalid_expired_and_overbroad(owne
         owner_kind=owner_kind,  # type: ignore[arg-type]
         jurisdictions=frozenset({"lagos", "abuja"}),
         topic_families=frozenset({"contract", "commercial"}),
-        claim_kinds=frozenset({"statutory_rule", "procedural_step"}),
+        claim_kinds=frozenset({"legal_rule", "application"}),
         recommendation_types=frozenset({"notice_option"}),
     )
     eff_eq, failed_eq, _ = intersect_owner_policy(cat_auth, equal, now=now)
@@ -159,7 +186,7 @@ def test_owner_policy_narrowing_equal_missing_invalid_expired_and_overbroad(owne
         policy_id="pol-bad", policy_revision=0, policy_hash="",
         owner_kind=owner_kind,  # type: ignore[arg-type]
         jurisdictions=frozenset({"lagos"}), topic_families=frozenset({"contract"}),
-        claim_kinds=frozenset({"statutory_rule"}), recommendation_types=frozenset(),
+        claim_kinds=frozenset({"legal_rule"}), recommendation_types=frozenset(),
         valid=False,
     )
     eff_i, failed_i, _ = intersect_owner_policy(cat_auth, invalid, now=now)
@@ -170,7 +197,7 @@ def test_owner_policy_narrowing_equal_missing_invalid_expired_and_overbroad(owne
         policy_id="pol-exp", policy_revision=1, policy_hash="c" * 64,
         owner_kind=owner_kind,  # type: ignore[arg-type]
         jurisdictions=frozenset({"lagos"}), topic_families=frozenset({"contract"}),
-        claim_kinds=frozenset({"statutory_rule"}), recommendation_types=frozenset(),
+        claim_kinds=frozenset({"legal_rule"}), recommendation_types=frozenset(),
         expires_at=now - timedelta(seconds=1),
     )
     eff_e, failed_e, _ = intersect_owner_policy(cat_auth, expired, now=now)
@@ -182,7 +209,7 @@ def test_owner_policy_narrowing_equal_missing_invalid_expired_and_overbroad(owne
         owner_kind=owner_kind,  # type: ignore[arg-type]
         jurisdictions=frozenset({"lagos", "london"}),
         topic_families=frozenset({"contract"}),
-        claim_kinds=frozenset({"statutory_rule"}),
+        claim_kinds=frozenset({"legal_rule"}),
         recommendation_types=frozenset(),
     )
     eff_o, failed_o, _ = intersect_owner_policy(cat_auth, overbroad, now=now)
@@ -377,7 +404,7 @@ async def test_category_transition_receipt_gating_and_isolation(session: AsyncSe
         version=1,
         title="Contract Notice",
         scope={"jurisdictions": ["lagos"], "topic_families": ["contract"]},
-        permitted_claim_kinds=["statutory_rule"],
+        permitted_claim_kinds=["legal_rule"],
         permitted_recommendation_types=["notice_option"],
         evaluation_evidence={"dataset_hash": "d1"},
         evaluation_evidence_hash=eval_hash,
@@ -399,7 +426,7 @@ async def test_category_transition_receipt_gating_and_isolation(session: AsyncSe
         owner_kind="firm",
         jurisdictions=frozenset({"lagos"}),
         topic_families=frozenset({"contract"}),
-        claim_kinds=frozenset({"statutory_rule"}),
+        claim_kinds=frozenset({"legal_rule"}),
         recommendation_types=frozenset({"notice_option"}),
     )
     settings = Settings(autonomous_release_enabled=True)

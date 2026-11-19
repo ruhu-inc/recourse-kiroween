@@ -406,7 +406,7 @@ async def evaluate_professional_admission(
 
         # Recheck cited EvidenceSnapshot units are still active (not withdrawn/stale).
         cited_anchors = {
-            c.anchor_id for f in assessment.findings for c in f.citations if c.anchor_id
+            c.anchor_id for f in assessment.findings for c in f.legal_refs if c.anchor_id
         }
         if cited_anchors:
             snaps = (await session.execute(
