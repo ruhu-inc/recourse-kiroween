@@ -40,8 +40,10 @@ async def client(session, monkeypatch):
 
 
 async def _publish_professional(client, name="Firm", jurisdictions=("lagos",)) -> dict:
-    """Provision a verified, published professional agent exactly as the console
-    does. Returns {sub, profile_id, agent_id}."""
+    """Provision a verified, published professional agent through the governed builder.
+    Returns {sub, profile_id, agent_id}."""
+    from tests.conftest import governed_publish_http
+
     sub = "lawyer_" + uuid.uuid4().hex
     prof = (await client.post("/v1/profiles", headers=_auth(sub), json={
         "display_name": name, "jurisdictions": list(jurisdictions),
@@ -50,12 +52,14 @@ async def _publish_professional(client, name="Firm", jurisdictions=("lagos",)) -
                             json={"check_type": "bar"})).json()
     await client.post(f"/v1/verifications/{ev['id']}/decide", headers=_auth(OPERATOR),
                       json={"approve": True, "expires_at": "2099-01-01"})
-    cfg = (await client.post(f"/v1/agents/{prof['id']}/versions", headers=_auth(sub), json={
-        "display_name": name, "allowed_jurisdictions": list(jurisdictions),
-        "practice_areas": ["contract"], "approved_services": "Contract review",
-        "action_modes": '{"service_query": "human_required"}'})).json()
-    await client.post(f"/v1/agents/configs/{cfg['id']}/simulate", headers=_auth(sub))
-    await client.post(f"/v1/agents/configs/{cfg['id']}/publish", headers=_auth(sub))
+    await governed_publish_http(
+        client,
+        headers=_auth(sub),
+        profile_id=prof["id"],
+        services="Contract review",
+        service_mode="human_required",
+        review_mode="human_required",
+    )
     return {"sub": sub, "profile_id": prof["id"], "agent_id": prof["agent_id"]}
 
 

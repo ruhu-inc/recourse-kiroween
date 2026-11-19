@@ -224,6 +224,19 @@ def configured_draft(
     profile: LawyerProfile, values: dict[str, str], advanced: dict[str, Any]
 ) -> profiles.ConfigDraft:
     config = builder.config_draft(profile, values)
+    scope_override = advanced.get("scope_override")
+    if isinstance(scope_override, dict):
+        jurisdictions = scope_override.get("jurisdictions")
+        practice_areas = scope_override.get("practice_areas")
+        if isinstance(jurisdictions, list) and jurisdictions:
+            config = replace(config, allowed_jurisdictions=list(jurisdictions))
+        if isinstance(practice_areas, list) and practice_areas:
+            config = replace(config, practice_areas=list(practice_areas))
+    mode_overrides = advanced.get("mode_overrides")
+    if isinstance(mode_overrides, dict) and mode_overrides:
+        base_modes = json.loads(config.action_modes or "{}")
+        base_modes.update(mode_overrides)
+        config = replace(config, action_modes=builder.canonical(base_modes))
     policy = advanced.get("policy", {})
     if policy.get("rules"):
         modes = {
@@ -268,8 +281,10 @@ async def compile_policy(
                 **policy_fields,
                 "default_mode": "prohibited",
                 "reuse_scope": "current_matter_only",
-                "jurisdictions": profile.jurisdictions.split(","),
-                "topics": profile.practice_areas.split(","),
+                "jurisdictions": [
+                    j.strip() for j in config.allowed_jurisdictions.split(",") if j.strip()
+                ],
+                "topics": [t.strip() for t in config.practice_areas.split(",") if t.strip()],
                 "languages": profile.languages.split(","),
                 "response_categories": policy_fields.get("response_categories", []),
                 "source_collections": policy_fields.get("source_collections", []),
@@ -693,7 +708,8 @@ async def require_simulation(
         for row in rows
     ):
         raise profiles.PublicationError(
-            "exact workflow and requirement coverage is missing or stale"
+            "exact workflow and requirement coverage is missing or stale",
+            code="coverage_required",
         )
 
 

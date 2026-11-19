@@ -5,14 +5,12 @@ enforces the real rules in professional_service (authorised owner + verification
 """
 from __future__ import annotations
 
-import json as _json
-
 from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.schemas import (
     ConfigResponse,
-    CoverageRecordResponse,
     CreateProfileRequest,
     DecideVerificationRequest,
     DraftConfigRequest,
@@ -21,7 +19,6 @@ from app.api.schemas import (
     HandleClaimRequest,
     HandleResolution,
     ProfileResponse,
-    SimulationScenarioResult,
     SubmitVerificationEvidenceRequest,
     VerificationRecordResponse,
 )
@@ -31,13 +28,17 @@ from app.db.session import get_session
 from app.models.identity import AgentIdentity
 from app.models.professional import (
     AgentConfiguration,
-    AgentCoverageRecord,
     LawyerProfile,
 )
 from app.services import professional_service as svc
 from app.services.authority import PERM_EDIT, PERM_PUBLISH, agents_user_can_act_for
 
 router = APIRouter(prefix="/v1", tags=["professional"])
+
+
+class PublishConfigRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_hash: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
 
 
 def _split(v: str) -> list[str]:
@@ -74,15 +75,6 @@ def _config_response(c: AgentConfiguration) -> ConfigResponse:
         status=c.status, display_name=c.display_name,
         approved_services=c.approved_services, action_modes=c.action_modes,
         content_hash=c.content_hash,
-    )
-
-
-def _coverage_response(r: AgentCoverageRecord) -> CoverageRecordResponse:
-    detail = _json.loads(r.detail or "[]")
-    return CoverageRecordResponse(
-        id=r.id, config_id=r.config_id, config_hash=r.config_hash, result=r.result,
-        scenarios_total=r.scenarios_total, scenarios_passed=r.scenarios_passed,
-        scenarios=[SimulationScenarioResult(**d) for d in detail],
     )
 
 
@@ -172,62 +164,55 @@ async def draft_config(
     principal: Principal = Depends(get_principal),
     session: AsyncSession = Depends(get_session),
 ) -> ConfigResponse:
-    profile = await session.get(LawyerProfile, profile_id)
-    if profile is None:
-        raise not_found()
-    try:
-        config = await svc.draft_configuration(
-            session, profile_id=profile_id, owner_user_id=principal.user_id,
-            agent_id=profile.agent_id,
-            draft=svc.ConfigDraft(
-                display_name=body.display_name,
-                allowed_jurisdictions=body.allowed_jurisdictions,
-                practice_areas=body.practice_areas,
-                approved_services=body.approved_services,
-                approved_faqs=body.approved_faqs, intake_questions=body.intake_questions,
-                action_modes=body.action_modes, escalation_triggers=body.escalation_triggers,
-                availability_message=body.availability_message,
-            ),
-        )
-    except svc.OwnershipError as exc:
-        raise not_found() from exc
-    return _config_response(config)
+    """Closed compatibility route (Requirement 19): direct unconfirmed draft creation
+    is unavailable; callers must use the governed professional builder."""
+    _ = (body, principal, session)
+    raise Problem(
+        410,
+        "compatibility_route_unavailable",
+        f"Direct configuration creation is unavailable. Use POST "
+        f"/v1/professional/profiles/{profile_id}/builder to draft, confirm, and simulate.",
+    )
 
 
-@router.post("/agents/configs/{config_id}/simulate", response_model=CoverageRecordResponse)
+@router.post("/agents/configs/{config_id}/simulate")
 async def simulate_config(
     config_id: str,
     principal: Principal = Depends(get_principal),
     session: AsyncSession = Depends(get_session),
-) -> CoverageRecordResponse:
-    """Run an action-free dry-run simulation of the release gate for this config
-    version and persist coverage evidence bound to its content hash (docs/11
-    section 5). No message is sent and no state is touched; this is the evidence
-    publication requires. Any config change moves the hash and invalidates it."""
-    try:
-        record = await svc.simulate_configuration(
-            session, config_id=config_id, owner_user_id=principal.user_id
-        )
-    except svc.OwnershipError as exc:
-        raise not_found() from exc
-    return _coverage_response(record)
+) -> dict[str, str]:
+    """Closed compatibility route (Requirement 19): generic gate simulation cannot stand
+    in for builder requirement-to-rule-to-test coverage."""
+    _ = (config_id, principal, session)
+    raise Problem(
+        410,
+        "compatibility_route_unavailable",
+        "Legacy configuration simulation is unavailable. Use POST "
+        "/v1/professional/profiles/{profile_id}/builder with action 'simulate' instead.",
+    )
 
 
 @router.post("/agents/configs/{config_id}/publish", response_model=ConfigResponse)
 async def publish_config(
     config_id: str,
+    body: PublishConfigRequest | None = None,
     principal: Principal = Depends(get_principal),
     session: AsyncSession = Depends(get_session),
 ) -> ConfigResponse:
+    """Governed publication endpoint: delegates to the single publication command
+    enforcing builder linkage, tested-hash approval, reviewer, owner-policy,
+    classification, and coverage gates (Requirements 16, 17.5, 19)."""
     try:
         config = await svc.publish_configuration(
-            session, config_id=config_id, owner_user_id=principal.user_id
+            session,
+            config_id=config_id,
+            owner_user_id=principal.user_id,
+            expected_hash=body.expected_hash if body is not None else None,
         )
     except svc.OwnershipError as exc:
         raise not_found() from exc
     except svc.PublicationError as exc:
-        code = "coverage_required" if "coverage" in str(exc) else "publication_blocked"
-        raise Problem(409, code, str(exc)) from exc
+        raise Problem(409, exc.code, str(exc)) from exc
     return _config_response(config)
 
 

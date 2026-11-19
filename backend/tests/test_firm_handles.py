@@ -38,18 +38,40 @@ async def _firm_agent(client, firm, name, *, publish=True) -> dict:
         "display_name": name, "organisation_id": firm["id"], "jurisdictions": ["lagos"],
         "practice_areas": ["housing"], "languages": ["en"]})).json()
     if publish:
+        from tests.conftest import governed_publish_http
+
+        # Firm publication requires an assigned active reviewer (Requirement 16.11).
+        firms_view = (await client.get("/v1/professional/firms", headers=_auth(sub))).json()
+        founder_id = firms_view["user_id"]
+        members_view = (
+            await client.get(
+                f"/v1/professional/firms/{firm['id']}/members", headers=_auth(sub)
+            )
+        ).json()
+        founder_rev = next(
+            m["revision"] for m in members_view["members"] if m["user_id"] == founder_id
+        )
+        await client.put(
+            f"/v1/professional/firms/{firm['id']}/members/{founder_id}",
+            headers=_auth(sub),
+            json={
+                "permissions": ["edit", "publish", "manage_team", "review"],
+                "active": True,
+                "expected_revision": founder_rev,
+            },
+        )
         ev = (await client.post(f"/v1/profiles/{prof['id']}/verification", headers=_auth(sub),
                                 json={"check_type": "bar"})).json()
         await client.post(f"/v1/verifications/{ev['id']}/decide", headers=_auth(OPERATOR),
                           json={"approve": True, "expires_at": "2099-01-01"})
-        cfg = (await client.post(f"/v1/agents/{prof['id']}/versions", headers=_auth(sub), json={
-            "display_name": name, "allowed_jurisdictions": ["lagos"],
-            "practice_areas": ["housing"], "approved_services": "Tenancy advice",
-            "action_modes": '{"service_query": "human_required"}'})).json()
-        await client.post(f"/v1/agents/configs/{cfg['id']}/simulate", headers=_auth(sub))
-        published = await client.post(f"/v1/agents/configs/{cfg['id']}/publish",
-                                      headers=_auth(sub))
-        assert published.status_code == 200, published.text
+        await governed_publish_http(
+            client,
+            headers=_auth(sub),
+            profile_id=prof["id"],
+            services="Tenancy advice",
+            service_mode="human_required",
+            review_mode="human_required",
+        )
     return {"sub": sub, **prof}
 
 

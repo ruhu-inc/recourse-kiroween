@@ -172,21 +172,27 @@ async def test_publishing_without_a_handle_is_refused(client):
         headers=_auth(OPERATOR),
         json={"approve": True, "expires_at": "2099-01-01"},
     )
-    cfg = (
-        await client.post(
-            f"/v1/agents/{fourth['id']}/versions",
-            headers=_auth(sub),
-            json={
-                "display_name": "Desk four",
-                "allowed_jurisdictions": ["lagos"],
-                "practice_areas": ["contracts"],
-                "approved_services": "Contract review",
-                "action_modes": '{"service_query": "human_required"}',
-            },
-        )
-    ).json()
-    await client.post(f"/v1/agents/configs/{cfg['id']}/simulate", headers=_auth(sub))
-    published = await client.post(f"/v1/agents/configs/{cfg['id']}/publish", headers=_auth(sub))
+    from tests.conftest import governed_publish_http
+
+    tested = await governed_publish_http(
+        client,
+        headers=_auth(sub),
+        profile_id=fourth["id"],
+        services="Contract review",
+        service_mode="human_required",
+        review_mode="human_required",
+        publish=False,
+    )
+    published = await client.post(
+        f"/v1/professional/profiles/{fourth['id']}/builder",
+        headers=_auth(sub),
+        json={
+            "action": "publish",
+            "expected_revision": tested["revision"],
+            "operation_id": uuid.uuid4().hex,
+            "expected_hash": tested["values_hash"],
+        },
+    )
     assert published.status_code == 409 and "handle" in published.text
 
 

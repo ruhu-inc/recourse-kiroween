@@ -134,11 +134,210 @@ async def clear_screening(session, *, matter_id, owner_user_id, recipient_agent_
     return s
 
 
+async def governed_publish_service(
+    session,
+    *,
+    profile_id: str,
+    user_id: str,
+    services: str = "Contract review",
+    service_mode: str = "human_required",
+    review_mode: str = "human_required",
+    escalation: str = "none",
+    intake: str = "none",
+    availability: str = "Contact us",
+    mode_overrides: dict[str, str] | None = None,
+    scope_override: dict[str, list[str]] | None = None,
+    publish: bool = True,
+):
+    """Build, confirm, simulate, and optionally publish a configuration through
+    the governed builder (Requirement 19.5)."""
+    import json as _json
+    import uuid as _uuid
+
+    from app.models.builder import AgentBuilderDraft
+    from app.models.professional import AgentConfiguration
+    from app.services import agent_builder as builder
+
+    draft = await builder.load(session, profile_id, user_id)
+    await session.commit()
+    view = await builder.view(session, draft, user_id)
+    if view["state"] == "published":
+        view = await builder.apply(
+            session,
+            profile_id=profile_id,
+            user_id=user_id,
+            command=builder.BuilderAction(
+                action="revise",
+                expected_revision=view["revision"],
+                operation_id=_uuid.uuid4().hex,
+            ),
+        )
+    fields = {
+        "purpose": "Handle approved client enquiries",
+        "services": services,
+        "intake": intake,
+        "availability": availability,
+        "service_mode": service_mode,
+        "review_mode": review_mode,
+        "escalation": escalation,
+    }
+    for field, text in fields.items():
+        cand = await builder.apply(
+            session,
+            profile_id=profile_id,
+            user_id=user_id,
+            command=builder.BuilderAction(
+                action="say",
+                field=field,
+                text=text,
+                expected_revision=view["revision"],
+                operation_id=_uuid.uuid4().hex,
+            ),
+        )
+        view = await builder.apply(
+            session,
+            profile_id=profile_id,
+            user_id=user_id,
+            command=builder.BuilderAction(
+                action="confirm",
+                expected_revision=cand["revision"],
+                operation_id=_uuid.uuid4().hex,
+            ),
+        )
+    if mode_overrides is not None or scope_override is not None:
+        draft_row = await session.get(AgentBuilderDraft, view["id"])
+        assert draft_row is not None
+        adv = _json.loads(draft_row.advanced or "{}")
+        if mode_overrides is not None:
+            adv["mode_overrides"] = dict(mode_overrides)
+        if scope_override is not None:
+            adv["scope_override"] = dict(scope_override)
+        draft_row.advanced = builder.canonical(adv)
+        await session.commit()
+    view = await builder.apply(
+        session,
+        profile_id=profile_id,
+        user_id=user_id,
+        command=builder.BuilderAction(
+            action="simulate",
+            expected_revision=view["revision"],
+            operation_id=_uuid.uuid4().hex,
+        ),
+    )
+    if publish:
+        view = await builder.apply(
+            session,
+            profile_id=profile_id,
+            user_id=user_id,
+            command=builder.BuilderAction(
+                action="publish",
+                expected_revision=view["revision"],
+                operation_id=_uuid.uuid4().hex,
+                expected_hash=view["values_hash"],
+            ),
+        )
+    config = await session.get(AgentConfiguration, view["config"]["id"])
+    assert config is not None
+    return view, config
+
+
+async def governed_publish_http(
+    client,
+    *,
+    headers: dict[str, str],
+    profile_id: str,
+    services: str = "Contract review",
+    service_mode: str = "human_required",
+    review_mode: str = "human_required",
+    escalation: str = "none",
+    intake: str = "none",
+    availability: str = "Contact us",
+    publish: bool = True,
+) -> dict:
+    """Build, confirm, simulate, and optionally publish over HTTP via the governed builder."""
+    import uuid as _uuid
+
+    url = f"/v1/professional/profiles/{profile_id}/builder"
+    resp = await client.get(url, headers=headers)
+    assert resp.status_code == 200, resp.text
+    view = resp.json()
+    if view["state"] == "published":
+        r = await client.post(
+            url,
+            headers=headers,
+            json={
+                "action": "revise",
+                "expected_revision": view["revision"],
+                "operation_id": _uuid.uuid4().hex,
+            },
+        )
+        assert r.status_code == 200, r.text
+        view = r.json()
+    for field, text in (
+        ("purpose", "Handle approved client enquiries"),
+        ("services", services),
+        ("intake", intake),
+        ("availability", availability),
+        ("service_mode", service_mode),
+        ("review_mode", review_mode),
+        ("escalation", escalation),
+    ):
+        r = await client.post(
+            url,
+            headers=headers,
+            json={
+                "action": "say",
+                "field": field,
+                "text": text,
+                "expected_revision": view["revision"],
+                "operation_id": _uuid.uuid4().hex,
+            },
+        )
+        assert r.status_code == 200, r.text
+        cand = r.json()
+        r = await client.post(
+            url,
+            headers=headers,
+            json={
+                "action": "confirm",
+                "expected_revision": cand["revision"],
+                "operation_id": _uuid.uuid4().hex,
+            },
+        )
+        assert r.status_code == 200, r.text
+        view = r.json()
+    sim = await client.post(
+        url,
+        headers=headers,
+        json={
+            "action": "simulate",
+            "expected_revision": view["revision"],
+            "operation_id": _uuid.uuid4().hex,
+        },
+    )
+    assert sim.status_code == 200, sim.text
+    view = sim.json()
+    if publish:
+        pub = await client.post(
+            url,
+            headers=headers,
+            json={
+                "action": "publish",
+                "expected_revision": view["revision"],
+                "operation_id": _uuid.uuid4().hex,
+                "expected_hash": view["values_hash"],
+            },
+        )
+        assert pub.status_code == 200, pub.text
+        view = pub.json()
+    return view
+
+
 async def published_professional(session, *, action_modes, jurisdictions=("j",),
                                  agent_type="firm", escalation_triggers=None):
     """A lawyer user owning a verified profile and a professional agent with a
-    PUBLISHED configuration. Returns (lawyer_user, agent, profile, config)."""
-    import json as _json
+    PUBLISHED configuration produced through the governed builder.
+    Returns (lawyer_user, agent, profile, config)."""
     import uuid as _uuid
 
     from app.models.identity import AgentIdentity, User
@@ -159,19 +358,28 @@ async def published_professional(session, *, action_modes, jurisdictions=("j",),
     session.add(Verification(profile_id=profile.id, check_type="bar", reviewer="ops",
                              state="verified"))
     await session.commit()
-    config = await prof.draft_configuration(
-        session, profile_id=profile.id, owner_user_id=lawyer.id, agent_id=agent.id,
-        draft=prof.ConfigDraft(
-            display_name="Firm", allowed_jurisdictions=list(jurisdictions),
-            practice_areas=["p"], approved_services="Contract review",
-            action_modes=_json.dumps(action_modes),
-            escalation_triggers=_json.dumps(escalation_triggers or []),
-        ),
+    kw_list = [
+        t["value"]
+        for t in (escalation_triggers or [])
+        if isinstance(t, dict) and t.get("type") == "keyword" and isinstance(t.get("value"), str)
+    ]
+    service_mode = action_modes.get("service_query", "human_required")
+    review_mode = action_modes.get(
+        "review_request", action_modes.get("research_request", "human_required")
     )
-    # Publication requires passing simulation/coverage evidence for the exact
-    # config content hash (docs/11 section 5). Produce it via the real dry-run.
-    await prof.simulate_configuration(session, config_id=config.id, owner_user_id=lawyer.id)
-    await prof.publish_configuration(session, config_id=config.id, owner_user_id=lawyer.id)
+    if review_mode == "automatic":
+        review_mode = "human_required"
+    _, config = await governed_publish_service(
+        session,
+        profile_id=profile.id,
+        user_id=lawyer.id,
+        services="Contract review",
+        service_mode=service_mode,
+        review_mode=review_mode,
+        escalation=", ".join(kw_list) if kw_list else "none",
+        mode_overrides=action_modes or None,
+        publish=True,
+    )
     return lawyer, agent, profile, config
 
 

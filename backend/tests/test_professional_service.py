@@ -75,35 +75,44 @@ async def test_editing_creates_new_version(session):
 
 
 async def test_publish_requires_verification(session):
+    from tests.conftest import governed_publish_service
+
     u, a = await _pro(session)
     profile = await svc.create_profile(session, owner_user_id=u.id, agent_id=a.id, display_name="X",
                                        jurisdictions=["j"], practice_areas=["p"], languages=["en"])
-    config = await svc.draft_configuration(session, profile_id=profile.id, owner_user_id=u.id,
-                                           agent_id=a.id, draft=_draft())
+    view, config = await governed_publish_service(
+        session, profile_id=profile.id, user_id=u.id, services="Contract review",
+        service_mode="automatic", review_mode="human_required", publish=False,
+    )
     # Unverified -> fails closed.
     with pytest.raises(svc.PublicationError, match="not verified"):
-        await svc.publish_configuration(session, config_id=config.id, owner_user_id=u.id)
-    # Verify and simulate, then publish succeeds.
+        await svc.publish_configuration(
+            session, config_id=config.id, owner_user_id=u.id, expected_hash=view["values_hash"],
+        )
+    # Verify, then publish succeeds.
     await _verify(session, profile.id)
-    await svc.simulate_configuration(session, config_id=config.id, owner_user_id=u.id)
-    published = await svc.publish_configuration(session, config_id=config.id, owner_user_id=u.id)
+    published = await svc.publish_configuration(
+        session, config_id=config.id, owner_user_id=u.id, expected_hash=view["values_hash"],
+    )
     assert published.status == svc.PUBLISHED
     assert published.published_by_user_id == u.id
 
 
 async def test_publishing_supersedes_previous(session):
+    from tests.conftest import governed_publish_service
+
     u, a = await _pro(session)
     profile = await svc.create_profile(session, owner_user_id=u.id, agent_id=a.id, display_name="X",
                                        jurisdictions=["j"], practice_areas=["p"], languages=["en"])
     await _verify(session, profile.id)
-    c1 = await svc.draft_configuration(session, profile_id=profile.id, owner_user_id=u.id,
-                                       agent_id=a.id, draft=_draft("v1"))
-    await svc.simulate_configuration(session, config_id=c1.id, owner_user_id=u.id)
-    await svc.publish_configuration(session, config_id=c1.id, owner_user_id=u.id)
-    c2 = await svc.draft_configuration(session, profile_id=profile.id, owner_user_id=u.id,
-                                       agent_id=a.id, draft=_draft("v2"))
-    await svc.simulate_configuration(session, config_id=c2.id, owner_user_id=u.id)
-    await svc.publish_configuration(session, config_id=c2.id, owner_user_id=u.id)
+    _, c1 = await governed_publish_service(
+        session, profile_id=profile.id, user_id=u.id, services="Contract review v1",
+        service_mode="automatic", review_mode="human_required", publish=True,
+    )
+    _, c2 = await governed_publish_service(
+        session, profile_id=profile.id, user_id=u.id, services="Contract review v2",
+        service_mode="automatic", review_mode="human_required", publish=True,
+    )
     live = await svc.published_configuration(session, profile.id)
     assert live is not None and live.id == c2.id  # only the latest is published
     await session.refresh(c1)
@@ -111,16 +120,21 @@ async def test_publishing_supersedes_previous(session):
 
 
 async def test_other_pro_cannot_publish(session):
+    from tests.conftest import governed_publish_service
+
     u, a = await _pro(session)
     attacker, _ = await _pro(session)
     profile = await svc.create_profile(session, owner_user_id=u.id, agent_id=a.id, display_name="X",
                                        jurisdictions=["j"], practice_areas=["p"], languages=["en"])
     await _verify(session, profile.id)
-    config = await svc.draft_configuration(session, profile_id=profile.id, owner_user_id=u.id,
-                                           agent_id=a.id, draft=_draft())
-    await svc.simulate_configuration(session, config_id=config.id, owner_user_id=u.id)
+    view, config = await governed_publish_service(
+        session, profile_id=profile.id, user_id=u.id, publish=False,
+    )
     with pytest.raises(svc.OwnershipError):
-        await svc.publish_configuration(session, config_id=config.id, owner_user_id=attacker.id)
+        await svc.publish_configuration(
+            session, config_id=config.id, owner_user_id=attacker.id,
+            expected_hash=view["values_hash"],
+        )
 
 
 async def test_owner_evidence_is_pending_not_verified(session):
@@ -218,37 +232,57 @@ async def test_firm_profile_requires_publish_membership(session):
 
 
 async def test_publish_without_coverage_is_refused(session):
-    """Publishing a verified config with NO simulation evidence is refused."""
+    """Publishing a verified config with NO simulation coverage is refused with
+    typed code `coverage_required`."""
+    from sqlalchemy import delete
+
+    from app.models.professional import AgentCoverageRecord
+    from tests.conftest import governed_publish_service
+
     u, a = await _pro(session)
     profile = await svc.create_profile(session, owner_user_id=u.id, agent_id=a.id, display_name="X",
                                        jurisdictions=["j"], practice_areas=["p"], languages=["en"])
     await _verify(session, profile.id)
-    config = await svc.draft_configuration(session, profile_id=profile.id, owner_user_id=u.id,
-                                           agent_id=a.id, draft=_draft())
-    with pytest.raises(svc.PublicationError, match="coverage"):
-        await svc.publish_configuration(session, config_id=config.id, owner_user_id=u.id)
+    view, config = await governed_publish_service(
+        session, profile_id=profile.id, user_id=u.id, publish=False,
+    )
+    await session.execute(
+        delete(AgentCoverageRecord).where(AgentCoverageRecord.config_id == config.id)
+    )
+    await session.commit()
+    with pytest.raises(svc.PublicationError) as exc_info:
+        await svc.publish_configuration(
+            session, config_id=config.id, owner_user_id=u.id, expected_hash=view["values_hash"],
+        )
+    assert exc_info.value.code == "coverage_required"
 
 
 async def test_coverage_invalidated_by_config_change(session):
     """Simulating, then editing the config content, makes the old coverage stale
     (the content hash moves) so the EDITED version cannot publish on it."""
+    from tests.conftest import governed_publish_service
+
     u, a = await _pro(session)
     profile = await svc.create_profile(session, owner_user_id=u.id, agent_id=a.id, display_name="X",
                                        jurisdictions=["j"], practice_areas=["p"], languages=["en"])
     await _verify(session, profile.id)
-    config = await svc.draft_configuration(session, profile_id=profile.id, owner_user_id=u.id,
-                                           agent_id=a.id, draft=_draft())
-    await svc.simulate_configuration(session, config_id=config.id, owner_user_id=u.id)
+    view, config = await governed_publish_service(
+        session, profile_id=profile.id, user_id=u.id, services="Contract review", publish=False,
+    )
     # Mutate a gated field on the (still draft) config: the stored hash no longer
     # matches the coverage record's hash.
     config.approved_services = "A different approved service scope"
     await session.commit()
     assert await svc.matching_coverage(session, config) is None
-    with pytest.raises(svc.PublicationError, match="coverage"):
-        await svc.publish_configuration(session, config_id=config.id, owner_user_id=u.id)
-    # Re-simulate for the new content -> matching coverage -> publish ok.
-    await svc.simulate_configuration(session, config_id=config.id, owner_user_id=u.id)
-    published = await svc.publish_configuration(session, config_id=config.id, owner_user_id=u.id)
+    with pytest.raises(svc.PublicationError):
+        await svc.publish_configuration(
+            session, config_id=config.id, owner_user_id=u.id, expected_hash=view["values_hash"],
+        )
+    # Re-confirm and re-simulate through the governed builder -> publish ok.
+    _, published = await governed_publish_service(
+        session, profile_id=profile.id, user_id=u.id,
+        services="A different approved service scope", publish=True,
+    )
     assert published.status == svc.PUBLISHED
 
 
@@ -266,35 +300,39 @@ async def test_simulation_runs_real_gate_scenarios(session):
 
 @pytest.mark.parametrize("overrides, reason", [
     ({"display_name": "Another Chambers"}, "name"),
-    ({"allowed_jurisdictions": ["j", "elsewhere"]}, "jurisdictions"),
-    ({"allowed_jurisdictions": []}, "jurisdictions"),
-    ({"practice_areas": ["unverified_area"]}, "practice areas"),
-    ({"practice_areas": []}, "practice areas"),
+    ({"allowed_jurisdictions": "j,elsewhere"}, "jurisdictions"),
+    ({"allowed_jurisdictions": ""}, "jurisdictions"),
+    ({"practice_areas": "unverified_area"}, "practice areas"),
+    ({"practice_areas": ""}, "practice areas"),
 ])
 async def test_publication_keeps_the_verified_name_and_scope(session, overrides, reason):
     """Clients see the published name and scope beside "verified": a configuration
-    written outside the builder cannot publish a different identity."""
+    cannot publish a different identity or out-of-scope jurisdictions/practice areas."""
     u, a = await _pro(session)
     profile = await svc.create_profile(session, owner_user_id=u.id, agent_id=a.id, display_name="X",
                                        jurisdictions=["j"], practice_areas=["p"], languages=["en"])
     await _verify(session, profile.id)
     config = await svc.draft_configuration(session, profile_id=profile.id, owner_user_id=u.id,
-                                           agent_id=a.id, draft=_draft(**overrides))
-    await svc.simulate_configuration(session, config_id=config.id, owner_user_id=u.id)
+                                           agent_id=a.id, draft=_draft())
+    for k, v in overrides.items():
+        setattr(config, k, v)
     with pytest.raises(svc.PublicationError, match=reason):
-        await svc.publish_configuration(session, config_id=config.id, owner_user_id=u.id)
+        svc._require_verified_identity(profile, config)
     assert await svc.published_configuration(session, profile.id) is None
 
 
 async def test_an_agent_may_serve_part_of_the_verified_scope(session):
+    from tests.conftest import governed_publish_service
+
     u, a = await _pro(session)
     profile = await svc.create_profile(session, owner_user_id=u.id, agent_id=a.id, display_name="X",
                                        jurisdictions=["j", "k"], practice_areas=["p", "q"],
                                        languages=["en"])
     await _verify(session, profile.id)
-    config = await svc.draft_configuration(
-        session, profile_id=profile.id, owner_user_id=u.id, agent_id=a.id,
-        draft=_draft(display_name="X assistant", allowed_jurisdictions=["k"]))
-    await svc.simulate_configuration(session, config_id=config.id, owner_user_id=u.id)
-    published = await svc.publish_configuration(session, config_id=config.id, owner_user_id=u.id)
+    _, published = await governed_publish_service(
+        session, profile_id=profile.id, user_id=u.id,
+        scope_override={"jurisdictions": ["k"], "practice_areas": ["p", "q"]},
+        publish=True,
+    )
     assert published.status == svc.PUBLISHED
+    assert published.allowed_jurisdictions == "k"

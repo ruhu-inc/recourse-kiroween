@@ -53,6 +53,10 @@ async def client(session, monkeypatch):
 
 
 async def _console_publish(client, name: str, modes: str) -> dict:
+    import json as _json
+
+    from tests.conftest import governed_publish_http
+
     sub = "lawyer_" + uuid.uuid4().hex
     prof = (await client.post("/v1/profiles", headers=_auth(sub), json={
         "display_name": name, "jurisdictions": ["lagos"], "practice_areas": ["contract"],
@@ -62,16 +66,15 @@ async def _console_publish(client, name: str, modes: str) -> dict:
                             json={"check_type": "bar"})).json()
     await client.post(f"/v1/verifications/{ev['id']}/decide", headers=_auth(OPERATOR),
                       json={"approve": True, "expires_at": "2099-01-01"})
-    cfg = (await client.post(f"/v1/agents/{prof['id']}/versions", headers=_auth(sub), json={
-        "display_name": name, "allowed_jurisdictions": ["lagos"], "practice_areas": ["contract"],
-        "approved_services": "Contract review", "action_modes": modes})).json()
-    # The console runs an action-free simulation to produce coverage evidence for
-    # the exact configuration before publishing (docs/11 section 5).
-    sim = await client.post(f"/v1/agents/configs/{cfg['id']}/simulate", headers=_auth(sub))
-    assert sim.status_code == 200, sim.text
-    assert sim.json()["result"] == "passed", sim.text
-    pub = await client.post(f"/v1/agents/configs/{cfg['id']}/publish", headers=_auth(sub))
-    assert pub.status_code == 200, pub.text
+    parsed_modes = _json.loads(modes)
+    await governed_publish_http(
+        client,
+        headers=_auth(sub),
+        profile_id=prof["id"],
+        services="Contract review",
+        service_mode=parsed_modes.get("service_query", "human_required"),
+        review_mode=parsed_modes.get("review_request", "human_required"),
+    )
     return {"sub": sub, "agent_id": prof["agent_id"]}
 
 

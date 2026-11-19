@@ -53,6 +53,10 @@ class PublicationError(RuntimeError):
     """Publication preconditions not met (verification, state, authority,
     coverage)."""
 
+    def __init__(self, message: str, *, code: str = "publication_blocked") -> None:
+        super().__init__(message)
+        self.code = code
+
 
 class CoverageError(RuntimeError):
     """A simulation/coverage operation could not proceed."""
@@ -293,6 +297,7 @@ def _require_verified_identity(profile: LawyerProfile, config: AgentConfiguratio
 async def draft_configuration(
     session: AsyncSession, *, profile_id: str, owner_user_id: str,
     agent_id: str, draft: ConfigDraft, commit: bool = True,
+    permission: str = PERM_EDIT,
 ) -> AgentConfiguration:
     """Create a new draft configuration version. Never mutates a published one.
     The configuration always attaches to the profile's own professional agent.
@@ -301,7 +306,9 @@ async def draft_configuration(
     new row with a fresh hash, any prior coverage evidence (bound to an older
     hash) cannot satisfy publication of this version.
     """
-    profile = await _owned_profile(session, profile_id, owner_user_id, lock=True)
+    profile = await _owned_profile(
+        session, profile_id, owner_user_id, lock=True, permission=permission
+    )
     if agent_id != profile.agent_id:
         raise OwnershipError("configuration must use the profile's professional agent")
     # Next version number for this profile.
@@ -440,6 +447,7 @@ def run_dry_run(config: AgentConfiguration) -> dict[str, Any]:
 
 async def simulate_configuration(
     session: AsyncSession, *, config_id: str, owner_user_id: str, commit: bool = True,
+    permission: str = PERM_EDIT,
 ) -> AgentCoverageRecord:
     """Run an action-free dry-run simulation and persist coverage evidence bound
     to the config's current content hash (docs/11 section 5). This is the real,
@@ -448,7 +456,9 @@ async def simulate_configuration(
     config = await session.get(AgentConfiguration, config_id)
     if config is None:
         raise OwnershipError("configuration not accessible")
-    await _owned_profile(session, config.profile_id, owner_user_id, lock=True)
+    await _owned_profile(
+        session, config.profile_id, owner_user_id, lock=True, permission=permission
+    )
     config = (await session.execute(select(AgentConfiguration).where(
         AgentConfiguration.id == config_id,
     ).with_for_update().execution_options(populate_existing=True))).scalar_one()
@@ -507,119 +517,365 @@ async def matching_coverage(
     ).scalar_one_or_none()
 
 
-async def publish_configuration(
-    session: AsyncSession, *, config_id: str, owner_user_id: str, commit: bool = True,
-) -> AgentConfiguration:
-    """Publish a specific configuration version (R05, R26 acceptance).
+_KNOWN_REQUEST_TYPES = frozenset(
+    {
+        "capability_query",
+        "service_query",
+        "research_request",
+        "review_request",
+        "clarification_request",
+        "proposal",
+    }
+)
+_VALID_ACTION_MODES = frozenset({"automatic", "prepare_only", "human_required", "prohibited"})
+_SUBSTANTIVE_REQUEST_TYPES = frozenset({"research_request", "review_request", "proposal"})
 
-    Fails closed unless the actor owns the profile, the profile is verified, AND
-    matching passing simulation/coverage evidence exists for the exact config
-    content hash. Supersedes any previously published version for the profile.
+
+def _parse_and_validate_action_modes(raw: str) -> dict[str, str]:
+    try:
+        modes = json.loads(raw or "{}")
+    except (json.JSONDecodeError, TypeError) as exc:
+        raise PublicationError(
+            "configuration action modes are malformed", code="publication_blocked"
+        ) from exc
+    if not isinstance(modes, dict):
+        raise PublicationError("configuration action modes must be a JSON object")
+    parsed: dict[str, str] = {}
+    for k, v in modes.items():
+        if k not in _KNOWN_REQUEST_TYPES or v not in _VALID_ACTION_MODES:
+            raise PublicationError(
+                "configuration contains an unsupported request type or action mode"
+            )
+        parsed[k] = v
+    return parsed
+
+
+async def _validate_policy_and_classification(
+    session: AsyncSession,
+    *,
+    profile: LawyerProfile,
+    config: AgentConfiguration,
+    builder: Any,
+    agent: AgentIdentity,
+) -> str:
+    """Enforce Requirements 16.12, 16.13, 16.18, 16.19, 16.20 across every publication path.
+
+    Returns the validated classification: `"delegated_policy"` or `"service_information_only"`.
+    """
+    modes = _parse_and_validate_action_modes(config.action_modes)
+    advanced = json.loads(builder.advanced or "{}") if builder is not None else {}
+    adv_policy = advanced.get("policy") or {}
+    if isinstance(adv_policy, dict) and adv_policy.get("response_categories"):
+        raise PublicationError(
+            "substantive advisory categories require an owner-approved delegation policy, "
+            "activated platform category coverage, and separate professional sign-off"
+        )
+    has_policy = bool(config.policy_revision or config.policy_hash or config.workflow_hash)
+    if not has_policy:
+        if (isinstance(adv_policy, dict) and any(v is not None for v in adv_policy.values())) or (
+            advanced.get("workflow")
+        ):
+            raise PublicationError(
+                "builder draft has an uncompiled delegation policy or workflow; simulate again"
+            )
+        if any(modes.get(rtype) == "automatic" for rtype in _SUBSTANTIVE_REQUEST_TYPES):
+            raise PublicationError(
+                "substantive capabilities require an owner-approved delegation policy "
+                "and professional sign-off"
+            )
+        return "service_information_only"
+
+    from app.services import delegation_runtime, task_service
+
+    try:
+        active_snapshot = await delegation_runtime.snapshot(session, config)
+    except delegation_runtime.DelegationDenied as exc:
+        raise PublicationError(str(exc), code="publication_blocked") from exc
+    expected_owner = (
+        f"organisation:{profile.organisation_id}"
+        if profile.organisation_id
+        else f"user:{profile.owner_user_id}"
+    )
+    if active_snapshot.record.owner_principal_key != expected_owner:
+        raise PublicationError("delegation policy owner does not match the agent owner")
+    allowed_jurisdictions = {
+        v.strip() for v in config.allowed_jurisdictions.split(",") if v.strip()
+    } & {v.strip() for v in profile.jurisdictions.split(",") if v.strip()}
+    allowed_topics = {
+        v.strip() for v in config.practice_areas.split(",") if v.strip()
+    } & {v.strip() for v in profile.practice_areas.split(",") if v.strip()}
+    if (
+        not set(active_snapshot.policy.jurisdictions) <= allowed_jurisdictions
+        or not set(active_snapshot.policy.topics) <= allowed_topics
+    ):
+        raise PublicationError(
+            "delegation policy scope exceeds the verified profile or configuration"
+        )
+    if active_snapshot.policy.review.primary_user_id is None:
+        raise PublicationError("select an assigned professional reviewer")
+    now = await task_service.database_time(session)
+    if now >= min(active_snapshot.policy.expires_at, active_snapshot.policy.review_at):
+        raise PublicationError("delegation policy is expired or due for review")
+    for reviewer in (
+        active_snapshot.policy.review.primary_user_id,
+        active_snapshot.policy.review.backup_user_id,
+    ):
+        if reviewer and not await can_act_for_agent(
+            session, reviewer, agent, "review", lock=True
+        ):
+            raise PublicationError("assigned reviewer permission changed")
+    return "delegated_policy"
+
+
+async def publish_configuration(
+    session: AsyncSession,
+    *,
+    config_id: str,
+    owner_user_id: str,
+    expected_hash: str | None = None,
+    commit: bool = True,
+) -> AgentConfiguration:
+    """Single governed publication command (Requirements 16, 17, 19).
+
+    Fails closed unless the actor holds `publish`, the configuration was drafted,
+    confirmed, and simulated through the governed builder, the exact tested hash
+    is explicitly approved, verification/reviewer/owner-policy/classification
+    gates pass, and matching simulation coverage exists for the exact content hash.
     """
     config = await session.get(AgentConfiguration, config_id)
     if config is None:
         raise OwnershipError("configuration not accessible")
-    profile = await _owned_profile(session, config.profile_id, owner_user_id, lock=True,
-                                   permission=PERM_PUBLISH)
-    config = (await session.execute(select(AgentConfiguration).where(
-        AgentConfiguration.id == config_id,
-    ).with_for_update().execution_options(populate_existing=True))).scalar_one()
+    profile = await _owned_profile(
+        session, config.profile_id, owner_user_id, lock=True, permission=PERM_PUBLISH
+    )
+    config = (
+        await session.execute(
+            select(AgentConfiguration)
+            .where(AgentConfiguration.id == config_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one()
+    if not config.builder_draft_id:
+        raise PublicationError(
+            "configuration must be drafted, confirmed, and simulated through the "
+            "governed builder before publication",
+            code="publication_blocked",
+        )
     from app.models.builder import AgentBuilderDraft
-    builder = (await session.execute(select(AgentBuilderDraft).where(
-        AgentBuilderDraft.id == config.builder_draft_id,
-    ))).scalar_one_or_none()
-    if config.builder_draft_id and builder is None:
-        raise PublicationError("builder record is missing")
-    if builder is not None:
-        from app.services import builder_policy
-        from app.services.agent_builder import require_reviewer
-        values = json.loads(builder.values)
-        if (builder.config_id != config.id or builder.state != "ready_for_approval"
-                or json.loads(builder.candidate)
-                or builder.tested_values_hash != await builder_policy.state_hash(session, builder)):
-            raise PublicationError("builder draft needs confirmed choices and fresh simulation")
-        await require_reviewer(session, profile)
-        # Rebuild the supported fields to prevent config/confirmed-requirement drift.
-        expected = builder_policy.configured_draft(profile, values, json.loads(builder.advanced))
-        await builder_policy.require_simulation(session, builder, config)
-        for key in ("display_name", "approved_services", "intake_questions",
-                    "action_modes", "escalation_triggers", "availability_message"):
-            if getattr(expected, key) != getattr(config, key):
-                raise PublicationError("builder configuration changed; simulate again")
-        if (",".join(expected.allowed_jurisdictions) != config.allowed_jurisdictions
-                or ",".join(expected.practice_areas) != config.practice_areas):
-            raise PublicationError("profile scope changed; simulate again")
+    from app.services import builder_policy
+    from app.services.agent_builder import require_reviewer
+
+    builder = (
+        await session.execute(
+            select(AgentBuilderDraft)
+            .where(AgentBuilderDraft.id == config.builder_draft_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one_or_none()
+    if builder is None or builder.profile_id != profile.id:
+        raise PublicationError("builder record is missing", code="publication_blocked")
     if config.status in (PUBLISHED, SUSPENDED, REVOKED):
-        raise PublicationError(f"cannot publish from status {config.status}")
-    if not await is_verified(session, profile.id):
-        raise PublicationError("profile is not verified")
-    _require_verified_identity(profile, config)
-    if config.policy_revision or config.policy_hash or config.workflow_hash:
-        if builder is None:
+        raise PublicationError(
+            f"cannot publish from status {config.status}", code="publication_blocked"
+        )
+    values = json.loads(builder.values)
+    current_state_hash = await builder_policy.state_hash(session, builder)
+    if (
+        builder.config_id != config.id
+        or builder.state != "ready_for_approval"
+        or json.loads(builder.candidate)
+        or builder.tested_values_hash != current_state_hash
+    ):
+        raise PublicationError(
+            "builder draft needs confirmed choices and fresh simulation",
+            code="publication_blocked",
+        )
+    if not expected_hash or expected_hash != builder.tested_values_hash:
+        raise PublicationError(
+            "publication needs explicit approval of the exact tested hash",
+            code="publication_blocked",
+        )
+    await require_reviewer(session, profile)
+    # Rebuild the supported fields to prevent config/confirmed-requirement drift.
+    expected = builder_policy.configured_draft(profile, values, json.loads(builder.advanced))
+    for key in (
+        "display_name",
+        "approved_services",
+        "intake_questions",
+        "action_modes",
+        "escalation_triggers",
+        "availability_message",
+    ):
+        if getattr(expected, key) != getattr(config, key):
             raise PublicationError(
-                "structured delegation has no runtime authority without "
-                "confirmed builder requirement coverage"
+                "builder configuration changed; simulate again", code="publication_blocked"
             )
-        from app.services import delegation_runtime
-        active_snapshot = await delegation_runtime.snapshot(session, config)
-        if active_snapshot.policy.review.primary_user_id is None:
-            raise PublicationError("select an assigned professional reviewer")
-        from app.services import task_service
-        now = await task_service.database_time(session)
-        if now >= min(active_snapshot.policy.expires_at, active_snapshot.policy.review_at):
-            raise PublicationError("delegation policy is expired or due for review")
-        agent = await session.get(AgentIdentity, config.agent_id)
-        if agent is None:
-            raise PublicationError("professional agent is missing")
-        for reviewer in (
-            active_snapshot.policy.review.primary_user_id,
-            active_snapshot.policy.review.backup_user_id,
-        ):
-            if reviewer and not await can_act_for_agent(
-                session, reviewer, agent, "review", lock=True
-            ):
-                raise PublicationError("assigned reviewer permission changed")
+    if (
+        ",".join(expected.allowed_jurisdictions) != config.allowed_jurisdictions
+        or ",".join(expected.practice_areas) != config.practice_areas
+    ):
+        raise PublicationError(
+            "profile scope changed; simulate again", code="publication_blocked"
+        )
+    if not await is_verified(session, profile.id):
+        raise PublicationError("profile is not verified", code="publication_blocked")
+    _require_verified_identity(profile, config)
     agent = await session.get(AgentIdentity, config.agent_id)
     if (
-        agent is None or agent.agent_type not in PROFESSIONAL_TYPES
+        agent is None
+        or agent.agent_type not in PROFESSIONAL_TYPES
         or config.agent_id != profile.agent_id
     ):
-        raise PublicationError("configuration is not bound to the profile's professional agent")
+        raise PublicationError(
+            "configuration is not bound to the profile's professional agent",
+            code="publication_blocked",
+        )
+    await _validate_policy_and_classification(
+        session, profile=profile, config=config, builder=builder, agent=agent
+    )
+    await builder_policy.require_simulation(session, builder, config)
     # Keep the stored hash current with content before checking evidence.
     config.content_hash = compute_content_hash(config)
     coverage = await matching_coverage(session, config)
     if coverage is None:
         raise PublicationError(
             "no matching simulation coverage for this configuration; run a "
-            "simulation for the current version before publishing"
+            "simulation for the current version before publishing",
+            code="coverage_required",
         )
-    # Supersede the current published version (one live config per profile).
+    # Supersede any current published or paused version (one live config per profile).
     current = (
         await session.execute(
             select(AgentConfiguration).where(
                 AgentConfiguration.profile_id == profile.id,
-                AgentConfiguration.status == PUBLISHED,
+                AgentConfiguration.status.in_((PUBLISHED, PAUSED)),
             )
         )
     ).scalars().all()
     # Publishing needs a handle; a pending one becomes active with it (docs/14).
     from app.services import handle_service
+
     try:
         await handle_service.activate_for_publish(session, profile)
     except handle_service.HandleRequired as exc:
-        raise PublicationError("choose a handle for this agent before publishing") from exc
+        raise PublicationError(
+            "choose a handle for this agent before publishing", code="publication_blocked"
+        ) from exc
     for prev in current:
         prev.status = REVOKED
     config.status = PUBLISHED
     config.published_by_user_id = owner_user_id
     profile.publication_state = PUBLISHED
-    if builder is not None:
-        builder.state = PUBLISHED
+    builder.state = PUBLISHED
     if commit:
         await session.commit()
     else:
         await session.flush()
     return config
+
+
+async def pause_configuration(
+    session: AsyncSession, *, profile_id: str, owner_user_id: str, commit: bool = True
+) -> AgentConfiguration:
+    """Pause the currently published configuration for a profile without mutating its content."""
+    profile = await _owned_profile(
+        session, profile_id, owner_user_id, lock=True, permission=PERM_PUBLISH
+    )
+    live = (
+        await session.execute(
+            select(AgentConfiguration)
+            .where(
+                AgentConfiguration.profile_id == profile.id,
+                AgentConfiguration.status == PUBLISHED,
+            )
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one_or_none()
+    if live is None:
+        raise PublicationError(
+            "no published configuration to pause", code="publication_blocked"
+        )
+    live.status = PAUSED
+    profile.publication_state = PAUSED
+    if commit:
+        await session.commit()
+    else:
+        await session.flush()
+    return live
+
+
+async def resume_configuration(
+    session: AsyncSession, *, profile_id: str, owner_user_id: str, commit: bool = True
+) -> AgentConfiguration:
+    """Resume a paused configuration after re-verifying all live preconditions."""
+    profile = await _owned_profile(
+        session, profile_id, owner_user_id, lock=True, permission=PERM_PUBLISH
+    )
+    paused = (
+        await session.execute(
+            select(AgentConfiguration)
+            .where(
+                AgentConfiguration.profile_id == profile.id,
+                AgentConfiguration.status == PAUSED,
+            )
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one_or_none()
+    if paused is None:
+        raise PublicationError(
+            "no paused configuration to resume", code="publication_blocked"
+        )
+    if not await is_verified(session, profile.id):
+        raise PublicationError("profile is not verified", code="publication_blocked")
+    _require_verified_identity(profile, paused)
+    from app.models.builder import AgentBuilderDraft
+    from app.services import builder_policy, handle_service
+    from app.services.agent_builder import require_reviewer
+
+    await require_reviewer(session, profile)
+    agent = await session.get(AgentIdentity, paused.agent_id)
+    if (
+        agent is None
+        or agent.agent_type not in PROFESSIONAL_TYPES
+        or paused.agent_id != profile.agent_id
+    ):
+        raise PublicationError(
+            "configuration is not bound to the profile's professional agent",
+            code="publication_blocked",
+        )
+    builder = (
+        await session.get(AgentBuilderDraft, paused.builder_draft_id)
+        if paused.builder_draft_id
+        else None
+    )
+    if builder is None or builder.profile_id != profile.id:
+        raise PublicationError("builder record is missing", code="publication_blocked")
+    await _validate_policy_and_classification(
+        session, profile=profile, config=paused, builder=builder, agent=agent
+    )
+    await builder_policy.require_simulation(session, builder, paused)
+    if await matching_coverage(session, paused) is None:
+        raise PublicationError(
+            "no matching simulation coverage for this configuration",
+            code="coverage_required",
+        )
+    try:
+        await handle_service.activate_for_publish(session, profile)
+    except handle_service.HandleRequired as exc:
+        raise PublicationError(
+            "choose a handle for this agent before resuming", code="publication_blocked"
+        ) from exc
+    paused.status = PUBLISHED
+    profile.publication_state = PUBLISHED
+    if commit:
+        await session.commit()
+    else:
+        await session.flush()
+    return paused
 
 
 async def published_configuration(

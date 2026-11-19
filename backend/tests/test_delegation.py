@@ -231,15 +231,19 @@ async def test_proposals_cannot_publish_through_the_earlier_gate_simulation(sess
     await delegation.save(session, config_id=config.id, user_id=user.id,
                           command=SaveDelegationDraft.model_validate(proposal(user.id)))
     await profiles.simulate_configuration(session, config_id=config.id, owner_user_id=user.id)
-    with pytest.raises(profiles.PublicationError, match="runtime authority"):
+    with pytest.raises(profiles.PublicationError, match="governed builder"):
         await profiles.publish_configuration(session, config_id=config.id, owner_user_id=user.id)
 
 
 async def test_publication_racing_a_new_policy_cannot_activate_the_proposal(session):
-    user, _, profile, config = await _draft(session)
+    from tests.conftest import governed_publish_service
+
+    user, _, profile, _ = await _draft(session)
     await _verify(session, profile.id)
-    await profiles.simulate_configuration(session, config_id=config.id, owner_user_id=user.id)
-    config_id, user_id = config.id, user.id
+    view, config = await governed_publish_service(
+        session, profile_id=profile.id, user_id=user.id, publish=False,
+    )
+    config_id, user_id, tested_hash = config.id, user.id, view["values_hash"]
     command = SaveDelegationDraft.model_validate(proposal(user_id))
     maker = async_sessionmaker(session.bind, expire_on_commit=False)
 
@@ -256,6 +260,7 @@ async def test_publication_racing_a_new_policy_cannot_activate_the_proposal(sess
             try:
                 await profiles.publish_configuration(
                     other, config_id=config_id, owner_user_id=user_id,
+                    expected_hash=tested_hash,
                 )
                 return "published"
             except profiles.PublicationError:
@@ -289,10 +294,13 @@ async def test_concurrent_configuration_version_allocation_is_serialised(session
 
 
 async def test_published_configs_cannot_receive_a_new_delegation_draft(session):
-    user, _, profile, config = await _draft(session)
+    from tests.conftest import governed_publish_service
+
+    user, _, profile, _ = await _draft(session)
     await _verify(session, profile.id)
-    await profiles.simulate_configuration(session, config_id=config.id, owner_user_id=user.id)
-    await profiles.publish_configuration(session, config_id=config.id, owner_user_id=user.id)
+    _, config = await governed_publish_service(
+        session, profile_id=profile.id, user_id=user.id, publish=True,
+    )
     with pytest.raises(delegation.DelegationConflictError, match="new configuration"):
         await delegation.save(session, config_id=config.id, user_id=user.id,
                               command=SaveDelegationDraft.model_validate(proposal(user.id)))
