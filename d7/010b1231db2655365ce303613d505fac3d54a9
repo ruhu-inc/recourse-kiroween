@@ -1,0 +1,22 @@
+frontend/src/components/DisclosurePreview.tsx
+  h_137cc690990511 5-6,12-20,32,44,46-52,54-57,61,74-90,99,109,128-145,147-149,152-234
+frontend/src/components/MatterTimeline.tsx
+  h_137cc690990511 1-4,9-12,21-27,31,48,66-78,88-89,129-193,266-270,285-289,315-325,327-335,337-343
+frontend/src/lib/turnContent.ts
+  h_137cc690990511 19-22,37,69-75,83-139,141-149
+frontend/src/styles/ux-cards.css
+  h_137cc690990511 1-249
+frontend/tests/disclosure-and-timeline-ux.test.mjs
+  h_137cc690990511 1-228
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d7010b1231db2655365ce303613d505fac3d54a9",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
