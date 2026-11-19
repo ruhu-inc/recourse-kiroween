@@ -1,10 +1,15 @@
-"""Operator API for advisory category versions and admission receipts (tasks 6.13, 5.13).
+"""Operator and qualified-approver API for advisory categories, transition
+receipts and admission receipts (legal-research group 6).
 
-Operator-only (404 for everyone else). It can create and edit DRAFTS and record
-approvals; it cannot create an active category in one step. Moving a draft forward
-is a separate explicit transition that checks distinct recorded approvals. Nothing
-here seeds, ships or auto-advances a category (pilot entry 10.7 and activation 10.15
-stay separate human gates).
+Visibility (Req 19.10): categories, transition receipts and admission receipts
+are shown only to an operator or an authorised qualified approver; anyone else
+receives 404.
+
+Draft creation, draft edits, draft template loading and state transitions are
+operator-only. Recording a category approval requires a current verified
+professional qualification whose scope covers the category's jurisdiction,
+topic and review function (operator status alone never satisfies it). Nothing
+here seeds, ships or auto-advances a category.
 """
 from __future__ import annotations
 
@@ -38,7 +43,16 @@ class CategoryFields(_Body):
     permitted_recommendation_types: list[str] | None = None
     prohibited_outputs: list[str] | None = None
     review_triggers: list[str] | None = None
-    evaluation_evidence: list[str] | None = None
+    evaluation_evidence: dict[str, Any] | None = None
+    contract_family: str | None = Field(default=None, max_length=128)
+    supported_languages: list[str] | None = None
+    qualified_approvers: list[dict[str, Any]] | None = None
+    generator_version: str | None = Field(default=None, max_length=64)
+    validator_version: str | None = Field(default=None, max_length=64)
+    prompt_version: str | None = Field(default=None, max_length=64)
+    producing_pipeline_hash: str | None = Field(default=None, max_length=64)
+    effective_at: str | None = None
+    expires_at: str | None = None
 
     def fields(self) -> dict[str, Any]:
         return self.model_dump(exclude_none=True)
@@ -61,6 +75,9 @@ class ApprovalBody(_Body):
 class TransitionBody(_Body):
     target: Literal["approved_for_pilot", "active", "suspended", "retired"]
     reason: str = Field(default="", max_length=200)
+    roadmap_approval_record_ids: list[str] = Field(
+        default_factory=list, max_length=svc.MAX_ITEMS
+    )
 
 
 T = TypeVar("T", bound=BaseModel)
@@ -78,6 +95,14 @@ def _operator(principal: Principal) -> None:
         raise not_found()
 
 
+async def _operator_or_approver(session: AsyncSession, principal: Principal) -> None:
+    if principal.is_operator:
+        return
+    if await svc.is_qualified_approver(session, principal.user_id):
+        return
+    raise not_found()
+
+
 def _problem(exc: svc.CategoryError) -> Problem:
     if isinstance(exc, svc.CategoryNotFound):
         return not_found()
@@ -92,11 +117,29 @@ async def _detail(session: AsyncSession, row: Any) -> dict[str, Any]:
     approvals = (await session.execute(select(AdvisoryCategoryApproval).where(
         AdvisoryCategoryApproval.category_version_id == row.id,
     ).order_by(AdvisoryCategoryApproval.created_at))).scalars()
-    return {**svc.public_view(row), "approvals": [{
-        "id": a.id, "kind": a.kind, "approver_user_id": a.approver_user_id,
-        "current": a.content_hash == row.content_hash, "statement": a.statement,
-        "evidence_refs": a.evidence_refs, "recorded_at": a.created_at.isoformat(),
-    } for a in approvals]}
+    receipts = await svc.list_transition_receipts(session, row.id)
+    return {
+        **svc.public_view(row),
+        "approvals": [
+            {
+                "id": a.id,
+                "kind": a.kind,
+                "approver_user_id": a.approver_user_id,
+                "current": (
+                    a.content_hash == row.content_hash
+                    and a.evaluation_evidence_hash == row.evaluation_evidence_hash
+                ),
+                "content_hash": a.content_hash,
+                "evaluation_evidence_hash": a.evaluation_evidence_hash,
+                "verified_scope": a.verified_scope,
+                "statement": a.statement,
+                "evidence_refs": a.evidence_refs,
+                "recorded_at": a.created_at.isoformat(),
+            }
+            for a in approvals
+        ],
+        "transition_receipts": [svc.receipt_view(r) for r in receipts],
+    }
 
 
 @router.post("/advisory-categories", status_code=201)
@@ -116,13 +159,33 @@ async def create_category(
     return await _detail(session, row)
 
 
+@router.post(
+    "/advisory-categories/templates/services_contract_notice_options_v1",
+    status_code=201,
+)
+async def create_notice_options_template(
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    _operator(principal)
+    try:
+        row = await svc.create_notice_options_template_draft(
+            session, operator_user_id=principal.user_id
+        )
+        await session.commit()
+    except svc.CategoryError as exc:
+        await session.rollback()
+        raise _problem(exc) from exc
+    return await _detail(session, row)
+
+
 @router.get("/advisory-categories")
 async def list_categories(
     state: str | None = Query(default=None, max_length=24),
     principal: Principal = Depends(get_principal),
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
-    _operator(principal)
+    await _operator_or_approver(session, principal)
     rows = await svc.list_categories(session, state=state)
     return {"categories": [svc.public_view(r) for r in rows]}
 
@@ -132,7 +195,7 @@ async def get_category(
     category_id: str, principal: Principal = Depends(get_principal),
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
-    _operator(principal)
+    await _operator_or_approver(session, principal)
     try:
         return await _detail(session, await svc.get(session, category_id))
     except svc.CategoryError as exc:
@@ -162,7 +225,7 @@ async def record_approval(
     category_id: str, request: Request, principal: Principal = Depends(get_principal),
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
-    _operator(principal)
+    await _operator_or_approver(session, principal)
     body = await _parse(request, ApprovalBody)
     try:
         approval = await svc.record_approval(
@@ -172,8 +235,14 @@ async def record_approval(
     except svc.CategoryError as exc:
         await session.rollback()
         raise _problem(exc) from exc
-    return {"id": approval.id, "kind": approval.kind, "content_hash": approval.content_hash,
-            "state_changed": False}
+    return {
+        "id": approval.id,
+        "kind": approval.kind,
+        "content_hash": approval.content_hash,
+        "evaluation_evidence_hash": approval.evaluation_evidence_hash,
+        "verified_scope": approval.verified_scope,
+        "state_changed": False,
+    }
 
 
 @router.post("/advisory-categories/{category_id}/transitions")
@@ -184,8 +253,14 @@ async def transition_category(
     _operator(principal)
     body = await _parse(request, TransitionBody)
     try:
-        row = await svc.advance(session, category_id=category_id, target=body.target,
-                                reason=body.reason)
+        row = await svc.advance(
+            session,
+            category_id=category_id,
+            target=body.target,
+            operator_user_id=principal.user_id,
+            reason=body.reason,
+            roadmap_approval_record_ids=body.roadmap_approval_record_ids,
+        )
         await session.commit()
     except svc.CategoryError as exc:
         await session.rollback()
@@ -193,21 +268,61 @@ async def transition_category(
     return await _detail(session, row)
 
 
+@router.get("/advisory-categories/{category_id}/receipts")
+async def list_category_receipts(
+    category_id: str, principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    await _operator_or_approver(session, principal)
+    try:
+        await svc.get(session, category_id)
+    except svc.CategoryError as exc:
+        raise _problem(exc) from exc
+    receipts = await svc.list_transition_receipts(session, category_id)
+    return {"receipts": [svc.receipt_view(r) for r in receipts]}
+
+
+@router.get("/advisory-category-receipts/{receipt_id}")
+async def get_category_receipt(
+    receipt_id: str, principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    await _operator_or_approver(session, principal)
+    try:
+        row = await svc.get_transition_receipt(session, receipt_id)
+    except svc.CategoryError as exc:
+        raise _problem(exc) from exc
+    return svc.receipt_view(row)
+
+
 @router.get("/advice-admissions/{decision_id}")
 async def get_admission(
     decision_id: str, principal: Principal = Depends(get_principal),
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
-    _operator(principal)
+    await _operator_or_approver(session, principal)
     d = await session.get(AdviceAdmissionDecision, decision_id)
     if d is None:
         raise not_found()
     return {
-        "id": d.id, "plan_id": d.plan_id, "run_number": d.run_number, "kind": d.kind,
-        "decision": d.decision, "category_key": d.category_key,
-        "category_version": d.category_version, "category_hash": d.category_hash,
-        "predicates": d.predicates, "boundary": d.boundary, "per_issue": d.per_issue,
-        "bound_authority": d.bound_authority, "effective_authority": d.effective_authority,
+        "id": d.id,
+        "plan_id": d.plan_id,
+        "run_number": d.run_number,
+        "kind": d.kind,
+        "decision": d.decision,
+        "category_key": d.category_key,
+        "category_version": d.category_version,
+        "category_hash": d.category_hash,
+        "predicates": d.predicates,
+        "boundary": d.boundary,
+        "per_issue": d.per_issue,
+        "bound_authority": d.bound_authority,
+        "effective_authority": d.effective_authority,
         "autonomous_release_enabled": d.autonomous_release_enabled,
-        "input_hash": d.input_hash, "output_hash": d.output_hash, "note": d.note,
+        "generator_version": d.generator_version,
+        "validator_version": d.validator_version,
+        "prompt_version": d.prompt_version,
+        "input_hash": d.input_hash,
+        "output_hash": d.output_hash,
+        "note": d.note,
     }

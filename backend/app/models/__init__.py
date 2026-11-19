@@ -2,6 +2,7 @@
 from app.models.advisory import (
                                 AdviceAdmissionDecision,
                                 AdvisoryCategoryApproval,
+                                AdvisoryCategoryTransitionReceipt,
                                 AdvisoryCategoryVersion,
 )
 from app.models.base import Base
@@ -114,7 +115,8 @@ from app.models.research import (
 from app.models.screening import ConflictScreening, ScreeningConsent, ScreeningEvent
 
 __all__ = [
-    "AdvisoryCategoryVersion", "AdvisoryCategoryApproval", "AdviceAdmissionDecision",
+    "AdvisoryCategoryVersion", "AdvisoryCategoryApproval",
+    "AdvisoryCategoryTransitionReceipt", "AdviceAdmissionDecision",
     "ConflictScreening", "ScreeningConsent", "ScreeningEvent",
     "ResearchPlan", "ResearchIssue", "ResearchQueryRecord", "EvidenceSnapshot",
     "LegalAssessmentRevision", "ChangeFeedCursor",

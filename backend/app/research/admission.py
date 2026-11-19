@@ -39,6 +39,9 @@ from app.services.durable_step import hash_payload
 TRUE, FALSE, UNKNOWN = "true", "false", "unknown"
 NOT_APPLICABLE_VALUE = "not_applicable"
 RULE_ID = "advisory_admission_v1"
+CURRENT_GENERATOR_VERSION = "assessment-gen-1"
+CURRENT_VALIDATOR_VERSION = "legal-assessment-2"
+CURRENT_PROMPT_VERSION = "research-prompt-1"
 
 
 @dataclass(frozen=True)
@@ -56,6 +59,9 @@ class Authority:
     required_source_classes: frozenset[str]
     currentness_required: bool
     applicability_required: bool
+    generator_version: str | None = None
+    validator_version: str | None = None
+    prompt_version: str | None = None
 
     def to_json(self) -> dict[str, Any]:
         return {
@@ -71,6 +77,9 @@ class Authority:
             "required_source_classes": sorted(self.required_source_classes),
             "currentness_required": self.currentness_required,
             "applicability_required": self.applicability_required,
+            "generator_version": self.generator_version,
+            "validator_version": self.validator_version,
+            "prompt_version": self.prompt_version,
         }
 
     @staticmethod
@@ -82,7 +91,8 @@ class Authority:
             frozenset(d.get("prohibited_outputs", [])), frozenset(d.get("review_triggers", [])),
             frozenset(d.get("required_facts", [])),
             frozenset(d.get("required_source_classes", [])),
-            bool(d.get("currentness_required")), bool(d.get("applicability_required")))
+            bool(d.get("currentness_required")), bool(d.get("applicability_required")),
+            d.get("generator_version"), d.get("validator_version"), d.get("prompt_version"))
 
 
 def authority_of(row: AdvisoryCategoryVersion) -> Authority:
@@ -95,7 +105,8 @@ def authority_of(row: AdvisoryCategoryVersion) -> Authority:
         frozenset(row.prohibited_outputs), frozenset(row.review_triggers),
         frozenset(row.required_facts), frozenset(row.required_source_classes),
         bool(row.source_checks.get("currentness_required")),
-        bool(row.source_checks.get("applicability_required")))
+        bool(row.source_checks.get("applicability_required")),
+        row.generator_version, row.validator_version, row.prompt_version)
 
 
 def _narrow_scope(a: frozenset[str], b: frozenset[str]) -> frozenset[str]:
@@ -116,7 +127,10 @@ def narrower(bound: Authority, current: Authority) -> Authority:
         bound.required_facts | current.required_facts,
         bound.required_source_classes | current.required_source_classes,
         bound.currentness_required or current.currentness_required,
-        bound.applicability_required or current.applicability_required)
+        bound.applicability_required or current.applicability_required,
+        current.generator_version or bound.generator_version,
+        current.validator_version or bound.validator_version,
+        current.prompt_version or bound.prompt_version)
 
 
 @dataclass
@@ -305,6 +319,9 @@ async def evaluate(
     snapshots: list[EvidenceSnapshot], facts: list[Fact], assessment: Assessment,
     consequential_kinds: frozenset[str], labels: dict[str, str | None], settings: Settings,
     bound_decision_id: str | None = None, recheck: bool = False,
+    generator_version: str = CURRENT_GENERATOR_VERSION,
+    validator_version: str = CURRENT_VALIDATOR_VERSION,
+    prompt_version: str = CURRENT_PROMPT_VERSION,
 ) -> Evaluation | None:
     """Evaluate admission for the consequential issues of `assessment`.
 
@@ -338,7 +355,12 @@ async def evaluate(
                         per_issue={i: "review" for i in groups},
                         note="no_active_category_matches")
         ev.predicates = [_p("active_category_matches", FALSE, "no_active_category")]
-        return await _store(session, plan, assessment, ev, settings, recheck, None)
+        return await _store(
+            session, plan, assessment, ev, settings, recheck, None,
+            generator_version=generator_version,
+            validator_version=validator_version,
+            prompt_version=prompt_version,
+        )
 
     current_row = await _current_for(session, bound_row)
     if not labels and bound is not None:
@@ -353,11 +375,39 @@ async def evaluate(
                             category=bound_row.id)]
         ev.note = "category_not_active"
         ev.effective_authority = {}
-        return await _store(session, plan, assessment, ev, settings, recheck, bound)
+        return await _store(
+            session, plan, assessment, ev, settings, recheck, bound,
+            generator_version=generator_version,
+            validator_version=validator_version,
+            prompt_version=prompt_version,
+        )
 
     auth = narrower(bound_auth, authority_of(current_row))
     ev.effective_authority = auth.to_json()
     preds = [_p("category_active", TRUE, "active", category=current_row.id)]
+    mismatched_versions: list[str] = []
+    if auth.generator_version and auth.generator_version != generator_version:
+        mismatched_versions.append("generator_version")
+    if auth.validator_version and auth.validator_version != validator_version:
+        mismatched_versions.append("validator_version")
+    if auth.prompt_version and auth.prompt_version != prompt_version:
+        mismatched_versions.append("prompt_version")
+    preds.append(_p(
+        "pipeline_versions_match",
+        FALSE if mismatched_versions else TRUE,
+        "approved_version_mismatch" if mismatched_versions else "versions_match",
+        mismatched=mismatched_versions,
+        runtime={
+            "generator_version": generator_version,
+            "validator_version": validator_version,
+            "prompt_version": prompt_version,
+        },
+        approved={
+            "generator_version": auth.generator_version,
+            "validator_version": auth.validator_version,
+            "prompt_version": auth.prompt_version,
+        },
+    ))
     preds += _scope_predicates(auth, jurisdiction=jurisdiction, topic=topic, role=role)
     preds.append(_facts_predicate(auth, facts))
     preds.append(_source_classes_predicate(auth, issues, snapshots))
@@ -408,12 +458,21 @@ async def evaluate(
         ev.note = "no_consequential_findings"
     else:
         ev.decision = REVIEW_REQUIRED
-    return await _store(session, plan, assessment, ev, settings, recheck, bound)
+    return await _store(
+        session, plan, assessment, ev, settings, recheck, bound,
+        generator_version=generator_version,
+        validator_version=validator_version,
+        prompt_version=prompt_version,
+    )
 
 
 async def _store(
     session: AsyncSession, plan: ResearchPlan, assessment: Assessment, ev: Evaluation,
     settings: Settings, recheck: bool, bound: AdviceAdmissionDecision | None,
+    *,
+    generator_version: str = CURRENT_GENERATOR_VERSION,
+    validator_version: str = CURRENT_VALIDATOR_VERSION,
+    prompt_version: str = CURRENT_PROMPT_VERSION,
 ) -> Evaluation:
     row = AdviceAdmissionDecision(
         owner_user_id=plan.owner_user_id, matter_id=plan.matter_id, plan_id=plan.id,
@@ -430,6 +489,9 @@ async def _store(
         finding_labels=ev.labels or (bound.finding_labels if bound is not None else {}),
         decision=ev.decision,
         autonomous_release_enabled=settings.autonomous_release_enabled,
+        generator_version=generator_version,
+        validator_version=validator_version,
+        prompt_version=prompt_version,
         input_hash=hash_payload({
             "category": ev.category.content_hash if ev.category else None,
             "plan": [plan.id, plan.run_number, plan.jurisdiction],

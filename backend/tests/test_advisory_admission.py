@@ -24,7 +24,8 @@ from app.models.advisory import (
     AdvisoryCategoryApproval,
     AdvisoryCategoryVersion,
 )
-from app.models.identity import User
+from app.models.identity import AgentIdentity, User
+from app.models.professional import LawyerProfile, Verification
 from app.models.research import LegalAssessmentRevision
 from app.research import adapter, admission, release
 from app.research.assessing import load_assessment
@@ -44,6 +45,25 @@ def fake(monkeypatch):
     return f
 
 
+def typed_evidence(**over):
+    base = {
+        "dataset_hash": "d" * 64,
+        "run_hash": "r" * 64,
+        "producing_pipeline_hash": "p" * 64,
+        "reviewer_id": "reviewer-1",
+        "review_scope": {
+            "jurisdictions": ["ng"],
+            "topic_families": ["t"],
+            "review_functions": ["category_evaluation"],
+        },
+        "gate_results": {
+            "notice_options": {"passed": True, "recall": 0.98},
+        },
+    }
+    base.update(over)
+    return base
+
+
 def fields(**over):
     base = {
         "title": "Test-only notice options",
@@ -54,15 +74,67 @@ def fields(**over):
         "permitted_recommendation_types": ["conditional_option"],
         "prohibited_outputs": ["guaranteed outcome"],
         "review_triggers": ["terminate immediately"],
-        "evaluation_evidence": ["eval-run-test-1"],
+        "evaluation_evidence": typed_evidence(),
+        "contract_family": "services_contract",
+        "supported_languages": ["en"],
+        "qualified_approvers": [
+            {
+                "user_id": "approver-1",
+                "scope": {
+                    "jurisdictions": ["ng"],
+                    "topic_families": ["t"],
+                    "review_functions": ["category_review"],
+                },
+            },
+            {
+                "user_id": "approver-2",
+                "scope": {
+                    "jurisdictions": ["ng"],
+                    "topic_families": ["t"],
+                    "review_functions": ["category_review"],
+                },
+            },
+        ],
+        "generator_version": admission.CURRENT_GENERATOR_VERSION,
+        "validator_version": admission.CURRENT_VALIDATOR_VERSION,
+        "prompt_version": admission.CURRENT_PROMPT_VERSION,
+        "producing_pipeline_hash": "p" * 64,
+        "effective_at": "2026-01-01T00:00:00+00:00",
+        "expires_at": "2028-01-01T00:00:00+00:00",
     }
     base.update(over)
     return base
 
 
+async def qualify(session, user: User, *, jurisdictions="ng,gh,test,fixture_land,unspecified",
+                  practice_areas="t,other"):
+    agent = AgentIdentity(
+        agent_type="lawyer", owner_user_id=user.id, display_name="Qualified Reviewer",
+    )
+    session.add(agent)
+    await session.flush()
+    profile = LawyerProfile(
+        owner_user_id=user.id, agent_id=agent.id, display_name="Qualified Reviewer",
+        jurisdictions=jurisdictions, practice_areas=practice_areas,
+        publication_state="published",
+    )
+    session.add(profile)
+    await session.flush()
+    ver = Verification(
+        profile_id=profile.id, check_type="bar_licence", reviewer="board",
+        state="verified", checked_at="2026-01-01", expires_at="2030-01-01",
+    )
+    session.add(ver)
+    await session.flush()
+    return profile, ver
+
+
 async def people(session, n=3):
     users = [User(auth_subject="op_" + uuid.uuid4().hex, display_name="op") for _ in range(n)]
     session.add_all(users)
+    await session.flush()
+    for u in users[1:]:
+        await qualify(session, u)
     await session.commit()
     return users
 
@@ -75,11 +147,17 @@ async def activate(session, key="notice_options", **over):
     for u in (a1, a2):
         await cats.record_approval(session, approver_user_id=u.id, category_id=row.id,
                                    kind="pilot_entry")
-    await cats.advance(session, category_id=row.id, target=APPROVED_FOR_PILOT)
+    await cats.advance(
+        session, category_id=row.id, target=APPROVED_FOR_PILOT,
+        operator_user_id=creator.id, roadmap_approval_record_ids=["rm-pilot-1"],
+    )
     for u in (a1, a2):
         await cats.record_approval(session, approver_user_id=u.id, category_id=row.id,
                                    kind="activation")
-    await cats.advance(session, category_id=row.id, target=ACTIVE)
+    await cats.advance(
+        session, category_id=row.id, target=ACTIVE,
+        operator_user_id=creator.id, roadmap_approval_record_ids=["rm-active-1"],
+    )
     await session.commit()
     return row
 
@@ -154,21 +232,36 @@ async def test_lifecycle_needs_distinct_authorised_approvers(session):
     with pytest.raises(cats.ApprovalError):  # 10.15 approvals cannot be recorded yet
         await cats.record_approval(session, approver_user_id=a1.id, category_id=row.id,
                                    kind="activation")
-    await cats.advance(session, category_id=row.id, target=APPROVED_FOR_PILOT)
+    await cats.advance(
+        session, category_id=row.id, target=APPROVED_FOR_PILOT,
+        roadmap_approval_record_ids=["rm-pilot-1"],
+    )
     assert row.state == APPROVED_FOR_PILOT
     with pytest.raises(cats.CategoryStateError):  # no jump past a gate
-        await cats.advance(session, category_id=again.id, target=ACTIVE)
+        await cats.advance(
+            session, category_id=again.id, target=ACTIVE,
+            roadmap_approval_record_ids=["rm-active-1"],
+        )
     # pilot approvals do not stand in for activation approvals
     with pytest.raises(cats.ApprovalError):
-        await cats.advance(session, category_id=row.id, target=ACTIVE)
+        await cats.advance(
+            session, category_id=row.id, target=ACTIVE,
+            roadmap_approval_record_ids=["rm-active-1"],
+        )
     await cats.record_approval(session, approver_user_id=a1.id, category_id=row.id,
                                kind="activation")
     with pytest.raises(cats.ApprovalError):
-        await cats.advance(session, category_id=row.id, target=ACTIVE)
+        await cats.advance(
+            session, category_id=row.id, target=ACTIVE,
+            roadmap_approval_record_ids=["rm-active-1"],
+        )
     await cats.record_approval(session, approver_user_id=a2.id, category_id=row.id,
                                kind="activation")
     assert row.state == APPROVED_FOR_PILOT
-    await cats.advance(session, category_id=row.id, target=ACTIVE)
+    await cats.advance(
+        session, category_id=row.id, target=ACTIVE,
+        roadmap_approval_record_ids=["rm-active-1"],
+    )
     assert row.state == ACTIVE and row.activated_at is not None
 
 
@@ -178,7 +271,7 @@ async def test_lifecycle_needs_distinct_authorised_approvers(session):
     ({"jurisdictions": ["unspecified"], "topic_families": ["t"]}, {}, "unspecified"),
     ({"jurisdictions": [], "topic_families": ["t"]}, {}, "jurisdictions is empty"),
     ({"jurisdictions": ["ng"], "topic_families": []}, {}, "topic_families"),
-    (None, {"evaluation_evidence": []}, "evaluation evidence"),
+    (None, {"evaluation_evidence": None}, "evaluation_evidence"),
     (None, {"required_facts": []}, "required_facts"),
     (None, {"permitted_claim_kinds": []}, "permitted_claim_kinds"),
     (None, {"source_checks": {"currentness_required": True}}, "currentness and applicability"),
@@ -193,7 +286,10 @@ async def test_unspecified_or_incomplete_categories_cannot_activate(session, sco
     for u in (a1, a2):
         await cats.record_approval(session, approver_user_id=u.id, category_id=row.id,
                                    kind="pilot_entry")
-    await cats.advance(session, category_id=row.id, target=APPROVED_FOR_PILOT)
+    await cats.advance(
+        session, category_id=row.id, target=APPROVED_FOR_PILOT,
+        roadmap_approval_record_ids=["rm-pilot-1"],
+    )
     if "evaluation_evidence" in over:
         with pytest.raises(cats.ApprovalError):
             await cats.record_approval(session, approver_user_id=a1.id, category_id=row.id,
@@ -203,7 +299,10 @@ async def test_unspecified_or_incomplete_categories_cannot_activate(session, sco
             await cats.record_approval(session, approver_user_id=u.id, category_id=row.id,
                                        kind="activation")
     with pytest.raises(cats.CategoryError) as err:
-        await cats.advance(session, category_id=row.id, target=ACTIVE)
+        await cats.advance(
+            session, category_id=row.id, target=ACTIVE,
+            roadmap_approval_record_ids=["rm-active-1"],
+        )
     assert why in str(err.value)
     assert row.state == APPROVED_FOR_PILOT
 
@@ -241,7 +340,10 @@ async def test_suspension_is_immediate_and_reactivation_needs_fresh_approvals(se
     for u in approvers:  # the same humans must re-affirm after the suspension
         await cats.record_approval(session, approver_user_id=u, category_id=row.id,
                                    kind="activation")
-    await cats.advance(session, category_id=row.id, target=ACTIVE)
+    await cats.advance(
+        session, category_id=row.id, target=ACTIVE,
+        roadmap_approval_record_ids=["rm-reactivate-1"],
+    )
     assert row.state == ACTIVE
 
 
@@ -251,6 +353,12 @@ async def test_suspension_is_immediate_and_reactivation_needs_fresh_approvals(se
 @pytest_asyncio.fixture
 async def ops(session, monkeypatch):
     subs = ["op_a_" + uuid.uuid4().hex, "op_b_" + uuid.uuid4().hex, "op_c_" + uuid.uuid4().hex]
+    for sub in subs[1:]:
+        u = User(auth_subject=sub, display_name="Qualified Operator")
+        session.add(u)
+        await session.flush()
+        await qualify(session, u)
+    await session.commit()
     monkeypatch.setenv("OPERATOR_SUBJECTS", ",".join(subs))
     get_settings.cache_clear()
     engine = create_async_engine(TEST_DB_URL)
@@ -297,12 +405,16 @@ async def test_operator_api_walks_the_gates_and_hides_from_everyone_else(ops):
         assert r.status_code == 201 and r.json()["state_changed"] is False
     assert (await client.get(f"{path}/{cid}", headers=h["b"])).json()["state"] == "draft"
     up = await client.post(f"{path}/{cid}/transitions", headers=h["b"], json={
-        "target": "approved_for_pilot"})
+        "target": "approved_for_pilot",
+        "roadmap_approval_record_ids": ["rm-pilot-entry-1"],
+    })
     assert up.status_code == 200 and up.json()["state"] == "approved_for_pilot"
     for who in ("b", "c"):
         await client.post(f"{path}/{cid}/approvals", headers=h[who], json={"kind": "activation"})
     live = await client.post(f"{path}/{cid}/transitions", headers=h["c"], json={
-        "target": "active"})
+        "target": "active",
+        "roadmap_approval_record_ids": ["rm-pilot-complete-1"],
+    })
     assert live.status_code == 200 and live.json()["state"] == "active"
     assert len(live.json()["approvals"]) == 4
     bad = await client.post(f"{path}/{cid}/transitions", headers=h["c"], json={
@@ -349,7 +461,10 @@ async def test_an_approved_for_pilot_category_does_not_admit(session, fake):
     for u in (a1, a2):
         await cats.record_approval(session, approver_user_id=u.id, category_id=row.id,
                                    kind="pilot_entry")
-    await cats.advance(session, category_id=row.id, target=APPROVED_FOR_PILOT)
+    await cats.advance(
+        session, category_id=row.id, target=APPROVED_FOR_PILOT,
+        roadmap_approval_record_ids=["rm-pilot-1"],
+    )
     await session.commit()
     _, outcome, *_ = await run_consequential(session, fake)
     assert outcome["release_outcome"] == "lawyer_review"

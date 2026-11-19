@@ -88,8 +88,21 @@ class AdvisoryCategoryVersion(Base, IdMixin, TimestampMixin, RevisionMixin):
     # Case-insensitive phrases in the request or output that force exact review.
     review_triggers: Mapped[list[str]] = mapped_column(
         JSONB, default=list, server_default="[]", nullable=False)
-    evaluation_evidence: Mapped[list[str]] = mapped_column(
+    # Typed evaluation evidence record (Req 19.8, 22.7); free-text lists are refused.
+    evaluation_evidence: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    evaluation_evidence_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # Required activation metadata (Req 19.12).
+    contract_family: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    supported_languages: Mapped[list[str]] = mapped_column(
         JSONB, default=list, server_default="[]", nullable=False)
+    qualified_approvers: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB, default=list, server_default="[]", nullable=False)
+    generator_version: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    validator_version: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    prompt_version: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    producing_pipeline_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    effective_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     state: Mapped[str] = mapped_column(String(24), default=DRAFT, nullable=False)
     content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     created_by_user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
@@ -100,8 +113,8 @@ class AdvisoryCategoryVersion(Base, IdMixin, TimestampMixin, RevisionMixin):
 
 
 class AdvisoryCategoryApproval(Base, IdMixin, TimestampMixin):
-    """A recorded human approval bound to one category content hash. Recording one
-    never changes the category state; a separate explicit transition does."""
+    """A recorded qualified-approver approval bound to one category content hash
+    and exact typed evaluation hash. Recording one never changes category state."""
     __tablename__ = "advisory_category_approvals"
     __table_args__ = (
         UniqueConstraint("category_version_id", "approver_user_id", "kind", "content_hash",
@@ -113,9 +126,42 @@ class AdvisoryCategoryApproval(Base, IdMixin, TimestampMixin):
     approver_user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
     kind: Mapped[str] = mapped_column(String(16), nullable=False)
     content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    evaluation_evidence_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    verified_scope: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, default=dict, server_default="{}", nullable=False)
     statement: Mapped[str] = mapped_column(String(500), default="", nullable=False)
     evidence_refs: Mapped[list[str]] = mapped_column(
         JSONB, default=list, server_default="[]", nullable=False)
+
+
+class AdvisoryCategoryTransitionReceipt(Base, IdMixin, TimestampMixin):
+    """Immutable operational transition receipt; sole activation grant (Req 19.6)."""
+    __tablename__ = "advisory_category_transition_receipts"
+    __table_args__ = (
+        CheckConstraint(
+            "prior_state IN ('draft','approved_for_pilot','active','suspended','retired')",
+            name="ck_advisory_receipt_prior_state"),
+        CheckConstraint(
+            "resulting_state IN ('draft','approved_for_pilot','active','suspended','retired')",
+            name="ck_advisory_receipt_resulting_state"),
+        Index("ix_advisory_receipt_category", "category_version_id", "created_at"),
+    )
+    category_version_id: Mapped[str] = mapped_column(
+        ForeignKey("advisory_category_versions.id"), index=True, nullable=False)
+    category_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    category_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    prior_state: Mapped[str] = mapped_column(String(24), nullable=False)
+    resulting_state: Mapped[str] = mapped_column(String(24), nullable=False)
+    operator_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    roadmap_approval_record_ids: Mapped[list[str]] = mapped_column(
+        JSONB, default=list, server_default="[]", nullable=False)
+    qualified_approvers: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB, default=list, server_default="[]", nullable=False)
+    category_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    evaluation_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    producing_pipeline_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    reason: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    receipt_hash: Mapped[str] = mapped_column(String(64), nullable=False)
 
 
 class AdviceAdmissionDecision(Base, IdMixin, TimestampMixin):
@@ -159,6 +205,9 @@ class AdviceAdmissionDecision(Base, IdMixin, TimestampMixin):
     decision: Mapped[str] = mapped_column(String(24), nullable=False)
     autonomous_release_enabled: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default="false", nullable=False)
+    generator_version: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    validator_version: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    prompt_version: Mapped[str | None] = mapped_column(String(64), nullable=True)
     input_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     output_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
