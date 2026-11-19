@@ -1,0 +1,103 @@
+frontend/tests/matter-inspector.test.mjs
+  s_64c69c656a379e::t_c7de22797ed5d3 25-40,157,175,179,206,229-247
+  s_64c69c656a379e::t_ea628fd07bceff 248
+frontend/tests/public-landing.test.mjs
+  s_64c69c656a379e::t_e4f165108add0d 1-86
+frontend/src/components/SharedFilesPanel.tsx
+  s_64c69c656a379e::t_98a9f3986e62f9 1-8,10-227
+  s_64c69c656a379e::t_0e615bba5a32ba 9
+frontend/src/styles/ux-lawyer-work.css
+  s_64c69c656a379e::t_9f3bd079b2cc41 1-26
+frontend/src/styles/ux-memory.css
+  s_64c69c656a379e::t_2119034eae1e82 1-40
+infra/cloud-run/build-release-image.sh
+  s_64c69c656a379e::t_6e280e3fd4277f 1-52
+frontend/src/lib/entry.ts
+  s_64c69c656a379e::t_851700b3633e72 1-20
+infra/cloud-run/deploy-release.sh
+  s_64c69c656a379e::t_e38bb96d7bf2fe 4-5
+frontend/tests/direct-chat-and-sharing.test.mjs
+  s_64c69c656a379e::t_488f91c48602a7 1-86,88-151,153-250,252-254
+  s_64c69c656a379e::t_bca305606f953f 87
+  s_64c69c656a379e::t_37e3903760f2b7 152,251
+frontend/src/lib/api.ts
+  s_64c69c656a379e::t_e9e85820e34bc9 127-130,1003-1017,1020-1021,1024
+  s_64c69c656a379e::t_63a29627898b9d 950-957
+  s_64c69c656a379e::t_756c336572f255 491-494
+  s_64c69c656a379e::t_f34d2cfe6e8e91 1249,1305
+  s_64c69c656a379e::t_e5408a3ef0817a 760-819,867-949
+frontend/tests/consultation-ui.test.mjs
+  s_64c69c656a379e::t_6dfc0d0363aeee 17-20
+  s_64c69c656a379e::t_896ff8fe4fa13b 1-16,21-207
+frontend/src/components/LiveAgentControls.tsx
+  s_64c69c656a379e::t_53f8ab4afc194e 1-30,33-73,75-128
+  s_64c69c656a379e::t_c79d283055f34c 31-32,74
+frontend/src/App.tsx
+  s_64c69c656a379e::t_37e3903760f2b7 32,734-738,805-816,1103-1110
+  s_64c69c656a379e::t_cd98f77057d3a8 18,112-115,117,120,122-123,597
+frontend/src/styles/ux-consultation.css
+  s_64c69c656a379e::t_0c198d66e9994e 1-41
+frontend/src/preview/main.tsx
+  s_64c69c656a379e::t_f273ceba7e4d47 31,48
+frontend/src/preview/fixtures.ts
+  s_64c69c656a379e::t_f273ceba7e4d47 377-436
+frontend/src/components/MemoryPage.tsx
+  s_64c69c656a379e::t_b8f9f0404ee05b 1-244
+frontend/src/components/DirectChatPanel.tsx
+  s_64c69c656a379e::t_38b2648a80dd4d 109
+  s_64c69c656a379e::t_64a51984eba812 1-108,110-375
+frontend/tests/live-controls-and-lawyer-work.test.mjs
+  s_64c69c656a379e::t_f9cabf9cc701a7 1-111
+frontend/src/AuthGate.tsx
+  s_64c69c656a379e::t_48e2b265be4aef 5-6
+  s_64c69c656a379e::t_c60c07a9f03688 67-71,74-79
+frontend/src/components/ConsultationInbox.tsx
+  s_64c69c656a379e::t_9031ad3b06d537 131
+  s_64c69c656a379e::t_505788858361da 1-130,132-177
+frontend/src/styles.css
+  s_64c69c656a379e::t_45236b70e765ec 1242-1287
+  s_64c69c656a379e::t_f9cabf9cc701a7 1956-1980
+  s_64c69c656a379e::t_91ed36d889351a 336-337
+frontend/src/components/LawyerWork.tsx
+  s_64c69c656a379e::t_20e168ec942b55 33,128
+  s_64c69c656a379e::t_b24e7292f74508 1-32,34-127,129-142
+backend/tests/test_agent_builder.py
+  s_64c69c656a379e::t_babfa1edb38b69 302
+frontend/src/components/ProfessionalBuilder.tsx
+  s_64c69c656a379e::t_297a2190d361ec 9,26,258-259,269,290-300,418-420
+frontend/src/components/PublicLanding.tsx
+  s_64c69c656a379e::t_4bf45aa30c874a 13,97
+  s_64c69c656a379e::t_718f1e63e0fc84 1-12,14-96,98-177
+frontend/src/components/MatterManage.tsx
+  s_64c69c656a379e::t_19f07e6f90920a 1-191
+frontend/src/components/ProfessionalConsole.tsx
+  s_64c69c656a379e::t_edaf1d3bf40105 2,331
+frontend/src/components/ConsultationPanel.tsx
+  s_64c69c656a379e::t_9e93c974e8d4ff 1-298
+frontend/tests/memory-and-matter.test.mjs
+  s_64c69c656a379e::t_88b0f1084ff768 1-201
+frontend/tests/load-source.mjs
+  s_64c69c656a379e::t_bbd4a9d493c187 26-27
+frontend/src/components/AppSidebar.tsx
+  s_64c69c656a379e::t_cf3f7cdc5f5026 6,13,24,42,143-148
+frontend/src/components/MatterInspector.tsx
+  s_64c69c656a379e::t_dc8fd3b82f10d5 12-13,19,133,137,180-183,197-198,327-359
+frontend/src/components/lawyerWorkFiles.ts
+  s_64c69c656a379e::t_122e0f2c1c6974 1-14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "404e43f4c8849d8baf8a72fc063e288ac5591579",
+  "prompts": {},
+  "sessions": {
+    "s_64c69c656a379e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d0d5d84b-1af4-41dd-bd9a-c4169906d111",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
