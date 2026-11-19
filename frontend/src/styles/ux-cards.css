@@ -1,0 +1,249 @@
+/* Dedicated UX card styles for DisclosurePreview and MatterTimeline.
+   Uses only Recourse semantic design tokens from src/design/tokens.css. */
+
+.disclosure-diff-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+}
+
+@media (max-width: 680px) {
+  .disclosure-diff-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.disclosure-diff-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  border: var(--border-width) solid var(--color-border);
+}
+
+.disclosure-diff-col-shared {
+  border-top: var(--border-width-strong) solid var(--color-success-border);
+}
+
+.disclosure-diff-col-private {
+  border-top: var(--border-width-strong) solid var(--color-danger-border);
+  background: var(--color-surface-sunken);
+}
+
+.disclosure-diff-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.disclosure-diff-title {
+  font-size: 0.875rem;
+  font-weight: var(--weight-semibold);
+  color: var(--color-text);
+}
+
+.disclosure-private-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+}
+
+.disclosure-private-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-1-5) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  border: var(--border-width) solid var(--color-divider);
+  font-size: 0.8125rem;
+}
+
+.disclosure-private-row-meta {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  min-width: 0;
+}
+
+.disclosure-private-row-value {
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.disclosure-privacy-notice {
+  margin-top: var(--space-1);
+  padding: var(--space-2);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  border: var(--border-width) solid var(--color-border);
+  font-size: 0.75rem;
+  line-height: var(--leading-normal);
+  color: var(--color-text-muted);
+}
+
+.disclosure-hash-note {
+  margin-top: var(--space-1-5);
+  font-size: 0.75rem;
+  color: var(--color-text-subtle);
+  word-break: break-all;
+}
+
+/* Badges */
+.ux-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-0-5) var(--space-2);
+  border-radius: var(--radius-full);
+  font-size: 0.75rem;
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-tight);
+  border: var(--border-width) solid var(--color-border);
+  background: var(--color-surface-sunken);
+  color: var(--color-text-muted);
+}
+
+.ux-badge-shared {
+  background: var(--color-success-bg);
+  border-color: var(--color-success-border);
+  color: var(--color-success-text);
+}
+
+.ux-badge-redacted {
+  background: var(--color-danger-bg);
+  border-color: var(--color-danger-border);
+  color: var(--color-danger-text);
+}
+
+.ux-badge-candidate {
+  background: var(--color-warning-bg);
+  border-color: var(--color-warning-border);
+  color: var(--color-warning-text);
+}
+
+.ux-badge-firewall {
+  background: var(--color-danger-bg);
+  border-color: var(--color-danger-border);
+  color: var(--color-danger-text);
+}
+
+.ux-badge-lineage {
+  background: var(--color-warning-bg);
+  border-color: var(--color-warning-border);
+  color: var(--color-warning-text);
+}
+
+/* Inline visual trust cards in MatterTimeline */
+.timeline-trust-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-2) 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-lg);
+  border: var(--border-width) solid var(--color-border);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-xs);
+}
+
+.timeline-trust-card-firewall {
+  border-left: 3px solid var(--color-danger-text);
+  background: var(--color-danger-bg);
+  border-color: var(--color-danger-border);
+}
+
+.timeline-trust-card-lineage {
+  border-left: 3px solid var(--color-warning-text);
+  background: var(--color-warning-bg);
+  border-color: var(--color-warning-border);
+}
+
+.timeline-trust-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.timeline-trust-title-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 0.875rem;
+  font-weight: var(--weight-semibold);
+  color: var(--color-text);
+}
+
+.timeline-trust-body {
+  font-size: 0.84375rem;
+  line-height: var(--leading-normal);
+  color: var(--color-text);
+}
+
+.timeline-trust-toggle {
+  align-self: flex-start;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  border: var(--border-width) solid var(--color-border-strong);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 0.75rem;
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+.timeline-trust-toggle:hover {
+  background: var(--color-surface-hover);
+}
+
+.timeline-trust-details {
+  margin: 0;
+  padding-left: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: 0.8125rem;
+  color: var(--color-text-muted);
+}
+
+/* Crisp provenance & exact-scope badges on peer replies */
+.provenance-tag.provenance-automated {
+  background: var(--color-info-bg);
+  border: var(--border-width) solid var(--color-info-border);
+  color: var(--color-info-text);
+}
+
+.provenance-tag.provenance-human-reviewed {
+  background: var(--color-success-bg);
+  border: var(--border-width) solid var(--color-success-border);
+  color: var(--color-success-text);
+}
+
+.provenance-tag.provenance-human-authored {
+  background: var(--color-peer-bg);
+  border: var(--border-width) solid var(--color-peer-border);
+  color: var(--color-peer-text);
+}
+
+.provenance-tag.provenance-scope {
+  background: var(--color-surface-sunken);
+  border: var(--border-width) solid var(--color-border-strong);
+  color: var(--color-text);
+}
+
+.provenance-tag.provenance-scope-substantive {
+  background: var(--color-warning-bg);
+  border: var(--border-width) solid var(--color-warning-border);
+  color: var(--color-warning-text);
+}

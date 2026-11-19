@@ -1,13 +1,14 @@
-// Heterogeneous transcript (Grok Bot pattern): conversation, system events and
-// (later) interactive widgets share one timeline. Each item is typed so we can
-// render agent/user/system/review events distinctly but in one stream.
-// Everyone who speaks has an avatar (see Avatar.tsx), messages carry their time
-// with a separator when the day changes, and while your agent is working a
-// typing indicator sits at the end of the conversation.
-import { useEffect, useRef } from "react";
+// Heterogeneous transcript: conversation, system events, and inline visual
+// trust cards share one timeline. Each item is typed so we can render
+// agent/user/system/review/trust-card events distinctly in one stream.
+import { useEffect, useRef, useState } from "react";
 import { Avatar, type AvatarKind } from "./Avatar";
 import type { Presence } from "./AgentPresence";
 import { MessageContent } from "./MessageContent";
+
+if (typeof document !== "undefined") {
+  void import("../styles/ux-cards.css").catch(() => {});
+}
 
 // Who an event is about, so it can show their avatar and state.
 export interface TimelineActor {
@@ -17,10 +18,17 @@ export interface TimelineActor {
   presence?: Presence;
 }
 
+export interface TimelineTrustCard {
+  variant: "firewall" | "lineage";
+  title: string;
+  badge: string;
+  details: string[];
+}
+
 export type TimelineItem = (
   | { kind: "user"; text: string }
   | { kind: "agent"; text: string }
-  | { kind: "system"; text: string; actor?: TimelineActor }
+  | { kind: "system"; text: string; actor?: TimelineActor; trustCard?: TimelineTrustCard }
   | { kind: "review"; text: string; reviewer: string }
   // A sharing decision the person made (a granted mandate). Not a review.
   | { kind: "consent"; text: string }
@@ -37,7 +45,7 @@ export type TimelineItem = (
     agentType: string | null;
     provenance: string | null;
     authorDisplayName?: string | null;
-    // Non-substantive scope of a professional reply, from server data.
+    // Server-bound scope of a professional reply.
     replyScope?: string | null;
   }
 ) & { at?: string | null };
@@ -55,6 +63,19 @@ function provenanceLabel(provenance: string | null): string | null {
   }
 }
 
+function provenanceClass(provenance: string | null): string {
+  switch (provenance) {
+    case "automated_under_policy":
+      return "provenance-tag provenance-automated";
+    case "human_reviewed":
+      return "provenance-tag provenance-human-reviewed";
+    case "human_authored":
+      return "provenance-tag provenance-human-authored";
+    default:
+      return "provenance-tag";
+  }
+}
+
 export const SCOPE_LABELS: Record<string, string> = {
   service_information: "Service information",
   scheduling: "Scheduling",
@@ -63,6 +84,8 @@ export const SCOPE_LABELS: Record<string, string> = {
   legal_opinion: "Legal opinion",
   document_review: "Document review",
 };
+
+const SUBSTANTIVE_SCOPES = new Set(["legal_advice", "legal_opinion", "document_review"]);
 
 export function replyScopeLabel(scope?: string | null): string | null {
   if (!scope) return null;
@@ -99,6 +122,71 @@ function Meta({ name, at }: { name?: string; at?: string | null }) {
     <div className="msg-meta">
       {name && <span className="msg-meta-name">{name}</span>}
       {time && <time dateTime={at ?? undefined}>{time}</time>}
+    </div>
+  );
+}
+
+function TrustCardView({
+  card,
+  text,
+  actor,
+  at,
+}: {
+  card: TimelineTrustCard;
+  text: string;
+  actor?: TimelineActor;
+  at?: string | null;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const variantClass =
+    card.variant === "firewall"
+      ? "timeline-trust-card timeline-trust-card-firewall"
+      : "timeline-trust-card timeline-trust-card-lineage";
+  const badgeClass =
+    card.variant === "firewall" ? "ux-badge ux-badge-firewall" : "ux-badge ux-badge-lineage";
+
+  return (
+    <div
+      className={variantClass}
+      data-trust-card={card.variant}
+      role="status"
+      title={messageTime(at) ?? undefined}
+    >
+      <div className="timeline-trust-header">
+        <div className="timeline-trust-title-row">
+          {actor && (
+            <Avatar
+              kind={actor.kind}
+              name={actor.name}
+              seed={actor.seed}
+              size="xs"
+              presence={actor.presence}
+            />
+          )}
+          <span>{card.title}</span>
+        </div>
+        <span className={badgeClass}>{card.badge}</span>
+      </div>
+      <div className="timeline-trust-body">{text}</div>
+      {card.details.length > 0 && (
+        <>
+          <button
+            type="button"
+            className="timeline-trust-toggle"
+            aria-expanded={expanded}
+            onClick={() => setExpanded((prev) => !prev)}
+          >
+            {expanded ? "Hide audit details" : "Show audit details"}
+          </button>
+          {expanded && (
+            <ul className="timeline-trust-details">
+              {card.details.map((line, idx) => (
+                <li key={idx}>{line}</li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
     </div>
   );
 }
@@ -175,6 +263,11 @@ function renderItem(item: TimelineItem, i: number, agentName: string) {
     case "peer": {
       const label = provenanceLabel(item.provenance);
       const human = item.provenance === "human_authored";
+      const scopeText = replyScopeLabel(item.replyScope);
+      const scopeClass =
+        item.replyScope && SUBSTANTIVE_SCOPES.has(item.replyScope)
+          ? "provenance-tag provenance-scope provenance-scope-substantive"
+          : "provenance-tag provenance-scope";
       return (
         <div key={i} className="msg-row msg-row-start">
           {human
@@ -189,9 +282,11 @@ function renderItem(item: TimelineItem, i: number, agentName: string) {
                 <span className="msg-peer-ai">{human
                   ? `${item.authorDisplayName ?? "Professional"} for ${item.ownerDisplayName}`
                   : `AI agent for ${item.ownerDisplayName}`}</span>
-                {label && <span className="provenance-tag">{label}</span>}
-                {replyScopeLabel(item.replyScope) && (
-                  <span className="provenance-tag">{replyScopeLabel(item.replyScope)}</span>
+                {label && <span className={provenanceClass(item.provenance)}>{label}</span>}
+                {scopeText && (
+                  <span className={scopeClass} data-reply-scope={item.replyScope ?? undefined}>
+                    {scopeText}
+                  </span>
                 )}
               </div>
               {human
@@ -217,12 +312,35 @@ function renderItem(item: TimelineItem, i: number, agentName: string) {
       );
     case "system":
     default:
+      if (item.kind === "system" && item.trustCard) {
+        return (
+          <TrustCardView
+            key={i}
+            card={item.trustCard}
+            text={item.text}
+            actor={item.actor}
+            at={item.at}
+          />
+        );
+      }
       return (
-        <div key={i} className={item.kind === "system" && item.actor ? "event event-system event-actor" : "event event-system"}
-          title={messageTime(item.at) ?? undefined}>
+        <div
+          key={i}
+          className={
+            item.kind === "system" && item.actor
+              ? "event event-system event-actor"
+              : "event event-system"
+          }
+          title={messageTime(item.at) ?? undefined}
+        >
           {item.kind === "system" && item.actor && (
-            <Avatar kind={item.actor.kind} name={item.actor.name} seed={item.actor.seed}
-              size="xs" presence={item.actor.presence} />
+            <Avatar
+              kind={item.actor.kind}
+              name={item.actor.name}
+              seed={item.actor.seed}
+              size="xs"
+              presence={item.actor.presence}
+            />
           )}
           <span>{item.text}</span>
         </div>
