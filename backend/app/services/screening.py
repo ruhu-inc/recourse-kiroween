@@ -950,3 +950,71 @@ async def substantive_access(
         ),
     )
     return SubstantiveAccess(decision.allowed, decision.screening_ok, decision.consent_ok)
+
+
+async def authorize_protected_step(
+    session: AsyncSession,
+    *,
+    grant_id: str,
+    owner_user_id: str,
+    attempted_action: str,
+    requested_fields: tuple[str, ...] | list[str] = (),
+    requested_fact_keys: tuple[str, ...] | list[str] = (),
+    requested_file_ids: tuple[str, ...] | list[str] = (),
+    requested_excerpt_ids: tuple[str, ...] | list[str] = (),
+    requested_purpose: str | None = None,
+    requested_recipient_agent_id: str | None = None,
+    package_hash: str | None = None,
+    package_revision: int | None = None,
+    scope: str | None = None,
+    workflow_version: str | None = None,
+) -> tuple[Any, GateDecision]:
+    """Compose the immutable DirectChatGrant with the exact substantive-access Gate
+    (screening-and-consultation Requirement 23, task 10.1).
+
+    Before every protected read, model call, review, reply, or dispatch in a direct
+    client-chat workflow:
+    1. Revalidates the DirectChatGrant live state (not revoked, not expired) and strict
+       non-widening against the grant's immutable scope (later text never enlarges it).
+    2. Derives the exact AttemptedAccess from the grant and attempted step.
+    3. Evaluates the authoritative exact Gate (`evaluate_gate`) requiring BOTH current
+       Clearance AND separate SubstantiveConsent (a DirectChatGrant never substitutes
+       for SubstantiveConsent).
+    """
+    from app.services import direct_chat
+
+    grant = await direct_chat.authorize_protected_step(
+        session,
+        grant_id=grant_id,
+        owner_user_id=owner_user_id,
+        attempted_action=attempted_action,
+        requested_fields=requested_fields,
+        requested_fact_keys=requested_fact_keys,
+        requested_file_ids=requested_file_ids,
+        requested_excerpt_ids=requested_excerpt_ids,
+        requested_purpose=requested_purpose,
+        requested_recipient_agent_id=requested_recipient_agent_id,
+        workflow_version=workflow_version,
+        requires_gate=False,
+    )
+    attempt = AttemptedAccess(
+        matter_id=grant.matter_id,
+        recipient_agent_id=grant.recipient_agent_id,
+        purpose=(requested_purpose or grant.purpose).strip(),
+        fields=frozenset(f.strip() for f in requested_fields if f and f.strip()),
+        fact_keys=frozenset(k.strip() for k in requested_fact_keys if k and k.strip()),
+        file_ids=frozenset(f.strip() for f in requested_file_ids if f and f.strip()),
+        excerpt_ids=frozenset(e.strip() for e in requested_excerpt_ids if e and e.strip()),
+        package_hash=package_hash,
+        package_revision=package_revision,
+        scope=scope,
+        require_purpose=True,
+    )
+    decision = await evaluate_gate(session, attempt)
+    if not decision.allowed:
+        raise direct_chat.DirectChatAuthorityError(
+            "exact substantive gate is closed for direct chat "
+            f"({','.join(decision.reasons) or 'gate_closed'}); "
+            "direct-chat grant is not substantive consent"
+        )
+    return grant, decision

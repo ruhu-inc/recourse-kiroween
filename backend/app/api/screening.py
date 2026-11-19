@@ -331,3 +331,130 @@ async def withdraw_held_request(
         await session.rollback()
         raise not_found() from exc
     return {"id": held.id, "state": held.state, "revision": held.revision}
+
+
+class SharedPackagePreviewBody(_Body):
+    recipient_agent_id: str = Field(min_length=1, max_length=32)
+    purpose: str = Field(min_length=1, max_length=128)
+    version_ids: list[str] = Field(default_factory=list, max_length=50)
+    anchor_ids: list[str] = Field(default_factory=list, max_length=50)
+    package_revision: int = Field(default=1, ge=1, strict=True)
+    reply_scope: str | None = Field(default="document_review", max_length=32)
+    valid_days: int = Field(default=svc.DEFAULT_CLEARANCE_DAYS, ge=1, le=svc.MAX_CLEARANCE_DAYS)
+
+
+class SharedPackageApproveBody(SharedPackagePreviewBody):
+    screening_id: str = Field(min_length=1, max_length=32)
+    screening_revision: int = Field(ge=1, strict=True)
+    package_hash: str = Field(min_length=64, max_length=64)
+
+
+@router.post("/v1/inquiries/{matter_id}/shared-packages/preview")
+async def preview_shared_package(
+    matter_id: str,
+    request: Request,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    from app.services import file_sharing
+
+    body = await _parse(request, SharedPackagePreviewBody)
+    try:
+        return await file_sharing.preview_shared_package(
+            session,
+            owner_user_id=principal.user_id,
+            matter_id=matter_id,
+            recipient_agent_id=body.recipient_agent_id,
+            purpose=body.purpose,
+            version_ids=body.version_ids,
+            anchor_ids=body.anchor_ids,
+            package_revision=body.package_revision,
+            reply_scope=body.reply_scope,
+            valid_days=body.valid_days,
+        )
+    except svc.ScreeningError as exc:
+        raise _problem(exc) from exc
+
+
+@router.post("/v1/inquiries/{matter_id}/shared-packages", status_code=201)
+async def approve_shared_package(
+    matter_id: str,
+    request: Request,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    from app.services import file_sharing
+
+    body = await _parse(request, SharedPackageApproveBody)
+    try:
+        record = await file_sharing.approve_shared_package(
+            session,
+            owner_user_id=principal.user_id,
+            matter_id=matter_id,
+            recipient_agent_id=body.recipient_agent_id,
+            screening_id=body.screening_id,
+            screening_revision=body.screening_revision,
+            purpose=body.purpose,
+            package_hash=body.package_hash,
+            version_ids=body.version_ids,
+            anchor_ids=body.anchor_ids,
+            package_revision=body.package_revision,
+            reply_scope=body.reply_scope,
+            valid_days=body.valid_days,
+        )
+        await session.commit()
+    except svc.ScreeningError as exc:
+        await session.rollback()
+        raise _problem(exc) from exc
+    return {
+        "id": record.id,
+        "matter_id": record.matter_id,
+        "recipient_agent_id": record.recipient_agent_id,
+        "purpose": record.purpose,
+        "file_ids": record.file_ids,
+        "excerpt_ids": record.excerpt_ids,
+        "package_hash": record.package_hash,
+        "package_revision": record.package_revision,
+        "reply_scope": record.reply_scope,
+        "expires_at": record.expires_at.isoformat(),
+    }
+
+
+@router.get("/v1/inquiries/{matter_id}/shared-packages")
+async def list_shared_packages(
+    matter_id: str,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    from app.services import file_sharing
+
+    try:
+        items = await file_sharing.list_shared_packages(
+            session, owner_user_id=principal.user_id, matter_id=matter_id
+        )
+    except svc.ScreeningError as exc:
+        raise _problem(exc) from exc
+    return {"shared_packages": items}
+
+
+@router.post("/v1/shared-packages/{consent_id}/withdraw")
+async def withdraw_shared_package(
+    consent_id: str,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    from app.services import file_sharing
+
+    try:
+        record = await file_sharing.withdraw_shared_package(
+            session, owner_user_id=principal.user_id, consent_id=consent_id
+        )
+        await session.commit()
+    except svc.ScreeningError as exc:
+        await session.rollback()
+        raise _problem(exc) from exc
+    return {
+        "id": record.id,
+        "revision": record.revision,
+        "revoked_at": record.revoked_at.isoformat() if record.revoked_at else None,
+    }

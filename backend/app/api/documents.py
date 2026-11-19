@@ -25,6 +25,7 @@ from app.models.documents import DocumentFact, ExtractionVersion, PrivateDocumen
 from app.workers import dispatch as dispatch_svc
 
 router = APIRouter(prefix="/v1/matters", tags=["documents"])
+recipient_router = APIRouter(prefix="/v1/recipients", tags=["documents"])
 
 
 def get_storage(
@@ -394,3 +395,45 @@ async def inspect_anchor(
     except service.DocumentNotFound:
         raise not_found() from None
     return {"anchor": data}
+
+
+class _RecipientReadBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    matter_id: str = Field(min_length=1, max_length=32)
+    purpose: str = Field(min_length=1, max_length=128)
+    package_hash: str = Field(min_length=64, max_length=64)
+    package_revision: int = Field(ge=1, strict=True)
+    version_id: str | None = Field(default=None, min_length=1, max_length=32)
+    anchor_id: str | None = Field(default=None, min_length=1, max_length=32)
+
+
+@recipient_router.post("/{recipient_agent_id}/shared-documents/read")
+async def recipient_read_shared_document(
+    recipient_agent_id: str,
+    request: Request,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    """Guarded Recipient read behind the exact screening Gate (private-documents task 11.1)."""
+    from app.documents import recipient_read
+
+    try:
+        body = _RecipientReadBody.model_validate_json(await request.body())
+    except ValidationError as exc:
+        raise Problem(422, "invalid_request", "The request is not valid.") from exc
+    try:
+        return await recipient_read.read_shared_document(
+            session,
+            actor_user_id=principal.user_id,
+            recipient_agent_id=recipient_agent_id,
+            matter_id=body.matter_id,
+            purpose=body.purpose,
+            package_hash=body.package_hash,
+            package_revision=body.package_revision,
+            version_id=body.version_id,
+            anchor_id=body.anchor_id,
+        )
+    except recipient_read.RecipientReadDenied as exc:
+        if exc.status_code == 404:
+            raise not_found() from exc
+        raise Problem(exc.status_code, exc.code, str(exc)) from exc

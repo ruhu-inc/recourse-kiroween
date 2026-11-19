@@ -79,6 +79,7 @@ def create_app() -> FastAPI:
     app.include_router(model_budget.router)
     app.include_router(message_budget.router)
     app.include_router(documents.router)
+    app.include_router(documents.recipient_router)
     app.include_router(readings.router)
     app.include_router(research.router)
     app.include_router(screening.router)
