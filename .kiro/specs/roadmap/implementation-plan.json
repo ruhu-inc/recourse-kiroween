@@ -2,7 +2,7 @@
  "schema_version": "recourse-spec-plan-2",
  "package_version": "0.9.0",
  "source": "Derived from roadmap/design.md (Milestones, Cross-spec dependencies) and each spec's tasks.md. Task ids are as written in each tasks.md; a reference to a group (for example durable:3) means every task under it.",
- "scope_policy": "M8-M10 (legal agents) are backlog; nothing in M0-M7 depends on them.",
+ "scope_policy": "legal-agents (old R29 to R38, milestones M8 to M10) and billing (old task 11.5) are drafted feature specs that are not scheduled (D51): no milestone M0-M7 feeds on their tasks and nothing in M0-M7 depends on them. Edges run only from P0 specs into them.",
  "specs": {
   "identity": ".kiro/specs/identity-and-organisations",
   "durable": ".kiro/specs/durable-runtime",
@@ -16,6 +16,8 @@
   "builder": ".kiro/specs/professional-agent-builder",
   "runtime": ".kiro/specs/professional-agent-runtime",
   "screening": ".kiro/specs/screening-and-consultation",
+  "legalagents": ".kiro/specs/legal-agents",
+  "billing": ".kiro/specs/billing",
   "operations": ".kiro/specs/operations",
   "roadmap": ".kiro/specs/roadmap"
  },
@@ -133,6 +135,16 @@
   },
   {
    "from": [
+    "runtime:14.3",
+    "research:7.1"
+   ],
+   "to": [
+    "builder:13.1"
+   ],
+   "reason": "The versioned simulation dependency manifest must bind the implemented request/output boundary validator and research admission interface"
+  },
+  {
+   "from": [
     "research:9"
    ],
    "to": [
@@ -145,9 +157,10 @@
     "durable:3"
    ],
    "to": [
+    "screening:2.2",
     "screening:5.4"
    ],
-   "reason": "First external effect needs a fenced dispatcher (consultation delivery through the outbox); email through SES and any referral or calendar effect have no task yet"
+   "reason": "Held-release intents and consultation delivery both require the fenced dispatcher; release reconciliation emits the same idempotent intent and never bypasses the dispatcher. Email through SES and any referral or calendar effect have no task yet"
   },
   {
    "from": [
@@ -156,9 +169,11 @@
    "to": [
     "runtime:5.1",
     "runtime:15.1",
-    "runtime:18.2"
+    "runtime:18.2",
+    "runtime:19.1",
+    "runtime:19.2"
    ],
-   "reason": "Every substantive read, reply and delivery reads the screening and consent state: the reviewer's context (runtime 5.1), the console's scope text (15.1) and the held-assessment approval (18.2)"
+   "reason": "The reviewer's context, Gate-filtered scope choices, held-assessment approval and every protected runtime point consume the exact attempted-action and data-scope decision; a two-identifier status helper is never authority"
   },
   {
    "from": [
@@ -188,6 +203,17 @@
     "screening:4.2"
    ],
    "reason": "The conflict_screen permission must be grantable and shown before it can decide a screening"
+  },
+  {
+   "from": [
+    "identity:2.1",
+    "presence:4.2",
+    "presence:4.3"
+   ],
+   "to": [
+    "screening:2.2"
+   ],
+   "reason": "A team permission write, owner resume or operator lift that changes the exact Gate from closed to open emits the same idempotent Held-release intent; bounded reconciliation is the backstop"
   },
   {
    "from": [
@@ -230,6 +256,54 @@
     "roadmap:4.3"
    ],
    "reason": "One evidence format; each spec runs its own checks; the roadmap collects them"
+  },
+  {
+   "from": [
+    "operations:17.1",
+    "operations:17.2",
+    "operations:17.3"
+   ],
+   "to": [
+    "personal:8.3"
+   ],
+   "reason": "The authenticated client notification surface consumes the operations-owned durable record, exactly-once writer, authorised list and mark-read routes"
+  },
+  {
+   "from": [
+    "durable:7.1",
+    "durable:7.2",
+    "durable:7.3"
+   ],
+   "to": [
+    "matters:8.6"
+   ],
+   "reason": "Atomic Matter deletion needs stale-worker fencing, whole-tree queued-work cancellation and stale-checkpoint non-resurrection guarantees"
+  },
+  {
+   "from": [
+    "documents:1.3",
+    "documents:7.1",
+    "documents:10.5",
+    "documents:10.6",
+    "operations:12.1",
+    "operations:13.1",
+    "operations:13.2"
+   ],
+   "to": [
+    "matters:8.6"
+   ],
+   "reason": "Matter export and deletion use the operations evidence and retention contracts plus lock-safe, retained, retryable and concurrency-tested document deletion"
+  },
+  {
+   "from": [
+    "builder:11.2",
+    "builder:13.1",
+    "consent:9.6"
+   ],
+   "to": [
+    "roadmap:4.3"
+   ],
+   "reason": "M4 readiness evidence requires the publication-policy regression matrix, the versioned dependency manifest and the client all-six-scope regression"
   },
   {
    "from": [
@@ -313,14 +387,17 @@
   },
   {
    "from": [
+    "research:7.3",
+    "research:7.4",
     "research:11",
     "documents:10.1",
-    "documents:10.7"
+    "documents:10.7",
+    "runtime:18.3"
    ],
    "to": [
     "roadmap:5.3"
    ],
-   "reason": "Scenario tests RDA01 to RDA24 are built in their specs; the roadmap runs them"
+   "reason": "Scenario tests RDA01 to RDA24 run only after research rechecks after waits and before dispatch, emits the held-assessment handoff, builds the labelled suite, and the document and runtime reviewer paths exist; RDA21 and RDA24 stay blocked until those prerequisites have evidence"
   },
   {
    "from": [
@@ -345,6 +422,68 @@
     "roadmap:5.6"
    ],
    "reason": "The builder validation runs the builder's own controls"
+  },
+  {
+   "from": [
+    "budgets:2.4"
+   ],
+   "to": [
+    "legalagents:5.1",
+    "legalagents:5.3"
+   ],
+   "reason": "Work-order budgets extend usage-budgets reservation and ancestry; the contention decision in 2.4 shapes them (C13, now owned by legal-agents Requirement 5; D51)"
+  },
+  {
+   "from": [
+    "screening:1.4"
+   ],
+   "to": [
+    "legalagents:3.1"
+   ],
+   "reason": "The inherited-authority gate consumes the exact Gate; a legal agent holds no authority of its own"
+  },
+  {
+   "from": [
+    "research:7.1",
+    "research:7.2",
+    "research:7.3",
+    "runtime:7",
+    "runtime:14.3",
+    "runtime:19"
+   ],
+   "to": [
+    "legalagents:6.3"
+   ],
+   "reason": "Client-bound content derived from work product passes the existing admission, recheck, boundary and release gates unchanged"
+  },
+  {
+   "from": [
+    "runtime:18"
+   ],
+   "to": [
+    "legalagents:6.4"
+   ],
+   "reason": "The exact-response review shows the reply beside its work product; it is the one approval that releases (D49)"
+  },
+  {
+   "from": [
+    "durable:3"
+   ],
+   "to": [
+    "legalagents:11.1",
+    "legalagents:11.2",
+    "billing:11.1"
+   ],
+   "reason": "Negotiation messages, filings and provider payments are external effects and go through the fenced outbox dispatcher"
+  },
+  {
+   "from": [
+    "legalagents:5.4"
+   ],
+   "to": [
+    "billing:2.2"
+   ],
+   "reason": "A quote that covers legal-agent work reads the work plan's estimate"
   }
  ],
  "milestones": [
@@ -412,6 +551,10 @@
     "7.6"
    ],
    "feeds": [
+    "matters:8.1",
+    "matters:8.2",
+    "matters:8.3",
+    "matters:8.4",
     "matters:8.5",
     "matters:9.3",
     "durable:7.3",
@@ -429,6 +572,7 @@
     "identity:3.2",
     "consent:7.1",
     "consent:7.2",
+    "consent:8.2",
     "runtime:2",
     "runtime:3",
     "runtime:9",
@@ -438,7 +582,7 @@
     "durable:7.2"
    ],
    "gates": "A07-A15 as they become buildable",
-   "acceptance": "Actual personal and two independently authenticated professional principals exchange typed messages through real inboxes, wait for review and recover after restart using sample matters; full P0 remains outstanding."
+   "acceptance": "One personal agent and two independently authenticated professional agents exchange typed messages through real inboxes on sample matters, wait for review and recover after restart. Evidence covers the complete retained P0 lifecycle for profile, matter, task, professional-knowledge and source memory: owner, provenance and revision; candidate and confirmed states; new-session retrieval; inspection; correction and supersession; dispute; forgetting; derived-summary and embedding invalidation; cross-matter isolation; peer-claim poisoning protection; and stale-checkpoint protection. Pause, resume, cancellation and professional-agent suspension take effect on queued and waiting work and are revalidated before wake, model call and dispatch. Direct client-to-professional chat uses its immutable entry grant. In-scope follow-ups have an explicit client-or-Personal_Agent response shape, scope test, budget count and durable wait-and-resume behaviour; implementation-shape choices cannot remove the P0 follow-up obligation."
   },
   {
    "id": "M3",
@@ -456,17 +600,26 @@
     "builder:6",
     "builder:12",
     "builder:4",
+    "builder:9.2",
+    "builder:11.2",
     "builder:11.3",
+    "builder:13.1",
     "research:6.1",
     "research:6.2",
     "research:6.3",
     "research:6.4",
     "research:6.5",
+    "research:6.7",
     "builder:10.2",
+    "research:7.1",
+    "research:7.2",
+    "research:7.3",
+    "runtime:14.3",
+    "runtime:16.1",
     "runtime:7"
    ],
    "gates": "A01-A06, A14, B05-B08, B17-B20",
-   "acceptance": "Real conversational creation, action-free simulation, explicit publication and revision controls work with requirement coverage and authority checks; live categories remain gated."
+   "acceptance": "Real conversational creation, action-free simulation, explicit publication and revision controls work with requirement coverage and authority checks. Every public, internal, compatibility and legacy publication interface is closed or governed by the same tested-hash, reviewer, Professional-owner-policy, professional-sign-off and coverage gates. Category transition controls are implemented and fixture-tested, research admission and recheck services precede runtime category wiring, and the versioned request/exact-output boundary plus aligned missing-category decision are implemented before automatic simulation acceptance. M3 performs no live approved_for_pilot or ACTIVE transition, approves no pilot and activates no category."
   },
   {
    "id": "M4",
@@ -493,38 +646,105 @@
     "screening:6",
     "screening:7",
     "screening:8",
+    "screening:9",
+    "screening:10",
     "screening:11",
+    "durable:3",
     "research:5",
-    "research:7",
+    "research:7.1",
+    "research:7.2",
+    "research:7.3",
+    "research:7.4",
     "research:9",
+    "documents:1.3",
     "documents:2",
     "documents:3",
     "documents:4",
+    "documents:7.1",
     "documents:9",
+    "documents:10.5",
+    "documents:10.6",
+    "documents:11.1",
     "runtime:7",
-    "personal:8",
+    "runtime:8",
+    "runtime:14.3",
+    "runtime:15.1",
+    "runtime:16.1",
+    "runtime:18.1",
+    "runtime:18.2",
+    "runtime:18.3",
+    "runtime:19.1",
+    "runtime:19.2",
+    "builder:9.2",
+    "builder:11.2",
+    "builder:13.1",
+    "personal:1.1",
+    "personal:1.2",
+    "personal:1.3",
+    "personal:2.1",
+    "personal:2.2",
+    "personal:3.1",
+    "personal:4.1",
+    "personal:4.2",
+    "personal:4.3",
+    "personal:5.1",
+    "personal:5.2",
+    "personal:6.1",
+    "personal:6.2",
+    "personal:7",
+    "personal:8.1",
+    "personal:8.2",
+    "personal:8.3",
+    "personal:8.4",
+    "personal:9.1",
+    "personal:9.2",
+    "personal:10.1",
+    "personal:10.2",
+    "personal:10.3",
+    "personal:10.4",
+    "personal:10.5",
+    "personal:10.6",
+    "personal:10.7",
+    "personal:10.8",
+    "presence:2.7",
     "presence:5.1",
     "consent:4.5",
+    "consent:8.2",
+    "consent:8.3",
+    "consent:9.6",
     "presence:9.1",
     "presence:4",
     "presence:6",
     "presence:7",
     "research:2",
     "matters:2.2",
-    "personal:4",
-    "personal:5",
-    "personal:9",
     "matters:5",
+    "matters:8.1",
+    "matters:8.2",
+    "matters:8.3",
+    "matters:8.4",
+    "matters:8.5",
+    "matters:8.6",
+    "matters:9.3",
     "operations:12.1",
     "operations:12.2",
     "operations:12.3",
+    "operations:13.1",
+    "operations:13.2",
+    "operations:17.1",
+    "operations:17.2",
+    "operations:17.3",
+    "operations:17.4",
+    "operations:18.1",
+    "operations:18.2",
+    "operations:18.3",
     "research:10",
     "durable:8.1",
     "durable:8.2",
     "roadmap:4"
    ],
-   "gates": "Requirement 5 in full; RDA01-RDA24, B09-B16, B21-B24",
-   "acceptance": "Full P0 workflows run in the actual deployed application with authenticated Open Alvary, live model/auth/notification checks and real document, policy, screening, review and network services. All R01\u2013R28 retained; no canned integration substitutes. Substantive autonomy remains gated on M7."
+   "gates": "Requirement 2.6 and 2.9 in full; Requirement 5 in full; RDA01-RDA24, B09-B16, B21-B24; explicit cross-store quarantine and Original-identity exactly-once release evidence with one budget charge under duplicate, concurrent, revocation, cancellation and expiry races",
+   "acceptance": "Every retained P0 workflow runs in the actual deployed application. Evidence covers the complete five-class memory lifecycle and forgetting; direct client-professional chat; exact consent; exact Gate consumption before every protected read, model call, approval, human reply and guarded commit; versioned request/exact-output boundary validation; all six server-bound reply scopes with substantive choices only under the exact Gate; sender-principal quarantine with generated markers absent from every Recipient message, receipt, job, index, model context and dispatch call; file and excerpt sharing; exactly-once release and bounded reconciliation under the Original intent identity with one budget charge despite duplicate intents and competing workers, and no release after revocation, cancellation or expiry; held-assessment exact review with research handoff and source recheck; every compatibility or legacy publication path remaining closed or governed under the Professional-owner policy rule; worker-only model identity, the selected model location and the owner-authorised LiteLLM-only provider-reference correction; and durable in-app notification creation, deduplication, authorised listing and live smoke checks. Open Alvary, model, auth, document, policy, screening, review and network services are real, all R01-R28 are retained, and no canned integration substitutes. Email remains unavailable unless its separate SES path is implemented and evidenced. No category is enabled by M4; substantive autonomy remains gated on M7."
   },
   {
    "id": "M6",
@@ -547,7 +767,7 @@
     "roadmap:6.1"
    ],
    "gates": "Requirements 7-12, 14, 15",
-   "acceptance": "Live corpus/model/identity access, rights, professionals and retention verified; authorised supervised real-user pilot only, every substantive output reviewed."
+   "acceptance": "Live corpus/model/identity access, rights, professionals and retention are verified and the pilot-entry approval is recorded. This milestone approves entry only: before roadmap task 6.2 starts the assisted pilot, the exact category must transition to approved_for_pilot through the controls built in M3 and produce a matching receipt. Automatic substantive release stays off and every pilot output is exactly reviewed."
   },
   {
    "id": "M7",
@@ -567,11 +787,15 @@
     "research:6.3",
     "research:6.4",
     "research:6.5",
+    "research:6.7",
+    "research:7.1",
+    "research:7.2",
+    "research:7.3",
     "runtime:7",
     "matters:5.4"
    ],
    "gates": "Requirements 6, 10 (B25-B28), 12, 16",
-   "acceptance": "Assisted pilot and current regressions pass; authorised version-bound category activation recorded, monitoring and suspension ready. Limited to approved scope, not unrestricted advice."
+   "acceptance": "The assisted pilot starts only after the M6 pilot-entry approval and the exact category's matching approved_for_pilot transition receipt. Pilot completion and current regressions then pass; the already-built controls record the authorised, version-bound ACTIVE transition with monitoring and suspension ready. Release remains limited to the approved scope, not unrestricted advice."
   },
   {
    "id": "M5",
@@ -600,16 +824,5 @@
    "acceptance": "Frozen suites and full P0 acceptance pass; record the actual evaluated app after live integration and authorised activation, with labelled sample matters, consenting verified professionals and real receipts. No demo implementation, mock results or approval bypasses."
   }
  ],
- "backlog_edges": [
-  {
-   "from": [
-    "budgets:2.4"
-   ],
-   "to_backlog": [
-    "R33",
-    "R37.4"
-   ],
-   "reason": "Work-order budgets extend usage-budgets reservation and ancestry; the contention decision in 2.4 shapes them. The legal-agent tasks are backlog (M8 to M10) and are not in the plan"
-  }
- ]
+ "backlog_edges": []
 }

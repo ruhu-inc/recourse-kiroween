@@ -1,6 +1,6 @@
 # Design Document
 ## Overview
-This design covers a client's own files, from upload to anchored, confirmed readings. It describes the code as it is at HEAD `d4ea196`, then lists where the code is behind the requirements. It absorbs the private-document parts of `docs/10`, the reading and contract-set parts of `docs/11` (R25) and decision D38 of `docs/06`, so those parts can later be retired.
+This design covers a client's own files, from upload to anchored, confirmed readings. It states the target contract from `requirements.md` and records implementation evidence observed at repository HEAD `8baa52e`. Symbol names and contracts are authoritative; source lines are snapshot aids only. It absorbs the private-document parts of `docs/10`, the reading and contract-set parts of `docs/11` (R25) and decision D38 of `docs/06`.
 The design has six parts:
 1. **Upload.** `POST /v1/matters/{matter_id}/documents` reads the raw body as a bounded stream, sniffs the real type, writes the original to private storage with a create-only write, and stores a `quarantined` version and its first job in one transaction.
 2. **Scan and extract.** A worker runs one bounded stage per `document_version` job. The scan stage asks ClamAV for a verdict. The extract stage reads a PDF with pypdf or a DOCX with the standard library and stores an extraction and its anchors. A missing provider keeps the version where it is.
@@ -8,6 +8,7 @@ The design has six parts:
 4. **Use.** `legal-research` reads confirmed readings only, through `research/inputs.py:document_context`. A review scope names what a research request covers.
 5. **Change.** Replacing a document supersedes the old version. Deleting tombstones the document. Both invalidate facts, anchors, readings, sets, scopes and assessments in the same transaction. A stale job writes nothing.
 6. **Purge.** After a deletion commits, the API deletes every stored generation of the originals. A failure is retried by the worker's reconcile sweep.
+7. **Recipient read.** `screening-and-consultation` owns immutable package membership and the exact attempted-access decision. This feature owns only the guarded read of a selected file or excerpt. It returns no bytes until the screening-owned Gate allows that exact recipient, purpose, package hash and revision.
 The design makes the same decision twice, on purpose. The API checks type, size and ownership. The worker checks the original again by SHA-256 before it extracts, and checks the real scan verdict before it advances.
 Everything about job claiming, leases, fencing and dispatch belongs to `durable-runtime`. Everything about what a model does with the evidence belongs to `legal-research`. This design covers the document stage, its records and the hand-off.
 ## Architecture
@@ -84,8 +85,33 @@ flowchart TD
     I -- no --> L[commit; previous original kept]
 ```
 ### Lock order
-A transaction takes locks in this order and never goes back. The document row, then the version row, then reading or contract-set rows. `lock_active_version` locks the version and then its document, so a stage job and a replace or delete serialise on the document. Readings lock the document first and then the version. The matter row is read without a lock in this feature.
-Caveat, not verified: `lock_active_version` takes the version before the document. `replace_document` and `tombstone_document` take the document and then update versions. The two orders differ. A deadlock would be detected by PostgreSQL and one transaction would fail. No test overlaps a stage with a replace in two real sessions.
+Every path that can touch both records follows one order: lock the Document first, then lock the selected or current Version, then lock readings, contract sets or scopes in stable id order. This applies to stage jobs, replacement, deletion, deduplication against the active version, reading confirmation and the Recipient read. A caller that starts from a version id first reads its `document_id` without a row lock, locks the Document, then reloads and locks the Version and verifies that the relationship and active-state predicates did not change. No path locks Version and then Document.
+
+The current implementation violates this target: `documents.service.lock_active_version` acquires the Version with `FOR UPDATE` and then the Document, while replace and tombstone acquire Document first. Requirement 9.9 and task 1.3 therefore remain not built. M4 document concurrency acceptance needs a two-session overlap test for stage-versus-replace and stage-versus-delete before this invariant can be marked built.
+
+### Sequence: Recipient read after screening
+```mermaid
+sequenceDiagram
+    actor R as Authorised Recipient user
+    participant DR as Document read service
+    participant SG as Screening-owned Gate
+    participant DB as Cloud SQL
+    participant OS as Private object storage
+    R->>DR: read(file/excerpt, recipient, purpose, package hash/revision)
+    DR->>SG: decide(AttemptedAccess with exact member)
+    SG->>DB: read live Screening, consent and package membership
+    alt denied, stale or incomplete
+        SG-->>DR: allowed=false + content-free reasons
+        DR-->>R: 409 screening_required; no payload
+    else allowed
+        SG-->>DR: allowed=true + matched revisions
+        DR->>DB: lock Document, then Version; verify exact membership and retention
+        DR->>OS: read only approved bytes, if the route returns original content
+        DR-->>R: approved file or excerpt only
+    end
+```
+
+The screening spec is the single normative owner of consent, Clearance, package membership and the Gate decision. This spec is the single normative owner of the Recipient read. The acyclic implementation order is: screening task 1 establishes the Gate and immutable membership contract; documents task 11.1 implements the guarded read; screening task 9.1 uses that read in the sharing UI/workflow. Before the Gate succeeds, the recipient side stores only an opaque held reference and content-free status. No file bytes, excerpt, quote, extracted text, filename, source reference or model context crosses the recipient boundary.
 ## Components and Interfaces
 ### Endpoints
 All endpoints need a signed-in user and belong to the owner of the matter. Errors use the problem shape of `app/core/problem.py`, rendered by the handler in `app/main.py` as the body `{code, message, retryable, correlation_id}`. There is no `status` and no `detail` field in the body. The HTTP status is the response status. Unknown rejection codes in the documents router map to 422 "Request rejected." (`api/documents.py:_problem`).
@@ -109,7 +135,9 @@ Readings and contract sets (`app/api/readings.py`, prefix `/v1/matters`). Bodies
 | `POST /{matter_id}/contract-sets` | `client_request_id`, `members[]` (`reading_version_id`, `role`, `label?`), `assertions[]`, `gaps[]`, `unresolved_conflicts[]` | 201 set; 200 on replay | 404; 422 `bad_members`, `too_many_items`, `duplicate_member`, `bad_role`, `one_main_required`, `duplicate_document`, `bad_assertion`, `assertion_not_confirmed`, `assertion_anchor_required`, `bad_gap`, `bad_conflict`; 409 `member_not_confirmed`, `idempotency_conflict` |
 | `GET /{matter_id}/contract-sets` and `/{set_id}` | none | `{contract_sets[]}` or one set | 404 |
 | `POST /{matter_id}/contract-sets/{set_id}/confirm` | `expected_revision` | set | 404; 409 `revision_conflict`, `set_not_current` |
-No route exists for: proposing a document fact, creating a review scope, reading an anchor or an extraction, confirming an extraction, or downloading an original.
+No owner route exists for proposing a document fact, creating a review scope, reading an anchor or an extraction, confirming an extraction, or downloading an original.
+
+Target Recipient interface (Requirement 28): `GET /v1/recipients/{recipient_agent_id}/packages/{package_id}/documents/{document_id}/versions/{version_id}` and an excerpt form identified by anchor and byte range receive no authority from path ids. The authenticated caller must be allowed to act for the Recipient. The service constructs an exact `AttemptedAccess` with matter, Recipient, purpose, file or excerpt ids, package hash and revision, calls the screening-owned Gate, and returns 409 `screening_required` without content unless `allowed` is true. On success it rechecks membership and reads only the consented version or excerpt. The final route spelling may follow the screening package API, but the typed input and gate order are fixed.
 Document view (`api/documents.py:_document_view`, `documents/service.py:version_summary`): `id, matter_id, state, revision, current_version_id, versions[]`. A version holds `id, state, state_reason, detected_type, size_bytes, page_count, sha256, uploaded_at, supersedes_id, superseded, retention_state, model_eligible, extraction` where `extraction` holds `id, status, parser_version, ocr_version, language, pages_attempted, pages_recovered, missing_pages, warnings, has_tracked_changes, has_comments, whole_document_coverage`. The detected type is the short name (`pdf`, `docx`, `png`, `jpeg`). The app's `DocumentVersionView.detected_type` is typed as a MIME string, and `documentTypeLabel` looks it up in a MIME table, so the type label always falls back to "Document" (see the gaps table).
 ### Services
 | Service | Responsibility |
@@ -127,6 +155,8 @@ Document view (`api/documents.py:_document_view`, `documents/service.py:version_
 | `app/documents/hashing.py` | `canonical_json` and `sha256_hex`. The encoding never changes silently. |
 | `app/research/inputs.py` (`legal-research`) | `resolve` (loads the review scope and checks readings are confirmed) and `document_context` (builds bounded document evidence from confirmed readings). |
 | `app/research/dependents.py` (`legal-research`) | `mark_stale`: called from `_invalidate_dependents` in the same transaction. |
+| `screening-and-consultation` Gate | Owns package membership, Clearance, substantive consent and the exact `AttemptedAccess` decision. This feature calls it and never reimplements those rules. |
+| target Recipient document reader | After an allowed Gate result, rechecks exact package membership and enforces the file/excerpt read. It acquires Document before Version and returns no broader material. |
 | `app/workers/service.py:purge_deleted_originals` (`durable-runtime`) | The reconcile sweep step that retries deletes. |
 | `app/core/capabilities.py:document_capability` | The capability report. |
 | `frontend/src/components/MatterDocuments.tsx` | The documents panel: states, "What your agent found", fact confirm and reject. |
@@ -170,6 +200,8 @@ Constraint: partial unique index `uq_doc_version_dedupe` on `(document_id, sha25
 `owner_user_id`, `matter_id`, `anchor_id`, `assertion`, `assertion_kind`, `state`, `supersedes_id` (never written), `uncertainty` (a float), `revision`.
 ### ReviewScope (`document_review_scopes`)
 `owner_user_id`, `matter_id`, `document_version_ids`, `objective`, `represented_party`, `jurisdiction`, `requested_depth`, `exclusions` (the last four are never written by `create_review_scope`; research reads `jurisdiction`), `missing_schedules`, `reading_version_ids`, `contract_set_version_id`, `state` (`active | invalidated`), `revision`.
+### RecipientReadRequest and RecipientReadDecision (typed interfaces, no table owned here)
+`RecipientReadRequest` carries caller principal, matter, Recipient agent, purpose, exactly one file version or excerpt anchor and byte range, package id, package hash and package revision. The screening-owned `AttemptedAccess` adds fields and fact keys where relevant. `RecipientReadDecision` returns `allowed`, matched Screening/consent/package ids and revisions, and content-free reason codes. This feature stores no duplicate consent or membership record; it binds a successful read audit to the screening decision id and exact member.
 ### DocumentReadingVersion (`document_reading_versions`)
 `owner_user_id`, `matter_id`, `document_id`, `document_version_id`, `extraction_version_id`, `client_request_id`, `request_hash`, `document_sha256`, `extraction_hash`, `revision_map_hash`, `view`, `selected_revision_ids`, `detected_features`, `omitted_features`, `unsupported_features`, `revision_metadata`, `alternative_anchor_ids`, `reading_hash`, `state`, `state_reason`, `confirmed_by_user_id`, `confirmed_at`, `supersedes_id`, `revision`.
 Constraints: `uq_reading_request` on `(owner_user_id, client_request_id)`; `uq_reading_live_version`, a partial unique index on `document_version_id` where the state is `unconfirmed` or `confirmed`.
@@ -209,6 +241,8 @@ Member: `contract_set_id`, `reading_version_id`, `reading_hash`, `role`, `label`
 | 24 | Errors carry stable codes and fixed messages. | `api/documents.py:_REJECT_MESSAGE`; `api/readings.py:_MESSAGE`, `_parse` |
 | 25 | Document text reaches a model only inside a block marked untrusted quoted data. | `research/assessing.py:_SYSTEM` and the prompt builder |
 | 26 | Every response is `no-store, private`. | `core/response_headers.py:PrivateResponseHeaders` |
+| 27 | Every lifecycle and Recipient-read path that locks both rows takes Document before Version. | Target `service.lock_active_version`, replace, tombstone, reading and Recipient read; current stage path violates this and task 1.3 is open. |
+| 28 | Package membership and access are decided only by the screening-owned Gate; this feature releases only the exact member after `allowed=true`, and no recipient-side bytes exist before then. | Target Recipient reader; not built. |
 ## Correctness Properties
 The repo already uses Hypothesis (`backend/.hypothesis`). Each property below is checkable with generated inputs.
 ### Property 1: Only checked content is eligible
@@ -250,6 +284,12 @@ For any rejected upload, reading or contract set, the response body and the log 
 ### Property 13: Untrusted text is inert
 For any document text, including text that issues instructions, no state, permission, fact, memory, share or fetch changes because of it.
 **Validates: Requirements 26.2, 26.3, 26.4**
+### Property 14: Document-before-Version lock order
+For any document lifecycle or Recipient-read operation that needs both rows, every recorded lock trace acquires the Document before the Version, and any concurrent stage, replacement or deletion serializes or retries without a deadlock or partial write.
+**Validates: Requirements 5.2, 9.9**
+### Property 15: Recipient reads disclose only an authorised member
+For any Recipient read attempt, no content is returned unless the screening-owned Gate allows the exact matter, Recipient, purpose, file or excerpt, package hash and revision; when it allows, the response contains only that consented version or excerpt.
+**Validates: Requirements 28.3, 28.4, 28.5, 28.6, 28.7, 28.8**
 ## Error Handling
 | Condition | Response | Raised in |
 |---|---|---|
@@ -268,6 +308,8 @@ For any document text, including text that issues instructions, no state, permis
 | Stored bytes do not match the SHA-256 | version `failed`, reason `integrity_mismatch` | `pipeline.py:_extract_step` |
 | Illegal lifecycle transition | `IllegalTransition` (a bug, never reached by a route) | `states.py` |
 | Late job for a dead version | job done, no write | `service.StaleJob` |
+| Recipient read lacks current exact Gate approval or package membership | 409 `screening_required`; no file, excerpt, metadata or recipient-side payload | screening-owned Gate, then target Recipient reader |
+| Lifecycle code attempts Version-before-Document locking | refuse/retry before mutation; treat any observed deadlock as a failing concurrency test | target lock helpers |
 Review-scope codes exist in the service only: `version_not_ready` (409), `page_count_unknown` and `review_page_limit` (422), `set_not_current`, `reading_not_confirmed`, `reading_not_in_scope` (default 422), and `DocumentNotFound`. They are not reachable over HTTP today.
 The delete route commits first. It then calls `purge_originals`, which commits on its own. If storage fails, the 204 is still returned and the reference stays for the sweep.
 The client shows the server's `message` for a failed upload. It does not show the code.
@@ -306,6 +348,12 @@ The client shows the server's `message` for a failed upload. It does not show th
 | 28 Sharing | none (no sharing path) |
 | 29 Capability | `test_documents_api.py::test_capability_report_documents_blocked` |
 | 30 to 32 App | none: `frontend/tests` has no document test |
+### Required correction tests
+- Use two independent database sessions to overlap stage with replacement and stage with deletion. Assert Document-before-Version acquisition, no deadlock, one winning state and no stale-worker write.
+- Exercise the acyclic sharing order: screening creates immutable membership and an exact Gate result, the document reader consumes it, then the screening sharing workflow uses the reader.
+- Attempt reads with changed recipient, purpose, file, excerpt, package hash, package revision, expired consent and invalidated version. Assert 409 and zero returned or recipient-stored bytes.
+- Approve one member of a multi-file package and verify no adjacent file, anchor, metadata or original can be read.
+
 ### Coverage gaps to close
 - No frontend test for the documents panel, the attach flow, polling, state labels or fact confirm and reject.
 - No test of a real `OcrProvider` (none exists). The OCR tests use a double.
@@ -332,7 +380,7 @@ The RDA scenarios are in `docs/10` section 9. `legal-research` owns RDA01 to RDA
 | RDA16 | The user changes a material fact or replaces a file; affected findings, reviews, shares and pending actions are invalidated | 5, 19, 23, 24 | Partial: replace and delete invalidate assessments. A reading change does not. |
 | RDA17 | Another principal guesses private anchor IDs; access is denied at retrieval, viewer and export, including model tools | 14, 15, 27, 28 | Partial: retrieval is owner-scoped. No viewer; no guess test. |
 | RDA23 | A deleted document is resurrected by a checkpoint or offline reuse; mark stale or exclude | 23, 24 | Partial: stale jobs cannot revive rows. A checkpoint-resurrection test belongs with `durable-runtime`. |
-| RDA24 | The whole journey, upload to opinion, with review, restart and correction; traceable citations, accurate provenance, controlled sharing | 1 to 32 | Not built: the app cannot confirm a reading, build a set, create a scope or open an anchor. |
+| RDA24 | The whole journey, upload to opinion, with review, restart and correction; traceable citations, accurate provenance, controlled sharing | 1 to 32 | Not built: the app cannot confirm a reading, build a set, create a scope or open an anchor; the Recipient read and runtime Requirement 37 held-assessment reviewer path are also absent. |
 Revision scenarios from `docs/11` section 4 (R25.5):
 | Scenario | What it checks | Requirements exercised | Status |
 |---|---|---|---|
@@ -341,7 +389,7 @@ Revision scenarios from `docs/11` section 4 (R25.5):
 | B15 | The selected reading changes with the same file hash; a new reading revision; dependent advice and reviews invalidated | 19 | Partial: sets and scopes yes; assessments no. |
 | B16 | A conflicting amendment, schedule or acceptance claim; confirm the set and precedence or require judgment; the latest upload does not win | 20, 21 | Built at the document layer. |
 ## Current state and gaps
-Status values: **Built** (code does it), **Partial** (code does part of it), **Not built**, **Blocked** (cannot proceed until an open question is answered). Line numbers are at HEAD `d4ea196`.
+Status values: **Built** (code does it), **Partial** (code does part of it), **Not built**, **Blocked** (cannot proceed until an open question is answered). Implementation evidence was inspected at HEAD `8baa52e`; symbol names are stable references and line numbers below are snapshot aids only.
 | Req | Status | Evidence | Gap |
 |---|---|---|---|
 | 1.1 to 1.10 | Built | `api/documents.py:110` `create_document`, `:42` `_read_body`, `:36` `_blocked`; `service.py:169`; `test_upload_list_detail_delete_and_limits`, `test_storage_unconfigured_is_blocked_503` | Order: matter check, then storage, then body. The storage-failure branch has no API test. |
@@ -354,7 +402,8 @@ Status values: **Built** (code does it), **Partial** (code does part of it), **N
 | 6.8 | Not built | `service.py:142` writes to storage before the commit; nothing lists or removes unreferenced objects | Open question 12. |
 | 7.1 to 7.10 | Built | `providers.py:137` `ClamdScanner`; `pipeline.py:70` `_scan_step`; `service.py:352` `apply_scan_result`; `test_documents_providers.py`, `test_documents_pipeline.py` | Tested with doubles and a fake clamd reply. The live checks (EICAR, sidecar stopped) are `operations` evidence and are not recorded. |
 | 8.1 to 8.7 | Built | `states.py`; `service.py:341` `transition` | none |
-| 9.1 to 9.10 | Built | `jobs.py:79` `enqueue_version_job`, `:109` `process`; `test_documents_jobs.py` | Mechanics are `durable-runtime`. Overlap of a stage and a replace in two real sessions is not tested (lock order caveat above). |
+| 9.1 to 9.8, 9.10 | Built | `jobs.py:79` `enqueue_version_job`, `:109` `process`; `test_documents_jobs.py` | Mechanics are `durable-runtime`. |
+| 9.9 | Not built | `service.lock_active_version` locks Version before Document; replace and tombstone lock Document first | Task 1.3 changes every path to Document-before-Version; task 10.6 adds the two-session overlap tests. Both land before M4 document concurrency acceptance. |
 | 10.1 to 10.11 | Built | `pdf.py:60` `_has_active_content`, `:111` `extract_pdf`; `pipeline.py:172`; `test_documents_pdf.py` | No per-parse time or memory limit (Open question 14). |
 | 11.1 to 11.6, 11.9 to 11.12 | Built | `docx.py:78` `_check_container`, `:180` `extract_docx`; `test_documents_docx.py` | none |
 | 11.7, 11.8 | Built | `docx.py` warnings and `partial` flag | Footnotes, headers and footers are never read, so many real contracts end `partial` (Open question 11). |
@@ -398,8 +447,8 @@ Status values: **Built** (code does it), **Partial** (code does part of it), **N
 | 26.7 | Not built | No end-to-end hostile document test | Old task 6.4. |
 | 27.1 to 27.4, 27.7, 27.8 | Built | `research/inputs.py:134` `document_context` (bounded anchors, confirmed readings only); `test_research_documents.py` | none |
 | 27.5, 27.6 | Built (other spec) | `legal-research` | none |
-| 28.1, 28.2, 28.5, 28.7 | Built | Every document route filters on the owner; no other principal can reach a document | By absence of a sharing path. |
-| 28.3, 28.4, 28.6 | Not built | No path shares a file or an excerpt | The Recipient read route is task 11.1 here; selection in the final package is `screening-and-consultation` Requirement 22 and task 9; `consent-and-agent-network` supplies the recipient. |
+| 28.1, 28.2, 28.7 | Built | Owner routes filter on owner and matter; no sharing path exposes a document | Absence of sharing preserves owner scope today. |
+| 28.3 to 28.6, 28.8 | Not built | no Recipient read route or excerpt-sharing path | `screening-and-consultation` Requirement 12 owns the exact Gate and immutable package membership. This spec must implement the read after screening task 1; screening task 9.1 then consumes it. No recipient-side payload may be stored before the Gate. |
 | 29.1 to 29.7 | Built | `core/capabilities.py:56` `document_capability`; `test_capability_report_documents_blocked` | none |
 | 30.1 to 30.4, 30.6, 30.8, 30.9 | Built | `MatterDocuments.tsx`; `App.tsx:239` `loadDocuments`, `:248` | No test. |
 | 30.5 | Partial | `MatterDocuments.tsx` `partial` entry: "Some pages could not be read. Your agent uses the rest." | The text does not list pages and says "uses the rest" for an image with nothing recovered. |
@@ -420,5 +469,8 @@ Status values: **Built** (code does it), **Partial** (code does part of it), **N
 10. **Pages.** `docs/10` sets 100 pages per file and 200 per review. DOCX has no page count, so the review limit cannot apply to it.
 11. **Problem shape.** The sibling spec writes the error as `{status, code, detail, retryable}`. The code in `app/core/problem.py` returns `{code, message, retryable, correlation_id}`. This spec uses the code. The consent spec's text has since been corrected to the code's shape (roadmap conflict C17, resolved).
 12. **Task state.** Old tasks 5.6, 5.7, 5.14 and 6.4 are unticked in the old `tasks.md` although most of their work exists. This spec's `tasks.md` lists only what remains.
-13. **Tracked-change export and file comparison.** `docs/11` defers them. They stay out of this spec. Safe handling of revision-bearing input (R25.1, R25.5) is in scope and mostly built.
-14. **Out of scope here.** The old R19 and R21 (research and assessment), R22 (fenced commits), R24 (screening) and R06 (sharing) belong to other specs. This spec keeps R20.7 as a negative rule (Requirement 28).
+13. **Tracked-change export and file comparison.** They are legal-agent backlog, not this P0 input-safety spec. Safe handling of revision-bearing input (R25.1 and R25.5) remains P0 and mostly built.
+14. **Recipient sharing ownership.** `screening-and-consultation` owns package membership, Clearance, exact substantive consent and the Gate decision. This spec owns the guarded file or excerpt read after that decision. The order `screening 1` → `documents 11.1` → `screening 9.1` removes the former dependency cycle.
+15. **No recipient-side pre-gate bytes.** Current absence of a sharing route fails closed. The implementation must preserve that boundary by keeping uploads and held payloads under the client principal until the exact Gate result allows one member.
+16. **Lock order correction.** The target is Document before Version on every path. Current `lock_active_version` is reversed and must not be described as compliant until task 1.3 and the two-session tests pass.
+17. **Out of scope here.** Old R19 and R21 (research and assessment), R22 (fenced commits), and R24 (the access decision) belong to other specs. This feature consumes those contracts and owns only its document records and reads.

@@ -26,7 +26,7 @@ The largest gaps are the control features: pause, suspension, revocation, report
     - _Old task: 6.1_
 - [ ] 2. Verification the owner and the operator can see and control
   - [ ] 2.1 Return a verification status on the profile
-    - Add `verification: {state, expires_at}` to `ProfileResponse` (`schemas.py`, `_profile_response`). State is one of `none`, `pending`, `verified`, `rejected`, `expired`, taken from the newest relevant record. Never return the reviewer.
+    - Add `verification: {state, expires_at}` to `ProfileResponse` (`schemas.py`, `_profile_response`). State is one of `none`, `pending`, `verified`, `rejected`, `expired`, taken from the newest relevant record. Never return the reviewer: remove `reviewer` from every owner-facing schema, including `VerificationRecordResponse` and the decision response.
     - _Requirements: 9.1, 9.5, 5.7_
     - _Old task: 6.1_
   - [ ] 2.2 Show the status and the right form on the agent's page
@@ -37,7 +37,7 @@ The largest gaps are the control features: pause, suspension, revocation, report
   - [ ] 2.3 Keep decision history and add revocation (blocked: open question 3)
     - Depends on the answer: a history table plus `decide` on `pending` records only, a `POST /v1/verifications/{id}/revoke` route with a reason, or a `revoked` record. Remove the silent overwrite in `decide_verification`.
     - Test that a decision is kept, that a decided record cannot be silently flipped, and that a revocation takes effect at once on every surface (task 1.3).
-    - _Requirements: 6.8, 8.7, 28.8_
+    - _Requirements: 6.9, 8.7, 28.8_
     - _Old task: 6.1, 9.3_
   - [ ] 2.4 Add the operator queue endpoint (blocked: open question 5)
     - `GET /v1/operator/verifications?state=pending` behind `principal.is_operator` (404 otherwise), returning the fields of Requirement 10.1 and the profile's earlier decisions.
@@ -49,8 +49,14 @@ The largest gaps are the control features: pause, suspension, revocation, report
     - _Old task: 9.3_
   - [ ] 2.6 Decide what evidence is and whether an end date is required (blocked: open question 6)
     - Replace the fixed `bar_membership` type and the free-text reference with the chosen design. If an end date becomes required, enforce it in `DecideVerificationRequest`.
-    - _Requirements: 5.1, 6.6_
+    - _Requirements: 5.1, 6.7_
     - _Old task: 6.1_
+  - [ ] 2.7 Store a private reviewer identifier, never the raw subject
+    - Replace the free-text `Verification.reviewer` (today the raw operator auth subject, which `decide_verification` stores and returns) with `reviewer_user_id`, a private stable foreign key to `users.id`, and the decision date; link the operator action record when `operations` task 15.1 exists. Add the migration, and keep old decisions without re-exposing legacy subjects.
+    - Owner-facing and client-facing responses carry no reviewer identity. An authorised operator history resolves the display name at read time through `people.acting_person_name` (`identity-and-organisations` Requirement 16) and shows only the safe name or `A team member`.
+    - Test the migration, that owner and client responses omit the reviewer, and that the authorised label is never an auth subject.
+    - _Requirements: 5.7, 6.4, 6.5, 9.5_
+    - _Old task: 6.1, 9.3_
 - [ ] 3. Profile details
   - [ ] 3.1 Refuse a blank display name
     - In `CreateProfileRequest`, trim and require at least one character; return 422. Add a test.
@@ -257,7 +263,8 @@ Tasks in a wave can start once every task in earlier waves they depend on is com
         "9.1",
         "9.2",
         "10.1",
-        "11.1"
+        "11.1",
+        "2.7"
       ]
     },
     {

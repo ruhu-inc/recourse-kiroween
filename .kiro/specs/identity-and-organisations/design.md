@@ -1,6 +1,6 @@
 # Design Document
 ## Overview
-This design covers who the caller is and what they own. It describes the code as it is at HEAD `d4ea196` plus the uncommitted working tree, then lists where the code is behind the requirements. Line numbers are from the working tree.
+This design covers who the caller is, what they own and how internal identities become safe display names. The implementation audit is against current repository revision `8baa52e`; requirements are the target contract. The "Current state and gaps" section distinguishes built, partial and unbuilt behavior. Symbol names are authoritative; inherited line pointers are non-normative snapshot aids.
 The design has five parts:
 1. **Sign-in.** `core/auth.get_principal` reads the bearer token, `verify_token` picks the verifier by the token's `alg` header and by what is configured, and `get_principal` builds a `Principal` and creates the `users` row on first sight. Clerk RS256 is the only production path. HS256 with `TEST_AUTH_SECRET` is test-only.
 2. **Operators.** `Principal.is_operator` is true when the verified subject is in `OPERATOR_SUBJECTS`. Four modules check it and answer 404 to everyone else.
@@ -59,6 +59,12 @@ flowchart TD
     A -->|org-owned: active org + active membership + permission| OK
     A -->|otherwise| N
 ```
+### Internal identity and display boundary
+The verified auth subject is accepted only at the authentication boundary. `Principal.auth_subject` may be used to locate the private `users` row and to evaluate the server-configured operator list, but persisted business records name a person by `users.id`. A reviewer, author or operator action therefore stores a stable internal `user_id` or an immutable operator-action record id, never the raw auth subject as a public reviewer value.
+
+When an authorised response needs a person-facing label, the server calls `people.person_name` or `people.acting_person_name`. Resolution uses the user's stored display name, then the eligible individual profile name, then `A team member`; missing users yield no person name. Owner labels use `people.owner_name`. Responses never fall back to `auth_subject` or another account identifier.
+
+This spec owns that identity-to-name rule. `professional-presence` owns verification records and must migrate `Verification.reviewer` to an internal reviewer id and return only an authorised safe display name. `operations` owns the generic operator-action record. `professional-agent-runtime` owns reviewer attribution on released replies and consumes these identifiers; none of those handoffs may redefine naming or expose raw subjects.
 ### Lock order
 Rows locked in this feature are taken in this order:
 1. The user row (`select users.id ... for update`) for first-access agent provisioning in `my_agent` and in `conversation_work`.
@@ -67,7 +73,7 @@ Rows locked in this feature are taken in this order:
 The organisation lock in `member_access` and the shared locks in `can_act_for_agent` are on the same rows. A team write therefore waits for a permission check in progress, and the reverse.
 ## Components and Interfaces
 ### Endpoints
-Errors use the Problem shape `{code, message, retryable, correlation_id}` as the flat body. The HTTP status is the response status. Request-body validation errors use FastAPI's default `{"detail": [...]}` 422. `unauthorized` is 401 with code `unauthorized`. `not_found` is 404 with code `not_found` and the message "Resource not accessible".
+Custom application errors use the Problem shape `{code, message, retryable, correlation_id}` as the flat body. The HTTP status is the response status. FastAPI request-schema validation that occurs before application handling uses the framework `{"detail": [...]}` 422 shape. `unauthorized` is 401 with code `unauthorized`. `not_found` is 404 with code `not_found` and the message "Resource not accessible". Identity-bearing responses return internal user or agent ids only where the caller is authorised to use them; they never return an auth subject as a display value. Verification response ownership belongs to `professional-presence`, which must return a safe reviewer display name only to authorised operator views and omit a reviewer identity from owner/client views.
 | Endpoint | Request | Success | Errors |
 |---|---|---|---|
 | any `/v1` route except `GET /v1/coverage` | `Authorization: Bearer <token>` | route runs | 401 `unauthorized` ("missing bearer token", "malformed token", "invalid token: <ExceptionClass>", "token was issued for an unauthorised party", "unsupported token", "authentication is not configured") |
@@ -102,7 +108,7 @@ Operator status does not widen any other route. A grep of `is_operator` finds on
 | `app/api/builder.py` (`my_firms`, `create_firm`, `members`, `update_member`) | Firm routes and their error mapping. |
 | `app/services/firm_service.py` (`PERMISSIONS`, `member_access`, `create`, `set_member`) | Firm creation, team reads and team writes. |
 | `app/services/authority.py` (`can_act_for_agent`, `agents_user_can_act_for`, `PERM_*`) | The one authority rule for professional agents. |
-| `app/services/people.py` (`own_name`, `person_name`, `acting_person_name`, `owner_name`) | Display names. |
+| `app/services/people.py` (`own_name`, `person_name`, `acting_person_name`, `owner_name`) | The authoritative server-side conversion from stable internal user/owner ids to safe names. It filters empty names and values equal to the auth subject, uses `A team member` for a known unnamed reviewer/author, and never returns an auth subject. |
 | `frontend/src/main.tsx`, `AuthGate.tsx`, `lib/api.ts` (`setTokenProvider`, `authToken`, `req`) | Sign-in screens and the token provider. |
 | `frontend/src/lib/accountRole.ts`, `components/Onboarding.tsx`, `App.tsx` (`loadAccount`, `chooseRole`) | Role choice, cache and onboarding. |
 | `frontend/src/components/ProfessionalBuilder.tsx` (`FirmTeam`, `permissionLabels`) | Team screen. |
@@ -124,7 +130,9 @@ Constraint gap: the permission strings are not validated by the database. `set_m
 Constraint: partial unique index `uq_personal_agent_owner` on `owner_user_id` where `agent_type = 'personal' AND owner_user_id IS NOT NULL`.
 Constraint gap: there is no database check that exactly one of `owner_user_id` and `owner_org_id` is set, or that a `firm` agent has an organisation owner. The three creation paths (`my_agent`, `conversation_work`, `professional_service.create_profile`) set them correctly. A check exists on other tables (the budget owner tables) but not here.
 ### Principal (in memory)
-`user_id`, `auth_subject`, `is_operator`. Frozen dataclass built in `get_principal`.
+`user_id`, `auth_subject`, `is_operator`. Frozen dataclass built in `get_principal`. `auth_subject` remains inside the authentication and operator-membership boundary; it is not a business-record reviewer, author or actor identifier.
+### Stable actor references (cross-spec handoff)
+Records that attribute a professional or operator act use `users.id` (`reviewer_user_id`, `actor_user_id`, `decided_by_user_id`) or an immutable operator-action record id. Display names are derived at read time through `people`, under the caller's access. This is the target contract. Current `Verification.reviewer` is a free-text field populated with the raw operator subject and must be migrated by `professional-presence`; no new identity table is introduced here.
 ## Key invariants
 | # | Rule | Where the code enforces it |
 |---|---|---|
@@ -145,11 +153,13 @@ Constraint gap: there is no database check that exactly one of `owner_user_id` a
 | 15 | A change that removes or switches off the last `manage_team` member is refused. | `firm_service.set_member` (the `others` query) |
 | 16 | An unknown or duplicate permission is refused. | `firm_service.set_member` |
 | 17 | An outsider, an inactive member and a missing firm all get 404 on the team routes. | `firm_service.member_access` raises `OwnershipError`; `builder.members` and `builder.update_member` map it to `not_found()` |
-| 18 | An auth subject is never returned as a name. | `people.own_name`; `auth.get_principal` |
+| 18 | `people` never returns an auth subject as a display name; every downstream reviewer, author and owner view must resolve from a stable internal id through this service. | `people.own_name`, `person_name`, `acting_person_name`, `owner_name`. `professional-presence` verification decisions still violate the persistence/response part and are listed as a gap. |
 | 19 | A matter that is missing and a matter that is not yours give the same error. | `inquiry_service._load_owned` |
 | 20 | The browser sends only a token from Clerk's session. | `lib/api.authToken`; `AuthGate` (provider is `getToken`, removed on sign-out) |
 ## Correctness Properties
-The repo already uses Hypothesis (`backend/.hypothesis`). Each property below is checkable with generated inputs.
+*A property is a characteristic or behavior that should hold across all valid executions of a system, a formal statement about what the system should do. Properties connect human-readable requirements to machine-verifiable guarantees.*
+
+The repository uses Hypothesis (`backend/.hypothesis`). Each property below is checkable with generated inputs.
 ### Property 1: Token acceptance
 For any token, `verify_token` returns a subject only if the token verifies under the configured verifier: RS256 with the right key, issuer, unexpired, with the required claims and an allowed `azp`; or HS256 with the test secret when the test path is enabled. Every other token raises 401.
 **Validates: Requirements 1.1, 1.3, 1.4, 1.5, 1.6, 2.1, 2.3, 2.4, 2.5**
@@ -183,6 +193,9 @@ For any record kind and any id that is missing, and any id that exists and belon
 ### Property 11: Names never show a subject
 For any user, agent, profile and organisation combination, no name returned by `people` equals the user's `auth_subject`.
 **Validates: Requirements 16.1, 16.7**
+### Property 12: Attributed people use stable internal identities
+For any created record that attributes a reviewer, author or actor, the persisted attribution is the authenticated Principal's stable internal user id or immutable operator-action id, and every authorised display resolves to a safe name or `A team member` without returning an auth subject.
+**Validates: Requirements 16.6, 16.7, 16.8, 20.4**
 ## Error Handling
 | Condition | Response | Raised in |
 |---|---|---|
@@ -203,6 +216,8 @@ For any user, agent, profile and organisation combination, no name returned by `
 | Deployed API with incomplete Clerk, operator or test-secret settings | startup `RuntimeError`, no secret values in the message | `deployment.require_deployment_settings` |
 The browser shows the failed call's text. A missing token provider throws "Authentication is not configured: no token provider registered." and a null token throws "Not signed in: no session token available." before any request is sent.
 ## Testing Strategy
+Use example-based unit tests for fixed authentication, route, UI and error cases; integration tests for database locks and HTTP boundaries; and one Hypothesis test per correctness property for input-varying business logic. Each property test runs at least 100 generated examples and carries the comment `Feature: identity-and-organisations, Property N: <property title>`.
+
 ### Existing tests mapped to requirements
 | Requirement | Tests |
 |---|---|
@@ -247,7 +262,7 @@ The backend test names were read from the files. `pytest --collect-only` could n
 ### Correctness properties
 The properties are in the top-level "Correctness Properties" section above. Task 6.4 covers them.
 ## Current state and gaps
-Status values: **Built** (code does it), **Partial** (code does part of it), **Not built**, **Blocked** (cannot proceed until an open question is answered). Line numbers are in the working tree at HEAD `d4ea196`.
+Status values: **Built** (code does it), **Partial** (code does part of it), **Not built**, **Blocked** (cannot proceed until an open question is answered). Evidence names current symbols and contracts at repository revision `8baa52e`; requirements remain authoritative if the implementation changes.
 | Req | Status | Evidence | Gap |
 |---|---|---|---|
 | 1.1 to 1.8 | Built | `auth.py:58` `_verify_clerk`, `:86` `verify_token`, `:103` `get_principal`; `test_auth.py` | No audience check (Clerk session tokens carry none); see Observed behaviours 1. A JWKS fetch error returns 401 "invalid token: PyJWKClientError", which is correct but untested. |
@@ -263,7 +278,7 @@ Status values: **Built** (code does it), **Partial** (code does part of it), **N
 | 5.5 | Built | `is_operator` appears in four modules only | none |
 | 6.1, 6.2 | Built | See "Operator routes" | Not every route is tested (task 1.3). |
 | 6.3 | Partial | `advisory._operator` runs first and `_parse` after. `decide_verification` and the `model_usage` routes with a body model or `Query` bounds are validated by FastAPI before the handler runs. | A non-operator who sends an invalid body or query gets 422, not 404. Task 1.1. |
-| 6.4 | Built | `advisory.create_category` passes `operator_user_id=principal.user_id`; `decide_verification` passes `principal.auth_subject` | `decide_verification` stores and returns the raw auth subject (`verifications.reviewer`). Open question 8; task 1.2. |
+| 6.4 | Partial | Advisory category actions derive `operator_user_id=principal.user_id`. Verification decisions instead pass `principal.auth_subject`. | `professional-presence` must store the operator's stable internal user id or action-record id and migrate legacy reviewer values; task 1.2. |
 | 6.5 | Partial | A convention, no automated check | A new operator route can omit the check. Task 1.3 adds a test that walks the router. |
 | 7.1 to 7.7 | Built | `network.py:83` to `:112`; `models/identity.py:19` to `:32`; `test_account_role_is_recorded_per_person_and_grants_nothing` | none |
 | 7.8, 7.9 | Built | `accountRole.ts`; `App.tsx:208`, `:595` | No frontend test (task 5.2). |
@@ -294,8 +309,8 @@ Status values: **Built** (code does it), **Partial** (code does part of it), **N
 | 15.1 to 15.5, 15.7 to 15.9 | Built | `authority.py:23` to `:107` | No direct unit tests (task 6.3). |
 | 15.6 | Built | `authority.py:30` to `:52` | none |
 | 16.1 to 16.6 | Built | `people.py:19` to `:78`; `test_people.py` | none |
-| 16.7 | Partial | Names come from `people`. `decide_verification` returns the operator's auth subject as `reviewer`. | Task 1.2; Open question 8. |
-| 16.8 | Built | `people` is called by `network`, `inquiries`, `mandate_service`, `thread_control` | none |
+| 16.7 | Partial | `people` filters subjects and all normal owner/author views use it. `professional-presence.decide_verification` persists and returns the operator's raw auth subject as `Verification.reviewer`. | Migrate verification attribution to a stable internal id, remove the raw subject from response schemas, and resolve only an authorised safe name; `professional-presence` owns the record change. |
+| 16.8 | Partial | `people` is called by `network`, `inquiries`, `mandate_service` and `thread_control`. | Verification views bypass server-side safe-name resolution; `professional-presence` owns the correction. |
 | 17.1 | Built | `main.tsx:19` to `:34` | No test (task 5.1). |
 | 17.2 to 17.7 | Built | `AuthGate.tsx:41` to `:80`; `lib/api.ts:332` to `:348`; `auth-gate.test.mjs` | The tests cover the registration order and strict mode only. |
 | 17.8 | Built | `lib/api.ts` has no other token source | none |
@@ -316,14 +331,14 @@ These are true of the code and not worth a criterion today. Each could cause a p
 5. **`my_agent` returns the agent whatever its status.** It does not refuse an agent whose `status` is not `active`. `_owned_agent` does refuse it when the agent is named as the actor.
 6. **Roles are free text.** `Membership.role` is `founder` or `staff`. No code reads it for authority.
 7. **`org.jurisdiction` is unused** for firms made through the API. `network_setup` (a test helper) writes `"configured_jurisdiction"`.
-8. **The operator's auth subject is stored.** `professional_service.decide_verification` sets `verification.reviewer = operator_subject`. Only the operator's response returns it. The profile owner's response for a pending record returns an empty `reviewer`.
+8. **Verification attribution breaches the required identity boundary.** `professional_service.decide_verification` writes `Principal.auth_subject` into the free-text `Verification.reviewer` column, and both verification response paths return it. This is a current implementation defect, not a compatibility contract. `professional-presence` must migrate to a stable internal reviewer id, preserve historical accountability, and omit or safely resolve the display value according to the caller.
 9. **`preferred_language` is unused.** The column exists with default `en`.
 10. **Team lists show every member to every member.** Any active member of an active firm sees all membership rows, including inactive ones and each person's permissions.
 ## Differences from the old spec
 1. **Clerk organisations and roles.** The steering stack and docs/06 say "Clerk organisations for firms. Clerk roles for lawyer / user / staff hierarchy". The code reads no Clerk organisation or role. Firms, members and permissions are application tables, with a fixed set of eight permissions that is finer than any Clerk role. This spec describes the code and asks the owner to choose (Open question 1).
 2. **Signed-out entry.** The old R01.1 says a visitor is offered guidance, lawyer discovery and professional onboarding. The code shows only sign-in to a signed-out visitor. This spec records the code and asks (Open question 2).
 3. **Old R02.1 and R02.4.** The old text speaks of inquiries only. This spec states the rule for every record (Requirements 20 and 21), because the trust steering requires private records to stay private across users, organisations and agent tools. The matter's own rules stay in `matters-and-memory`.
-4. **Operators.** The old spec has no operator requirement, apart from "agent suspension and accountable support access" in R08.1. This spec adds Requirements 5 and 6 from the code. Agent suspension, reporting, support access and data requests are owned by `professional-presence`, and the code has none of them; this spec keeps only organisation and account status (Open question 5).
+4. **Operators and attribution.** The old spec has no operator requirement apart from R08.1. This spec owns operator identity, internal person identifiers and safe name resolution. `professional-presence` owns verification records, pause, suspension, reports, support access and data requests; `operations` owns the generic operator-action record. The current verification reviewer subject is a defect at that handoff, not a second naming rule.
 5. **Old R10.1 "separate credential".** The code has no per-agent credential. The requirement keeps the principal and inbox parts and records the credential as Open question 3.
 6. **Old task 3.1 "versioned cards".** The agent identity has a `capability_version` and a `revision` but no card endpoint or card table. Professional configuration versions are in `professional-agent-builder`. A card for the personal agent is not in this spec.
 7. **R17.6 permissions.** The old text names four areas: draft editing, policy publication, response review and intake operations. The code has eight permissions, adds `connect`, `manage_budget`, `manage_team` and `conflict_screen`, and never checks `intake` (Open question 6).

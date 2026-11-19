@@ -8,7 +8,7 @@ The path has five stages:
 
 1. **Choose.** The client searches or browses verified lawyer and firm agents, or looks one up by `@handle`.
 2. **Consent.** The client's personal agent builds a disclosure preview. The client reviews exactly what would be shared and confirms it. The platform turns the confirmed preview into a mandate and a coordination task.
-3. **Send.** For each recipient the client's personal agent opens a thread and sends a typed message. The server checks the message against the mandate.
+3. **Send.** For each recipient the client's Personal_Agent opens a thread and sends a typed message under a mandate, or the client opens a direct professional thread under the immutable Direct-chat grant of Requirement 26. The server checks the exact authority and screening state before each protected step.
 4. **Process.** A worker handles the request (see the handoffs below).
 5. **See the result.** The client reads the outcome on the matter timeline and in the job status.
 
@@ -55,6 +55,10 @@ Requirements describe the behaviour the platform must have. Whether the code has
 - **Control message**: A `cancel` message. It needs no mandate.
 - **Job**: The `processing_jobs` row a worker runs for one professional request.
 - **Dispatch state**: Whether the worker wake for a committed job was sent: `dispatched`, `pending_retry`, `not_configured` or `not_needed`.
+- **Immediately accepted send**: A send for which the exact screening-and-consent Gate permits immediate creation of Recipient-owned message, receipt and job records.
+- **Held send intent**: An opaque, sender-owned record of a send that awaits the exact screening-and-consent Gate. The Held send intent carries the Original intent identity and no sensitive payload.
+- **Original intent identity**: The stable Thread and `client_message_id` pair assigned before the first send attempt and reused by hold, release and retry.
+- **Sender-side quarantine**: Owner-scoped storage under the sender principal for the sensitive payload of a Held send intent.
 - **Re-consent**: A mandate flagged `needs_reconsent`. It cannot send until the client previews and grants again.
 - **Timeline event**: A matter timeline entry with role `event` and a kind such as `mandate_granted` or `request_sent`.
 - **Outcome**: What the professional side did with a request: `answered`, `review_opened`, `held_for_human`, `prepared_private`, `declined`, `human_answered` or `failed`.
@@ -290,6 +294,7 @@ _Traces to old spec: R10.2 (thread binding), R10.1; docs/08 section 7; old tasks
 6. IF a sender other than the thread initiator sends `cancel` for a task, THEN THE Recourse_Platform SHALL refuse it and leave the task unchanged.
 7. THE Recourse_Platform SHALL store with every message its thread, sender, recipient, message type, client message id, task, mandate and a hash of type, purpose and payload.
 8. THE Recourse_Platform SHALL create exactly one inbox receipt for each stored message, with status `received`, `archived_late` or `held_for_resume`.
+9. WHEN a client request contains facts, files or substantive package content and the exact screening-and-consent Gate is not open, THE Recourse_Platform SHALL follow `screening-and-consultation` Requirement 10: keep the payload under the sender principal and place no confidential payload in a Recipient-owned message or receipt.
 
 _Traces to old spec: R10.1, R10.2 (sender, recipient, purpose, thread, task, message id, mandate), R10.4 (forged); docs/08 sections 3 and 4; old tasks 3.2, 7.2, 7.6_
 
@@ -354,11 +359,12 @@ _Traces to old spec: R01.3 and R02.3 (jurisdiction is separate from language and
 
 #### Acceptance Criteria
 
-1. IF the acting agent is not a personal agent, THEN THE Recourse_Platform SHALL respond 403 `professional_send_not_allowed` on `POST /v1/agent-network/messages` and store nothing.
+1. IF the acting agent is not a personal agent and the request is not an authorised professional referral under criterion 4, THEN THE Recourse_Platform SHALL respond 403 `professional_send_not_allowed` on `POST /v1/agent-network/messages` and store nothing.
 2. THE Recourse_Platform SHALL deliver a professional reply to a client only through an approved review, a human reply under conversation control, or the agent's published policy, all specified in `professional-agent-runtime`.
-3. THE Recourse_Platform SHALL accept client requests to a Professional_Agent only from the client's Personal_Agent under a mandate.
-4. WHEN a professional agent refers a matter to another professional, THE Recourse_Platform SHALL obtain recipient-specific sharing authority from the client first.
+3. THE Recourse_Platform SHALL accept Personal_Agent-mediated client requests to a Professional_Agent only under a mandate, and SHALL accept direct client requests only under Requirement 26.
+4. WHEN a professional agent refers a matter to another professional, THE Recourse_Platform SHALL require a separate typed referral path with recipient-specific client authority bound to the exact recipient, purpose, fact keys, files, excerpts, package revision and expiry.
 5. THE Recourse_Platform SHALL NOT give a professional access to a client's thread, job or matter through a professional connection.
+6. WHEN a referral lacks the exact client authority in criterion 4, THE Recourse_Platform SHALL send nothing and SHALL NOT create recipient-side storage.
 
 _Traces to old spec: R07.4, R09.4 (direct conversation; see Open question 6), R07.3 (a connection grants no client access), R10.1; steering trust-and-implementation ("Professional connections do not confer client access"); old tasks 7.2, 7.3_
 
@@ -368,17 +374,23 @@ _Traces to old spec: R07.4, R09.4 (direct conversation; see Open question 6), R0
 
 #### Acceptance Criteria
 
-1. WHEN a send is accepted, THE Recourse_Platform SHALL store the message, its receipt and, for a non-control message to a Professional_Agent, its job in one transaction.
-2. WHEN a send is accepted, THE Recourse_Platform SHALL respond 202 with message id, job id, job state, task id and dispatch state.
-3. AFTER the transaction commits, THE Recourse_Platform SHALL ask the worker service to wake for the job.
-4. IF the wake request fails, THEN THE Recourse_Platform SHALL keep the committed request and job, report `pending_retry`, and leave the job `queued` for the reconcile sweep.
+1. WHEN a send is an Immediately accepted send, THE Recourse_Platform SHALL store the message, its receipt and, for a non-control message to a Professional_Agent, its job in one transaction.
+2. WHEN an Immediately accepted send is stored, THE Recourse_Platform SHALL respond 202 with message id, job id, job state, task id and dispatch state.
+3. AFTER the transaction for an Immediately accepted send commits, THE Recourse_Platform SHALL ask the worker service to wake for the job.
+4. IF the wake request for an Immediately accepted send fails, THEN THE Recourse_Platform SHALL keep the committed request and job, report `pending_retry`, and leave the job `queued` for the reconcile sweep.
 5. THE Recourse_Platform SHALL report dispatch state `dispatched` when the wake was sent or was already sent, `pending_retry` when it failed, `not_configured` when worker dispatch is not set up, and `not_needed` when the job needs no wake.
-6. WHEN no job is created, THE Recourse_Platform SHALL report `state` as `delivered`, `archived` or `held` from the inbox receipt, with no job id and no dispatch state.
-7. WHEN a new professional request is created on a thread that has a matter, THE Recourse_Platform SHALL append a `request_sent` event holding the recipient id, recipient display name, message type and job id, in the same transaction as the message.
-8. WHEN a send is a retry of a stored message, THE Recourse_Platform SHALL append no second `request_sent` event.
-9. WHEN a send fails for any reason, THE Recourse_Platform SHALL roll back the message, receipt, job, budget reservation and timeline event.
+6. WHEN an Immediately accepted send creates no job, THE Recourse_Platform SHALL report `state` as `delivered` or `archived` from the inbox receipt, with no job id and no dispatch state.
+7. WHEN an Immediately accepted professional request is created on a thread that has a matter, THE Recourse_Platform SHALL append a `request_sent` event holding the recipient id, recipient display name, message type and job id, in the same transaction as the message.
+8. WHEN a send is a retry of a stored message or a Held send intent, THE Recourse_Platform SHALL append no second `request_sent` event.
+9. IF initial acceptance or hold creation fails, THEN THE Recourse_Platform SHALL roll back every message, receipt, job, Sender-side quarantine payload, Held send intent, opaque held reference, budget reservation and timeline event created by that attempt.
 10. THE Recourse_Platform SHALL map failures to: 403 `mandate_violation`, 409 `duplicate_conflict`, 409 `task_limit`, 409 `task_state`, 422 `jurisdiction_required`, 429 `message_budget` (retryable), and 404 for an unknown sender, thread participant or task.
-11. THE Recourse_Platform SHALL NOT report a request as accepted, delivered, booked or engaged on the strength of a stored or queued message.
+11. THE Recourse_Platform SHALL NOT report a request as accepted, delivered, booked or engaged on the strength of a stored or queued message or a Held send intent.
+12. WHEN the exact screening-and-consent Gate is closed for a send that contains facts, files or substantive package content, THE Recourse_Platform SHALL atomically store the sensitive payload only in Sender-side quarantine, reserve the message budget exactly once, and store one opaque Held send intent under the Original intent identity.
+13. BEFORE the Gate opens for a Held send intent, THE Recourse_Platform SHALL create no Recipient-owned `AgentMessage`, Inbox receipt or Job and SHALL dispatch no worker wake.
+14. WHEN the Gate opens for a valid Held send intent, THE Recourse_Platform SHALL use one fenced and idempotent release under the Original intent identity and budget reservation to create the Recipient-owned message, receipt and job exactly once.
+15. AFTER the release in criterion 14 commits, THE Recourse_Platform SHALL apply criteria 2 to 8 to the released send and dispatch the worker wake.
+16. WHEN the Recourse_Platform stores a Held send intent, THE Recourse_Platform SHALL respond 202 with `state` `held` and the held request id, and SHALL return no message id, receipt id, job id or dispatch state.
+17. THE Recourse_Platform SHALL apply the Immediately accepted send criteria only to an Immediately accepted send or to a Held send intent after the release in criterion 14.
 
 _Traces to old spec: R06.3, R06.4, R22 (dispatch after commit, referenced); docs/06 D35; old tasks 8.3, 8.5_
 
@@ -462,7 +474,7 @@ _Traces to old spec: R13.1 (plan visible), R12.6 (revocation visible), R11.3; ol
 1. WHEN a user calls `GET /v1/agent-network/jobs/{id}`, THE Recourse_Platform SHALL return it only if the caller owns the sending agent of the job's message, and otherwise respond 404.
 2. IF the job does not exist or is not an inbound request, THEN THE Recourse_Platform SHALL respond 404.
 3. THE Recourse_Platform SHALL return the job id, job state, outcome, reply message id, whether a review was opened, whether it is waiting for review, whether a human has control, the reply text, reply scope, provenance, responding agent name, type and owner, reviewer name and the reason.
-4. THE Recourse_Platform SHALL report job state as `queued`, `running`, `done` or `failed`.
+4. THE Recourse_Platform SHALL report job state as `queued`, `running`, `paused`, `cancelled`, `done` or `failed`.
 5. THE Recourse_Platform SHALL return reply text only WHEN a reply was actually sent, either automatically under policy or after a lawyer approved the exact text, and SHALL NOT return drafts.
 6. WHILE a review is pending, THE Recourse_Platform SHALL report `waiting_for_review` as true and return no reply text.
 7. WHEN a review was approved and its reply sent, THE Recourse_Platform SHALL return the sent text with provenance `human_reviewed` and the reviewer's name.
@@ -509,9 +521,25 @@ _Traces to old spec: R10.3, R14 (client view), R06.4, R11 (visibility); old task
 11. THE Recourse_Platform SHALL NOT describe a pending request as accepted, delivered, booked or engaged.
 12. WHEN the client confirms a send, THE Recourse_Platform SHALL poll each job every 750 ms for up to 30 seconds, then refresh the timeline.
 13. IF a job has not finished after 30 seconds, THEN THE Recourse_Platform SHALL tell the client that some requests are still being processed and that reloading the matter will show their replies.
-14. THE Recourse_Platform SHALL show a reply-scope label only for the scopes `service_information`, `scheduling` and `intake_question`.
+14. WHEN the client timeline displays a reply scope, THE Recourse_Platform SHALL take the scope from server data and show the matching label for `service_information`, `scheduling`, `intake_question`, `legal_advice`, `legal_opinion` or `document_review`.
 
 _Traces to old spec: R10.3, R06.4, R14.1 (client view only); old tasks 7.7, 8.3_
+
+### Requirement 26: Direct client chat authority
+
+**User Story:** As a client, I want one clear entry approval for a direct chat with a professional agent, so that the workflow is convenient without weakening consent or screening.
+
+#### Acceptance Criteria
+
+1. WHEN a client starts a direct chat with a Professional_Agent, THE Recourse_Platform SHALL show the exact Matter, Recipient, purpose, permitted fields and fact keys, selected files and excerpts, workflow version and expiry before creating authority.
+2. WHEN the client confirms the direct-chat entry, THE Recourse_Platform SHALL create one immutable Direct-chat grant bound to the exact values shown and SHALL record its hash and revision.
+3. THE Recourse_Platform SHALL treat the entry confirmation as authority for that bound workflow only. Later message text SHALL NOT widen the grant or add a field, file, recipient, purpose or action.
+4. BEFORE every protected read, model call, review, reply or dispatch in the direct-chat workflow, THE Recourse_Platform SHALL revalidate that the Direct-chat grant is current and not revoked and that `screening-and-consultation` Requirement 12 authorises the exact attempted access.
+5. WHEN the grant is revoked or expires, THE Recourse_Platform SHALL stop pending protected work and SHALL require a fresh entry confirmation for a new workflow.
+6. THE Recourse_Platform SHALL keep confidential direct-entry text, facts and files under the client principal until the Gate opens, as `screening-and-consultation` Requirement 10 requires.
+7. THE Recourse_Platform SHALL apply the same typed-message, idempotency, attribution, job-status and truthful-delivery rules to direct chat as to Personal_Agent-mediated requests.
+8. THE Recourse_Platform SHALL NOT require a new entry confirmation for each message inside the unchanged bound workflow, and SHALL NOT treat this convenience as a waiver of the protected-step revalidation in criterion 4.
+_Traces to old spec: R09.4 (direct client-to-professional conversation), R18.1 (same consultation workflow on both entry paths), R24.2 to R24.4 (screening and exact consent); old tasks 8.7, 8.8_
 
 ## Open questions
 
@@ -519,11 +547,11 @@ Each question lists the options and what the code does today. Tasks that wait on
 
 1. **Mandate lifetime.** Requirement 9.6 needs a lifetime. Options: (a) a default of 2 days, as docs/06 "Runtime budgets and mandate defaults" says, with the client able to change it in the preview and the lifetime inside the Preview hash; (b) a fixed default with no choice; (c) no mandate lifetime, and the coordination task deadline is the only limit. Today: `AgentMandate.expires_at` is checked on every send and task wake but is never set. `grant_from_preview` ignores it and the preview has no expiry input. The state `expired` is never written. The effective limit is the coordination task's deadline, which defaults to 7 days (`task_default_lifetime_seconds` = 604800), not the 2 days in docs/06. Also decide whether an ended mandate should write a timeline event.
 2. **Revoke control in the app, and what revoke does to pending work.** Requirements 10.8 and 22 need a revoke control, a mandate list and a timeline event. What revoke does to pending work follows the one rule for queued work in `professional-presence` Open question 4 (a stopped agent and a revoked mandate use the same rule); do not answer it separately here. Options: (a) keep today's behaviour, where queued and waiting jobs fail at their next wake; (b) cancel the coordination task and its jobs in the same transaction as the revoke; (c) ask the client at revoke time whether to cancel. Today: `POST /v1/mandates/{id}/revoke` only sets the state. It takes no matter lock, writes no event and does not cancel tasks. No endpoint lists mandates. The app has no revoke control. A queued job under a revoked mandate fails at its next validation with outcome `failed`, and the client sees no event for it.
-3. **Professional-to-professional messaging and referral.** Requirement 17.4 needs a design. Options: (a) not supported in P0, and R07.4 moves to a later spec; (b) a separate referral message with its own client sharing authority, recipient and package. Today: a professional agent can open a thread to another professional but any send returns 403 `professional_send_not_allowed`. No referral exists.
-4. **Lawyer-search fallback.** Decided 2026-11-12: option (a), an empty list; a labelled browse option may be added later. The `fallback` field is removed. Question text as history: Requirement 3 follows R04.3: no match means no match. Options: (a) empty list only; (b) empty list plus an explicit "Browse all listed" action that is labelled as not a recommendation; (c) keep today's fallback. Today: when a matter or search gives something to match and nothing ranks, the endpoint returns every Registry entry alphabetically with `fallback: true`. The app says "No one listed acts in X for this yet. Here is everyone currently listed (N)." and shows them with the "Ask" button.
+3. **Professional-to-professional messaging and referral implementation shape. Locked authority obligation.** A professional referral may not proceed without recipient-specific client sharing authority. The remaining choice is the typed referral message and package shape; calendar and native handoff integrations remain deferred. A general professional connection never supplies the authority.
+4. **Lawyer-search fallback. Decided 2026-11-12.** Return an empty match list. A separately labelled browse-all action may be added later, but unmatched agents are not recommendations.
 5. **Message types other than `service_query` in the app.** Options: (a) keep `service_query` only in P0; (b) let the client choose among the personal types, for example `research_request` or `review_request`. Today: the app always previews and sends `service_query`. The API accepts any list of message types at preview and does not check them against the types a personal agent may send, so a mandate can name a type that no send can use.
-6. **Direct client chat with a professional agent.** (Owned here. `personal-agent` Open question 10 and `screening-and-consultation` Open question 10 and Requirement 23 point to this one; the consultation entry path follows the answer.) R09.4 requires direct conversation between a client and a professional agent, as well as agent-mediated conversation. Options: (a) add a direct chat path with its own authority and consent; (b) keep every client request going through the Personal_Agent and amend R09.4. Today: only the Personal_Agent under a mandate can send to a Professional_Agent. A professional's human reply reaches the client only as a reply to a request.
-7. **Follow-ups.** Requirement 19 needs a design. Options: (a) the Personal_Agent answers a professional's clarification automatically from the approved facts; (b) the client sees the clarification and approves each answer; (c) no follow-ups in P0. Also decide whether the bound question may be a template or a list of allowed questions. Today: a message must carry exactly the bound question, so a different follow-up needs a new preview and grant. The Personal_Agent does not react to a professional's `clarification_request`.
+6. **Direct client chat with a professional agent. Decided 2026-11-12.** Direct chat remains P0 and uses Requirement 26. One explicit entry confirmation creates an immutable workflow grant; each protected step revalidates that the grant is not revoked or expired and applies the exact screening-and-consent Gate. The remaining implementation work is the direct thread and UI shape, not whether to remove R09.4.
+7. **Follow-ups. Owner-approved P0 scope decision.** In-scope follow-ups remain in P0 under Requirement 19 and may not be removed. The open questions concern only implementation shape: (a) whether the client or the Personal_Agent supplies an in-scope answer; (b) how the scope test represents and checks the bound question, recipient, message type and approved fact keys; (c) which clarification and answer messages count against the mandate budget and how the count commits atomically; and (d) how the durable wait, wake and resume states work. Today: a message must carry exactly the bound question, so a different follow-up needs a new preview and grant. The Personal_Agent does not react to a professional's `clarification_request`.
 8. **Matter topic and the category.** Owned by `matters-and-memory` Open question 5 and task 5.4; answer it there. This spec only passes the matter's category to the worker and needs no change of its own.
 9. **Language in matching.** R04.1 asks to filter by language. Options: (a) filter out agents that do not list the conversation language; (b) rank by language and show it; (c) drop the criterion. Today: languages are stored on the profile and ignored by the Registry and matching. Matching also ranks by jurisdiction rather than filtering on it: an agent whose practice area matches is listed even if it does not list the matter's jurisdiction.
 10. **Re-consent flow.** Options: (a) keep "new preview, new mandate" (today); (b) add a re-consent action that carries the same recipients and question into a new preview. Today: the flag blocks sends and task wakes. There is no endpoint that clears it. The app discards the mandate on 403 and previews again only when the client confirms the same intent. The app does not tell the client why a send was refused.

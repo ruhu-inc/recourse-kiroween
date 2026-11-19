@@ -111,12 +111,13 @@ _Traces to old spec: R04 (owner cannot verify themself, FR17 as cited in the cod
 1. WHEN a caller calls `POST /v1/verifications/{id}/decide`, THE Recourse_Platform SHALL check that the caller is an operator before it looks up the record.
 2. IF the caller is not an operator, THEN THE Recourse_Platform SHALL respond 404, so the operator surface is not revealed.
 3. WHEN an operator sends `approve` true, THE Recourse_Platform SHALL set the record to `verified`. WHEN `approve` is false, THE Recourse_Platform SHALL set it to `rejected`.
-4. THE Recourse_Platform SHALL record the operator's auth subject as the reviewer and the date of the decision.
-5. THE Recourse_Platform SHALL accept an optional `expires_at` only as a calendar date in the form `YYYY-MM-DD`, and SHALL respond 422 for any other value.
-6. WHEN `expires_at` is omitted, THE Recourse_Platform SHALL store no expiry, and the verification then has no end date.
-7. IF the record does not exist, THEN THE Recourse_Platform SHALL respond 404.
-8. THE Recourse_Platform SHALL keep an earlier decision when a record is decided again (Open question 3).
-9. THE Recourse_Platform SHALL NOT take operator status from a request body, query or header.
+4. THE Recourse_Platform SHALL store a private stable internal reviewer identifier and the decision date. THE Recourse_Platform SHALL NOT store a raw auth subject as a public or client-facing reviewer value.
+5. THE Recourse_Platform SHALL resolve an authorised reviewer display through `identity-and-organisations` Requirement 16 and SHALL show only the safe name or the fallback `A team member`.
+6. THE Recourse_Platform SHALL accept an optional `expires_at` only as a calendar date in the form `YYYY-MM-DD`, and SHALL respond 422 for any other value.
+7. WHEN `expires_at` is omitted, THE Recourse_Platform SHALL store no expiry, and the verification then has no end date.
+8. IF the record does not exist, THEN THE Recourse_Platform SHALL respond 404.
+9. THE Recourse_Platform SHALL keep an earlier decision when a record is decided again (Open question 3).
+10. THE Recourse_Platform SHALL NOT take operator status from a request body, query or header.
 _Traces to old spec: R04 (operator-only verification, FR17); R08.1 (operator verification); old tasks 6.1, 9.3_
 ### Requirement 7: Current verification and expiry
 **User Story:** As a client, I want "verified" to mean checked and still valid, so that an old verification does not vouch for a lawyer today.

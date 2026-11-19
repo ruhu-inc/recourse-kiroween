@@ -1,14 +1,15 @@
 # Design Document
 ## Overview
-This design covers how every model call and every agent message is admitted, reserved and accounted. It describes the code as it is at HEAD `d4ea196`, then lists where the code is behind the requirements.
+This design covers how every model call and every agent message is admitted, reserved and accounted. It states the target contract from `requirements.md` and records implementation evidence observed at repository HEAD `8baa52e`; symbol names are authoritative and source lines are snapshot aids.
 The design has five parts:
 1. **Model calls.** `TaskModelProvider.complete` (`app/llm/task_provider.py`) wraps every task-bound call. It asks `model_budget.cached_result` whether a saved answer exists, counts the input with the provider, calls `model_budget.reserve`, runs the provider, and then calls `settle`, `release_unexecuted` or `uncertain`. All of this runs in an accounting session that is separate from the session that commits application output.
 2. **Limits.** A reservation must fit the task chain (`max_tokens`, `max_cost_usd_nanos`, `max_model_calls`), a daily call count, and the daily allowance rows for each scope (`platform`, `user:<id>`, `organisation:<id>`). An owner policy can lower the user and organisation scopes. The effective limit is always the lowest.
 3. **Messages.** `inbox.stage_message` calls `message_budget.begin` and `allocate`, then `record`. The message, its receipt, its admission evidence and its scope rows commit together. A refusal rolls everything back, then `latch_failure` commits only restrictive bookkeeping and, for a personal agent, a budget wait.
 4. **Operator accounting.** `model_reconciliation`, `model_usage_dispute`, `model_allocation` and `model_accounting_repair` fix what the automatic path cannot prove. Each decision is append-only and bound to outside evidence. None refunds, guesses a scope, releases an answer or restarts work.
 5. **Reporting.** Owner endpoints show a limit and today's use. Operator endpoints show receipt metadata. `app/core/capabilities.py` shows rate state and configured daily limits.
-The subsystem was never given a decision record in docs/06. The 2026-11-06 and 2026-11-08 reviews flagged this. See Open question 1.
-This design only covers resource accounting. What a task may do (mandate, delegation policy, review) belongs to `consent-and-agent-network`, `professional-agent-builder` and `professional-agent-runtime`. How a task changes state belongs to `durable-runtime`.
+This subsystem has no dedicated owner-approved decision record in docs/06. D39 decides provider regions and rate ceilings only; D50 decides package ownership and leaves the accounting policy questions open. Open question 1 remains unresolved and this design does not turn current code into owner approval.
+
+This design owns platform and owner resource accounting only. `consent-and-agent-network` and `durable-runtime` set task/mandate limits and task states; `professional-agent-runtime` sets delegation-policy limits; `operations` owns deployed rate refresh, the common evidence format and operator action records; the roadmap owns release gates; the drafted, unscheduled `legal-agents` spec owns the post-P0 R33 and R37.4 legal-agent budgets (D51). A budget admission never grants task authority, disclosure, legal release or payment authority.
 ## Architecture
 ### Receipt states
 ```mermaid
@@ -35,7 +36,8 @@ sequenceDiagram
     participant TP as TaskModelProvider
     participant MB as model_budget (accounting session)
     participant DB as Cloud SQL
-    participant P as Model provider
+    participant L as LiteLLM provider adapter
+    participant V as Vertex AI global / Bedrock EU profile
     W->>TP: complete(messages)
     TP->>MB: cached_result(job, lease, call_key, input_hash)
     MB->>DB: lock chain, job; check lease and binding
@@ -43,11 +45,12 @@ sequenceDiagram
         MB-->>TP: saved answer (admission and hash checked)
     else new call
         MB->>DB: preflight (task caps, rates), lock scopes, owner limits, gap, daily calls; commit
-        TP->>P: count tokens (no lock held)
+        TP->>L: exact provider token count through configured LiteLLM route (no lock held)
         TP->>MB: reserve(plan)
         MB->>DB: lock chain, job, scope rows; narrow output cap
         MB->>DB: conditional guard UPDATE; insert receipt, links, owner-policy snapshots, admission; commit
-        TP->>P: complete(max_output = narrowed cap) (no lock held)
+        TP->>L: complete(max_output = narrowed cap) (no lock held)
+        L->>V: provider-routed request
         alt answer
             TP->>MB: settle (shielded)
             MB->>DB: lock chain, receipt, original rows; release hold; add usage; commit
@@ -60,6 +63,11 @@ sequenceDiagram
         end
     end
 ```
+
+### Model-call boundary
+Business services receive a `TaskModelProvider`, never a provider SDK or an unrestricted `ModelProvider`. `TaskModelProvider` owns call identity, cache eligibility, accounting session, reservation and settlement. Its only production delegate is `LiteLLMProvider`; that module is the only application module that imports LiteLLM and it routes by configured model strings. Vertex calls use `vertex_ai/gemini-3.8-flash` at `global`. Bulk and fallback calls use `bedrock/eu.anthropic.claude-haiku-5-5` and `bedrock/eu.anthropic.claude-sonnet-5-5` through AWS `eu-north-1`. There is no direct business-logic path to Vertex, Bedrock or their SDKs.
+
+Current code satisfies the shape but not the selected Vertex default: `Settings.vertex_location` is still `europe-west1`, while D39 and operations Requirement 3 require `global`. Rate admission must reject a record whose location does not equal the configured provider location, and deployment must reject the wrong configured location for the primary model.
 ### Sequence: one message
 ```mermaid
 sequenceDiagram
@@ -125,8 +133,8 @@ All these routes are mounted unconditionally today (`app/main.py` includes `mode
 ### Services
 | Service | Responsibility |
 |---|---|
-| `app/llm/task_provider.py` (`TaskModelProvider.complete`) | The only caller of reserve, settle, release and uncertain. Builds the call key and input hash, handles retries of structured output, shields the closing writes. |
-| `app/llm/litellm_provider.py` (`plan_completion`) | Looks up the rate record, refuses a missing, expired or wrong-region record, gets the exact provider token count, and returns the `CompletionPlan`. |
+| `app/llm/task_provider.py` (`TaskModelProvider.complete`) | Sole task-bound model-call entry for business logic. Builds call identity and input hash, reserves first, delegates only to the configured `LiteLLMProvider`, and settles/releases/holds usage. |
+| `app/llm/litellm_provider.py` (`plan_completion`, `complete`) | Sole production LiteLLM adapter. Performs exact provider counting through the configured LiteLLM provider integration and routes Vertex `global` or EU Bedrock `eu-north-1`; never grants task or legal authority. |
 | `app/llm/failure.py` (`no_execution_code`, `transient`) | Classifies a provider error as definitive pre-execution, transient (token counting only) or unknown. |
 | `app/services/model_budget.py` | `cached_result`, `reserve`, `settle`, `release_unexecuted`, `uncertain`. The authority check `_authority`. |
 | `app/services/model_admission.py` | `guard` (the conditional UPDATE), `record` (immutable admission evidence), `validate`, `clean`. |
@@ -153,7 +161,7 @@ One allowance row per (`scope_key`, `period_start`): `max_tokens`, `max_cost_usd
 ### Owner policy
 `model_budget_policies` (one row per scope: `scope_key`, owner, `revision`), `model_budget_policy_versions` (one row per revision: limits, actor, `client_operation_id`, `request_hash`, authority and policy snapshots and hashes) and `model_call_budget_policies` (the effective limit bound to each call at admission, with a snapshot and hash).
 ### Operator records
-`model_usage_resolutions` (one per receipt), `model_usage_observations` (unique per call and observation hash), `model_usage_dispute_decisions` (numbered per call), `model_allocation_reconstructions` (one per call) and `model_accounting_repairs` (unique per call and `client_operation_id`). Each holds the evidence reference and SHA-256, a request hash and, where it applies, before and after snapshots with hashes.
+`model_usage_resolutions` (one per receipt), `model_usage_observations` (unique per call and observation hash), `model_usage_dispute_decisions` (numbered per call), `model_allocation_reconstructions` (one per call) and `model_accounting_repairs` (unique per call and `client_operation_id`). Each holds an `evidence_reference`, `evidence_sha256`, request hash and, where applicable, before/after snapshots with hashes. These pointers attest the accounting decision only. `operations` owns the external evidence-file format and operator action record; the roadmap owns release-gate evidence. Neither can turn an accounting repair into authority or legal release.
 ### Task counters used here
 `DurableTask` carries `max_tokens`, `max_cost_usd_nanos`, `max_model_calls`, `tokens_used`, `tokens_reserved`, `cost_accounted_usd_nanos`, `cost_reserved_usd_nanos`, `budget_wait_id`. Their meaning is defined by `durable-runtime`. This feature changes the counters only through the reservation, settlement, release and operator paths.
 ### Message budget (`app/models/message_budget.py`)
@@ -162,7 +170,8 @@ One allowance row per (`scope_key`, `period_start`): `max_tokens`, `max_cost_usd
 - Task defaults: `task_default_max_tokens` (200000), `task_default_max_model_calls` (100), `task_default_max_cost_usd_nanos` (1000000000), `task_max_output_tokens` (1536), `builder_max_output_tokens` (4096).
 - Model daily ceilings: platform (10,000,000 tokens, 10,000 calls, 50,000,000,000 nanos), user (2,000,000; 2,000; 10,000,000,000) and organisation (5,000,000; 5,000; 25,000,000,000).
 - Message daily ceilings: platform 10,000, user 200, organisation 1,000.
-- `model_budget_rates`: a map from model ID to a rate record.
+- Model routes: primary `vertex_ai/gemini-3.8-flash` at selected location `global`; bulk/fallback `bedrock/eu.anthropic.*` through `eu-north-1`. Current code has the correct model strings and AWS default but an incorrect `vertex_location="europe-west1"` default.
+- `model_budget_rates`: a map from exact model ID to a rate record; an absent, expired or wrong-location record blocks execution.
 ## Key invariants
 Each invariant points to the code that holds it.
 1. **No call without an unexpired rate.** `plan_completion` (`litellm_provider.py:71`) refuses a missing, expired or wrong-region rate. `_reserve` (`model_budget.py:218`) refuses an expired `rate_expires_at`. `model_admission.guard` re-checks the rate at the database clock.
@@ -183,53 +192,59 @@ Each invariant points to the code that holds it.
 16. **A budget wait is fenced.** `stage_wait` uses `stop_guard`, a fenced `UPDATE … RETURNING`. `record_resume` re-checks owner, agent, revision, day and deadline at the database clock.
 17. **No operator action refunds.** `resolve`, `record_late_usage`, `review`, `reconstruct` and `repair` only add usage or minimum balances. `repair` writes `setattr` values taken from a preview built by `_floor`, which never lowers a balance.
 18. **No operator action releases an answer.** `resolve`, `review`, `reconstruct` and `repair` clear or never set `result_text`, and fail the job with a "no answer released" reason.
+19. **No direct provider path.** Business services use `TaskModelProvider`; only `LiteLLMProvider` imports and calls LiteLLM. Provider/model/location values come from settings and rates must match them.
+20. **Evidence does not cross ownership boundaries.** Accounting records bind outside evidence by reference and hash; `operations` owns its file format and action audit, while the roadmap owns release gates. None grants execution or legal release.
+21. **P0 accounting is distinct from backlog budgets.** This feature enforces task, aggregate and owner allowances in P0. R33 work-order and R37.4 staged bulk-review budgets are owned by the drafted, unscheduled `legal-agents` spec (its Requirements 5 and 9.4) and add no current grant.
 ## Correctness Properties
 ### Property 1: Reservation covers the worst case
 For every admitted call, the task chain and every allowance row hold at least `counted input + output cap` tokens and the matching cost until the call ends. No call runs without a committed receipt.
 **Validates: Requirements 2.4, 2.7, 2.8, 2.9, 10.12**
 ### Property 2: Rate gate
-A call is admitted only with a rate record that exists, matches the region and has not expired at the database clock at admission.
+For any call, admission succeeds only when an exact-model rate record exists, matches the configured provider location and remains unexpired at the database clock.
 **Validates: Requirements 1.1, 1.3, 1.4, 1.5, 1.6**
 ### Property 3: Accounting is durable
-After any rollback, cancellation or lease loss, a receipt that was committed stays, and its hold is never lowered except by settlement, a proven release or an operator decision.
+For any committed receipt, an application rollback, caller cancellation or lease loss preserves it, and no hold is lowered except by settlement, a proven release or an append-only operator decision.
 **Validates: Requirements 3.1, 3.9, 7.1, 7.3, 7.6**
 ### Property 4: Unique call identity
 For any (job, lease, key) there is at most one receipt. A saved answer is returned without a new reservation or a new daily count. A changed input under the same key is refused.
 **Validates: Requirements 4.1, 4.2, 4.3, 4.4, 4.9**
 ### Property 5: Unknown is not free
-A call that may have run keeps its whole reservation and is never repeated automatically. Only a proven pre-inference rejection returns capacity.
+For any call that may have run, the whole reservation remains held and the key is never repeated automatically; only a proven pre-inference rejection returns capacity.
 **Validates: Requirements 4.7, 7.1, 7.2, 7.5, 8.1, 8.3, 8.4**
 ### Property 6: Settlement uses the original scope
-Usage is charged once, to the allowance rows and UTC day the call was admitted against, whatever the owner, day or policy is later. Counters never go below zero.
+For any settled usage, the system charges it once to the allowance rows and UTC day bound at admission, regardless of later owner, day or policy changes, and no counter becomes negative.
 **Validates: Requirements 6.3, 6.4, 6.7, 6.8, 10.11**
 ### Property 7: Limits only narrow
-The effective limit is never above the platform ceiling, the allowance row or a task's own limit. Raising an owner policy never enlarges a task or a frozen ceiling.
+For any task, allowance and owner-policy combination, the effective limit is no higher than each applicable ceiling, and a later policy expansion never enlarges a task or frozen ceiling.
 **Validates: Requirements 9.9, 10.5, 13.3, 13.8, 13.12, 24.1, 24.6**
 ### Property 8: Counts are never refunded
-The per-task and per-day call counts equal the number of receipts and links. Releasing or resolving a call does not lower them.
+For any task tree and UTC allowance day, per-task and per-day call counts equal the applicable receipt and link counts, and releasing or resolving a call never lowers them.
 **Validates: Requirements 9.1, 9.2, 9.3, 9.4, 9.5**
 ### Property 9: Aggregate races have one winner
-Two concurrent admissions cannot both take the last slot, token or cost unit of a task or scope. This holds for models and for messages.
+For any two concurrent admissions competing for the final slot, token or cost unit of a task or scope, at most one succeeds. The rule holds for models and messages.
 **Validates: Requirements 10.12, 15.4, 15.5**
 ### Property 10: A gap is local
-An unresolved or disputed call stops new calls for its own root task chain and no other chain. An unadmitted message stops only its own owner.
+For any unresolved or disputed call, only its own root task chain is stopped; for any unadmitted message, only its own owner is stopped.
 **Validates: Requirements 12.2, 12.3, 12.4, 12.6, 12.7**
 ### Property 11: Message admission is all or nothing
-A message exists if and only if its admission evidence and scope rows exist. A refused message leaves no message, receipt or charge, and a replay charges nothing.
+For any staged message, the message exists if and only if its admission evidence and scope rows exist; a refused message leaves none of them, and a replay creates no additional charge.
 **Validates: Requirements 15.5, 15.6, 15.7, 17.3**
 ### Property 12: Budget waits end only by the owner
-A task stopped for a message limit does not run again until its owner resumes it through the resume route with capacity available. The resume adds no grant.
+For any task stopped by a message budget, it remains stopped until its owner resumes it through the owner-scoped route with current capacity, and the resume adds no grant.
 **Validates: Requirements 18.1, 18.8, 18.9, 18.10, 18.11**
 ### Property 13: Operator decisions are append-only and never release
-Each operator record is saved once, is replayed by an exact repeat, and cannot be replaced. None refunds, changes a task limit, clears a dispute without a decision, releases an answer or restarts a job.
+For any operator accounting command, one immutable record is saved for an exact request and cannot be replaced; no such command refunds usage, changes a task limit, clears a dispute without a decision, releases an answer or restarts a job.
 **Validates: Requirements 19.10, 19.12, 20.8, 20.9, 21.7, 21.11**
 ### Property 14: Policy is not authority
-No owner policy, admission, resume or repair record grants execution, task authority, payment or disclosure. The saved snapshots say `grants_execution` is false.
+For any owner policy, admission, resume or repair record, the record grants no execution, task authority, payment or disclosure, and its saved snapshot states `grants_execution` false.
 **Validates: Requirements 3.8, 13.10, 15.14, 18.10, 24.5**
+### Property 15: Every model call is task-bound and routed through LiteLLM
+For any research, professional, builder or private-conversation model call, provider execution occurs only after a live task, job, lease and reservation are proven through `TaskModelProvider`, and the production provider boundary is LiteLLM with the configured model and location.
+**Validates: Requirements 22.1, 22.2, 22.3, 22.4, 22.5, 22.6, 22.7**
 ## Error Handling
 | Situation | Result |
 |---|---|
-| No rate record, expired rate, wrong region | `ModelBudgetUnavailable`; the job fails with the reason (non-retryable). |
+| No rate record, expired rate, or rate/configured-location mismatch | `ModelBudgetUnavailable`; no provider call. Deployment must also reject Vertex anywhere except `global` for the selected primary model and Bedrock anywhere except `eu-north-1`. |
 | Token counter throttled or unreachable | `ModelBudgetBusy(retryable=True)`; the worker returns the job to the queue without using an attempt. |
 | Outstanding reservations hold the rest | `ModelBudgetBusy`; not retryable by itself unless `retryable` is set (UTC day change sets it). |
 | Task token or cost limit cannot hold the smallest call | `TaskLimitError`; the worker rolls back and calls `task_svc.stop_for_limit` (`durable-runtime`). |
@@ -272,6 +287,12 @@ All files are in `backend/tests/`.
 | `test_runtime_budget_stops.py` | Professional waits for reserved capacity; UTC boundary retry; unsafe runtime stops without counting; impossible task tokens fence the branch; zero cost; hop exhaustion; narrowed message permission rechecked before reserving capacity. Req 5, 10.8. |
 | `test_llm_provider.py` | Mock refused in production (Req 22.8); an expired rate refuses planning with "rates are not configured" (Req 1.3). |
 | `test_deployment.py` | Deployment refuses a missing or expired `MODEL_BUDGET_RATES` entry (Req 1.7). |
+### Required correction tests
+- Add a static boundary test that business modules cannot import provider SDKs or instantiate `LiteLLMProvider`; all four model-call families must pass through `TaskModelProvider` and create a reservation first.
+- Add rate/location tests for Vertex `global` and EU Bedrock `eu-north-1`, including a deployment refusal for the current wrong Vertex default.
+- Keep accounting evidence tests separate from `operations` evidence-file tests and roadmap gate tests; verify no evidence pointer grants execution or release.
+- Keep R33 and R37.4 out of P0 tests. When scheduled after P0, they must extend reservation/ancestry with work-order and stage approval rather than bypass it.
+
 ### Coverage gaps to close
 - The capability report's `task_budget` state (Requirements 23.1 and 23.2) has no test.
 - Requirement 1.4: a region mismatch has no direct test.
@@ -286,10 +307,11 @@ All files are in `backend/tests/`.
 ### Correctness properties
 Properties 1 to 14 should become `hypothesis` or race tests where they are not already. Property 8 and Property 10 have only example tests. Property 9 for messages has a test for the last platform slot only; add a randomised interleaving test for model admission.
 ## Current state and gaps
-Status values: **Built** (code does it), **Partial** (code does part of it), **Not built**, **Blocked** (cannot proceed until an open question is answered). Line numbers are at HEAD `d4ea196`.
+Status values: **Built** (code does it), **Partial** (code does part of it), **Not built**, **Blocked** (cannot proceed until an open question is answered). Implementation evidence was inspected at HEAD `8baa52e`; symbol names are stable references and line numbers below are snapshot aids only.
 | Req | Status | Evidence | Gap |
 |---|---|---|---|
-| 1.1 to 1.6 | Built | `litellm_provider.py:71` `plan_completion`; `model_budget.py:218` `_reserve`; `config.py` `ModelBudgetRate`; `test_expired_rates_at_admission_do_not_leave_budget_mutations` | Region mismatch (1.4) has no direct test. |
+| 1.1 to 1.3, 1.5, 1.6 | Built | `litellm_provider.plan_completion`; `model_budget._reserve`; `ModelBudgetRate`; `test_expired_rates_at_admission_do_not_leave_budget_mutations` | none |
+| 1.4 | Partial | `plan_completion` rejects a rate whose location differs from configured routing | Model strings and AWS `eu-north-1` match D39, but `Settings.vertex_location` still defaults to `europe-west1` instead of selected `global`; there is no direct test. |
 | 1.7 | Built | `deployment.py:84`; `test_deployment.py` | Applies to staging and production only. A Cloud Run revision without `ENVIRONMENT` skips it (review 2026-11-08 item 10; `operations`). |
 | 1.8 | Built | `capabilities.py` `cost_accounting`; `budget_policy.inspect` `cost_basis` | none |
 | 2.1 to 2.3 | Built | `litellm_provider.py:71`; `task_provider.py` (`transient`); `test_a_throttled_count_is_a_wait_with_nothing_reserved` | none |
@@ -337,8 +359,8 @@ Status values: **Built** (code does it), **Partial** (code does part of it), **N
 | 20.1 to 20.13 | Built | `record_late_usage` (`:270`); `model_usage_dispute.py:331` `review`; `test_model_usage_dispute.py` | none |
 | 21.1 to 21.13 | Built | `model_allocation.py:282` `reconstruct`; `model_accounting_repair.py:340` `repair`; their tests | none |
 | 21.14 to 21.17 | Not built | `app/main.py:66` includes `model_usage.router` unconditionally; no setting named `OPERATOR_ACCOUNTING_REPAIR_ENABLED` exists in `app/` or `config/`. The 2026-11-08 review says the routes are flag-gated and the capability `blocked`; the code at HEAD does not. | Split the router: keep list, inspect, resolve and observations always mounted; mount the rest only with the flag. Add the setting (default off) and the capability entry. |
-| 22.1 to 22.7 | Built | `task_provider.py`; `model_budget._authority` (`:47`); `delegation_runtime.budget_check` call in `_reserve`; `test_narrowed_peer_permission_prevents_fresh_model_work` | none |
-| 22.8 | Built | `factory.py:20` | `settle` still accepts `test_fixture` as a usage source (Open question 8). |
+| 22.1 to 22.7 | Built | `TaskModelProvider`; `model_budget._authority`; `delegation_runtime.budget_check`; business services receive the task provider; only `llm/litellm_provider.py` imports LiteLLM | The route is correct, but add a static boundary test and correct the Vertex location default. |
+| 22.8 | Built | `llm/factory.py` refuses mock in production | `settle` still accepts `test_fixture` as a usage source (Open question 8). |
 | 23.1 to 23.5, 23.7 | Built | `capabilities.py` `models.task_budget`, `limits.model_daily`, `limits.message_daily` | none |
 | 23.6 | Not built | No entry for the repair or owner write capability | Follows 14 and 21.14. |
 | 24.1 to 24.6 | Built | `delegation_runtime.budget_check` is called from `_reserve`; limits read from `DurableTask` | none |
@@ -350,7 +372,7 @@ Status values: **Built** (code does it), **Partial** (code does part of it), **N
 - `_cached_result` takes and commits the allowance lock even when it is only preflighting, so each new call locks the `platform` row twice.
 ## Differences from the old spec
 1. **Almost no old coverage.** The old spec has R16.6 and R12.5, plus the budget lines in R10.5 and R33. The accounting described here is written from code. Requirements 1 to 24 are new text.
-2. **No decision record.** docs/06 has no decision for the accounting scope. D38 is document storage and D39 item 4 is rates only. A new record is needed (Open question 1). The 2026-11-06 review item 5 and the 2026-11-08 item 16 asked for one.
+2. **No owner-approved accounting decision record.** D39 covers rates and regions; D50 covers package ownership. Neither approves the broader accounting policy. Open question 1 remains real, including the fate of repair/dispute/reconstruction and the owner write surface.
 3. **Atomic reservation (R16.6, tasks 3.6 and 6.7).** The old text says "reserve task and aggregate message/cost capacity atomically". The code does this for models and messages. It does not say "prevent a concurrent task from spending the same allowance" with a test for models beyond the platform-allowance race. Property 9 adds the randomised test.
 4. **R12.5 splits in two.** The old criterion covers "message count, cost or hop depth". Here: model tokens, cost and calls (Requirement 5) and message quota (Requirement 18). Mandate message count and hop depth go to `consent-and-agent-network` and `durable-runtime`. The old text says "terminal or waiting-for-user state"; the code uses `waiting_for_user` with a budget wait for messages and the task limit stop for models.
 5. **Released attempts count.** The review recommends excluding `no_execution` receipts from call caps. The code and its docstring count them. Requirement 9.2 states the code. Open question 2.
@@ -358,5 +380,6 @@ Status values: **Built** (code does it), **Partial** (code does part of it), **N
 7. **The two flags are not implemented.** The owner decided that owner budget writes and the repair, dispute and reconstruction routes are off by default. Neither flag exists at HEAD. Requirements 14 and 21.14 state the rule. The gaps table and `tasks.md` carry the work.
 8. **Hot-row trimming is not done.** The review suggested moving reads before the allowance lock. HEAD still reads after the lock.
 9. **Error shape.** The template spec describes the problem shape as `{status, code, detail, retryable}`. The code produces `{code, message, retryable, correlation_id}` as a flat body, and the status is the HTTP status. This spec uses the code's shape. The consent spec has since been corrected (roadmap conflict C17, resolved).
-10. **R33 and R37.4 budgets** (work-order reservation, per-work-order attribution, stage approval for bulk review) are post-P0 and go to `roadmap` (its Requirement 20.3). Nothing here builds them. The existing reservation, ancestry and per-owner allowance code is what they would extend.
-11. **Old task 3.6** also covers hop limits, pause and resume, cancellation propagation and late-message handling. Those go to `durable-runtime`. **Old task 6.7** also covers the policy gate and authority receipts. Those go to `professional-agent-runtime`.
+10. **P0 versus backlog budgets.** Current P0 owns task, aggregate and owner model/message accounting. R33 work-order reservation and attribution and R37.4 staged bulk-review approval are post-P0 and owned by the drafted, unscheduled `legal-agents` spec (D51). They later extend this ledger; they are not implemented or enabled here.
+11. **Provider boundary.** Every production model call remains task-bound and routes through LiteLLM. D39 selects Vertex `global` and EU Bedrock profiles through `eu-north-1`. The current Vertex default is a code gap; it does not authorise a direct provider fallback.
+12. **Old task handoffs.** Old task 3.6 also covers hop limits, pause/resume, cancellation and late-message handling, which belong to `durable-runtime` and `consent-and-agent-network`. Old task 6.7 also covers policy authority and release, which belong to `professional-agent-runtime`. `operations` owns common evidence files and deployed rate refresh; the roadmap owns release gates.

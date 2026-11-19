@@ -105,7 +105,7 @@ Most of the subsystem is built. The remaining work is the two off-by-default fla
 ## Notes
 - Tasks marked "(blocked: open question N)" wait on an answer in `requirements.md`, section "Open questions".
 - Old task IDs (the `_Old task:` lines) refer to the retired `public-platform` spec.
-- Legal-work budgets (R33) and bulk-review staged budgets (R37.4) are post-P0 and sit in `roadmap` (its Requirement 20.3). They are not tasks here.
+- Legal-work budgets (R33) and bulk-review staged budgets (R37.4) are post-P0 and sit in the drafted, unscheduled `legal-agents` spec (its tasks 5.1 to 5.3 and 10.1; roadmap Requirement 20.3). They are not tasks here.
 - The task limit stop, the `waiting_for_user` transition and legacy tasks without a deadline belong to `durable-runtime`.
 - The hot-row trimming in task 2 changes lock timing only. It must keep every race test in `test_model_allowance.py`, `test_message_budget.py` and `test_model_call_limits.py` passing.
 ## Task Dependency Graph

@@ -58,18 +58,25 @@ This list holds only work that remains. Everything the code already does (see "C
     - If routed: choose the trigger (two validation failures on the primary), add the call in `TaskModelProvider.complete_structured` as a separate reservation at the fallback's own rate, and test it. If removed: delete `fallback_model` from settings, `deployment_errors`, rates and docs.
     - _Requirements: 26.5_
     - _Old task: 1.4_
-  - [ ] 4.4 Check the Bedrock EU profile at deployment (blocked: open question 3)
-    - If the answer is to enforce: in `deployment_errors`, require a Bedrock model string to start with `bedrock/eu.` and add the cases to `test_deployment.py`.
+  - [ ] 4.4 Check the Bedrock EU profile at deployment (decided: open question 3)
+    - Open question 3 was decided on 2026-11-12 (D37, D39 and D50): AWS uses `eu-north-1` with EU inference profiles. In `deployment_errors`, require a deployed Bedrock model string to start with `bedrock/eu.` and add the cases to `test_deployment.py`.
     - _Requirements: 26.8, 26.9, 26.10_
     - _Old task: 1.4_
-  - [ ] 4.5 Test that the API process never calls a model
-    - Add a test that imports the API app and asserts that `get_provider`, `TaskModelProvider` and `LiteLLMProvider` are not reachable from any API router or from the dependencies the routers inject.
-    - _Requirements: 26.13_
+  - [ ] 4.5 Test that only the worker calls a model (Property 17)
+    - Add a test that imports the API app and asserts that `get_provider`, `ModelProvider`, `TaskModelProvider` and `LiteLLMProvider` are not reachable from any API router or from the dependencies the routers inject.
+    - Add a source check that no module under `app/` other than `llm/litellm_provider.py` imports or calls a Vertex or Bedrock SDK. A direct provider call in an external reference repository is a non-normative pattern and authorises none here.
+    - _Requirements: 26.4, 26.13, 26.14_
+    - _Old task: 1.4_
+  - [ ] 4.6 Test the `global` Vertex route
+    - After `operations` task 18.1 makes `global` the code default and the only location the deployment check accepts for `vertex_ai/gemini-3.8-flash`, assert in `test_llm_provider.py` that `_routing_kwargs` routes that model to the configured project at `global`, and that no non-model GCP setting leaves `europe-west1`.
+    - _Requirements: 26.7_
     - _Old task: 1.4_
 - [ ] 5. Record the LangGraph decision
-  - [ ] 5.1 Write the LangGraph decision record (blocked: open question 2)
-    - Add a decision to `docs/06-research-and-decisions.md` that follows the answer: the ledger replaces `AsyncPostgresSaver`, agents are hand-written and `interrupt()` is replaced by the review rows; or a migration plan. Update `stack.md` and `opensrc-references.md` to match. Needs the owner to approve the steering change.
-    - _Requirements: 31.2, 31.4, 31.5, 31.6_
+  - [ ] 5.1 Record the owner's LangGraph decision in one reviewed change (blocked: open question 2)
+    - Until the owner chooses, change nothing: the application ledger stays the authority, and neither a completed stack-wide migration nor a retired stack rule is claimed. The roadmap index records the bounded conformance gap (one ephemeral two-node preparation graph with no checkpointer; hand-written professional and delegation runtimes).
+    - When the owner chooses a migration or a documented exception, record the choice in `docs/06-research-and-decisions.md` and update the stack steering, Requirement 31, the affected designs and the affected tasks in one reviewed package change, before any runtime architecture changes. The steering edit is the owner's (roadmap handoff S5). Whether `langgraph-checkpoint-postgres` stays in `pyproject.toml` follows the choice.
+    - Under either choice, keep every guarded-ledger invariant of Requirements 8 to 15 (Property 18).
+    - _Requirements: 31.4, 31.5, 31.6, 31.7_
     - _Old task: 3.1, 3.3_
 - [ ] 6. Close the small runtime questions
   - [ ] 6.1 Reserve or remove `waiting_for_agent` and `scheduled` (blocked: open question 5)
@@ -103,7 +110,8 @@ This list holds only work that remains. Everything the code already does (see "C
     - _Old task: 3.6_
   - [ ] 7.3 Properties 9 to 13 (projection, duplicates, failure, wake names)
     - Projection never leads or regresses (9), rebuild needs no new work (10), duplicate wakes yield one output (11), a failure records only a failure (12), wake name stability (13).
-    - _Requirements: 14.2, 14.3, 14.4, 14.7, 14.9, 15.2, 15.6, 15.7, 17.1, 17.10, 20.7, 21.3, 21.4, 21.6, 24.4, 24.6, 32.2_
+    - Property 18, the rebuild side: discarding any graph state and rebuilding from the last committed step gives the same projection, and a fabricated or stale checkpoint changes no committed result, authority decision, wait, lease, budget or dispatch decision. The graph-forgery test is in `personal-agent`.
+    - _Requirements: 14.2, 14.3, 14.4, 14.7, 14.9, 15.2, 15.6, 15.7, 17.1, 17.10, 20.7, 21.3, 21.4, 21.6, 24.4, 24.6, 31.1, 31.2, 31.3, 32.2_
     - _Old task: 3.7, 3.8_
   - [ ] 7.4 Properties 14 to 16 (privacy, reservation fate, structured bound)
     - Privacy guard first (14), reservation fate follows evidence (15), structured retry is bounded (16). Use fake SDK modules and generated exception types.
@@ -166,7 +174,8 @@ Tasks in a wave can start once every task in earlier waves they depend on is com
         "7.5",
         "7.6",
         "8.1",
-        "8.2"
+        "8.2",
+        "4.6"
       ]
     },
     {

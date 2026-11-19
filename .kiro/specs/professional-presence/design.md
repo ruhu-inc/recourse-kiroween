@@ -1,9 +1,9 @@
 # Design Document
 ## Overview
-This design covers who a professional is on the platform and how clients and peers find them. It describes the code as it is at HEAD `d4ea196`, then lists where the code is behind the requirements.
+This design covers who a professional is on the platform and how clients and peers find them. The implementation audit is against current repository revision `8baa52e`; requirements define the target contract, while "Current state and gaps" records what the code actually enforces. Symbol names are authoritative; inherited line pointers are non-normative snapshot aids.
 The design has five parts:
 1. **Profile.** `POST /v1/profiles` creates a `lawyer_profiles` row, provisions a `lawyer` or `firm` agent and holds a pending handle. `GET /v1/profiles/mine` lists the profiles the caller may act for. There is no update route.
-2. **Verification.** An owner posts evidence, which creates a `pending` row. Only an operator can decide it. `professional_service.is_verified` computes currency when it is read. Nothing changes a record's state when its date passes.
+2. **Verification.** An owner posts evidence, which creates a `pending` row. Only an operator can decide it. The target record stores a private stable internal reviewer id and resolves a safe name only for authorised views. Current code instead stores and returns the raw auth subject; this is a gap, not a supported response contract. `professional_service.is_verified` computes currency when it is read. Nothing changes a record's state when its date passes.
 3. **Registry fact.** An agent is in the Registry when it has a published configuration, a `lawyer` or `firm` type and a current verification. Every surface that needs this fact repeats the check. No shared function exists.
 4. **Handle.** `agent_handles` holds each handle and its history. `handles.py` holds the pure rules. `handle_service.py` holds the lifecycle. `docs/14-agent-handles.md` is absorbed into this design and can be retired (see "Handles: what docs/14 said, and where it lives now").
 5. **Connections.** `professional_connections` holds one row per pair of profiles. Every change is a stored command with a receipt. A connection has no reference to any matter.
@@ -22,7 +22,12 @@ stateDiagram-v2
     lapsed --> verified: new current record
 ```
 `lapsed` is not a stored state. It is the result of `verification_current` returning false. `expired` and `revoked` appear in a model comment and are never written.
-A profile is Listed only when all of these hold. The first three are enforced at HEAD in the Registry. The last two are required by this spec and are gaps.
+
+### Verification reviewer identity
+The decision endpoint authenticates the operator through `identity-and-organisations`, derives `principal.user_id`, and stores that private stable id (or the immutable `operations` action-record id) on the verification decision. It never treats `principal.auth_subject` as a public reviewer value. Owner/client profile responses omit reviewer identity. An authorised operator history view may call `people.acting_person_name` and returns only a safe display name or `A team member`. This spec owns verification persistence and response exposure; identity owns stable people ids and name resolution, while operations owns the generic operator-action receipt.
+
+Current code does not implement this boundary: `Verification.reviewer` is free text, `decide_verification` receives `operator_subject`, and `VerificationRecordResponse.reviewer` returns the raw value. The migration must preserve old decisions without re-exposing legacy subjects.
+A profile is Listed only when all of these hold. The first three are enforced by current Registry code. The last two are required by this spec and are gaps.
 ```mermaid
 flowchart LR
     C[Published configuration] --> L{Listed?}
@@ -74,8 +79,8 @@ All endpoints need a signed-in user. Errors use the problem shape `{code, messag
 |---|---|---|---|
 | `POST /v1/profiles` | `display_name`, `organisation_id?`, `jurisdictions[]`, `practice_areas[]`, `languages[]` (default `["en"]`) | 201 `ProfileResponse` | 404 no access to the organisation |
 | `GET /v1/profiles/mine` | none | `ProfileResponse[]` | none |
-| `POST /v1/profiles/{id}/verification` | `check_type` (1 to 64), `evidence_reference?` (up to 2048) | 201 `{id, profile_id, check_type, state: "pending", reviewer: "", expires_at}` | 404 |
-| `POST /v1/verifications/{id}/decide` | `approve`, `expires_at?` (`YYYY-MM-DD`) | 200 `VerificationRecordResponse` | 404 not an operator or unknown id; 422 bad date |
+| `POST /v1/profiles/{id}/verification` | `check_type` (1 to 64), `evidence_reference?` (up to 2048) | 201 `{id, profile_id, check_type, state: "pending", expires_at}`; no reviewer identity | 404 |
+| `POST /v1/verifications/{id}/decide` | `approve`, `expires_at?` (`YYYY-MM-DD`) | 200 decision view with state and expiry; an authorised operator history may include `reviewer_display_name`, never a raw subject | 404 not an operator or unknown id; 422 bad date |
 | `GET /v1/handles/check` | query `handle` (max 64), `profile_id?` | `{handle, available, reason, message, similar_to, suggestions[]}` | 404 `profile_id` not editable; 429 `rate_limited` |
 | `PUT /v1/profiles/{id}/handle` | `handle`, `expected_revision?` | 200 `ProfileResponse` | 404; 409 `revision_conflict`; 409 `handle_taken`; 422 `invalid_format` or `reserved`; 429 `rename_too_soon`; 429 `limit_reached` |
 | `GET /v1/handles/{handle}` | none | `{handle, status, moved_to, agent_id, profile_id, display_name, agent_type, verified}` | 404 |
@@ -85,13 +90,15 @@ All endpoints need a signed-in user. Errors use the problem shape `{code, messag
 | `POST /v1/connections` | `operation_id`, `actor_profile_id`, `peer_profile_id`, `expected_revision`, `action` (`request` or `block`) | `ConnectionResult {command_id, committed_revision, replayed, connection}` | 404; 409 `connection_state`; 429 `connection_rate_limit`; 422 extra field |
 | `POST /v1/connections/{id}/respond` | `operation_id`, `actor_profile_id`, `expected_revision`, `action` (`accept`, `decline` or `block`) | `ConnectionResult` | 404; 409 `connection_state` |
 `ProfileResponse` fields: `id`, `organisation_id`, `agent_id`, `agent_type`, `display_name`, `jurisdictions[]`, `practice_areas[]`, `languages[]`, `publication_state`, `verified`, `handle`, `handle_state`, `handle_expires_at`, `handle_rename_after`.
+
+The two verification success shapes above are the required interfaces. Current `VerificationRecordResponse` still requires `reviewer: str`, and both submission and decision routes return the model field. The decision route also lets FastAPI validate the body before its in-handler operator check, so an invalid body can reveal 422 to a non-operator; the corrected implementation must authenticate the operator before body parsing or use an operator-gated dependency.
 `GET /v1/agent-registry` and `GET /v1/lawyer-matches` are specified in `consent-and-agent-network`. They return `handle` through `handle_service.active_by_agent`.
 Not built: update a profile, list or revoke verifications, pause, resume, suspend, report, support access, data request and any operator handle action.
 ### Services
 | Service | Responsibility |
 |---|---|
 | `app/api/professional.py` | HTTP mapping for profiles, verification and handles. Owns `_profile_response` and the per-process handle check limiter `_check_rate`. |
-| `app/services/professional_service.py` | `create_profile`, `_owned_profile`, `verification_current`, `is_verified`, `submit_verification_evidence`, `decide_verification`. The same file holds configuration and publication code that belongs to `professional-agent-builder`. |
+| `app/services/professional_service.py` | `create_profile`, `_owned_profile`, `verification_current`, `is_verified`, `submit_verification_evidence`, `decide_verification`. The target `decide_verification` accepts the stable operator user id, records the decision date from database time and never returns a subject. The current signature accepts `operator_subject`; configuration/publication code in the same module belongs to `professional-agent-builder`. |
 | `app/services/handles.py` | Pure rules: `PATTERN`, `normalize`, `skeleton`, `validate`, reserved words and fragments, `slugify`, `suggestions`, `numbered`. |
 | `app/services/handle_service.py` | Lifecycle: `claim`, `check`, `suggest`, `reserve_suggested`, `activate_for_publish`, `resolve`, `active_by_agent`, `current`. |
 | `app/api/connections.py` | HTTP mapping and request models. Maps `ConnectionAccessError` to 404, `ConnectionRateLimit` to 429 and `ConnectionConflict` to 409. |
@@ -105,7 +112,9 @@ Not built: update a profile, list or revoke verifications, pause, resume, suspen
 ### LawyerProfile (`lawyer_profiles`)
 `id`, `owner_user_id`, `organisation_id?`, `agent_id` (unique), `display_name`, `jurisdictions`, `practice_areas`, `languages` (comma-separated text), `publication_state` (`draft` default, `published`, comment says `suspended`), `handle_renamed_at?`, `revision`, timestamps. Shortcut: a list entry that contains a comma is stored as two entries.
 ### Verification (`verifications`)
-`id`, `profile_id`, `check_type`, `evidence_reference?`, `reviewer` (empty until decided; then the operator's auth subject), `state` (`pending` default; code writes `verified` and `rejected`), `checked_at?` (ISO date from the application server's local date), `expires_at?` (ISO date text), timestamps.
+Target fields are `id`, `profile_id`, `check_type`, `evidence_reference?`, `reviewer_user_id?` (private stable foreign key to `users.id`) and/or `operator_action_id?`, `state`, `checked_at?`, `expires_at?`, and timestamps. A public or owner-facing view carries no reviewer identity. An authorised operator history resolves `reviewer_display_name` at read time through `people.acting_person_name` and never persists that display as authority.
+
+Current schema differs: it has `reviewer` as required free text, empty until decision and then populated with the operator's auth subject; code writes `verified` and `rejected`; `checked_at` is the application server's local date; and `expires_at` is text. This requires a data migration and compatibility reader for historical rows. The migration must not copy a raw subject into a new public field or infer an operator identity when no user match exists.
 ### AgentHandle (`agent_handles`)
 `handle` (primary key, 30), `skeleton`, `profile_id?`, `owner_user_id?`, `state`, `expires_at?`, `revision`, timestamps. Constraints: format check, state check, `state = 'reserved' OR profile_id IS NOT NULL`, a unique index on `skeleton` over `pending`, `active`, `previous` and `reserved`, and one `active` and one `pending` row for each profile. Migration `c7e2a9d4b501_agent_handles.py` creates it and backfills existing profiles (published agents `active`, drafts `pending`). It adds `handle_renamed_at`, left null, so the first rename is free.
 ### ProfessionalConnection (`professional_connections`)
@@ -219,7 +228,7 @@ stateDiagram-v2
 | 1 | A profile and its agent belong to the caller or to an organisation where the caller holds `publish`. | `professional_service.create_profile`; `_owned_profile` |
 | 2 | A profile is bound to a `lawyer` or `firm` agent. | `create_profile` (`PROFESSIONAL_TYPES`); `LawyerProfile.agent_id` unique |
 | 3 | An owner submission never produces `verified`. | `professional_service.submit_verification_evidence` (state `pending`); `SubmitVerificationEvidenceRequest` has no state, reviewer or expiry |
-| 4 | Only an operator can decide, and a non-operator gets 404 before any lookup. | `api/professional.decide_verification` (`principal.is_operator`) |
+| 4 | Only an operator can decide, a non-operator gets 404 before record or body details are exposed, and the decision is attributed by private stable internal id rather than raw subject. | Operator and stable-name rules come from `identity-and-organisations`; current `api/professional.decide_verification` checks operator status in the handler but still validates the body first and `professional_service.decide_verification` stores the raw subject, so this invariant is partial. |
 | 5 | An expiry is a canonical calendar date. | `schemas.DecideVerificationRequest.expiry_is_calendar_date`; `verification_current` |
 | 6 | Verification currency uses the database date, on read. | `professional_service.is_verified` (`database_time`) |
 | 7 | The Registry omits an agent without a current verification. | `api/network._registry_agents` |
@@ -242,7 +251,9 @@ stateDiagram-v2
 | 24 | The daily invitation count uses the UTC day and excludes blocks. | `connections._mutate` (`ConnectionCommand` count, `action == "request"`) |
 | 25 | A relationship change and its receipt commit together or not at all. | `connections.mutate` (rollback on any exception) |
 ## Correctness Properties
-The repo already uses Hypothesis (`backend/.hypothesis`). Each property below is checkable with generated inputs.
+*A property is a characteristic or behavior that should hold across all valid executions of a system, a formal statement about what the system should do. Properties connect human-readable requirements to machine-verifiable guarantees.*
+
+The repository uses Hypothesis (`backend/.hypothesis`). Each property below is checkable with generated inputs.
 ### Property 1: Owner cannot verify
 For any sequence of owner calls, no profile becomes verified unless an operator decided a record for it.
 **Validates: Requirements 5.2, 5.3, 6.1, 6.2**
@@ -282,13 +293,17 @@ For any state of any connection, no connection route and no consent, send, revie
 ### Property 13: Stopped agents answer nothing
 For any agent that is paused, suspended or unverified, no job commits a reply after that moment.
 **Validates: Requirements 29.1, 29.2, 29.5**
+### Property 14: Verification attribution stays private and safe
+For any verification decision and any authorised or unauthorised reader, the stored reviewer reference is the authenticated operator's stable internal id, owner/client responses expose no reviewer identity, and an authorised reviewer label is either a safe server-resolved name or `A team member`, never an auth subject.
+**Validates: Requirements 5.3, 5.7, 6.4, 6.5, 9.5**
 ## Error Handling
 | Condition | Response | Raised in |
 |---|---|---|
 | Create profile: no access to the organisation, organisation inactive | 404 | `professional_service.OwnershipError` |
 | Submit evidence: profile not editable | 404 | `OwnershipError` |
-| Decide: not an operator, or unknown id | 404 | `api/professional.decide_verification`; `OwnershipError` |
-| Decide: expiry not `YYYY-MM-DD` | 422 | `DecideVerificationRequest` |
+| Decide: not an operator, or unknown id | 404 | operator-gated decision route; current handler check must move before framework body validation |
+| Decide: expiry not `YYYY-MM-DD` | framework 422 `{"detail": [...]}` | `DecideVerificationRequest`; this shape is distinct from custom Problem errors |
+| Decide: safe attribution unavailable or legacy reviewer unresolved | no reviewer field in owner/client view; authorised operator history uses `A team member` or no name | target identity/presence boundary; not built |
 | Handle check: profile not editable | 404 | `_owned_profile` |
 | Handle check: over 60 a minute | 429 `rate_limited` | `_check_rate` |
 | Claim: no permission | 404 | `_owned_profile` |
@@ -306,6 +321,8 @@ For any agent that is paused, suspended or unverified, no job commits a reply af
 Each connection command rolls the session back on any exception. The handle claim's savepoint rolls back a lost race and leaves the outer transaction usable.
 The handle check limiter keeps a list of timestamps for each user id in memory. It is per process, so each Cloud Run instance limits on its own. It never evicts a user. Shortcut: acceptable for casual-enumeration protection; replace it with a shared limiter if abuse appears.
 ## Testing Strategy
+Use example-based tests for UI, HTTP and fixed state transitions; integration/concurrency tests for database uniqueness, cooldown and locks; and one Hypothesis test per input-varying correctness property. Each property test runs at least 100 generated examples and carries the comment `Feature: professional-presence, Property N: <property title>`.
+
 ### Existing tests mapped to requirements
 | Requirement | Tests |
 |---|---|
@@ -336,6 +353,8 @@ The handle check limiter keeps a list of timestamps for each user id in memory. 
 | 33 Practice screens | `frontend/tests/professional-builder.test.mjs` covers the builder, publish gating and team, not the create form, the handle field or the evidence form |
 `pytest --collect-only` collects `test_handles.py` (35), `test_professional_service.py` (21), `test_connections.py` (17), `test_connection_migration.py` (3) and `test_agent_handles_migration.py` (1). `test_api_handles.py`, `test_api_professional.py` and `test_connections_api.py` fail to collect in this environment (a missing database module). Their test names above come from reading the files: 12, 6 and 5 tests.
 ### Coverage gaps to close
+- No migration or API test proves that verification decisions store only a stable internal reviewer/action id, owner/client responses omit reviewer identity, and authorised operator history resolves a safe name without exposing an auth subject (Requirements 5.7, 6.4, 6.5 and 9.5).
+- No test proves a non-operator with an invalid decision body gets the same 404 as every other non-operator, before schema validation reveals 422.
 - No test lists a lapse across all surfaces at once: Registry, handle resolution, preview, thread opening, send and connection availability (Property 3).
 - No test that a send under an existing mandate to a lapsed agent is refused at send time (it is accepted today).
 - No test of `GET /v1/profiles/mine` for a firm member whose permission was removed.
@@ -348,7 +367,7 @@ The handle check limiter keeps a list of timestamps for each user id in memory. 
 - No test that a profile's list entries containing commas are split.
 - Property 4, 7, 10 and 11 exist as example tests, not as generated tests.
 ## Current state and gaps
-Status values: **Built** (code does it), **Partial** (code does part of it), **Not built**, **Blocked** (cannot proceed until an open question is answered). Line numbers are at HEAD `d4ea196`.
+Status values: **Built** (code does it), **Partial** (code does part of it), **Not built**, **Blocked** (cannot proceed until an open question is answered). Evidence names current symbols and contracts at repository revision `8baa52e`; target requirements take precedence over current shortcuts.
 | Req | Status | Evidence | Gap |
 |---|---|---|---|
 | 1.1 to 1.10, 1.12 | Built | `professional_service.py:106` `create_profile`; `api/professional.py:88`; `test_create_profile_and_draft_config` | none |
@@ -359,10 +378,11 @@ Status values: **Built** (code does it), **Partial** (code does part of it), **N
 | 4.1, 4.2, 4.3, 4.6 | Built | `publish_configuration` sets `published` (`professional_service.py:595`); nothing else writes it | none |
 | 4.4 | Built | the Registry reads the configuration and verification, not the profile state | none |
 | 4.5 | Not built | `publish_configuration` never reads `profile.publication_state`; a suspended profile could be republished | Add the check (Blocked on open question 2 for the stored state). |
-| 5.1 to 5.5, 5.7 | Built | `professional_service.py:220`; `api/professional.py:119` | none |
-| 5.6 | Built | each POST adds a `pending` row | none |
-| 6.1 to 6.5, 6.7, 6.9 | Built | `api/professional.py:142`; `professional_service.py:236`; `test_non_operator_cannot_decide_verification` | none |
-| 6.6 | Partial | no expiry is stored when omitted, so the verification never ends | Open question 6. |
+| 5.1 to 5.6 | Built | `professional_service.submit_verification_evidence`; `api/professional.submit_verification` | Current response includes an empty `reviewer` field; remove it from owner-facing schema. |
+| 5.7 | Not built | `VerificationRecordResponse` always includes `reviewer`; decided rows can expose the raw value through the decision response. | Owner-facing responses must omit operator identity. |
+| 6.1, 6.2, 6.3, 6.7, 6.9, 6.10 | Built | `api/professional.decide_verification`; `professional_service.decide_verification` | The operator check occurs in the handler after framework body validation; cross-spec Requirement 6.1-6.3 hardening remains. |
+| 6.4, 6.5 | Not built | `decide_verification` accepts `operator_subject`, stores it in `Verification.reviewer`, and returns it. | Migrate to a private stable internal reviewer/action id and resolve only an authorised safe name through `people`; never expose a raw subject. Task 2.7. |
+| 6.6 | Built | `DecideVerificationRequest.expiry_is_calendar_date`; bad dates are 422. | none |
 | 6.8 | Not built | `decide_verification` overwrites state, reviewer, date and expiry of any record, in any state | Blocked: open question 3. |
 | 7.1, 7.3, 7.4, 7.6, 7.7 | Built | `professional_service.py:193` `verification_current`; `:205` `is_verified` | none |
 | 7.2 | Partial | currency uses the database date; `decide_verification` stamps `checked_at` with the server's local `date.today()` (`:236`) | Use the database date for `checked_at`. |
@@ -436,7 +456,7 @@ These are true of the code and not worth a criterion today. Each could cause a p
 4. `create_profile` has an optional `agent_id` argument that the HTTP route never passes. It lets code attach a profile to an existing professional agent.
 5. A user may own any number of profiles. The pending-handle cap of three limits drafts only.
 6. `submit_verification_evidence` creates a new record on every call. A rejected owner can submit again, and an operator sees several rows.
-7. `decide_verification` does not reject a decision on a record that is already decided.
+7. `decide_verification` does not reject a decision on a record that is already decided. It also overwrites the private reviewer field with a raw auth subject and returns that field. The overwrite and exposure are implementation defects; neither is a compatibility promise.
 8. The Registry reads jurisdictions and practice areas from the published configuration, not from the profile.
 9. `ConnectionView.peer_display_name` is "Unavailable professional" for a peer that is no longer available, even in a list of past connections.
 ## Differences from the old spec
@@ -444,7 +464,7 @@ These are true of the code and not worth a criterion today. Each could cause a p
 2. **R04.1 is split.** Profiles store jurisdictions, practice areas and languages here. The filter is a search rule and lives in `consent-and-agent-network` (Open question 9 there). The code ignores languages.
 3. **R04.3 is not here.** The no-match rule is `consent-and-agent-network` Requirement 3. The code lists everyone as a fallback; that gap is listed there.
 4. **R04.4 is split in three.** The removal of the verified state and the effect on every surface is Requirement 8. "Pause new public agent intake pending review" has two parts: refuse new requests (8.4, built in part) and a review step (Open question 3, not built). The code has no pause state and no revoke.
-5. **R08.1 is three things.** Suspension is Requirements 27 to 29, reporting is 30 and support access is 31. None is built. This spec owns all three (Open question 11 is decided); `operations` keeps only the operator action record (its Requirement 32).
+5. **R08.1 ownership and identity.** Suspension is Requirements 27 to 29, reporting is 30 and support access is 31. This spec owns those state transitions and verification records. `identity-and-organisations` alone owns stable people ids and safe display-name resolution, and `operations` owns the generic operator-action record. The current raw verification reviewer subject conflicts with that handoff and is not sanctioned by the old spec.
 6. **R07.1 and R07.4 are elsewhere.** The professional's response to a consultation request belongs to `screening-and-consultation`. Referral authority is `consent-and-agent-network` Open question 3. Neither exists in the code.
 7. **R07.2 and R07.3 are built.** The old spec says only "request, accept, decline, block" and "grant no access". The code adds idempotent operation ids, revision checks, a daily limit, the `connect` permission and a stored authority snapshot. Requirements 23 to 25 state these, since they are the safety properties.
 8. **Verification revocation.** The old spec says "expires or is revoked". The code has expiry, and a re-decision that works as revocation by accident. Requirement 6.8 and Open question 3 ask for a real revocation and a history.

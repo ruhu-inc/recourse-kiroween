@@ -14,9 +14,10 @@ This list holds only work that remains. Everything the code already does (see "C
     - _Requirements: 13.4, 18.16_
     - _Old task: 5.14_
   - [ ] 1.3 Make the lock order the same everywhere
-    - `service.lock_active_version` locks the version and then its document. `replace_document` and `tombstone_document` lock the document first. Change `lock_active_version` to lock the document first, then the version.
+    - Every stage, replacement and deletion that locks both records locks the Document first and the Version second; no document lifecycle path takes the two locks in the reverse order. Today `service.lock_active_version` locks the version and then its document, while `replace_document` and `tombstone_document` lock the document first. Change `lock_active_version` and every other path to Document-before-Version, including the deletion path.
+    - This must land, with the two-session overlap tests of task 10.6, before M4 document concurrency acceptance.
     - Update the lock-order note in `design.md`.
-    - _Requirements: 9.9_
+    - _Requirements: 9.9, 23.12_
     - _Old task: 5.7_
   - [ ] 1.4 Enforce one active extraction per version and immutable anchors in the database
     - Add a migration: a partial unique index on `document_extraction_versions(document_version_id)` where the status is not `invalidated`, and a trigger or revoked privilege so an anchor's byte range, quote hash and extraction text cannot be updated (only `valid` may change from true to false).
@@ -162,18 +163,21 @@ This list holds only work that remains. Everything the code already does (see "C
     - _Requirements: 23.5, 23.7, 23.8_
     - _Old task: 5.7_
   - [ ] 10.6 Test a stage that overlaps a replace or delete
-    - Run a scan or extract stage and a replace or delete in two real sessions. Assert one outcome, no deadlock and no write from the stale stage. Needs task 1.3.
-    - _Requirements: 9.7, 9.9, 24.6_
+    - This task cannot start until task 1.3 has made every lifecycle path use Document-before-Version locking. Run a scan or extract stage and a replace or delete in two real database sessions. Assert one outcome, no deadlock and no write from the stale stage, for stage against replace and stage against delete. These tests are required M4 concurrency evidence.
+    - Needs: 1.3.
+    - _Requirements: 9.7, 9.9, 23.12, 24.6_
     - _Old task: 5.7_
   - [ ] 10.7 Script the upload-to-opinion journey (RDA24)
     - Build the journey as an automated test; `roadmap` task 5.3 runs it and records the result. From the app: attach a DOCX with tracked changes, confirm a reading, add a schedule and a contract set, create a scope, start research, open a citation, change the reading and see the assessment go stale, then delete the document. Needs the app tasks and tasks 1.1, 2.2 and 3.1.
     - _Requirements: 19.6, 22.8, 24.3, 32.1, 32.2, 32.3, 32.4, 32.5, 32.7_
     - _Old task: 5.14_
-- [ ] 11. Let a recipient read only what the client chose (blocked: `screening-and-consultation` open question 13)
-  - [ ] 11.1 Add the recipient read route behind the substantive gate
-    - Add a read route for a named Recipient that returns only the document versions or excerpts in the client-approved package that `screening-and-consultation` task 9.1 builds. Before each read, call `screening.substantive_access` for the matter and Recipient and refuse unless it is allowed; read nothing outside the package; stop on withdrawal, deletion or supersession. Keep every owner route owner-only, and expose no object name, signed URL or anchor id as authority.
-    - Needs `screening-and-consultation` task 1 (the gate) and the package record from its task 9.1.
-    - _Requirements: 28.3, 28.4, 28.5, 28.6_
+- [ ] 11. Let a recipient read only what the client chose
+  - [ ] 11.1 Add the recipient read route behind the exact Gate
+    - File and excerpt sharing is P0. This feature owns read enforcement only; it decides neither consent nor screening and creates no package membership. `screening-and-consultation` task 1 supplies the exact Gate and the immutable package-membership contract; its sharing workflow (task 9.1) then uses this reader.
+    - Add a read route for a named Recipient. For each attempted read, pass the exact attempted file or excerpt, the purpose, the Package hash and the Package revision to the screening-owned Gate, and return content only when that decision allows the read. A matter-and-recipient-only check is status, not authority, and cannot grant a read.
+    - Read only versions inside the consented package; stop on withdrawal, deletion or supersession. Store no recipient-side payload before the Gate. Keep every owner route owner-only, and expose no object name, signed URL or anchor id as authority.
+    - Needs `screening-and-consultation` task 1 (the Gate and the membership contract).
+    - _Requirements: 28.3, 28.4, 28.5, 28.6, 28.8_
     - _Old task: none (the read route that `screening-and-consultation` task 9.1 needs)_
 ## Notes
 - Tasks marked "(blocked: open question N)" wait on an answer in `requirements.md`, section "Open questions".
@@ -181,7 +185,7 @@ This list holds only work that remains. Everything the code already does (see "C
 - Tasks 1.1 and 1.2 are the two places where the code is behind the trust and product rules for readings, so they do not wait on an owner decision.
 - Tasks 10.1 and 10.7 build the tests for RDA11 and RDA24; `roadmap` task 5.3 runs them (conflict C16). The other RDA scenarios and their status are in `design.md`, "Roadmap gates".
 - Tracked-change export and file comparison stay deferred (`docs/11` section 4).
-- Task 11.1 is the `private-documents` side of `screening-and-consultation` task 9.1; it adds the one route a Recipient may read and enforces Requirement 28.4 there.
+- Task 11.1 is the `private-documents` side of file and excerpt sharing. The order is one way: `screening-and-consultation` task 1 (the exact Gate and the membership contract), then task 11.1 here (the guarded read), then `screening-and-consultation` task 9.1 (the sharing workflow). It is not blocked on `screening-and-consultation` Open question 13, which chooses the implementation shape only.
 - Task 5 must not be started before the owner approves a provider and its data handling (D38 item 4, D24).
 ## Task Dependency Graph
 Tasks in a wave can start once every task in earlier waves they depend on is complete. Blocked tasks stay in the graph and still wait on their open question.

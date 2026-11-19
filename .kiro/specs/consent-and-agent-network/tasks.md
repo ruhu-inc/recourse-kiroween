@@ -111,25 +111,42 @@ This list holds only work that remains. Everything the code already does (see "C
   - _Requirements: 20.13_
   - _Old task: 8.5_
 
-- [ ] 7. Follow-ups inside a mandate (blocked: open question 7)
+- [ ] 7. Follow-ups inside a mandate (retained P0 scope; open question 7 chooses implementation shape only)
   - [ ] 7.1 Write the design for follow-ups
-    - Decide who answers (the personal agent or the client), how a question is judged in scope, how it counts against the message limit, and how the durable wait works without model calls. Add it to `design.md`.
+    - Follow-ups stay in P0. Open question 7 may decide only who answers (the Personal_Agent or the client), how an approved question boundary and in-scope test are represented, how each exchange counts against the mandate and task budgets, and how the durable wait resumes without spinning or making model calls. It must not offer or implement removal of follow-ups from P0.
+    - Add the selected implementation shape to `design.md`.
     - _Requirements: 19.1, 19.2, 19.3, 19.4_
     - _Old task: 7.4_
   - [ ] 7.2 Implement and test it
-    - Include tests for an in-scope answer, a request for a fact outside the mandate (stops and asks), and a request after the mandate ended.
+    - Implement the selected client-or-Personal_Agent response shape, scope check, budget accounting and durable wait-and-resume path.
+    - Include tests for an in-scope answer, a request for a fact outside the mandate (stops and asks), a request after the mandate ended, and restart while waiting without a duplicate model call.
     - _Requirements: 19.1, 19.2, 19.3, 19.4_
     - _Old task: 7.4_
 
 - [ ] 8. Professional-to-professional messages and direct client chat
-  - [ ] 8.1 Referral with client authority (blocked: open question 3)
-    - If the owner wants referrals in P0, design the referral message, its sharing package and the client approval. Otherwise move R07.4 out of P0 in the spec.
-    - _Requirements: 17.4_
+  - [ ] 8.1 Referral with exact client authority (blocked: open question 3)
+    - Referral stays in P0 and may not proceed without recipient-specific client authority; Open question 3 chooses only the typed referral message and package shape. Calendar and native handoff stay deferred.
+    - Add the referral authority (`referral_authorities`, proposed `app/services/referral.py`): `POST /v1/referral-authorities/preview` and `POST /v1/referral-authorities` let the client approve one exact second Recipient, purpose, fact keys, file and excerpt ids, package revision and expiry, hashed by the canonical rule. `POST /v1/agent-network/referrals` lets a professional agent send the typed referral under that authority, never through the client send route.
+    - A referral cannot add a field, file or recipient and cannot outlive the authority's expiry or revocation. A professional connection never substitutes for it. When the authority is missing, expired, revoked or narrower than the package, respond 403 `referral_authority_required`, send nothing and create no recipient-side storage.
+    - Tests for Property 13: no authority, expired, revoked or wider package store nothing; a connection does not substitute.
+    - _Requirements: 17.1, 17.4, 17.6_
     - _Old task: 7.2_
-  - [ ] 8.2 Direct client chat with a professional agent (blocked: open question 6)
-    - Decide between a direct path with its own consent, or amending R09.4.
-    - _Requirements: 17.3_
+  - [ ] 8.2 Direct client chat with a professional agent (decided: open question 6)
+    - Direct chat stays in P0 (decided 2026-11-12). Build the entry: show the exact Matter, Recipient, purpose, permitted fields and fact keys, selected files and excerpts, workflow version and expiry, then on one confirmation `POST /v1/direct-chats` creates one immutable Direct-chat grant (`direct_chat_grants`) bound to those values, with its hash and revision. Later message text cannot widen the grant or add a field, file, recipient, purpose or action.
+    - Before every protected read, model call, review, reply and dispatch in the workflow, revalidate that the grant is current and not revoked and that the `screening-and-consultation` Gate authorises the exact attempted access (`screening-and-consultation` task 10.1 composes the Gate). A grant is disclosure authority; it is never read as Substantive consent. Keep confidential entry text, facts and files under the client principal until the Gate opens.
+    - A revoked or expired grant stops pending protected work; a new workflow needs a fresh confirmation. Inside the unchanged workflow no new confirmation is asked per message.
+    - Apply the same typed-message, idempotency, attribution, job-status and truthful-delivery rules as Personal_Agent-mediated requests. The app shell hosts the direct thread and the entry confirmation (`personal-agent` renders its events through the timeline).
+    - Tests for Property 12: later text cannot widen the grant; revocation or expiry between two protected steps denies the second; a fresh workflow needs a fresh confirmation.
+    - _Requirements: 17.3, 26.1, 26.2, 26.3, 26.4, 26.5, 26.6, 26.7, 26.8_
     - _Old task: 7.2_
+  - [ ] 8.3 Hold a client request until the Gate opens
+    - In the send path, call the `screening-and-consultation` Gate before any Recipient-visible row is written. When the request carries facts, files or substantive package content and the Gate is not open, keep the payload under the sender principal as a held request keyed by the same `(thread_id, client_message_id)`, and place only an opaque held reference and content-free status on the Recipient side. Today `stage_message` writes the facts block into the Recipient-owned message first.
+    - The accepted response for a held send carries `state: held`, a `held_request_id` and no `job_id`; no receipt exists for it. A held send reserves its message budget when accepted and release does not reserve again. Revoking the mandate or grant makes the held request terminal and prevents release.
+    - Own the cross-store no-leak regression: after a closed-Gate send, search Recipient-owned messages, inbox receipts, processing jobs, indexes, model context and dispatch calls for generated marker facts, file names and narrative. Assert none exist; assert exactly one sender-owned quarantine payload and one opaque Held send intent, and prove the opaque reference reveals no matter, thread or content-derived identifier.
+    - Own the Original-identity exactly-once release regression with `screening-and-consultation` tasks 2.2 and 2.3 and the `durable-runtime` group 3 dispatcher/fence. Race duplicate sends, duplicate Gate-opening intents, bounded reconciliation and competing workers; assert one Recipient message, receipt, job and `request_sent` event under the original `(thread_id, client_message_id)`, one logical wake and exactly one original message-budget charge. Revoke the mandate or grant, cancel the task, or expire the authority between claim and guarded commit and assert no release and no second charge.
+    - The held record, every Gate-opening trigger, bounded reconciliation, fenced release and terminal states are `screening-and-consultation` tasks 2.1 to 2.3; this task owns the send path and the cross-store API regressions.
+    - _Requirements: 13.9, 18.6, 18.12, 18.13, 18.14, 18.15, 18.16, 18.17, 10.5, 26.6_
+    - _Old task: 8.2_
 
 - [ ] 9. Close the test gaps
   - [ ] 9.1 Assert the problem codes over HTTP
@@ -154,13 +171,20 @@ This list holds only work that remains. Everything the code already does (see "C
     - _Old task: 8.3_
   - [ ] 9.6 Add frontend tests
     - The picker and Find a lawyer page (selection, disabled button, preselected agent, new-matter path), `turnContent` for each event kind (including 24.9 and 25.1 to 25.8), matter switch discarding the contact flow, and a randomised failure-injection test of `sendConfirmed` (property 9).
-    - _Requirements: 5.3, 5.5, 5.6, 5.7, 20.1, 20.2, 20.4, 20.5, 20.7, 20.8, 20.12, 25.1, 25.2, 25.3, 25.4, 25.5, 25.6, 25.7, 25.8_
+    - Render each server-supplied reply-scope value and assert its exact client label: `service_information`, `scheduling`, `intake_question`, `legal_advice`, `legal_opinion` and `document_review`. An unknown value stays a neutral update; the browser never infers scope from reply text.
+    - _Requirements: 5.3, 5.5, 5.6, 5.7, 20.1, 20.2, 20.4, 20.5, 20.7, 20.8, 20.12, 25.1, 25.2, 25.3, 25.4, 25.5, 25.6, 25.7, 25.8, 25.14_
     - _Old task: 8.5_
 
+  - [ ] 9.7 Declare the closed job-state enumeration
+    - Declare the six job states of Requirement 23.4 (`queued`, `running`, `paused`, `cancelled`, `done`, `failed`) as one closed enumeration in `job_status` and `JobStatusView`, settle on the spelling `cancelled`, and mirror it in TypeScript (`api.ts`, `waitForJob`), which lists four values today. Test that no other value can be returned.
+    - _Requirements: 23.4_
+    - _Old task: 8.3_
 ## Notes
 
 - Tasks marked "(blocked: open question N)" wait on an answer in `requirements.md`, section "Open questions".
 - Old task IDs (the `_Old task:` lines) refer to the retired `public-platform` spec.
+- Task 8.2 is no longer blocked: Open question 6 was decided on 2026-11-12 (direct chat stays in P0 under Requirement 26). Task 8.1 stays in P0 too; its open question chooses only the referral message shape.
+- Task 8.3 is the send-path side of the hold rule in `screening-and-consultation` Requirement 10. In-app notices for held and released requests are `operations` task 17.
 
 ## Task Dependency Graph
 
@@ -195,7 +219,9 @@ Tasks in a wave can start once every task in earlier waves they depend on is com
         "9.3",
         "9.4",
         "9.5",
-        "9.6"
+        "9.6",
+        "8.3",
+        "9.7"
       ]
     },
     {

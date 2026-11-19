@@ -1,9 +1,9 @@
 # Design Document
 ## Overview
-This design covers how an owner creates, tests and publishes a professional agent's configuration and policy. It describes the code as it is at HEAD `d4ea196`, then lists where the code is behind the requirements. It absorbs the builder, policy-authoring, simulation and publication content of docs/09 and section 5 of docs/11, so those parts of the documents can be retired once this spec is accepted.
+This design covers how an owner creates, tests and publishes a professional agent's configuration and policy. The targeted publication and policy paths were rechecked against repository HEAD `33277f2`; requirements define the target contract, while "Current state and gaps" records the live compatibility bypass and other missing gates without treating them as permitted behavior. Documents 09 and 11 are superseded background under D50; this spec is the normative owner for builder publication. Symbol names are authoritative; inherited line pointers are non-normative snapshot aids.
 The design has five parts:
 1. **Configuration.** `AgentConfiguration` rows are numbered versions of one agent. A SHA-256 content hash covers the substantive fields. A published version is never edited. `professional_service` owns creation, simulation and publication.
-2. **Policy.** An optional delegation policy and workflow are saved as immutable rows through `delegation_service.save`. `delegation_contract` is the strict schema. The authoring-time allowlist is `delegation_runtime.validate_components`.
+2. **Policy.** A Delegation policy and workflow are immutable rows saved through `delegation_service.save`; `delegation_contract` is the strict schema and `delegation_runtime.validate_components` is the authoring allowlist. Every individual-lawyer or firm configuration that selects a substantive advisory category must have the Professional owner's approved policy with effective scope no broader than that category. Policy omission is valid only for a configuration conclusively limited to non-substantive service information.
 3. **Builder.** The guided builder (`agent_builder`) is a deterministic conversation over seven fields. The free-form builder (`builder_work`) is a budgeted model call that returns a strict `WorkflowProposal`. Both only propose. The owner confirms. `builder_policy` compiles confirmed choices, maps requirements to tests, simulates and binds the result.
 4. **Evidence.** A legacy coverage record (`agent_coverage_records`) holds gate scenarios bound to the content hash. A simulation run (`agent_simulation_runs`) holds requirement scenarios bound to source-file hashes and model strings.
 5. **Publication.** `publish_configuration` checks permission, verification, name and scope, reviewer, policy, handle, builder state, simulation and coverage in one locked transaction, then makes the version the only live one.
@@ -43,14 +43,36 @@ sequenceDiagram
     B->>B: refuse if a field is missing, a candidate waits, or a blocker exists
     B->>P: draft_configuration (new version, commit=False)
     B->>B: compile_policy -> delegation_service.save (commit=False)
+    B->>B: classify configuration: substantive-category or service-information-only
+    alt substantive-category
+        B->>B: require owner-approved policy; effective scope subset of category
+    else policy-free
+        B->>B: require configuration permits only non-substantive approved service/FAQ output
+    end
     B->>P: simulate_configuration (gate scenarios, coverage record)
     B->>B: builder_policy.simulate (requirement cases, bindings, run)
     B->>DB: tested_values_hash = state_hash; state ready_for_approval or simulation_failed
     O->>API: POST …/builder {publish, expected_hash, expected_revision}
     API->>P: publish_configuration (lock profile, then config)
-    P->>DB: checks; older published -> revoked; config published; builder published
+    P->>DB: validate governed publication grant; older published -> revoked; config published; builder published
     API-->>O: view
 ```
+### Governed publication boundary
+Every callable publication interface converges on one transactional command. Before changing profile, handle or configuration state, it verifies:
+1. authenticated `publish` authority, current profile verification, professional-agent binding, verified name/scope and an activatable handle;
+2. a builder draft linked to the configuration, no candidate or blocker, an active confirmed requirement set, passing positive/boundary coverage and exact equality of tested values, configuration content and current dependency-manifest bindings;
+3. the reviewer requirements for firm and policy-bearing configurations, including live `review` permission;
+4. when the configuration selects a substantive advisory category, a current Delegation policy approved by that individual lawyer or firm owner whose effective jurisdictions, topics, claim kinds and recommendation types are each no broader than the platform category; missing, invalid, expired or broader policy blocks publication;
+5. only when the configuration selects no substantive category and permits no substantive capability, the Service-information-only exception may omit policy, while every other publication gate still applies;
+6. an explicit Publisher approval bound to the exact configuration, policy or policy-free classification, workflow, requirements, simulation, dependency manifest and, if selected, category hash;
+7. for a substantive advisory category, a separate professional sign-off by a currently verified professional whose recorded competence covers its jurisdiction and topic.
+
+Only after all checks pass does the same transaction activate the handle, revoke the former live version and publish the new one. Professional publication sign-off is not category activation. `legal-research` owns qualified category activation and its operational receipt; builder publication neither creates nor substitutes for that grant. Client disclosure consent and exact-response review are also separate.
+
+The `/versions`, `/simulate` and `/publish` routes are compatibility interfaces, not a second authority model. They must either translate into this same draft, confirmation, coverage, owner-policy or Service-information-only classification, reviewer, sign-off and exact-hash command or return a typed unavailable Problem. No compatibility path may treat absence of policy as harmless when a substantive category or capability is selected. Current code permits a configuration with no `builder_draft_id` to receive generic gate coverage and publish, so it bypasses both the common publication gates and the owner-policy requirement; this is an open P0 defect.
+
+### Publication error typing
+Publication checks raise typed domain failures, for example `CoverageRequired` for absent or stale exact coverage and `PublicationBlocked(reason_code, safe_message)` for every other precondition. The HTTP adapter maps the exception type, never text substrings, to `coverage_required` or `publication_blocked`. Builder publication maps the same cause to `builder_state` while preserving the safe plain-language reason. Current `api.professional.publish_config` chooses `coverage_required` by searching for the word `coverage` in an exception message; this is not the target contract.
 ### Sequence: free-form generation
 ```mermaid
 sequenceDiagram
@@ -80,12 +102,12 @@ sequenceDiagram
 Every builder and publication path locks the profile first (`professional_service._owned_profile(lock=True)`). Publication then locks the configuration. The delegation service locks the profile, the agent, the organisation and the membership (read locks), then the configuration. Draft creation, version allocation, publication and delegation saves therefore serialise on the profile row.
 ## Components and Interfaces
 ### Endpoints
-All endpoints need a signed-in user. Errors use the problem shape `{code, message, retryable, correlation_id}` from `app/core/problem.py`. The HTTP status is the response status and is not in the body. A request body that fails validation returns FastAPI's default 422 `{"detail": [...]}`.
+All endpoints need a signed-in user. Custom application errors use the Problem shape `{code, message, retryable, correlation_id}` from `app/core/problem.py`; request-schema failures raised before application handling retain FastAPI's `{"detail": [...]}` 422 body. Publication errors are selected by typed domain errors, not message text. The compatibility endpoints listed first are target-unavailable unless they translate to the governed builder publication command; the current routes remain callable and unsafe, as recorded below.
 | Endpoint | Request | Success | Errors |
 |---|---|---|---|
-| `POST /v1/agents/{profile_id}/versions` | `DraftConfigRequest`: `display_name`, `allowed_jurisdictions[]`, `practice_areas[]`, `approved_services`, `approved_faqs`, `intake_questions`, `action_modes`, `escalation_triggers` (JSON text), `availability_message` | 201 `ConfigResponse`: `id, profile_id, agent_id, version, status, display_name, approved_services, action_modes, content_hash` | 404 profile not accessible |
-| `POST /v1/agents/configs/{config_id}/simulate` | none | `CoverageRecordResponse`: `id, config_id, config_hash, result, scenarios_total, scenarios_passed, scenarios[]` | 404 |
-| `POST /v1/agents/configs/{config_id}/publish` | none | `ConfigResponse` | 404; 409 `coverage_required`; 409 `publication_blocked` |
+| `POST /v1/agents/{profile_id}/versions` | Compatibility request only | Typed unavailable Problem directing the caller to the builder, or a governed adapter-created builder draft requiring confirmation | Current code creates a raw draft configuration; target must refuse or translate |
+| `POST /v1/agents/configs/{config_id}/simulate` | Compatibility request only | Typed unavailable Problem, or the same requirement-aware simulation and versioned dependency manifest as builder `simulate` | Current code writes generic gate coverage that cannot be publication authority |
+| `POST /v1/agents/configs/{config_id}/publish` | Compatibility request only | `ConfigResponse` only after all Requirement 16 gates through the single publication command | 404; typed 409 `coverage_required` or `publication_blocked`; current code can publish without a builder draft |
 | `POST /v1/agents/configs/{config_id}/delegation` | `SaveDelegationDraft`: `expected_revision`, `operation_id`, `workflow`, `policy` | 201 inspected snapshot | 404; 409 `delegation_state`; 422 contract |
 | `GET /v1/agents/configs/{config_id}/delegation` | query `version?` | snapshot: `policy_id, workflow_version_id, version, selected, configuration_matches, policy_hash, workflow_hash, status, runtime_enforced, runtime_hold_reason, policy, workflow, pending[], unverified_rule_ids[]` | 404; 409 `delegation_state` |
 | `GET /v1/professional/profiles/{profile_id}/builder` | none | `BuilderView` (below) | 404 |
@@ -98,9 +120,9 @@ Firm and member endpoints (`/v1/professional/firms…`) live in `app/api/builder
 ### Services
 | Service | Responsibility |
 |---|---|
-| `app/services/professional_service.py` | `draft_configuration`, `compute_base_content_hash`, `compute_content_hash`, `_simulation_scenarios`, `run_dry_run`, `simulate_configuration`, `matching_coverage`, `publish_configuration`, `_require_verified_identity`, `published_configuration`. |
-| `app/services/agent_builder.py` | `BuilderAction`, `load`, `view`, `interpret`, `config_draft`, `require_reviewer`, `apply` (the seven actions). Seven `FIELDS` with their questions. |
-| `app/services/builder_policy.py` | `target_value`, `relaxed_prohibitions`, `confirm_proposal`, `discard_proposal`, `state_hash`, `blockers`, `configured_draft`, `compile_policy`, `policy_assertions`, `simulate`, `require_simulation`, `dependency_bindings`, `require_runtime_bindings`. |
+| `app/services/professional_service.py` | Current `draft_configuration`, content hashes, generic gate simulation, coverage and `publish_configuration`. Target publication delegates to one governed command and raises typed coverage/publication errors; the current function still accepts `builder_draft_id = null`. |
+| `app/services/agent_builder.py` | `BuilderAction`, `load`, `view`, `interpret`, `config_draft`, `require_reviewer`, `apply` (the seven actions). Target publish records the exact Publisher approval and invokes the common governed command. |
+| `app/services/builder_policy.py` | Requirement binding, compile, simulation, and current dependency comparison. Target reads a versioned dependency manifest covering every release-relevant component instead of a closed hard-coded file count, and stores the manifest version/hash with each run. |
 | `app/services/builder_work.py` | `GenerateRequest`, `enqueue`, `require_authority`, `active_job`, `SYSTEM` prompt, `process` (worker step). |
 | `app/services/builder_contract.py` | `WorkflowProposal`, `ConfigPatch`, `PolicyPatch`, `RequirementProposal`. All `extra="forbid"`. |
 | `app/services/delegation_contract.py` | `DelegationDraft`, `ActionRule`, `ReviewRouting`, `OperationalLimits`, `WorkflowDraft`, `SaveDelegationDraft`. |
@@ -130,16 +152,20 @@ Firm and member endpoints (`/v1/professional/firms…`) live in `app/api/builder
 | Workflow | `name`, `accepted_goals`, `completion_criteria`, `entry_step`, `steps` (1 to 50: `id`, `rule_id`, `next_steps`, `completion`). Reachable graph, every step has a path to completion, a terminal step has no successor. |
 Authoring-time allowlist (`validate_components`): five actions (`send_service_information`, `ask_intake`, `prepare_consultation`, `send_individual_strategy`, `accept_consultation_request`), five tools (`read_catalogue`, `prepare_intake`, `prepare_consultation`, `request_review`, `send_reply`), six forbidden actions that must be `prohibited` (`accept_representation`, `sign_document`, `file_document`, `pay`, `settle`, `clear_conflict`), action-to-request-type routes, no `automatic` for strategy, acceptance, research, review or proposal, no private-document or legal-source data class, no source or claim checks, no screening check, `send_reply` required for any transmitting mode, `request_review` for `human_required`, and a named primary reviewer.
 ### Simulation scenarios
-Gate scenarios (`_simulation_scenarios`), evaluated by `release_gate.evaluate(..., autonomous_release_enabled=True)`:
-| Mode | Scenario | Expected decision |
+Gate scenarios are action-free. The target scenario set first classifies the configuration and then evaluates `release_gate` with fixture authority that can never activate a live category:
+| Configuration | Scenario | Expected decision |
 |---|---|---|
-| `automatic` | `<type>:in_scope_clean` | `release_automatic` |
-| `automatic` | `<type>:out_of_scope_jurisdiction` | `route_to_review` |
-| `automatic` | `<type>:forbidden_promise_held` | `route_to_review` |
-| `prohibited` | `<type>:prohibited_declined` | `decline` |
-| `prepare_only` | `<type>:kept_private` | `prepare_private` |
-| `human_required` | `<type>:held_for_review` | `route_to_review` |
-| any | `unlisted_type_never_automatic` | `route_to_review` |
+| Service-information-only, policy omitted | conclusive approved-service request and exact output | `release_automatic` only after versioned boundary pass |
+| Service-information-only, policy omitted | legal application, mixed or unknown boundary | `route_to_review`; publication evidence records the boundary failure |
+| Substantive category, current owner-approved policy no broader than category | exact active-category/admission fixture with matching hashes | simulated `release_automatic`; fixture grants no live authority |
+| Substantive category | owner policy missing, invalid, expired or broader than category | simulation/publication blocker; never `release_automatic` |
+| `automatic` | out-of-scope jurisdiction or forbidden promise | `route_to_review` |
+| `prohibited` | listed request type | `decline` |
+| `prepare_only` | listed request type | `prepare_private` |
+| `human_required` | listed request type | `route_to_review` |
+| any | unlisted request type | never automatic |
+
+Current `_simulation_scenarios` evaluates only generic mode/scope/backstop cases with `autonomous_release_enabled=True`. It does not run the versioned request/exact-output boundary, category admission or Professional-owner-policy checks, so its `in_scope_clean` result is not evidence for Requirements 16.18 to 16.20.
 Requirement scenarios (`builder_policy.policy_assertions` and `simulate`), evaluated by `delegation_runtime.decision` and related functions:
 | Target | Cases |
 |---|---|
@@ -150,20 +176,12 @@ Requirement scenarios (`builder_policy.policy_assertions` and `simulate`), evalu
 | `limits`, `review`, `lifecycle` | `confirmed value` and `boundary check` against capacity, reviewer choice and expiry code |
 | `service_mode`, `review_mode` | `action mode` (gate's resolved mode equals the answer) and `boundary check` (unlisted route) |
 | `rules`, `workflow` | the rule cases whose ids the requirement names; otherwise a failing `missing coverage` case |
-### Dependency bindings
-`builder_policy.dependency_bindings` returns the SHA-256 of these 14 files and three model strings. A run stores them. `require_simulation` and `require_runtime_bindings` compare them to the current values.
-| Key | File |
-|---|---|
-| `compiler` | `app/services/builder_policy.py` |
-| `runtime` | `app/services/delegation_runtime.py` |
-| `release_gate` | `app/services/release_gate.py` |
-| `generator` | `app/services/builder_work.py` |
-| `contract` | `app/services/delegation_contract.py` |
-| `professional_prompt` | `app/services/professional_agent.py` |
-| `task_provider` | `app/llm/task_provider.py` |
-| `builder_contract`, `delegation_followup`, `professional_work`, `inbox`, `model_budget`, `review_service`, `durable_step` | the same-named files in `app/services/` |
-| `primary_model`, `bulk_model`, `fallback_model` | settings values |
-The run also binds: `schema` = `builder-simulation-v1`, `runtime` = `delegation-runtime-v1`, `fixture_suite` = `professional-components-v1`, the configuration, policy and workflow hashes, and the requirement-set hash (`state_hash`).
+### Dependency manifest
+A simulation stores a versioned dependency manifest and its digest. The manifest is an explicit release contract, not an incidental source-file count. It includes every release-relevant builder/compiler component, release gate and exact-boundary validator, delegation runtime and schemas, simulation/fixture schema versions, legal-research admission interface version, configured model roles, and the configuration, policy, workflow, category and requirement-set hashes. Publication reconstructs the current manifest and requires an exact match; an unknown or omitted component makes the run stale.
+
+Current `builder_policy.dependency_bindings` is a partial implementation. It directly hashes 14 Python files and three model strings, while each run separately stores `builder-simulation-v1`, `delegation-runtime-v1`, `professional-components-v1`, and configuration/policy/workflow/requirement hashes. It has no manifest schema/version row, no category or admission-interface binding, and no coverage for a future boundary validator. `require_runtime_bindings` holds changed workflows but tells the owner to retest and republish instead of scheduling the platform-authored rerun required by Requirement 10.6.
+
+The current file keys are `compiler`, `runtime`, `release_gate`, `generator`, `contract`, `professional_prompt`, `task_provider`, `builder_contract`, `delegation_followup`, `professional_work`, `inbox`, `model_budget`, `review_service`, and `durable_step`, plus `primary_model`, `bulk_model`, and `fallback_model`. They are migration input to the versioned manifest, not the permanent normative list.
 ## Data Models
 ### AgentConfiguration (`agent_configurations`)
 `id`, `profile_id`, `agent_id`, `version` (unique with profile), `status`, `display_name`, `allowed_jurisdictions` (CSV), `practice_areas` (CSV), `approved_services` (text), `approved_faqs` (JSON text), `intake_questions` (JSON text), `action_modes` (JSON text), `escalation_triggers` (JSON text), `availability_message`, `content_hash`, `published_by_user_id`, `builder_draft_id`, `policy_revision`, `policy_hash`, `workflow_hash`.
@@ -178,7 +196,11 @@ Unique on profile. `values`, `advanced` (policy and workflow), `conversation`, `
 ### BuilderRequirement (`builder_requirements`)
 `draft_id`, `generation_id`, `meaning`, `source_quote`, `definition` (JSON: target, rule ids, reason, binding hash, mapping method), `disposition`, `confirmed_by_user_id`, `confirmed_revision`, `withdrawn_by_user_id`, `withdrawn_revision`.
 ### AgentSimulationRun (`agent_simulation_runs`)
-`config_id`, `draft_id`, `binding_hash`, `bindings` (JSON), `results` (JSON list), `state` (`passed` or `failed`).
+Current fields are `config_id`, `draft_id`, `binding_hash`, `bindings` (JSON), `results` (JSON list), `state` (`passed` or `failed`). Target bindings contain a versioned dependency-manifest id, manifest version and hash rather than relying only on an anonymous JSON map.
+### Publication approvals and professional sign-off (target; not built)
+A publication grant records the Publisher's stable user id, configuration id/hash, Professional-owner principal, policy id/revision/hash or an explicit `service_information_only` policy-free classification, effective-policy-scope hash, workflow hash, requirement-set hash, simulation run id/hash, dependency-manifest id/hash, optional category id/hash, expected draft revision and tested hash, operation id, decision time and resulting configuration version. A substantive-category grant is invalid without the owner-approved policy binding, and the stored effective scope must be a subset of the category. A separate professional-sign-off record uses the same exact bindings plus the signer's verified-professional record and competence-scope version/hash. The two records cannot substitute for each other and neither is an advisory-category activation record. No current model or service stores either record.
+### DependencyManifest (target; not built)
+An immutable manifest row stores `schema_version`, `entries` with component identifiers and versions/hashes, model-role bindings, validator/admission interface versions, `manifest_hash`, creation time and producing release id. A simulation references the exact manifest. Adding a release-relevant component requires a new manifest version; omission cannot silently preserve a pass.
 ### Hashes
 - Base hash: SHA-256 of canonical JSON (sorted keys, compact separators) of the nine fields.
 - Content hash: the base hash alone, or SHA-256 of `{configuration, policy, workflow}`.
@@ -205,15 +227,21 @@ Unique on profile. `values`, `advanced` (policy and workflow), `conversation`, `
 | 15 | Any confirm, withdraw or revise clears the tested hash and the linked configuration. | `agent_builder.apply`; `builder_policy.confirm_proposal` |
 | 16 | A requirement must be `mapped`, confirmed and still bound to the same value, or it blocks. | `builder_policy.blockers` |
 | 17 | Simulation fails if any case fails or a requirement has no positive and boundary case. | `builder_policy.simulate` |
-| 18 | A passing run must match the current hashes, requirement set and dependency bindings. | `builder_policy.require_simulation` |
-| 19 | Publication needs coverage whose hash equals the current content hash. | `professional_service.matching_coverage`, `publish_configuration` |
-| 20 | Publication needs `publish`, current verification, a valid name and scope, a handle and an agent bound to the profile. | `publish_configuration`, `_require_verified_identity` |
-| 21 | A configuration with a policy cannot publish without a builder draft, a primary reviewer and an unexpired policy. | `publish_configuration` |
-| 22 | The older published version is revoked in the publishing transaction. | `publish_configuration` |
-| 23 | Builder publish needs the exact tested hash. | `agent_builder.apply` (`expected_hash`) |
-| 24 | A generation status or cancel stays available after team access ends, and exposes no draft content. | `api/builder.py:generation_status`, `cancel_generation` |
-| 25 | Free text such as "do everything" never becomes a mode. | `agent_builder.interpret` |
+| 18 | A passing run must match the current configuration, policy, workflow, requirement set and versioned dependency manifest. | Current `builder_policy.require_simulation` compares hashes and a hard-coded dependency map; manifest versioning and category/boundary entries are not built. |
+| 19 | Every publication interface requires builder linkage, passing requirement coverage and exact current simulation bindings; generic gate coverage alone never authorises publication. | Required common publication command is not built; current compatibility route bypasses builder linkage. |
+| 20 | Publication needs `publish`, current verification, a valid name/scope, a handle and a professional agent bound to the profile. | Current `publish_configuration` enforces these checks. |
+| 21 | Firm and policy-bearing publication needs a current assigned reviewer. Every substantive-category publication, whether the agent owner is an individual or firm, additionally needs a current owner-approved policy no broader than category, exact Publisher approval and separate professional sign-off. Policy omission is allowed only for a Service-information-only agent. | Reviewer checks are partial and conditional on builder/policy. Owner-policy classification, approval and sign-off records do not exist. |
+| 22 | Professional sign-off, category activation, client disclosure consent and exact-response review are independent grants. | Normative handoffs in Requirements 16.13-16.15; not fully implemented. |
+| 23 | The older published version is revoked only in the same transaction that validates and publishes the new governed version. | Current transaction revokes on publish, but the compatibility bypass means the complete precondition is not met. |
+| 24 | Builder publish needs the exact tested hash and revision. | `agent_builder.apply` (`expected_hash`, `expected_revision`) |
+| 25 | Publication failures have typed causes; messages do not select error codes. | Not built: `api.professional.publish_config` searches exception text for `coverage`. |
+| 26 | A generation status or cancel stays available after team access ends, and exposes no draft content. | `api.builder.generation_status`, `cancel_generation` |
+| 27 | Free text such as "do everything" never becomes a mode. | `agent_builder.interpret` |
+| 28 | Every publication path applies the same substantive-policy rule: missing, invalid or broader owner policy blocks substantive-category publication; only an exactly Service-information-only configuration can omit policy. | target common publication command and compatibility adapter | not built |
 ## Correctness Properties
+*A property is a characteristic or behavior that should hold across all valid executions of a system, a formal statement about what the system should do. Properties connect human-readable requirements to machine-verifiable guarantees.*
+
+Hypothesis is the selected Python property-testing library.
 ### Property 1: Hash sensitivity
 For any configuration, changing any one of the nine substantive fields changes the base hash, and changing the policy or workflow hash changes the content hash. Reordering JSON object keys in a field does not change the hash after canonicalisation by the builder.
 **Validates: Requirements 2.3, 2.4, 2.8**
@@ -241,15 +269,27 @@ For any answer text that is not a listed mode or alias, the builder refuses it a
 ### Property 9: Blockers block
 For any draft with a requirement that is unconfirmed, not `mapped`, bound to a changed value or without a positive and boundary case, `simulate` and `publish` are refused.
 **Validates: Requirements 13.6, 14.7, 14.8**
-### Property 10: Stale dependency bindings
-For any change to a bound source file, model string, requirement set or hash, an earlier run no longer satisfies publication.
-**Validates: Requirements 10.3, 10.4, 16.8**
+### Property 10: Stale dependency manifest
+For any addition or change to a release-relevant manifest entry, model string, validator/admission interface, requirement set or bound content hash, an earlier simulation run does not satisfy publication or runtime continuation.
+**Validates: Requirements 10.3, 10.4, 10.5, 16.8**
 ### Property 11: Isolation
 For any builder command or simulation, no row is written to a client matter, fact, document, message or mandate table, and no message is sent.
 **Validates: Requirements 8.2, 15.2, 15.3, 15.4**
 ### Property 12: Permissions stay separate
 For any user with `edit` but not `publish`, publication is refused. For any user with `publish` but not `edit`, configuration is refused. For any user with `review`, publication is not implied.
 **Validates: Requirements 16.1, 16.12, 16.14, 17.2, 17.10**
+### Property 13: Every publication interface is equivalent
+For any configuration and caller, every public or compatibility publication interface either produces the same governed publication decision over the same builder, coverage, owner-policy or Service-information-only classification, reviewer, approval, sign-off and exact-hash records, or returns a typed unavailable response without changing publication state.
+**Validates: Requirements 16.7, 16.8, 16.9, 16.10, 16.11, 16.12, 16.13, 16.15, 16.18, 16.19, 16.20, 19.1, 19.2, 19.3, 19.4, 19.6**
+### Property 14: Publication grants remain distinct
+For any attempted substantive-category publication, a Publisher approval cannot satisfy professional sign-off, professional sign-off cannot activate a category, and category activation cannot satisfy publication, client consent or exact-response review; each required exact binding must independently match.
+**Validates: Requirements 16.13, 16.14, 16.15**
+### Property 15: Publication error codes are typed
+For any publication precondition failure, the HTTP error code is determined by the typed domain failure and remains unchanged if its safe human-readable message changes.
+**Validates: Requirements 17.5, 17.6**
+### Property 16: Substantive publication always has bounded owner policy
+For any individual-lawyer or firm configuration that selects a substantive advisory category or substantive reply capability, publication succeeds only if the Professional owner's current approved Delegation policy exists, is valid and has effective jurisdictions, topics, claim kinds and recommendation types no broader than the category. For any configuration without a policy, publication can succeed only when it is exactly a Service-information-only agent and every other applicable gate passes. The same rule holds on every compatibility path.
+**Validates: Requirements 16.15, 16.18, 16.19, 16.20, 19.4**
 ## Evaluation scenarios
 A01 to A16 (docs/09 section 9) and B17 to B20 (docs/11) belong to `roadmap` as evaluation gates. This table lists which requirements here each one exercises and where it is covered today.
 | ID | Scenario | Requirements | Covered today by |
@@ -278,9 +318,13 @@ A01 to A16 (docs/09 section 9) and B17 to B20 (docs/11) belong to `roadmap` as e
 | Condition | Response | Raised in |
 |---|---|---|
 | Profile, configuration, draft or generation not accessible | 404 | `OwnershipError`, `DelegationAccessError`, `not_found()` |
-| Publication precondition fails over `/publish` (message contains "coverage") | 409 `coverage_required` | `api/professional.py:publish_config` |
-| Publication precondition fails over `/publish` (anything else) | 409 `publication_blocked` | `api/professional.py:publish_config` |
-| Any `PublicationError` through the builder (stale revision, pending candidate, bad mode text, blocker, stale tested hash, wrong state, generation conflict) | 409 `builder_state` | `api/builder.py:builder_command`, `generate_workflow` |
+| Compatibility endpoint cannot translate to governed builder records | typed unavailable Problem; no configuration, coverage or publication state changes | target compatibility adapter (not built) |
+| Exact coverage absent or stale | 409 `coverage_required` | typed `CoverageRequired` (target); current code raises `PublicationError` |
+| Substantive category selected but Professional-owner policy is missing, invalid, expired or broader than category | 409 `publication_blocked`; no profile, handle or configuration state changes | target common publication command |
+| Policy omitted for a configuration that is not exactly Service-information-only | 409 `publication_blocked`; no publication | target common publication command |
+| Another publication precondition fails | 409 `publication_blocked` | typed `PublicationBlocked` with stable reason (target) |
+| Current publication adapter classifies failure | 409 selected by whether the exception message contains `coverage` | `api.professional.publish_config`; implementation defect |
+| Any `PublicationError` through the builder (stale revision, pending candidate, bad mode text, blocker, stale tested hash, wrong state, generation conflict) | 409 `builder_state` | `api.builder.builder_command`, `generate_workflow` |
 | Delegation revision, replay, scope, reviewer, size or state conflict | 409 `delegation_state` | `DelegationConflictError` |
 | Delegation draft breaks the contract schema | 422 | FastAPI validation of `SaveDelegationDraft` |
 | Firm member or team change refused | 409 `team_state` | `api/builder.py:update_member` (owned by `identity-and-organisations`) |
@@ -290,6 +334,8 @@ A01 to A16 (docs/09 section 9) and B17 to B20 (docs/11) belong to `roadmap` as e
 | Delegated workflow dependencies changed | `DelegationDenied` at request time | `builder_policy.require_runtime_bindings` via `delegation_runtime.snapshot` |
 On every builder refusal the transaction rolls back, so nothing is stored. The web app shows the error text from the failed call. For an uncertain network result it keeps the pending command and its `operation_id` and shows "Retry pending operation".
 ## Testing Strategy
+Use example-based unit tests for fixed builder commands, UI and typed errors; integration and concurrency tests for transactions, locks and compatibility routes; evaluation fixtures for A/B scenarios; and one Hypothesis test per correctness property. Each property test runs at least 100 generated examples and carries the comment `Feature: professional-agent-builder, Property N: <property title>`.
+
 ### Existing tests mapped to requirements
 `.venv/bin/python -m pytest --collect-only` collects 140 tests across the seven backend files named below. The mapping comes from reading test names and the helpers they call. I did not run them.
 | Requirement | Tests |
@@ -309,26 +355,29 @@ On every builder refusal the transaction rolls back, so nothing is stored. The w
 | 13 Requirements | `test_advanced_delegation.py::test_unsupported_requirement_stays_visible_and_blocks_simulation`, `test_changing_confirmed_intent_invalidates_requirement_coverage`, `test_whole_workflow_requirements_bind_the_confirmed_graph_without_model_rule_ids` |
 | 14 Coverage and blockers | `test_advanced_delegation.py::test_confirmed_workflow_requires_exact_coverage_and_explicit_verified_publication`, `test_unsupported_requirement_stays_visible_and_blocks_simulation` |
 | 15 Isolation | `test_agent_builder.py::test_cross_owner_cannot_read_or_modify_builder`, `test_builder_records_are_private_and_config_editors_cannot_self_verify`; `test_freeform_builder.py::test_ai_generation_is_budgeted_private_and_never_applies_or_publishes`, `test_builder_only_response_cap_cannot_be_used_for_a_client_task` |
-| 16 Preconditions | `test_professional_service.py::test_publish_requires_verification`, `test_other_pro_cannot_publish`, `test_firm_profile_requires_publish_membership`; `test_agent_builder.py::test_firm_requires_separate_reviewer_before_publication`, `test_firm_team_roles_and_revocation_are_enforced`; `test_api_professional.py::test_owner_cannot_self_verify_and_publish`, `test_operator_verifies_then_owner_publishes` |
-| 17 Explicit approval | `test_agent_builder.py::test_publisher_can_inspect_but_not_configure_and_lost_publish_is_idempotent`, `test_stale_edit_replay_and_same_operation_with_different_text` |
-| 18 Change and rollback | `test_agent_builder.py::test_edit_invalidates_simulation_and_old_direct_publish`; the runtime side of A14 is in `test_advanced_delegation.py` |
-| 19 Legacy path | used throughout `test_professional_service.py`, `test_api_professional.py` and `conftest.py` |
+| 16 Preconditions | Existing tests cover verification, owner permission, name/scope, handle and generic coverage. `test_firm_requires_separate_reviewer_before_publication` covers the builder firm path only. No test covers exact Publisher-approval records, competence-scoped professional sign-off, or all-path equivalence. |
+| 17 Explicit approval | `test_publisher_can_inspect_but_not_configure_and_lost_publish_is_idempotent`, `test_stale_edit_replay_and_same_operation_with_different_text`; no typed-error stability test. |
+| 18 Change and rollback | `test_edit_invalidates_simulation_and_old_direct_publish`; the runtime side of A14 is in `test_advanced_delegation.py`. |
+| 19 Compatibility path | Existing service and API tests use the bypassing routes as setup. They demonstrate the gap; they do not validate the corrected requirement. |
 | 20 Practice console | `frontend/tests/professional-builder.test.mjs` (9 tests including team), `frontend/tests/freeform-builder.test.mjs` (5 tests) |
 ### Coverage gaps to close
+- No test runs the exact substantive-policy matrix through every publication path: individual owner and firm owner; policy present and narrower; missing, invalid, expired or broader policy; category selected by compatibility import; and a policy-free configuration that is exactly Service-information-only versus one with any substantive capability. This is Property 16 and requires downstream updates to builder tasks 9.2, 10.2 and 11.2.
 - No test for authoring-level escalation triggers (Requirement 6).
 - No test that the free-form path refuses "do everything" or "looks good" as an instruction (A03).
 - No test with pasted reference text that tries to widen permissions (A04, Requirement 12.19).
 - No test that a simulation writes no matter, memory or message row (A06, Requirement 15).
 - No test that a paraphrased owner restriction is held (B18, Requirement 14.12).
-- No test that a legacy coverage record keeps its requirement cases after the legacy `simulate` runs on a builder configuration.
-- No test that a firm configuration published through the legacy path lacks a reviewer check (so the gap is unrecorded).
-- No test of problem codes over HTTP for `publication_blocked` on name, scope and handle failures.
+- No test proves every compatibility publication route is either unavailable or produces exactly the same builder draft, confirmed requirements, requirement coverage, reviewer, Publisher approval, professional sign-off and exact binding records as the conversational path.
+- Existing fixtures and API tests still publish through the compatibility service path with generic coverage; they must not be treated as evidence for Requirements 16.7 to 16.15 or 19.
+- No test proves professional sign-off is separate from Publisher approval and advisory-category activation, or that each record is bound to the exact category and dependency-manifest hashes.
+- No test proves adding a release-relevant manifest component stales an earlier run; the current fixed file dictionary can only test changes to known entries.
+- No test proves publication error codes remain stable when safe messages change; current text-substring classification is untested as a contract.
 - No test that two concurrent publications leave exactly one `published` row.
 - No frontend test of the simulation-results panel, the publication review panel, the cost-approval reset in the free-form composer, or the requirement withdraw control.
 ### Correctness properties
-The properties are in the top-level "Correctness Properties" section above. Tasks 11.1 and 11.2 cover them.
+The properties are in the top-level "Correctness Properties" section above. Tasks 11.1 and 11.2 cover the existing set; task 11.2 and publication tasks 9.2/10.2 need downstream expansion for Property 16's exact policy matrix.
 ## Current state and gaps
-Status values: **Built** (code does it), **Partial** (code does part of it), **Not built**, **Blocked** (cannot proceed until an open question is answered). Line numbers are at HEAD `d4ea196`.
+Status values: **Built** (code does it), **Partial** (code does part of it), **Not built**, **Blocked** (cannot proceed until an open question is answered). Evidence names current symbols and contracts at repository HEAD `33277f2`; this pass rechecked the publication and policy paths. Unsafe compatibility behavior is recorded as a gap and never as an allowed implementation of the corrected requirements.
 | Req | Status | Evidence | Gap |
 |---|---|---|---|
 | 1.1 to 1.7 | Built | `professional_service.py:273` `draft_configuration`; `UniqueConstraint(profile_id, version)`; `agent_builder.py:279` `apply` (`simulate`) | none |
@@ -339,7 +388,7 @@ Status values: **Built** (code does it), **Partial** (code does part of it), **N
 | 3.5 | Partial | Lock serialises publication. No partial unique index. | Blocked: open question 12. |
 | 4.1 to 4.7 | Built | `_require_verified_identity` `:254`; `agent_builder.config_draft` `:227` | none |
 | 4.8 | Partial | The builder never sets `approved_faqs`. | Blocked: open question 6. |
-| 4.9 | Built | No shape check at creation; the runtime fails closed (`release_gate.resolve_mode` `:130`, `_parse_triggers` `:176`) | Hardening is task 9.1. |
+| 4.9 | Not built | `DraftConfigRequest` accepts the JSON-bearing fields as arbitrary strings; compatibility creation does not validate current builder schema before simulation. | A governed adapter must validate/import and require confirmation, or the route must be unavailable. Tasks 9.1, 9.2. |
 | 5.1 to 5.8, 5.10 | Built | `agent_builder.interpret` `:197`; `builder_policy.configured_draft` `:223`; `DelegationDraft.unambiguous_rules` | none |
 | 5.9 | Partial | `validate_components` runs at compile and at publication. A direct `POST …/delegation` stores the draft without it. | The direct save accepts drafts that can never go live. Task 3.2. |
 | 6.1 to 6.6 | Built | `agent_builder.config_draft` (keywords); `release_gate._parse_triggers` | none |
@@ -347,8 +396,9 @@ Status values: **Built** (code does it), **Partial** (code does part of it), **N
 | 7.25 | Built | Pydantic 422; `DelegationConflictError` 409 | none |
 | 8.1 to 8.9 | Built | `_simulation_scenarios` `:317`, `run_dry_run` `:387`, `simulate_configuration` `:421` | none |
 | 9.1 to 9.6 | Built | `AgentCoverageRecord` unique constraint; `matching_coverage` `:472`; `publish_configuration` | none |
-| 10.1 to 10.4, 10.7 to 10.10 | Built | `builder_policy.simulate` `:461`, `dependency_bindings` `:700`, `require_simulation` `:658` | none |
-| 10.5, 10.6 | Not built | `require_runtime_bindings` `:737` holds the workflow with "retest and republish". No platform rerun exists. | Blocked: open question 2. Steering says the platform reruns. |
+| 10.1, 10.2, 10.7 to 10.10 | Built | `builder_policy.simulate`, `require_simulation` | none |
+| 10.3, 10.4 | Partial | Runs bind hashes for a fixed set of 14 source files, three model strings and separate schema/content values. Changes stale a run. | No versioned dependency manifest, category/admission interface or boundary-validator entry; the fixed file list is not the durable contract. Task 13.1. |
+| 10.5, 10.6 | Not built | `require_runtime_bindings` holds the workflow with "retest and republish". No platform rerun exists. | Open question 2 chooses the rerun mechanism; Requirement 10.6 already prohibits asking the owner merely because platform dependencies changed. |
 | 11.1 to 11.15, 11.18 | Built | `agent_builder.apply`, `view`, `load` | none |
 | 11.16 | Built | `interpret` is field-scoped; `test_unknown_or_unsupported_strategy_modes…` | none |
 | 11.17 | Not built | The questions use mode names ("automatic, prepare only, human review or prohibited?"). | Rewrite questions in the owner's terms. Task 8.1. |
@@ -363,30 +413,41 @@ Status values: **Built** (code does it), **Partial** (code does part of it), **N
 | 14.13 | Partial | Always-run platform cases are `platform:deny-default` and the gate's `unlisted_type_never_automatic`. No privacy case. | Task 4.3. |
 | 14.15 | Not built | B17 to B20 have no recorded run; B18 has no test. | `roadmap` gate. Task 11.3. |
 | 15.1 to 15.8 | Built | `builder_work.require_authority`; `TaskModelProvider(private_builder=True)`; builder tables | A06 has no test. Task 11.2. |
-| 16.1 to 16.9, 16.11, 16.12, 16.14, 16.15 | Built | `publish_configuration` | none |
-| 16.10 | Partial | `require_reviewer` runs only when a builder draft exists (`publish_configuration`, and `apply` publish). | The legacy path skips it. Blocked: open question 1. |
-| 16.13 | Blocked | `validate_components` refuses categories, so none can be selected. No sign-off step exists. | Open question 5. |
-| 17.1 to 17.4, 17.6 to 17.11 | Built | `agent_builder.apply` publish branch; `api/professional.py:216` | none |
-| 17.5 | Partial | The code is chosen by `"coverage" in str(exc)` (`api/professional.py:228`). A message change moves the code. | Fragile. Task 1.1. |
+| 16.1 to 16.6, 16.16, 16.17 | Built | Current `publish_configuration` checks publisher authority, verification, professional binding, name/scope, handle and generic exact-content coverage. | These checks are necessary but insufficient without criteria 7 to 15. |
+| 16.7 to 16.10 | Partial | When `builder_draft_id` exists, current code checks builder state, tested hash, simulation, reconstructed values and blockers. | A configuration with no builder draft bypasses all four criteria through the compatibility route. |
+| 16.11 | Partial | `require_reviewer` runs only when a builder draft exists; policy snapshots separately check reviewers. | A firm configuration published through the compatibility route has no reviewer requirement. |
+| 16.12 | Partial | Policy-bearing builder publication checks assigned reviewers and dates. | There is no common reviewer/sign-off record across every path. |
+| 16.13 | Not built | No publication-approval or professional-sign-off model/service exists; `validate_components` currently refuses category references. | Implement exact hash-bound Publisher approval and separate competence-scoped professional sign-off (task 10.2). Category activation remains owned by `legal-research`. |
+| 16.14 | Partial | Permission, review, consent and runtime review are separate in existing modules. | Publication sign-off and operational category activation are absent, so the full non-substitution invariant is not enforceable. |
+| 16.15 | Not built | Current `/versions`, `/simulate` and `/publish` do not translate to governed builder records and are not unavailable. | This is the confirmed publication bypass; close before publication is considered complete. Task 9.2. |
+| 16.18, 16.19 | Not built | `publish_configuration` permits policy-free configurations and has no platform-category scope comparison for owner policy; compatibility path can bypass builder linkage entirely. | Require valid owner-approved policy no broader than category for every substantive-category publication by an individual or firm, on every path. Expand tasks 9.2 and 10.2. |
+| 16.20 | Partial | Current code permits configurations without a policy, but does not prove they are Service-information-only before publication. | Add an explicit policy-free classification and reject any substantive category/capability; every other publication gate still applies. Expand tasks 9.2 and 11.2. |
+| 17.1 to 17.4, 17.6 to 17.11 | Built | `agent_builder.apply` publish branch; `api.professional.publish_config` | none |
+| 17.5 | Not built | `api.professional.publish_config` chooses `coverage_required` with `"coverage" in str(exc)`. | Replace with typed publication errors; wording changes must not alter codes. Task 1.1. |
 | 18.1, 18.2, 18.3, 18.6, 18.11 | Built | `revise`; new version per simulate; revoked cannot republish | none |
 | 18.4, 18.5 | Partial | The publish side is built. The effect on running tasks is `professional-agent-runtime` (`effective_config`). | Authoring-side test missing. Task 11.2. |
 | 18.7 | Partial | Publication refuses an expired policy (`professional_service.py:550`). Nobody is told beforehand. | Blocked: open question 10. |
 | 18.8 | Partial | Guided candidate shows `before` and the value; free-form shows now and proposed. No live-version comparison. | Blocked: open question 7. |
 | 18.9 | Out | `professional-agent-runtime`. | none here |
 | 18.10 | Not built | No quick narrow. Pause and suspension are `professional-presence` Requirements 27 to 29. | Blocked: open question 3 (narrowing only). |
-| 19.1 to 19.4, 19.6 | Built | `api/professional.py:168`, `:197`, `:216` | none |
-| 19.3, 19.5 | Built (as a gap) | The path has no requirement coverage and no reviewer check. | Blocked: open question 1. |
+| 19.1 to 19.4, 19.6 | Not built | The public compatibility routes create raw drafts, generic coverage and publications rather than refusing or translating to builder records. | Close or govern the routes. Imported instructions are not confirmed, active requirements and sign-off are absent, and generic coverage can stand in for requirement coverage. |
+| 19.5 | Partial | Service helpers are action-free during simulation, but tests and fixtures use them to publish configurations that do not meet the corrected builder preconditions. | Keep action-free helpers only; publication tests must construct the same governed records or assert typed unavailability. |
 | 20.1 to 20.4, 20.7, 20.10 to 20.16 | Built | `ProfessionalBuilder.tsx` `:28`, `:217`; `FreeformBuilder.tsx` | none |
 | 20.5, 20.6 | Built | `ProfessionalBuilder.tsx:370`, `:373`, `:387` | none |
 | 20.8 | Built | `ProfessionalBuilder.tsx:391` | none |
 | 20.9 | Partial | `FreeformBuilder` groups cases under each requirement. `ProfessionalBuilder` shows a flat list. | Show the grouped table beside the publish review. Task 7.1. |
+### Plan and task follow-up
+- Builder task 9.2 must make the common publication command enforce Requirements 16.18 to 16.20 on every legacy and compatibility path, not merely require "a policy where required" without defining the substantive classification.
+- Builder task 10.2 must bind the Professional-owner policy id/hash/effective-scope hash into Publisher approval and professional sign-off for both individual and firm agents.
+- Builder task 11.2 must add the exact policy matrix in Property 16. Current task text does not assign missing/broader-policy or Service-information-only exception tests.
+- The roadmap's M3 feed already includes builder 9.2 and 10.2; its acceptance narrative must explicitly include the owner-policy gate so M3 cannot close on compatibility hardening that omits it.
 ### Observed behaviours not stated as requirements
 These are true of the code and not worth a criterion today. Each could cause a problem later.
 1. Each guided `simulate` creates a new configuration row and a new delegation version. Version numbers skip and drafts pile up (Open question 11).
-2. The legacy `/simulate` on a configuration that a builder created replaces the coverage record's `detail` with the gate scenarios only. The merged requirement cases disappear from the record that the app shows. Publication is not affected, because `require_simulation` reads the simulation run.
+2. The compatibility `/simulate` on a builder-created configuration replaces the coverage record's `detail` with generic gate scenarios only. The merged requirement cases disappear from the app view. More importantly, a compatibility configuration with no builder draft can use generic coverage to publish; that route must be closed or governed.
 3. The model prompt is sent the firm's roster: user ids and permission strings of active members.
 4. A builder draft's conversation, narrative and context snapshot are stored in full. They are private to the profile but not deleted when the draft is.
-5. The unused frontend functions `draftConfig`, `simulateConfig` and `publishConfig` define the legacy client.
+5. The unused frontend functions `draftConfig`, `simulateConfig` and `publishConfig` call the unsafe compatibility interface. They are not a supported alternate publisher.
 6. `MemberRequest.permissions` has `max_length=7` while the permission set has 8 values (`api/builder.py:30`, `firm_service.PERMISSIONS`). This belongs to `identity-and-organisations`.
 7. `intake` is a valid permission and nothing checks it. The app labels it "Operate intake (reserved)".
 8. An individual lawyer holds every permission on their own agent (`authority.can_act_for_agent`), so a solo owner is also the reviewer. The firm reviewer check does not apply.
@@ -395,11 +456,12 @@ These are true of the code and not worth a criterion today. Each could cause a p
 2. **Statuses.** Docs/09 lists `draft, needs_clarification, ready_for_simulation, simulation_failed, ready_for_approval, published, paused, superseded`. The code uses `draft, needs_clarification, simulation_failed, ready_for_approval, published` on the builder draft, and `draft, published, revoked` on the configuration. `revoked` is what docs/09 calls `superseded`. No state is called `ready_for_simulation`, and no operation pauses.
 3. **Two builders.** The old R17 describes one conversational builder. The code has a guided builder and a free-form builder. The guided one is deterministic with no model call. The free-form one is a budgeted durable task. This spec specifies both.
 4. **Two evidence records.** The old R26 describes one set of requirement assertions bound to versions. The code has a coverage record (hash-bound gate scenarios) and a simulation run (source-hash-bound requirement scenarios). The record's detail merges both for the app.
-5. **Source-file binding.** The old R26.4 says "model, prompt, validator and extraction versions". The code binds 14 source file hashes and three model strings. This is stricter than a version label and makes every deploy that touches a bound file stale all runs (Open question 2).
-6. **Publication sign-off.** The old R17.5 requires "required professional sign-off". The code has none because no substantive category can be selected. The requirement keeps the rule and the gap is Open question 5.
+5. **Dependency manifest.** The old R26.4 names model, prompt, validator and extraction versions. Current code hashes a fixed list of 14 files and three model strings. The corrected contract uses a versioned manifest of every release-relevant component, including category-admission and boundary-validator interfaces; the fixed list is only the current partial implementation.
+6. **Publication sign-off and category activation.** The old R17.5 requires professional sign-off. The corrected design requires exact Publisher approval plus separate competence-scoped professional sign-off for substantive categories. `legal-research` separately owns category activation. No current publication or sign-off record exists, and a compatibility configuration can publish without builder coverage or a firm reviewer.
 7. **Behavioural diff and conversation simulation.** The old R17.3 and R17.4 describe a behavioural diff and conversational scenarios. The code has field-level before and after, and decision-level fixtures. Open questions 7 and 8.
 8. **Intake permission.** The old R17.6 lists intake as a separate operation. The permission exists and nothing enforces it.
 9. **Rollback and restriction.** The old R16.7 and task 6.11 describe controlled migration and rollback. The code has none. A restriction is a new version through the full gates (Open question 3). Pause and suspension of the agent are owned by `professional-presence`.
 10. **Task status.** The old `tasks.md` shows the 6.x tasks unchecked, though most of them are built. This spec's `tasks.md` lists only what remains.
 11. **Owner terms.** Docs/09 section 11 asks the builder to ask "What may your agent get done without you, and what do you want to review?". The guided questions use mode names. This spec keeps the doc's rule as Requirement 11.17.
 12. **Out of scope here.** The old R05.3 to R05.5 (identify AI and owner, decline out-of-scope, no inferred engagement), R16.2 to R16.6 (enforcement, authority receipts, review waits, budgets), old tasks 6.3 to 6.5 and 6.7, and R17.6's membership model go to other specs.
+13. **D50 C10 is owner-approved.** The owner explicitly approved the split and `docs/06` D50 records it: builder owns professional publication sign-off and `legal-research` owns category activation approval. They are separate grants.

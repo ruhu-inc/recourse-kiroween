@@ -55,7 +55,7 @@ inclusion: always
 - All LLM outputs are Pydantic `BaseModel`. Use `OutputSpec` / `ToolOutput` pattern.
 - `OutputValidator` for post-schema domain validation (e.g. confirm citation IDs resolve).
 - On schema failure → `ModelRetry` — framework retries automatically.
-- Gemini integration: model string `vertex:gemini-3.8-flash` or pass `response_schema` to Vertex AI `generate_content()`.
+- Gemini integration (external reference pattern only): the upstream examples use a `vertex:` model string or pass `response_schema` to Vertex AI `generate_content()`. Recourse adaptation: all model calls go through the task-bound LiteLLM provider using `vertex_ai/gemini-3.8-flash`; no Recourse application code calls Vertex `generate_content()` or a provider SDK directly. Take the Pydantic schema, validator and retry patterns, not the provider call.
 - `pydantic_evals/` for structured evaluation datasets.
 
 ## GCP and Vertex AI
@@ -66,7 +66,7 @@ inclusion: always
 - Cloud SQL connector: `cloud-sql-python-connector` with IAM auth.
 - Cloud Tasks: authenticated task identity maps to an inbox wake ID; application steps/actions retain separate stable IDs/hashes and reconciliation receipts under document 11.
 - Region: `europe-west1` for GCP resources under D24/D30; AWS Bedrock/SES use `eu-north-1` (D37); Vertex model calls may use `global` (D39).
-- Vertex AI structured output: pass Pydantic model as `response_schema`.
+- Vertex AI structured output (external reference pattern only): the upstream examples pass a Pydantic model as `response_schema`. Recourse requests structured output through the task-bound LiteLLM provider (`vertex_ai/gemini-3.8-flash`) and validates it with Pydantic; it does not call Vertex `generate_content()` directly.
 
 ## Evaluation
 

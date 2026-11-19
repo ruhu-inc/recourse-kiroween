@@ -103,7 +103,7 @@ _Traces to old spec: R20.1 (explicit failure and partial states), R20.3 (coverag
 **User Story:** As a client, I want to upload a corrected copy, so that my agent works from the new text and drops what it concluded from the old one.
 #### Acceptance Criteria
 1. WHEN the owner calls `POST /v1/matters/{matter_id}/documents/{document_id}/replace` with a file, THE Recourse_Platform SHALL validate it under Requirement 2 and store it as a new version in state `quarantined`.
-2. THE Recourse_Platform SHALL lock the document before it compares or stores the new version.
+2. THE Recourse_Platform SHALL lock the Document before the current Version and before it compares or stores the new Version, under Requirement 9.9.
 3. WHEN the new bytes equal the current version's bytes and that version is not `rejected` or `failed`, THE Recourse_Platform SHALL respond 200 with `deduplicated` true and change nothing.
 4. WHEN a replacement is stored, THE Recourse_Platform SHALL mark the previous version `superseded` with retention state `invalidated` and SHALL invalidate its dependants under Requirement 24, in the same transaction.
 5. WHEN a replacement is stored, THE Recourse_Platform SHALL increase the document's revision by one and stage the new version's first job.
@@ -159,7 +159,7 @@ _Traces to old spec: R20.1, R20.5 (private retrieval scope before model access),
 6. IF a stage is blocked (no scanner, no storage, scanner or storage unavailable, OCR unavailable, scan error), THEN THE Recourse_Platform SHALL return the job to `queued` with the attempt refunded and SHALL NOT mark it done. Only the reconcile sweep re-wakes it.
 7. IF a job runs for a version that is tombstoned, superseded or invalidated, THEN THE Recourse_Platform SHALL complete the job without a write.
 8. WHEN an extraction already exists for a version, THE Recourse_Platform SHALL treat the extract stage as done and change nothing.
-9. THE Recourse_Platform SHALL lock the document and the version for each stage.
+9. WHEN a stage, replacement or deletion locks both records, THE Recourse_Platform SHALL lock the Document first and the Version second. No document lifecycle path SHALL acquire those two locks in the reverse order.
 10. THE Recourse_Platform SHALL NOT put document content, file names or text in a job outcome, a log line or a job error.
 _Traces to old spec: R20.1 (isolated asynchronous extraction), R12 (durable tasks; mechanics in `durable-runtime`); docs/06 D38 item 5; audit 3 A7; old tasks 5.6_
 ### Requirement 10: PDF extraction
@@ -363,6 +363,7 @@ _Traces to old spec: R20.1 (200 pages per review), R20.5 (scope before model acc
 9. THE Recourse_Platform SHALL remove a deleted document's extracted text and revision map from the database.
 10. THE Recourse_Platform SHALL follow a retention policy for backups, the bucket's soft-delete window, audit records and professional-retention exceptions, and SHALL disclose them to the client (Open question 5).
 11. WHEN a matter is deleted, THE Recourse_Platform SHALL delete its documents. This belongs to `matters-and-memory` (no matter delete exists).
+12. WHEN deletion locks a Version, THE Recourse_Platform SHALL acquire the Document lock before the Version lock under Requirement 9.9.
 _Traces to old spec: R20.6 (deleted), R08.2 (retention and deletion parts), RDA23; docs/10 section 3 (tombstones, retention disclosure); infra/cloud-run/documents-setup.md section 1; docs/06 D38; old tasks 5.7_
 ### Requirement 24: Invalidation cascade and stale jobs
 **User Story:** As a client, I want a replaced or deleted file to take its conclusions with it, so that nothing stale is ever shown as current or brought back.
@@ -418,8 +419,9 @@ _Traces to old spec: R08.2 (public sources separate from private indexes), R20.5
 3. THE Recourse_Platform SHALL NOT share a file or an excerpt with a professional or another agent unless the client previews and approves the selected files or excerpts for the named recipient.
 4. THE Recourse_Platform SHALL require current conflict-screening authority and separate client consent before substantive firm access to client material (`screening-and-consultation` Requirement 12).
 5. WHEN a professional reads client material, THE Recourse_Platform SHALL read only versions inside the consented package.
-6. THE Recourse_Platform SHALL provide no path today that shares a file or an excerpt. A sharing path is owned by `screening-and-consultation` Requirement 22 (file selection in the final package, task 9); the Recipient read route is `private-documents` task 11.1; `consent-and-agent-network` supplies the recipient and mandate.
+6. THE Recourse_Platform SHALL implement the Recipient read route in this feature after `screening-and-consultation` has recorded the immutable package membership and exact access decision. This feature owns read enforcement and SHALL NOT decide consent or screening.
 7. THE Recourse_Platform SHALL keep a document uploaded before screening owner-scoped.
+8. WHEN a Recipient read is attempted, THE Recourse_Platform SHALL pass the exact attempted file or excerpt, purpose, Package hash and revision to the screening-owned Gate and SHALL return content only when that decision allows the read.
 _Traces to old spec: R20.7 (sharing needs recipient-specific client authority; an artifact id grants no access), R06 (sharing), R24 (screening, other specs); docs/10 section 3; docs/11 section 3; old tasks 5.7_
 ### Requirement 29: Capability reporting
 **User Story:** As an operator, I want the platform to say which document tools are missing, so that nothing is mistaken for working when it is not.

@@ -35,7 +35,7 @@ This list holds only work that remains. Everything the code already does (see "C
   - [ ] 3.1 Validate the manual-fact route
     - In `AddFactRequest` (`app/api/schemas.py`), allow only `origin = "user_assertion"` (422 otherwise) and bound `key` and `value` lengths. In `add_fact`, set `controlled_key` from `extraction.is_controlled(key)` for API writes, not the default `true`.
     - Add API tests: 201 for a client fact, 422 for `peer_claim`, 404 for a foreign matter, `controlled_key` false for an unknown key.
-    - _Requirements: 8.4, 8.5, 20.4, 24.3, 24.4_
+    - _Requirements: 8.4, 8.5, 20.5, 24.3, 24.4_
     - _Old task: 4.2_
   - [ ] 3.2 Add an "add a fact" form to the app (blocked: open question 10)
     - Use `api.addFact` from the facts panel for a controlled key list and free text. Show the fact as confirmed with origin "You".
@@ -72,8 +72,10 @@ This list holds only work that remains. Everything the code already does (see "C
     - Add a field to `JurisdictionConfirmation` that calls `api.setInquiryJurisdiction` (or adds a user fact), validated per the answer.
     - _Requirements: 19.7_
     - _Old task: 2.4_
-  - [ ] 5.4 Topic, desired outcome and language controls (blocked: open question 5, 11)
-    - Apply the answers: either a personal-agent proposal that the Client confirms, or fields in the matter header. Name the matter by the topic in the sidebar once set.
+  - [ ] 5.4 Topic, desired outcome and language controls (blocked: open question 5 for the control, 11 for language)
+    - Open question 5 is decided in part (2026-11-12): a missing topic produces no category and is unclassified. An empty category blocks every substantive automatic release; substantive and unknown-boundary output routes to exact review. Category absence does not itself validate anything. A separately and conclusively validated non-substantive service-information request and exact output may use the exception implemented by `professional-agent-runtime` tasks 14.3 and 16.1.
+    - Still open: whether the Personal_Agent proposes the topic for the Client to confirm, or the Client selects it in the matter header. Apply that answer, and the answer to Open question 11 for language.
+    - Name the matter by the topic in the sidebar once set.
     - _Requirements: 17.7, 17.8_
     - _Old task: 2.4_
 - [ ] 6. Matter summary (blocked: open question 7)
@@ -86,27 +88,38 @@ This list holds only work that remains. Everything the code already does (see "C
     - Apply the answer. `Inquiry.status` is `draft` for every matter today.
     - _Requirements: 3.1_
     - _Old task: 2.2_
-- [ ] 8. Long-term memory (blocked: open question 1)
+- [ ] 8. Long-term memory (retained P0 scope; the open questions choose implementation shape only)
   - [ ] 8.1 Memory item contract and partitions
-    - Add the memory class, sensitivity, retention state, applicable date and disputed state per the answer. Keep matter facts as the matter class. Put the trusted write path in `app/memory/`. Add the model, migration and a read-only inspection service.
-    - _Requirements: 20.1, 20.2, 20.3, 20.4_
+    - All five memory classes are P0; facts-only is not an option. Open question 1 chooses only whether Fact rows are adapted into the common Memory-item contract or projected into it, and the build sequence.
+    - Add the memory class, sensitivity, retention state, applicable date and the lifecycle states (`candidate`, `confirmed`, `superseded`, `disputed`, `expired`, `deleted`). Keep matter facts as the matter class. Put the trusted write path in `app/memory/`. Add the model, migration and a read-only inspection service.
+    - Bind every source-class item to a source identity, source version, provenance event, currentness state, rights state and dependency links (the nearest existing records are the `evidence_snapshots` rows of `legal-research`). Source memory never substitutes for a current legal-source check.
+    - _Requirements: 20.1, 20.2, 20.3, 20.4, 20.5_
     - _Old task: 4.1_
-  - [ ] 8.2 Permission-filtered retrieval (blocked: open question 2)
-    - Build context assembly: principal, matter, task, counterpart, purpose, permitted classes. Add pgvector cosine, BM25 and entity matching only if the answer to open question 2 says P0 needs them. Check permission before the search and before serving.
+  - [ ] 8.2 Permission-filtered retrieval
+    - Build context assembly: principal, matter, task, counterpart, purpose, permitted classes. Cross-session retrieval is P0: fuse pgvector cosine, keyword (BM25) and entity matching for the P0 memory classes. Open question 2 chooses only the exact indexing and rollout sequence. Check permission before the search and before serving.
     - _Requirements: 21.1, 21.2, 21.3, 21.4, 21.6, 21.7_
     - _Old task: 4.3_
-  - [ ] 8.3 Memory inspection and dispute routes (blocked: open question 13)
-    - Add `GET /v1/my-agent/memories` (owner and matter filter) and `POST /v1/my-agent/memories/{id}/corrections` per docs/08. Add a Memory view in the app. Add a dispute action if the answer says so.
+  - [ ] 8.3 Memory inspection, correction and dispute routes
+    - Add `GET /v1/my-agent/memories` (owner and matter filter) and `POST /v1/my-agent/memories/{id}/corrections` per docs/08. Add a Memory view in the app.
+    - Inspection, correction and dispute are P0. Add the dispute action and the `disputed` state; Open question 13 chooses only how a dispute behaves (kept out of use and out of previews, or handled as a correction request).
     - _Requirements: 22.1, 22.2, 22.3, 22.4, 22.5, 22.6_
     - _Old task: 4.4_
-  - [ ] 8.4 Forgetting (blocked: open question 3)
-    - Apply the answer. Exclude the item, its embeddings and its derived summaries. Invalidate dependents as for a correction. Make an older checkpoint, a queued job and a stale summary unable to restore it. Show an honest completion status.
+  - [ ] 8.4 Forgetting
+    - Forgetting is P0. Exclude the item, its embeddings and its derived summaries. Invalidate dependents as for a correction. Make an older checkpoint, a queued job and a stale summary unable to restore it. Keep a record a disclosed retention rule requires, mark it retained and say so. Show an honest completion status, including backup expiry. Expose no forgotten content in logs, URLs or errors.
+    - Open question 3 chooses only the tombstone representation and the timing of value erasure; the retention and backup periods are `operations` Requirement 29 (task 13.1), which this task applies and does not write.
     - _Requirements: 23.1, 23.2, 23.3, 23.4, 23.5, 23.6, 23.7_
     - _Old task: 4.4_
-  - [ ] 8.5 Peer claims and source separation in context (blocked: open question 1)
+  - [ ] 8.5 Peer claims and source separation in context
     - Add a write path for `peer_claim` candidates from an accepted peer reply, with attribution, and separate user assertions, peer claims, legal sources and agent suggestions in `conversation_work.context`.
     - _Requirements: 15.7, 24.1, 24.2_
     - _Old task: 4.2_
+  - [ ] 8.6 Matter-level deletion and export
+    - Add owner-only Matter export and deletion routes with indistinguishable 404 responses for a missing or foreign Matter. Build an immutable export package from the exact current Matter revision, current Facts with provenance and revisions, and permitted document records. Bind the package to the Matter revision, export time and package hash; if the Matter changes before finalisation, mark the package stale and never claim it represents the newer revision.
+    - Implement Matter deletion on task 8.4's forgetting path in one transaction: mark the Matter, Facts and matter-class Memory items deleted or retained under the approved policy; exclude them from current views and retrieval; invalidate every Dependent; cancel queued work for the Matter; and roll back all deletion, invalidation and cancellation changes if any part fails.
+    - After commit, hand document deletion and retryable active-storage cleanup to `private-documents` Requirement 23, and apply the retention, soft-delete and backup rules from `operations` Requirement 29. Report `pending` while required primary-storage deletion or reconciliation remains, then `completed` only after the transaction and required active-storage intents finish, while truthfully disclosing approved backup, soft-delete and professional-retention windows without exposing deleted content.
+    - Add tests for owner-only export and deletion, indistinguishable 404s, exact-revision/package-hash export binding, export staleness after a revision change, atomic rollback on failed invalidation or queued cancellation, complete Dependent invalidation, queued-work cancellation, document/storage handoffs, truthful `pending` and `completed` states, and no resurrection through a stale checkpoint, late worker, retrieval index, embedding, derived summary or superseded Memory revision.
+    - Needs: 8.4; `durable-runtime` 7.1, 7.2 and 7.3; `private-documents` 1.3, 7.1, 10.5 and 10.6; `operations` 12.1, 13.1 and 13.2.
+    - _Requirements: 25.1, 25.2, 25.3, 25.4, 25.5, 25.6, 25.7, 25.8, 25.9, 25.10, 25.11, 25.12_
 - [ ] 9. Tests
   - [ ] 9.1 Add API and service tests for the gaps
     - Cover: 409 `stale_fact` on confirm of a superseded fact and reject of a confirmed fact; 409 `stale_inquiry`; a mismatched jurisdiction candidate (409); `conversation_context` with `before_seq`; `GET /summary` leaves out superseded facts.
@@ -130,6 +143,8 @@ This list holds only work that remains. Everything the code already does (see "C
 - Old task 2.4 is split: the matter list and private summary are Requirements 3 and 17; sign-in entry and coverage notices belong to `identity-and-organisations` and `personal-agent`.
 - Old task 3.8 (extraction checkpoint) and the "My agent" and "Active work" views of 7.7 belong to `personal-agent` and `durable-runtime`.
 - Document-derived facts (`document_facts`) belong to `private-documents`. Task 1.1 must not break their confirm path.
+- Tasks 8.1 to 8.5 are retained P0 scope and are not blocked: Open questions 1, 2, 3 and 13 choose implementation shape only. They feed M2 and M4 in the roadmap plan.
+- Task 8.6 implements Requirement 25's owner-only exact-revision export and atomic Matter deletion. It depends on the forgetting path plus the durable cancellation/fencing, private-document deletion/retention, and operations evidence/retention tasks named on the task.
 ## Task Dependency Graph
 Tasks in a wave can start once every task in earlier waves they depend on is complete. Blocked tasks stay in the graph and still wait on their open question.
 ```json
@@ -174,7 +189,8 @@ Tasks in a wave can start once every task in earlier waves they depend on is com
       "id": 2,
       "tasks": [
         "9.2",
-        "9.3"
+        "9.3",
+        "8.6"
       ]
     }
   ]

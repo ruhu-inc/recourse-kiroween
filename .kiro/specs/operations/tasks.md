@@ -31,8 +31,9 @@ The public-identifier question (the AWS account ID, the GCP project ID, the oper
     - _Requirements: 18.8, 19.1, 19.2, 19.3, 19.4, 19.5, 19.6_
     - _Old task: 1.5_
   - [ ] 2.4 Test the AWS policy files
-    - Assert the permission policy allows only the invoke, stream and count-tokens actions on the two EU inference profiles and their EU foundation models through those profiles, and the trust policy names only audience `recourse-aws-bedrock` and two subjects.
-    - _Requirements: 21.5, 21.6_
+    - Assert the permission policy allows only the invoke, stream and count-tokens actions on the two EU inference profiles and their EU foundation models through those profiles, and the trust policy names only audience `recourse-aws-bedrock` and one subject, the worker service account (after task 18.2 removes the API subject).
+    - Needs: 18.2.
+    - _Requirements: 21.5, 21.7_
     - _Old task: 1.4_
   - [ ] 2.5 Test the Hosting file
     - Assert `/v1`, `/v1/**`, `/healthz` and `/readyz` rewrite to `recourse-api` in `europe-west1`, no worker path and no `/docs` rewrite exist, the global headers include `no-store`, `nosniff` and `no-referrer`, and only `/assets/**` is immutable.
@@ -40,7 +41,7 @@ The public-identifier question (the AWS account ID, the GCP project ID, the oper
     - _Old task: 1.5_
   - [ ] 2.6 Add the property tests
     - Write Properties 1, 2, 3, 4, 5, 10, 11 and 13 from `design.md` as table-driven or Hypothesis tests. Properties 3 and 10 need tasks 1.1 and 5.1.
-    - _Requirements: 2.1, 2.2, 2.3, 3.7, 4.6, 4.7, 5.1, 5.2, 5.3, 5.4, 5.5, 6.1, 6.2, 7.1, 7.2, 7.3, 7.4, 8.9, 8.10, 8.11, 13.1, 13.2, 13.3, 28.1_
+    - _Requirements: 2.1, 2.2, 2.3, 3.7, 4.6, 4.7, 5.1, 5.2, 5.4, 5.5, 5.6, 6.1, 6.2, 7.1, 7.2, 7.3, 7.4, 8.9, 8.10, 8.11, 13.1, 13.2, 13.3, 28.1_
     - _Old task: 1.4_
 - [ ] 3. The startup capability log appears
   - [ ] 3.1 Configure the capability logger and test it
@@ -49,11 +50,12 @@ The public-identifier question (the AWS account ID, the GCP project ID, the oper
     - _Requirements: 10.1, 10.2, 10.3, 10.4_
     - _Old task: 1.4_
 - [ ] 4. One error body
-  - [ ] 4.1 Return the Problem body for framework errors (blocked: open question 4)
-    - Add handlers for Starlette `HTTPException` (404, 405) and `RequestValidationError` in both app factories. Return the Problem body with a stable code (for example `not_found`, `method_not_allowed`, `invalid_request`) and a fixed message. Do not echo the rejected input.
+  - [ ] 4.1 Return the Problem body for unknown routes and methods, and a scrubbed validation body (decided: open question 4)
+    - Add a handler for Starlette `HTTPException` in both app factories: an unknown route (404) and an unsupported method (405) return the Problem body with a stable code (for example `not_found`, `method_not_allowed`) and a fixed message. An application validation failure raised in a handler returns the Problem body too. None echoes the rejected input.
+    - Keep the framework body `{detail: [...]}` for `RequestValidationError` (request-schema validation before application handling), and configure it so each item omits `input`, `ctx` and any private narrative.
     - Keep the headers from `PrivateResponseHeaders`.
-    - Add tests for an unknown route, a wrong method and an invalid body on the API and the worker.
-    - _Requirements: 12.5, 12.7, 13.1_
+    - Add tests on the API and the worker: an unknown route, a wrong method, and an invalid body that carries a marker value which must not appear in the response.
+    - _Requirements: 12.5, 12.6, 12.8, 13.1_
     - _Old task: 1.5_
   - [ ] 4.2 Return 503 from `/readyz` (blocked: open question 5)
     - Catch the database error in `health.readyz`, record it with `record_failure`, and return a Problem body with status 503 and `retryable` true.
@@ -76,7 +78,8 @@ The public-identifier question (the AWS account ID, the GCP project ID, the oper
     - _Requirements: 9.3, 28.2_
     - _Old task: 1.4_
   - [ ] 6.3 Add the autonomous release and notifications entries
-    - Add `autonomous_release` (flag state and the sentence that automatic substantive release is off until activation) and `notifications` (`not_built`).
+    - Add `autonomous_release` (flag state and the sentence that automatic substantive release is off until activation).
+    - Add two notification entries. `notifications.in_app` is `configured`, `blocked` or `available` and follows task 17 (report `blocked` until the record and its routes exist). `notifications.email` is `not_built` until an SES sender, outbox dispatch, receipt reconciliation, safe payload and live check exist. Neither entry says that delivery works.
     - _Requirements: 9.4, 9.5_
     - _Old task: 1.4_
   - [ ] 6.4 Keep the report and the log in step
@@ -130,7 +133,7 @@ The public-identifier question (the AWS account ID, the GCP project ID, the oper
   - [x] 10.1 Annotate the stale region lines (done: open question 14 decided 2026-11-12)
     - Closed by the owner's decision (D50, 2026-11-12): the steering lines were updated to `eu-north-1` in commit 4a88c95 instead of annotated. Original text: add a one-line "Superseded by D37 and D39" note under each `us-east-1` line in `.kiro/steering/stack.md` (lines 12, 25, 26, 28) and `opensrc-references.md` (line 68), and in the old `public-platform/design.md` where it names the region. Do not rewrite the line.
     - This is the one task that annotates the region drift (conflict C15); `durable-runtime` has no copy. Run `scripts/refresh_spec_manifest.py`, regenerate the reading editions as `KIRO_START_HERE.md` says, run `check_spec_package.py`, and record the edit in `KIRO_USAGE.md`.
-    - _Requirements: 21.7, 34.5_
+    - _Requirements: 21.8, 34.5_
     - _Old task: 1.4_
 - [ ] 11. CI
   - [ ] 11.2 Add a tracked-file check
@@ -173,7 +176,7 @@ The public-identifier question (the AWS account ID, the GCP project ID, the oper
     - _Old task: 9.4_
   - [ ] 13.4 Write the privacy notice text
     - State the retention classes, the providers, that Gemini at `global` may process outside the EU (D39), and the backup window. Hand the screen to `personal-agent`.
-    - _Requirements: 21.8, 29.8, 29.9, 30.4_
+    - _Requirements: 21.9, 29.8, 29.9, 30.4_
     - _Old task: 9.4_
   - [ ] 13.5 Write the incident procedures and run one exercise
     - Write the seven procedures of Requirement 31.1. Add a way to stop new model work and outbound sends without a code change (a setting read at admission; coordinate with `usage-budgets`). Run one exercise and record it.
@@ -198,17 +201,58 @@ The public-identifier question (the AWS account ID, the GCP project ID, the oper
     - Define alerts for Requirement 33.1 by script. Raise a synthetic failure for each and record it. Set log reader access and retention.
     - _Requirements: 33.1, 33.2, 33.3, 33.4, 33.5_
     - _Old task: 1.5, 9.4_
+- [ ] 17. In-app notifications
+  - [ ] 17.1 Add the notification record
+    - Add one table and its Alembic migration (proposed `app/models/notification.py`): notification type, authorised principal, protected object id, safe status code, creation time, read time and a stable deduplication key with a unique constraint. Store no party name, client name, matter narrative, fact value, document name, quote, draft or package content.
+    - This is the one notification table. `screening-and-consultation`, `consent-and-agent-network`, `professional-agent-runtime` and `personal-agent` define none of their own.
+    - _Requirements: 35.2, 35.3_
+  - [ ] 17.2 Write notifications with the event, exactly once
+    - Add the writer (proposed `app/services/notifications.py`) that a producer calls inside the transaction of the event that needs a person to act, or through a transactional outbox intent. The deduplication key is the event kind, protected object id and revision; a retried event creates no second row and a rolled-back event leaves none.
+    - Producers are the screening, exact-consent, held-request, review and consultation events (`screening-and-consultation` tasks 3, 4.5 and 5 emit theirs). Take no lock that changes the order `durable-runtime` defines.
+    - Tests for Property 15: one notification per retried event, rollback leaves none, no private value stored.
+    - Needs: 17.1.
+    - _Requirements: 35.1, 35.6_
+  - [ ] 17.3 List and read notifications for the authorised principal only
+    - Add `GET /v1/notifications` (the caller's notices, newest first, with `after_id` and `limit`) and `POST /v1/notifications/{id}/read` (proposed `app/api/notifications.py`). Resolve any safe display label from current authorised records at read time.
+    - Omit a notice whose protected object the caller may not see now, with no sign that it exists. When authority is withdrawn, stop access to the object and keep only a content-free audit record.
+    - Set `notifications.in_app` in the capability report (task 6.3). Hand the client notice surface to `personal-agent`.
+    - Tests: principal-scoped list, omission without an existence signal, access stops on withdrawal.
+    - Needs: 17.2.
+    - _Requirements: 35.4, 35.5, 35.7, 9.5_
+  - [ ] 17.4 Record the in-app notification smoke check (needs a deployed service)
+    - On the deployed services, record in the task 12.1 format the five observations as separate checks: event commit, deduplicated notice creation, authorised listing, unauthorised omission, and no private content in the notice. State that email is `blocked` and that no email evidence exists. This is the P0 notification smoke check for M4; `roadmap` task 4.2 collects it.
+    - Needs: 12.1, 17.3.
+    - _Requirements: 25.9, 35.8_
+    - _Old task: 10.11_
+- [ ] 18. Model path isolation and provider-reference correction
+  - [ ] 18.1 Require `global` for the primary Vertex model
+    - In `deployment_errors` and the `Settings.vertex_location` default, require `global` for `vertex_ai/gemini-3.8-flash` and stop accepting `europe-west1` for model calls (D39). Update `test_vertex_model_calls_may_use_global_by_owner_decision_d39` and the rate-location check to match. `durable-runtime` task 4.6 adds the route test on its side.
+    - _Requirements: 5.2, 21.2_
+    - _Old task: 1.4_
+  - [ ] 18.2 Give the API no model-call identity
+    - Remove `AWS_ROLE_ARN` from `infra/cloud-run/api-service.yaml` and the API service account subject from `infra/aws/bedrock-trust-policy.json`, so only the worker service account can assume the Bedrock role. The API persists requests and dispatches authenticated worker wakes only.
+    - Applying the trust policy and confirming it in a live federation check need the owner's credentials; record the result as Requirement 25 evidence with task 12.2.
+    - _Requirements: 21.4, 21.6, 21.7_
+    - _Old task: 1.4_
+  - [x] 18.3 Apply the owner-authorised LiteLLM-only steering correction
+    - The owner authorised this correction in the final task-phase instruction; it is not blocked on another question. Update `.kiro/steering/opensrc-references.md` so the external `vertex:` identifier and direct Vertex `generate_content` example are explicitly labelled non-normative reference patterns that cannot authorise Recourse application code.
+    - State the Recourse adaptation next to those examples: every Recourse model call runs only from the private worker through LiteLLM, using model strings from deployment configuration; no API or business-logic path calls a provider SDK directly. Keep the external examples as references rather than implementation instructions.
+    - Refresh the manifest and combined reading edition and run the package checks after the separately approved steering edit, as `KIRO_START_HERE.md` requires. M4 cannot close before this correction has evidence.
+    - Applied in the 2026-11-12 package-maintenance pass: `opensrc-references.md` labels both examples as external reference patterns and states the LiteLLM-only Recourse adaptation (`vertex_ai/gemini-3.8-flash`). The manifest, reading edition and package checks were refreshed in the same pass.
+    - _Requirements: 21.8, 34.5_
 ## Notes
 - Tasks marked "(blocked: open question N)" wait on an answer in `requirements.md`, section "Open questions".
 - Old task IDs (the `_Old task:` lines) refer to the retired `public-platform` spec.
 - Task 1 is the owner's direction and is not blocked. Open question 1 only records the options; the recommended fix is both parts.
 - Task 5.1 is not blocked even though Open question 3 exists, because the requirement already states the rule and the live API is `staging`.
-- Task 4.1 touches both app factories. `durable-runtime` owns the worker routes; the handlers change only the error body.
+- Task 4.1 is no longer blocked: Open question 4 was decided on 2026-11-12. It touches both app factories. `durable-runtime` owns the worker routes; the handlers change only the error body.
 - Tasks 6.1 to 6.3 add keys to the report. `legal-research` and `usage-budgets` ask for them, so agree names with their tasks before merging.
 - Task 7 follows the 2026-11-08 review, item 12. The review did not fetch the Error Reporting format page, so task 7.4 checks grouping on a real deployment.
 - Task 10.1 is done: the owner decided (D50) that steering uses `eu-north-1`, and commit 4a88c95 made the edit.
 - Tasks 12.2 and 12.3 need the owner's credentials and a deployed service. They are the evidence the `roadmap` spec's task 10.11 gate reads, not the gate itself.
 - The old task 1.6 (public repository) and 1.7 (Kiro usage write-up) are `roadmap`. Only the hooks (task 14) are here.
+- Task 17 is the one in-app notification record (Requirement 35). It follows the producers' events in `screening-and-consultation` (tasks 3, 4.5 and 5) and the evidence format of task 12.1. Email stays `not_built`.
+- Task 18 closes the model path: `global` for the primary Vertex model, no model-call identity for the API, and the owner-authorised LiteLLM-only correction to the direct-provider reference wording. Task 18.2 changes the trust policy file here; applying it needs the owner's credentials. Task 18.3 is an M4 prerequisite and is not blocked on another owner question.
 - Task 11.4 answers `personal-agent` task 10.7. `.github/workflows/ci.yml` belongs to this spec.
 - The task-graph step of the `spec` job (Requirement 23.4) is `roadmap` task 2.1, which ports the job and its test when the old validators retire (conflict C21). There is no task 11.1 here.
 ## Task Dependency Graph
@@ -223,7 +267,6 @@ Tasks in a wave can start once every task in earlier waves they depend on is com
         "2.1",
         "2.2",
         "2.3",
-        "2.4",
         "2.5",
         "3.1",
         "4.1",
@@ -245,7 +288,11 @@ Tasks in a wave can start once every task in earlier waves they depend on is com
         "13.1",
         "14.1",
         "15.1",
-        "16.1"
+        "16.1",
+        "17.1",
+        "18.1",
+        "18.2",
+        "18.3"
       ]
     },
     {
@@ -262,7 +309,9 @@ Tasks in a wave can start once every task in earlier waves they depend on is com
         "13.2",
         "13.3",
         "13.5",
-        "14.2"
+        "14.2",
+        "2.4",
+        "17.2"
       ]
     },
     {
@@ -270,7 +319,14 @@ Tasks in a wave can start once every task in earlier waves they depend on is com
       "tasks": [
         "7.3",
         "7.4",
-        "13.4"
+        "13.4",
+        "17.3"
+      ]
+    },
+    {
+      "id": 3,
+      "tasks": [
+        "17.4"
       ]
     }
   ]

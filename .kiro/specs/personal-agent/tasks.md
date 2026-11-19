@@ -18,7 +18,8 @@ This list holds only work that remains. Everything the code already does (see "C
     - _Old task: 3.3_
 - [ ] 2. Show the client what happened to a response
   - [ ] 2.1 Show the failure reason in plain words (blocked: open question 3)
-    - Per the answer, map `reason` to a sentence in the app (for example the context change: "Your facts changed while the agent was working. Send your message again") with a generic line for any other reason. Keep the saved-message sentence.
+    - This spec owns the one map from reason code to plain words (roadmap conflict C11). On the server, make the personal request view return a reason code and its fixed sentence instead of the stored `job.error`, extending the map that `worker_failure.client_reason` starts; other specs write codes and take their wording from it.
+    - Per the answer, show that sentence in the app (for example the context change: "Your facts changed while the agent was working. Send your message again") with a generic line for any other code. Keep the saved-message sentence.
     - _Requirements: 19.6, 9.7_
     - _Old task: 3.3_
   - [ ] 2.2 Say that a cancelled response will not be answered (blocked: open question 3)
@@ -74,6 +75,18 @@ This list holds only work that remains. Everything the code already does (see "C
     - Memory is the facts panel and Network activity and Approvals are on the matter. Add links or labels in the new view only if the answer asks for named pages. The pages themselves belong to `matters-and-memory` and `consent-and-agent-network`.
     - _Requirements: 23.3, 23.4, 23.5_
     - _Old task: 7.7_
+  - [ ] 8.3 Show the client's notices
+    - Build the authenticated Client surface required by Requirement 24: an unread count in the sidebar and a newest-first list from `GET /v1/notifications`, with only the notification type, safe state or action text and creation time. Collapse duplicate rows with the same stable deduplication key.
+    - Mark a notice read through `POST /v1/notifications/{id}/read`, then update the list and unread count from the authorised server response. Open a notice through authenticated application state to the owning Matter or task by opaque identifier; put no notification content or private value in a URL, query string, browser title or client log.
+    - Treat a notice only as a state or action update, never as consent, authority, approval, delivery, engagement or completion. If the server omits a notice after authority changes, remove it without revealing that the protected object exists. Poll only while the window is visible; store and write no notification content in this feature.
+    - Add client tests for owner-scoped listing, newest-first display, unread count, duplicate suppression, safe fields only, mark-read count updates, opaque authenticated Matter/task navigation, removal after an omitted unauthorised notice, and absence of private values from URLs, titles and logs.
+    - Needs: `operations` 17.1, 17.2 and 17.3 (the Requirement 35 notification record, exactly-once writer, authorised list and read routes).
+    - _Requirements: 24.1, 24.2, 24.3, 24.4, 24.5, 24.6, 24.7, 24.8, 24.9, 24.10, 24.11_
+  - [ ] 8.4 Host the direct thread and its entry confirmation
+    - `consent-and-agent-network` task 8.2 builds direct chat with a professional agent and `screening-and-consultation` task 10.1 composes the Gate. This spec adds no second authority path (Open question 10, decided 2026-11-12): the private task of a conversation request carries no recipient and no mandate, so a chat message never becomes a send.
+    - In the app shell, host the direct thread view and the entry confirmation, and render its events through the timeline mechanism. Add any new turn kind to the list in `design.md` and to `turnContent`, including the held-for-screening kind of `screening-and-consultation` task 2.1, so a held request is not shown as a decline.
+    - Needs `consent-and-agent-network` task 8.2.
+    - _Requirements: 13.1, 14.3, 23.4_
 - [ ] 9. Timeline order and kinds
   - [ ] 9.1 Decide and apply the order and size (blocked: open question 6)
     - Per the answer, change `inquiry_service.timeline` to order by `seq`, or keep `(created_at, seq)`, and add paging if chosen (a `before_seq` and `limit` on the endpoint, and a "load earlier" control).
@@ -122,6 +135,7 @@ This list holds only work that remains. Everything the code already does (see "C
 - Old task IDs (the `_Old task:` lines) refer to the retired `public-platform` spec.
 - Old criteria assigned elsewhere: R01.3 and R11.2 to `matters-and-memory`; R09.4 to `consent-and-agent-network` (its Open question 6); R03.1, R03.2, R09.2 (sourced research), R21 and R19 to `legal-research`; R12 mechanics and R22 to `durable-runtime`; old task 3.1 to `identity-and-organisations`; old task 10.2 conventions to `roadmap`.
 - Task 10.7 needs a change to `.github/workflows/ci.yml`, which `operations` owns.
+- Task 8.3 implements Requirement 24's authenticated client display, read and opaque navigation surface. Its storage, event creation, deduplication, authorisation and APIs remain owned by `operations` tasks 17.1 to 17.3.
 - The control that starts a sourced check, its calls in `frontend/src/lib/api.ts` and the rendering of `research_question`, `research_run`, `legal_assessment` and `assessment_stale` on the timeline are `legal-research` tasks 1.1, 1.2 and 1.5. That control reuses this spec's pending-response block (Requirement 19) and the timeline mechanism (Requirement 13). Task 3.1 is the cheapest way to make the guard text honest and does not replace `legal-research` task 1.2.
 - The design-system conventions in `docs/design-system.md` (tokens, contrast, motion, the screenshot policy) are a handoff to steering through `roadmap`. They are not tasks here.
 ## Task Dependency Graph
@@ -150,7 +164,8 @@ Tasks in a wave can start once every task in earlier waves they depend on is com
         "10.2",
         "10.3",
         "10.4",
-        "10.7"
+        "10.7",
+        "8.4"
       ]
     },
     {
@@ -161,7 +176,8 @@ Tasks in a wave can start once every task in earlier waves they depend on is com
         "6.2",
         "8.2",
         "10.5",
-        "10.6"
+        "10.6",
+        "8.3"
       ]
     },
     {

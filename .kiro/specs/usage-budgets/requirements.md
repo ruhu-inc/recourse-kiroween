@@ -21,7 +21,7 @@ This feature hands off to other specs. It references them and does not specify t
 - `personal-agent`: private conversation requests copy the task limits. This feature accounts their model calls.
 - `legal-research`: research planning and assessment use the task model provider. This feature accounts those calls.
 - `operations`: rate refresh, deployment checks and the operator console. This feature defines what a rate record must contain and what refuses a call.
-- `roadmap`: legal-work budgets (R33) and bulk-review staged budgets (R37.4) are post-P0 backlog held by the roadmap (its Requirement 20.3). They do not appear here.
+- `legal-agents`: legal-work budgets (R33) and bulk-review staged budgets (R37.4) are post-P0 and owned by the drafted, unscheduled `legal-agents` spec (its Requirements 5 and 9.4; roadmap Requirement 20.3; D51). They extend this feature's reservation and ancestry and do not appear here.
 Requirements describe the behaviour the platform must have. Whether the code has it today is recorded in `design.md`, section "Current state and gaps". Where the code is behind the trust and product rules, the requirement states the rule and the gap is listed there.
 ## Glossary
 - **Recourse_Platform**: The Recourse backend API, its workers and the client web app, taken together as one system.

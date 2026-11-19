@@ -2,7 +2,7 @@
 ## Introduction
 This feature covers how a lawyer or firm owner creates, tests and publishes the configuration and policy of a professional agent. It is the authoring side of the professional agent. It does not cover what the agent does once it is live.
 The path has six stages:
-1. **Draft.** The owner creates a versioned configuration for the agent: scope, approved services, FAQs, intake questions, availability message, an action mode for each request type, and structured escalation triggers. Optionally the owner adds a delegation policy and workflow.
+1. **Draft.** The owner creates a versioned configuration for the agent: scope, approved services, FAQs, intake questions, availability message, an action mode for each request type, and structured escalation triggers. The owner adds an owner-approved delegation policy for every substantive advisory category. A non-substantive service-information-only agent may omit the delegation policy and workflow.
 2. **Converse.** The owner describes the work in the guided builder (seven fixed questions) or in the free-form builder (a budgeted AI proposal). Every answer is a proposal. Nothing changes until the owner confirms it.
 3. **Map.** Each confirmed owner instruction becomes a requirement that must map to a rule and to tests.
 4. **Simulate.** The platform runs action-free scenarios through the real release-gate and delegation code, and stores the result bound to exact hashes.
@@ -28,6 +28,7 @@ Requirements describe the behaviour the platform must have. Whether the code has
 ## Glossary
 - **Recourse_Platform**: The Recourse backend API, its workers and the client web app, taken together as one system.
 - **Owner**: The individual lawyer who owns a professional agent, or the firm members who act for a firm agent.
+- **Professional_Agent**: A lawyer or firm agent owned by an Owner.
 - **Editor**: An Owner who holds `edit` on the agent. An individual lawyer who owns the agent holds every permission.
 - **Publisher**: An Owner who holds `publish` on the agent.
 - **Reviewer**: A person who holds `review` on the agent.
@@ -39,7 +40,9 @@ Requirements describe the behaviour the platform must have. Whether the code has
 - **Request type**: One of `capability_query`, `service_query`, `research_request`, `review_request`, `clarification_request`, `proposal`.
 - **Action mode**: One of `automatic`, `prepare_only`, `human_required`, `prohibited`.
 - **Escalation trigger**: A structured rule of type `keyword`, `keyword_any` or `always` stored in `escalation_triggers`.
-- **Delegation policy**: An immutable `delegation_policy_versions` row. It holds action rules, review routing, limits and dates.
+- **Delegation policy**: An immutable `delegation_policy_versions` row. It holds action rules, review routing, limits and dates. For a substantive advisory category, the Owner approves the Delegation policy and its effective scope is no broader than the platform category.
+- **Substantive advisory category**: A platform category whose published scope permits substantive findings or reply scopes.
+- **Service-information-only agent**: A Professional_Agent whose published configuration permits only non-substantive approved-service or FAQ output and selects no Substantive advisory category.
 - **Workflow**: An immutable `agent_workflow_versions` row. It holds goals, completion criteria and a step graph.
 - **Builder draft**: The one `agent_builder_drafts` row for a profile. It holds the confirmed values, the advanced policy and workflow, the conversation and the pending candidate.
 - **Candidate**: One proposed change that waits for the owner to confirm or discard it.
@@ -53,8 +56,8 @@ Requirements describe the behaviour the platform must have. Whether the code has
 - **Tested hash**: The values hash stored when a simulation finished. Publication must match it.
 - **Coverage record**: An `agent_coverage_records` row, unique on (configuration, content hash). It holds the scenario results.
 - **Simulation run**: An `agent_simulation_runs` row with its binding hash, bindings and results.
-- **Dependency bindings**: The SHA-256 of 14 backend source files and the three configured model strings that a simulation depends on.
-- **Legacy path**: `POST /v1/agents/{profile_id}/versions`, then `/simulate`, then `/publish`, with no builder draft.
+- **Dependency bindings**: A versioned manifest of every release-relevant source component, policy/runtime schema, validator and configured model role on which a simulation depends.
+- **Legacy path**: The older `/versions`, `/simulate` and `/publish` interface. It is unavailable as a publication bypass; any retained compatibility adapter must create and pass the same builder, coverage, review, sign-off and exact-hash records as the conversational path.
 ## Requirements
 ### Requirement 1: Configuration versions and statuses
 **User Story:** As an owner, I want every change to my agent to be a numbered version, so that I can see what changed and what is live.
@@ -101,8 +104,8 @@ _Traces to old spec: R05.1, R17.8; old tasks 6.2, 6.10, 6.11_
 5. WHEN the guided builder compiles a configuration, THE Recourse_Platform SHALL name the agent "<profile name> assistant" and SHALL copy the profile's jurisdictions and practice areas.
 6. THE Recourse_Platform SHALL NOT let the builder widen scope beyond the profile, source coverage, fees, prices or availability that nobody recorded. The services question tells the owner to leave unknown fees out.
 7. THE Recourse_Platform SHALL keep jurisdiction as data on the configuration and profile. It SHALL NOT hold any jurisdiction or topic in code.
-8. THE Recourse_Platform SHALL let the owner author approved FAQs only through the legacy route. The guided and free-form builders leave `approved_faqs` as `[]` (Open question 6).
-9. THE Recourse_Platform SHALL accept the JSON text fields of a legacy draft without checking their shape. A malformed or unrecognised value fails closed at request time, per `professional-agent-runtime`.
+8. THE Recourse_Platform SHALL let an Owner author approved FAQs through a governed builder field or confirmed free-form proposal, and SHALL include every FAQ in requirement coverage before publication.
+9. WHEN a compatibility adapter imports JSON text fields, THE Recourse_Platform SHALL validate their shape against the current builder schema and SHALL refuse malformed or unrecognised values before simulation.
 _Traces to old spec: R05.1 (scope, FAQs, fields); docs/09 sections 3 and 5; old tasks 6.2, 6.8_
 ### Requirement 5: Action modes per request type
 **User Story:** As an owner, I want to say for each kind of request whether my agent may answer alone, only prepare, wait for me, or never act, so that I stay in control.
@@ -187,8 +190,8 @@ _Traces to old spec: R26.4 (results bind configuration versions), R17.3 (changes
 #### Acceptance Criteria
 1. WHEN an Editor runs the `simulate` action, THE Recourse_Platform SHALL compile the confirmed draft into a new configuration and, where the draft has a policy, a new delegation version, then run the configuration scenarios of Requirement 8 and the requirement scenarios of Requirement 14.
 2. THE Recourse_Platform SHALL store a simulation run with its results, its state (`passed` only if every case passed) and its bindings.
-3. THE Recourse_Platform SHALL bind each run to: the simulation schema name, the delegation runtime version, the fixture suite name, the configuration hash, the policy hash, the workflow hash, the requirement-set hash, the SHA-256 of each of the 14 listed source files, and the primary, bulk and fallback model strings.
-4. WHEN any bound value changes, THE Recourse_Platform SHALL treat earlier runs as stale, and SHALL NOT accept them at publication.
+3. THE Recourse_Platform SHALL bind each run to a versioned dependency manifest that covers every release-relevant source component, delegation-runtime version, simulation and fixture schema, configuration hash, policy hash, workflow hash, requirement-set hash, validator version and the primary, bulk and fallback model strings.
+4. WHEN any bound value or manifest entry changes, THE Recourse_Platform SHALL treat earlier runs as stale, and SHALL NOT accept them at publication.
 5. WHEN a published workflow's dependency bindings no longer match a passing run, THE Recourse_Platform SHALL hold the delegated workflow at request time until the platform has rerun the affected checks and they pass.
 6. THE Recourse_Platform SHALL rerun the platform-authored suite itself when a platform dependency changes, and SHALL NOT ask the owner to republish for that reason alone. THE Recourse_Platform SHALL ask the owner only WHEN a rerun fails or an owner-confirmed requirement no longer passes. (This states the product rule that an owner is never asked to migrate, republish for its own sake or reconfigure an agent for a worker change.)
 7. THE Recourse_Platform SHALL run the full mandatory suite WHEN it cannot tell which test a changed dependency affects.
@@ -296,15 +299,20 @@ _Traces to old spec: R17.4 (isolated fixtures, no production client-memory write
 4. THE Recourse_Platform SHALL require the agent's name and scope to satisfy Requirement 4.
 5. THE Recourse_Platform SHALL require a handle for the profile, and SHALL activate a pending handle in the same transaction as the publication.
 6. THE Recourse_Platform SHALL require a passing coverage record for the exact content hash (Requirement 9).
-7. WHEN the configuration is linked to a builder draft, THE Recourse_Platform SHALL require that the draft is `ready_for_approval`, has no pending candidate, has no blocker, and has a tested hash equal to its current values hash.
-8. WHEN the configuration is linked to a builder draft, THE Recourse_Platform SHALL require a passing simulation run whose bindings equal the current bindings (Requirement 10).
-9. WHEN the configuration is linked to a builder draft, THE Recourse_Platform SHALL rebuild the supported configuration fields from the confirmed draft and refuse publication WHEN they differ from the stored configuration.
-10. WHEN the configuration is linked to a builder draft and the profile belongs to a firm, THE Recourse_Platform SHALL require at least one active member who holds `review`. The legacy path does not make this check (Requirement 19).
-11. WHEN a policy, workflow or policy revision is attached, THE Recourse_Platform SHALL require a builder draft, an assigned primary reviewer, a policy that has neither expired nor reached its review date, and reviewers who still hold `review`.
-12. THE Recourse_Platform SHALL treat policy publication, client disclosure consent and exact-response review as three separate grants. Holding `publish` SHALL NOT make a person a reviewer, and the publication of a policy SHALL NOT approve any later answer.
-13. THE Recourse_Platform SHALL NOT take any substantive category live through the builder until a sign-off rule exists (Open question 5). No category can be selected now (Requirement 7.19).
-14. THE Recourse_Platform SHALL NOT let firm membership alone grant publication, review or access to any client matter.
-15. THE Recourse_Platform SHALL allow a draft to be created and tested before verification, and SHALL block only publication until verification is current.
+7. THE Recourse_Platform SHALL require every publishable configuration to be linked to a builder draft that is `ready_for_approval`, has no pending candidate and no blocker, and has a tested hash equal to its current values hash.
+8. THE Recourse_Platform SHALL require every publishable configuration to have a passing simulation run whose dependency bindings equal the current bindings.
+9. THE Recourse_Platform SHALL rebuild the supported configuration fields from the confirmed draft and refuse publication WHEN they differ from the stored configuration.
+10. THE Recourse_Platform SHALL require every active Builder requirement to be confirmed, mapped to supported rules and covered by passing positive and boundary tests under Requirement 14.
+11. WHEN the profile belongs to a firm, THE Recourse_Platform SHALL require an assigned primary reviewer and at least one active member who still holds `review`.
+12. WHEN a policy, workflow or policy revision is attached, THE Recourse_Platform SHALL require an assigned primary reviewer, a policy that has neither expired nor reached its review date, and reviewers who still hold `review`.
+13. WHEN a configuration selects a substantive advisory category, THE Recourse_Platform SHALL require an authenticated Publisher approval and a separate professional sign-off bound to the exact configuration, policy, workflow, requirements, simulation, dependency-manifest and category hashes. The professional signer SHALL have a current verified professional record and a recorded competence scope that covers the category jurisdiction and topic.
+14. THE Recourse_Platform SHALL treat policy publication, category activation, client disclosure consent and exact-response review as separate grants. Holding `publish`, `review` or operator status SHALL NOT substitute for another grant, and publication SHALL NOT approve any later answer.
+15. THE Recourse_Platform SHALL require every publication interface, including a compatibility interface, to satisfy the applicable criteria 1 to 14 and 18 to 20 in the same transaction. An interface that cannot create and validate the required builder, coverage, reviewer, policy, sign-off and hash records SHALL be unavailable.
+16. THE Recourse_Platform SHALL NOT let firm membership alone grant publication, review or access to any client matter.
+17. THE Recourse_Platform SHALL allow a draft to be created and tested before verification, and SHALL block only publication until verification is current.
+18. WHEN a configuration selects a Substantive advisory category, THE Recourse_Platform SHALL require an Owner-approved Delegation policy for the individual lawyer or firm agent whose effective scope, including jurisdictions, topics, claim kinds and recommendation types, is no broader than the platform category.
+19. IF the Delegation policy required by criterion 18 is missing, invalid or broader than the platform category, THEN THE Recourse_Platform SHALL refuse publication with 409 `publication_blocked`.
+20. WHERE a configuration is limited to a Service-information-only agent, THE Recourse_Platform SHALL allow publication without a Delegation policy only when every other applicable builder, coverage, simulation, verification, permission, reviewer, sign-off and exact-hash gate in this requirement passes.
 _Traces to old spec: R17.5 (verification, permissions, professional sign-off), R17.6 (separate edit, publish, review, intake; membership grants nothing by itself), R16.8 (publication is its own grant), R26.2 (publication blocked on coverage); old tasks 6.10, 6.12_
 ### Requirement 17: Explicit approval, revision checks and problem codes
 **User Story:** As a publisher, I want publication to be my explicit act on the exact version I tested, and I want a clear reason when it is refused.
@@ -313,7 +321,7 @@ _Traces to old spec: R17.5 (verification, permissions, professional sign-off), R
 2. THE Recourse_Platform SHALL require the `publish` permission for the `publish` action and `edit` for every other action.
 3. WHEN a publish succeeds, THE Recourse_Platform SHALL set the builder draft to `published` and add a confirmation to the conversation.
 4. IF the draft changed after the simulation, THEN THE Recourse_Platform SHALL refuse with 409 `builder_state` and "publication needs the exact tested draft; simulate again".
-5. WHEN a publication is refused over `POST /v1/agents/configs/{config_id}/publish`, THE Recourse_Platform SHALL respond 409. The code is `coverage_required` WHEN the error message contains the word "coverage" and `publication_blocked` otherwise.
+5. WHEN a publication is refused over `POST /v1/agents/configs/{config_id}/publish`, THE Recourse_Platform SHALL respond 409 with the typed code produced by the failed precondition: `coverage_required` for missing or stale coverage and `publication_blocked` for another publication precondition. Free-text exception messages SHALL NOT select the code.
 6. WHEN a publication is refused through the builder, THE Recourse_Platform SHALL respond 409 `builder_state` with the reason in plain words.
 7. IF the configuration or profile is not accessible to the caller, THEN THE Recourse_Platform SHALL respond 404.
 8. THE Recourse_Platform SHALL make a repeated builder `publish` command with the same `operation_id` and content return the current view without a second publication.
@@ -336,16 +344,16 @@ _Traces to old spec: R17.5 (explicit authenticated approval of tested hashes), R
 10. THE Recourse_Platform SHALL make a restriction effective only by publishing a narrower version through the same gates. Pause and suspension are owned by `professional-presence` Requirements 27 to 29. A quick-narrow control is Open question 3, and none exists.
 11. THE Recourse_Platform SHALL keep the history of drafts, versions, policies and approvals, and SHALL NOT delete them on a change.
 _Traces to old spec: R16.7 (publication of a broader policy or rollback does not enlarge a task; restriction blocks pending actions), R17.3 (behavioural diff, invalidate approvals), R17.8 (new draft, preserve history); docs/09 section 6 (after publication); old tasks 6.11_
-### Requirement 19: Legacy configuration path
-**User Story:** As a platform operator, I want to know what the older configuration route skips, so that I can decide whether it stays.
+### Requirement 19: Compatibility publication path
+**User Story:** As a platform operator, I want an older client to receive a safe refusal or the same governed publication flow, so that no compatibility route bypasses the conversational builder.
 #### Acceptance Criteria
-1. WHEN an Editor calls `POST /v1/agents/{profile_id}/versions` with the configuration fields, THE Recourse_Platform SHALL create a draft configuration with no builder draft and respond 201 with its id, version, status, name, services, action modes and content hash.
-2. WHEN a configuration has no builder draft and no policy, THE Recourse_Platform SHALL publish it WHEN the caller may publish, the profile is verified, the name and scope are valid, a handle exists and a passing coverage record matches its hash.
-3. THE Recourse_Platform SHALL give a configuration reached by the legacy path no requirement coverage and no reviewer assignment.
-4. IF a configuration has a policy, a workflow or a policy revision, THEN THE Recourse_Platform SHALL refuse to publish it without a builder draft.
-5. THE Recourse_Platform SHALL NOT check for a reviewer when a legacy firm configuration is published.
-6. THE Recourse_Platform SHALL keep the three legacy routes public. The web app does not call them (Open question 1).
-_Traces to old spec: R05.1, R05.2, R26.2 (a route that skips requirement coverage is a gap, recorded in `design.md`); old tasks 6.2, 6.12_
+1. WHEN a caller uses an older `/versions`, `/simulate` or `/publish` route, THE Recourse_Platform SHALL either respond with a typed unavailable response that directs the caller to the governed builder or translate the request into the same builder draft and records used by Requirements 11 to 17.
+2. THE Recourse_Platform SHALL NOT publish a configuration that has no builder draft, active requirement set, passing requirement coverage, assigned reviewer where required, current simulation bindings, exact Publisher approval and required professional sign-off.
+3. WHEN a compatibility adapter creates a builder draft, THE Recourse_Platform SHALL preserve the caller's authenticated identity and SHALL require confirmation of every imported instruction before simulation.
+4. THE Recourse_Platform SHALL apply Requirement 16 to every compatibility publication without an exception for a configuration that has no policy or workflow.
+5. THE Recourse_Platform SHALL keep compatibility service functions used by automated tests action-free unless the test passes the same publication preconditions.
+6. THE Recourse_Platform SHALL expose no public compatibility route that can create generic coverage in place of requirement-to-rule-to-test coverage.
+_Traces to old spec: R05.1, R05.2, R17.5, R26.1, R26.2 (every publication path has the same requirement coverage and exact tested-hash gates); old tasks 6.2, 6.12_
 ### Requirement 20: Practice console: Agents tab
 **User Story:** As an owner, I want one place to create, test and publish my agent and to see why something is blocked, so that I do not need support to finish.
 #### Acceptance Criteria
@@ -368,11 +376,11 @@ _Traces to old spec: R05.1, R05.2, R26.2 (a route that skips requirement coverag
 _Traces to old spec: R17.1, R17.2, R17.5, R26.2 (display); old task 7.7 (practice views, builder part); old tasks 6.8, 6.10, 6.12_
 ## Open questions
 Each question lists the options and what the code does today. Tasks that wait on an answer are marked in `tasks.md`.
-1. **The legacy `/versions` → simulate → publish path.** Requirements 19.3 to 19.6 need a decision. Options: (a) keep it as an API route and document it; (b) keep it, but add the reviewer check for firms and refuse any configuration with a policy (the second part already holds); (c) remove the public routes and keep the service functions for tests and internal use. Today: three routes are public. The web app does not call them (`frontend/src/lib/api.ts` defines `draftConfig`, `simulateConfig` and `publishConfig` and no component uses them). A configuration made this way can be published with only a passing generic coverage record. It has no requirement coverage and no reviewer assignment, and a firm configuration is not checked for a reviewer. Most backend tests build agents through these routes.
+1. **Compatibility `/versions` → simulate → publish path. Decided 2026-11-12.** The public path may not bypass the builder. A retained compatibility adapter must create and pass the same confirmed requirements, requirement coverage, reviewer assignment, professional sign-off, simulation bindings and exact tested-hash approval as Requirements 11 to 17; otherwise the routes are unavailable. Requirement 19 owns the closure. Existing tests may retain action-free service helpers but may not treat generic coverage as publication authority.
 2. **Stale dependency bindings: who reruns?** Requirement 10.5 and 10.6 follow the product rule that an owner is never asked to republish for a worker or capability change. Options: (a) the platform reruns the platform-authored suite when a bound file or model string changes, holds the delegated workflow until it passes, and asks the owner only on failure; (b) keep today's behaviour where the owner re-simulates and republishes; (c) bind to a version label that the release process bumps on purpose, not to file hashes. Today: `dependency_bindings` hashes 14 source files and three model strings. After any deploy that changes one of them, `require_runtime_bindings` raises `DelegationDenied` ("published workflow dependencies changed; retest and republish") and the delegated workflow is held for every published agent until its owner re-simulates and republishes.
 3. **Restrict and roll back.** Requirement 18.4 and 18.10 need a decision on a quick-narrow control. Pause and suspension of the live agent are owned by `professional-presence` (decided: its Requirements 27 to 29 and Open question 2); this spec owns only narrowing and rollback. Options: (a) a separate narrowing path for a publisher that skips full re-simulation and never widens authority; (b) only publish a narrower version through the full gates. Today: the constants `PAUSED` and `SUSPENDED` exist in `professional_service.py` and nothing sets them. No endpoint unpublishes an agent, and there is no rollback action. The only ways to stop a live agent are to publish a newer version or to change the agent's identity status elsewhere. There is no rollback action.
 4. **Who may confirm or withdraw a requirement in a firm.** Requirement 13.10 says a person with edit permission. Options: (a) keep `edit`; (b) require `publish` to withdraw or narrow a requirement that a publisher confirmed; (c) require a second person. Today: `confirm` and `withdraw_requirement` need only `edit`. A configure-only member can withdraw a requirement a publisher saw, and publication is then checked against the new hash, so the publisher sees it only through the values hash.
-5. **Professional sign-off for substantive categories.** (Roadmap conflict C10, decided as two questions for two grants. This question owns who signs off the publication of a firm's agent that selects a substantive category. `legal-research` Open question 6 owns who approves activating a platform category; the sign-off reads the typed category evidence of `legal-research` tasks 6.1 to 6.5 and neither approval stands in for the other.) Requirement 16.13 needs a rule. Options: (a) a separate `sign_off` permission on a verified lawyer; (b) the publisher must be a verified individual lawyer who holds `review`; (c) wait for `legal-research` to define category activation (old task 6.13). Today: `validate_components` refuses any response category, playbook or source collection, so no category can be selected. There is no sign-off step.
+5. **Professional sign-off for substantive categories. Decided 2026-11-12.** Publication of an agent that selects a substantive category requires both an authenticated Publisher approval and a separate professional sign-off on the exact tested configuration, policy, workflow, requirements, dependency-manifest and category hashes. The signer must have a current verified professional record and recorded competence scope covering the category jurisdiction and topic. `legal-research` owns the separate qualified category-activation approvals; neither grant substitutes for the other.
 6. **FAQ authoring.** Requirement 4.8 needs a path. Options: (a) add a seventh-or-eighth guided field for FAQs and let the free-form patch carry them; (b) keep FAQs on the legacy path only. Today: the builder never sets `approved_faqs`. It stays `[]` for every builder agent. The runtime reads FAQs from the configuration as the only approved knowledge besides services text.
 7. **Behavioural diff and policy diff.** Requirement 18.8 and R17.3 need a definition. Options: (a) field-level before and after only (today for guided and the config patch); (b) also a rule-level diff against the live version; (c) also the list of scenarios whose outcomes differ between the live and draft versions. Today: the guided candidate shows `before` and the proposed value. The free-form view shows "Now" and "Proposed" for the seven fields and a summary of the proposed workflow. Nothing compares the draft with the live version, and nothing compares scenario outcomes.
 8. **Simulation depth: policy fixtures or conversations.** Requirement 8 and 14 test the gate and policy code with fixtures. R17.4 and docs/09 ask for simulated normal, exceptional and hostile client and peer conversations, and allow a separately approved simulation budget for model calls. Options: (a) keep decision-level fixtures and add a fixed hostile-input set; (b) add conversation-level runs with a stubbed provider and a stubbed adapter; (c) add model-in-the-loop runs under a separate simulation budget. Today: only decision-level fixtures run. No scenario carries a client message, a hostile instruction, a pasted document or a peer message, and no model is called.

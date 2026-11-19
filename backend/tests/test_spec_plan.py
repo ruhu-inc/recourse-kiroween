@@ -40,7 +40,7 @@ def first_leaf(source):
 
 def test_check_accepts_the_real_specs(check_plan, capsys):
     check_plan()
-    assert "14 specs" in capsys.readouterr().out
+    assert "16 specs" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("state", [" ", "x", "-"])
@@ -118,7 +118,8 @@ def test_check_rejects_edges_left_as_not_modelled(package, check_plan):
 def test_check_rejects_a_backlog_edge_from_a_missing_task(package, check_plan):
     path = package / PLAN
     plan = json.loads(path.read_text())
-    plan["backlog_edges"][0]["from"] = ["budgets:99.9"]
+    # The real plan holds no backlog edge since legal agents became a spec (D51), so build one.
+    plan["backlog_edges"] = [{"from": ["budgets:99.9"], "to_backlog": ["R33"], "reason": "test"}]
     path.write_text(json.dumps(plan))
     with pytest.raises(ValueError, match="no task or group"):
         check_plan()
@@ -218,7 +219,17 @@ def test_roadmap_open_questions_reject_a_question_missing_from_the_index(package
     path.write_text(text.replace(body, body.rstrip("\n") + "\n" + extra, 1))
     errors = roadmap()["open-questions"]
     assert any(e.startswith(f"operations Q{last + 1}: listed 0 times") for e in errors)
-    assert any("index count line says operations" in e for e in errors)
+
+
+def test_roadmap_open_questions_index_keeps_no_hand_written_total(package, roadmap):
+    # The index derives any count from its rows; a hand-written total is not kept.
+    path = package / SPECS / "roadmap/requirements.md"
+    text = path.read_text()
+    assert "Counts: " not in text.split("\n## Open questions", 1)[1]
+    # If one is added back, the checker still holds it to the specs.
+    path.write_text(text.rstrip("\n") + "\nCounts: operations 1.\n")
+    errors = roadmap()["open-questions"]
+    assert any("index count line says operations 1" in e for e in errors)
 
 
 def test_roadmap_milestones_reject_a_missing_feeding_task(package, roadmap):

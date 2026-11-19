@@ -86,21 +86,25 @@ No task here enables live research, activates a category or approves a pilot as 
     - _Requirements: 12.7_
     - _Old task: 5.9_
 - [ ] 6. Complete the category controls
-  - [ ] 6.1 Record evaluation evidence as typed data (blocked: open question 7)
-    - Replace the list of strings with a record holding dataset hash, run hash, gate results per issue family and reviewer. Check it in `activation_blockers`. Needs a migration.
-    - _Requirements: 19.11, 22.7_
+  - [ ] 6.1 Record evaluation evidence as typed data (decided: open question 7)
+    - Decided 2026-11-12. Replace `evaluation_evidence: list[str]` with a typed record holding the dataset hash, run hash, gate results per category and issue family, producing-pipeline hash, reviewer identity and review scope. `activation_blockers` validates the typed record and accepts no free-text evidence string. Needs a migration.
+    - The roadmap freezes the datasets and runs the gates (its tasks 3 and 5); this record is what activation reads from them.
+    - _Requirements: 19.8, 22.7_
     - _Old task: 6.13_
-  - [ ] 6.2 Require an approver permission (blocked: open question 6)
-    - In `advisory_category.record_approval`, require the permission chosen in the answer, and record the approver's scope on the approval. This is the activation approver only; the publication sign-off is `professional-agent-builder` task 10.2.
-    - _Requirements: 19.11, 21.5_
+  - [ ] 6.2 Require qualified category approvers (decided: open question 6)
+    - Decided 2026-11-12. In `advisory_category.record_approval`, accept an approval only from a person whose current verified professional qualification and recorded scope cover the category's jurisdiction, topic and review function. Refuse the category author. Operator status alone does not satisfy the check. Add the qualified-scope resolver and record the approver's verified scope on the approval.
+    - Bind each approval to the category's current content hash and the exact typed evaluation record hash of task 6.1. An approval changes no state. Two distinct qualified approvers are needed for pilot entry and two for activation (task 6.7 counts them). `_distinct_approvers` accepts any two user ids today.
+    - This is the category approval only; the publication sign-off is `professional-agent-builder` task 10.2, a separate grant. The split is owner-approved under D50 and roadmap conflict C10. The approvers' names remain roadmap RM1.
+    - Depends on 6.1.
+    - _Requirements: 19.4, 21.5_
     - _Old task: 6.13_
-  - [ ] 6.3 Add the missing category fields (blocked: open question 7)
-    - Depends on 6.1. Add contract family, supported language, generator, validator and prompt versions, and effective and expiry dates. Include them in the content hash and in `activation_blockers`. Needs a migration.
-    - _Requirements: 19.11_
+  - [ ] 6.3 Add the missing category fields (decided: open question 7)
+    - Depends on 6.1. Add contract family, supported language, the qualified approvers and their scope, generator, validator and prompt versions, the evaluation dataset and run hashes, the producing-pipeline hash, and effective and expiry dates. Include them in the content hash and in `activation_blockers`. Needs a migration.
+    - _Requirements: 19.12_
     - _Old task: 5.13_
   - [ ] 6.4 Provide the notice and options template as a draft (blocked: open question 8)
     - Depends on 6.3. Add a loader that creates `services_contract_notice_options_v1` as a draft with no jurisdiction, for an operator to edit. Seed nothing active.
-    - _Requirements: 19.10_
+    - _Requirements: 19.11_
     - _Old task: 5.13_
   - [ ] 6.5 Rerun category gates when a version changes
     - Depends on 6.3. Record the generator, validator and prompt versions on each admission decision. Refuse automatic admission when they differ from the category's approved versions.
@@ -110,19 +114,37 @@ No task here enables live research, activates a category or approves a pilot as 
     - Per the answer, either document that the first category lists no issue families, or let the planner propose a label that admission can only use to restrict.
     - _Requirements: 20.4_
     - _Old task: 5.13_
-- [ ] 7. Connect research to professional agents (blocked: open question 10)
+  - [ ] 6.7 Move a category only by an operational transition with a receipt (decided: open question 13)
+    - Depends on 6.1, 6.2 and 6.3. In `advisory_category.advance`, `approved_for_pilot` needs the current roadmap pilot-entry approval record and two distinct qualified pilot-entry approvals for the exact hashes; `active` needs the current roadmap pilot-completion record and two distinct qualified activation approvals for the exact category and evaluation hashes. After a suspension, only approvals recorded after it count, and reactivation needs fresh approvals.
+    - M3 implements and fixture-tests this mechanism only. M3 must not create a live `approved_for_pilot` or `active` transition; the first requires the later M6 pilot-entry approval, and ACTIVE remains the M7 human-gated operation.
+    - On success, write one transition receipt that names the roadmap approval record ids, the qualified approvers and their verified scopes, the category hash, evaluation hash, producing-pipeline hash, prior state and resulting state. This receipt is the only activation grant: the roadmap collects it (its task 6.3) and creates none of its own.
+    - Show categories and admission receipts only to an operator or an authorised qualified approver; answer 404 to anyone else.
+    - Until this exists the current service must stay unusable for a deployed activation.
+    - _Requirements: 19.5, 19.6, 19.9, 19.10, 26.7_
+    - _Old task: 6.13_
+- [ ] 7. Connect research to professional agents (decided: open question 10)
   - [ ] 7.1 Offer admission and recheck as services
-    - Define and build the call a professional release gate makes: evaluate admission for a prepared reply under the firm's narrower policy, and recheck the cited units. `professional-agent-runtime` task 7.2 only calls it.
-    - _Requirements: 21.1, 21.3_
+    - Decided 2026-11-12: a professional substantive automatic release consumes `legal-assessment-2` and the active-category admission of Requirements 20 and 21, with exact request and output boundary validation. Define and build the call a professional release gate makes: evaluate admission for a prepared reply under the current Delegation policy approved by the Professional owner, whether an individual lawyer or firm, bound to the exact request, output, owner-policy, effective-scope, validator, category and producing-pipeline hashes, and recheck the cited units.
+    - Missing, invalid, expired or overbroad Professional-owner policy makes every substantive finding ineligible and returns a typed hold/review decision; it never falls through to category authority alone. The policy-free exception is outside legal-research: only `professional-agent-runtime` may use it, only for a configuration conclusively limited to non-substantive service information, and never for a legal-research finding or substantive scope.
+    - These services land before `professional-agent-runtime` wires category admission (roadmap Requirement 3.7).
+    - _Requirements: 21.1, 21.2, 21.3, 21.6, 21.7_
     - _Old task: 5.16_
-  - [ ] 7.2 Accept a firm's narrower authority
-    - Depends on 7.1. Let `admission.narrower` take a third authority from the firm's delegation policy, so the effective authority is the narrowest of the three. A firm policy cannot add a permission.
-    - _Requirements: 21.2, 20.7_
+  - [ ] 7.2 Intersect the Professional owner's narrower authority
+    - Depends on 7.1. Let `admission.narrower` take the current immutable Delegation-policy binding approved by the Professional owner for an individual lawyer or firm agent. Compute effective authority as the intersection of the platform category, the request/admission boundary and that owner policy across jurisdictions, topics, claim kinds and recommendation types. The owner policy can only narrow and can never add permission.
+    - Refuse substantive admission when the policy is missing, invalid, expired or broader than the category, with typed reasons and no eligible substantive finding. Store the owner-policy id, revision and hash and the effective-scope hash in the admission decision so a later recheck can detect change.
+    - Add individual and firm cases for a narrower policy, equal policy, missing policy, invalid policy, expired policy and overbroad policy. Add a policy-free non-substantive Service-information-only case that is explicitly not handled by this service and must use `professional-agent-runtime`'s independent request/exact-output boundary path; prove the same request cannot carry any legal-research finding through that exception.
+    - _Requirements: 20.7, 21.2, 21.3, 21.6, 21.7_
     - _Old task: 5.16, 6.13_
   - [ ] 7.3 Recheck after a review wait and before dispatch
-    - Depends on 7.1. Call `release.recheck_assessment` when a review wait ends and immediately before an approved dispatch. A reduced outcome invalidates the review and the pending action.
+    - Depends on 7.1. Call `release.recheck_assessment` when a review wait ends and immediately before an approved dispatch. Any changed source, reading, assessment, authority or output hash, or a reduced outcome, invalidates the review and the pending action.
     - _Requirements: 15.7, 14.9_
     - _Old task: 5.12, 5.16_
+  - [ ] 7.4 Hand a held assessment to the exact reviewer path
+    - Depends on 7.3. When an outcome is `lawyer_review`, keep the full held assessment private, expose only its reduced client view, and emit a `HeldAssessmentReviewRequest` that carries the assessment revision id and hash, the matter and recipient context, the evidence and reading hashes, the admission decision id, the required reviewer scope and a recheck token. `professional-agent-runtime` Requirement 37 (its task 18) owns reviewer assignment, exact-response approval and dispatch.
+    - Recheck before creating the request, when the wait ends, and immediately before dispatch (task 7.3). A review never manufactures source support.
+    - RDA21, RDA24, M4 and every later release gate stay blocked until this handoff and `professional-agent-runtime` task 18.3 have evidence.
+    - _Requirements: 14.9, 15.7, 26.8_
+    - _Old task: 5.16, 8.9_
 - [ ] 8. Harden the adapter and the egress
   - [ ] 8.1 Use POST variants when Open Alvary provides them (blocked: open question 12)
     - Add body-based `retrieve` and `search_text` calls and use them for research queries, so the query is not in a URL. Keep GET for tests of the old shape.
@@ -144,7 +166,7 @@ No task here enables live research, activates a category or approves a pilot as 
     - Either delete the two helpers and their tests, or have `assessing._span` use `find_quote_byte_range`, so there is one implementation of the byte-range rule.
     - _Requirements: 4.4, 4.5_
     - _Old task: 5.1_
-- [ ] 9. Lawyer-added sources (blocked: open question 9)
+- [ ] 9. Lawyer-added sources (retained P0 scope; open question 9 chooses the route and reviewer-role shape only)
   - [ ] 9.1 Add the source tables and models
     - Add `LawyerAddedSourceVersion` (states `candidate`, `needs_verification`, `verified`, `restricted`, `superseded`, `withdrawn`), the verification receipt, and snapshots with the immutable original hash and anchors. Add a migration.
     - _Requirements: 23.1, 23.2, 23.3_
@@ -182,9 +204,10 @@ No task here enables live research, activates a category or approves a pilot as 
     - In `core/capabilities.py`, report the adapter state (`disabled_by_flag`, `not_configured`, `ready`) and never claim live access. Agree the field with `operations`.
     - _Requirements: 1.4_
     - _Old task: 1.4_
-  - [ ] 10.5 Decide and build how live flags are turned on (blocked: open question 13)
-    - Per the answer, change `deployment_errors` or add the switch. Record the approval it needs.
-    - _Requirements: 1.8, 26.7_
+  - [ ] 10.5 Accept a live capability only from a matching receipt (decided: open question 13)
+    - Decided 2026-11-12: no environment flag, operator status or recording need grants release. Keep `live_legal_corpus_enabled`, `alvary_handoff_enabled` and `autonomous_release_enabled` off in a deployed environment until their separate recorded gates pass. Change `deployment_errors` (with `operations` Requirement 5.3) so a gated capability is accepted only for the exact deployment and category hashes named by the operational receipt of task 6.7, and keep the release switch off for every category without a current matching receipt.
+    - Needs: 6.7.
+    - _Requirements: 1.8, 19.13, 26.7_
     - _Old task: 10.11_
 - [ ] 11. Close test gaps
   - [ ] 11.1 Label tests with their RDA and B ids
@@ -193,7 +216,7 @@ No task here enables live research, activates a category or approves a pilot as 
     - _Old task: 10.10_
   - [ ] 11.2 Add the tests listed under "Coverage gaps to close" that need no new behaviour
     - Plan recheck for a `stale` and a `blocked` plan through the API; the assessments list order and limit; a placeholder jurisdiction through the operator API; a run that hits the worker step budget and resumes; B08 named for a mixed request.
-    - _Requirements: 7, 16.8, 17.7, 18.3, 19.7, 20.6_
+    - _Requirements: 7, 16.8, 17.7, 18.3, 19.8, 20.6_
     - _Old task: 10.10_
   - [ ] 11.3 Add Hypothesis tests for the correctness properties
     - Start with properties 3, 4, 6, 9 and 12, which need no new behaviour.
@@ -206,6 +229,8 @@ No task here enables live research, activates a category or approves a pilot as 
 - Datasets, scenario runs, the assisted pilot and activation are owned by `roadmap` (conflict C16): tasks 3.1 to 3.6 (datasets), 3.2 and 3.3 (topic choice and development-question review, which was this spec's old task 12.3), 4.2 (live checks), 5.2 to 5.5 (scenario runs) and 6.1 to 6.3 (approvals). Requirements 22 and 26.6 to 26.7 are met there; this spec builds the typed evidence and category fields (6.1 to 6.5), the live-check scripts (10.1 to 10.5) and the labelled tests (11.1 to 11.3). The datasets are never inputs to prompt or phrasing tuning (steering: evaluation reference boundary).
 - Do not call the live Open Alvary API from automated tests or from this spec's drafting. Tasks 10.1 and 10.2 are run by the owner or with the owner's credential.
 - This spec's tasks must not depend on group 12 of the old plan (legal agents R29 to R38).
+- Open questions 6, 7, 10 and 13 were decided on 2026-11-12, so tasks 6.1 to 6.3, 6.7, group 7 and 10.5 are not blocked. Task 6.7 builds and tests the sole category transition mechanism in M3 without moving a live category; after the separate pilot-entry approval it produces the `approved_for_pilot` receipt required before roadmap task 6.2, and after pilot completion it can produce the ACTIVE receipt for M7. D50/C10's publication-sign-off and category-transition ownership split is owner-approved.
+- Group 9 is retained P0 scope and must be built before M4. Task 7.4 with `professional-agent-runtime` task 18 is the held-assessment reviewer path that RDA21 and RDA24 need.
 ## Task Dependency Graph
 Tasks in a wave can start once every task in earlier waves they depend on is complete. Blocked tasks stay in the graph and still wait on their open question or credential.
 ```json
@@ -225,7 +250,6 @@ Tasks in a wave can start once every task in earlier waves they depend on is com
         "5.1",
         "5.3",
         "6.1",
-        "6.2",
         "6.6",
         "7.1",
         "8.1",
@@ -236,7 +260,6 @@ Tasks in a wave can start once every task in earlier waves they depend on is com
         "9.1",
         "10.1",
         "10.4",
-        "10.5",
         "11.1",
         "11.2",
         "11.3"
@@ -256,7 +279,8 @@ Tasks in a wave can start once every task in earlier waves they depend on is com
         "7.2",
         "7.3",
         "9.2",
-        "10.2"
+        "10.2",
+        "6.2"
       ]
     },
     {
@@ -267,14 +291,17 @@ Tasks in a wave can start once every task in earlier waves they depend on is com
         "6.5",
         "9.3",
         "9.4",
-        "10.3"
+        "10.3",
+        "6.7",
+        "7.4"
       ]
     },
     {
       "id": 3,
       "tasks": [
         "1.6",
-        "9.5"
+        "9.5",
+        "10.5"
       ]
     }
   ]

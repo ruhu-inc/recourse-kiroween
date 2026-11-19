@@ -15,8 +15,8 @@ The users are:
 - The client's **Personal_Agent** and the recipient **Professional_Agent**, which prepare and carry work but approve nothing.
 The feature starts when a client asks to share party names with a recipient for screening. It ends when the client has seen the terminal status of a consultation request, or has withdrawn.
 This feature hands off to other specs. It references them and does not specify them:
-- `consent-and-agent-network`: choosing recipients, the disclosure preview, the mandate and the typed message send. A mandate is the only substantive consent in the code today (Open question 1). This feature reads mandate state and does not change how a mandate is made.
-- `professional-agent-runtime`: how a request is decided, reviewed and released. That spec calls the gate (its Requirement 14) and decides what a held request does in the worker. This feature supplies `substantive_access` and the `screening_required` refusal.
+- `consent-and-agent-network`: choosing recipients, the disclosure preview, the mandate, typed message send and the immutable direct-chat entry grant. This feature owns the separate post-Clearance Substantive consent and reads the entry grant without enlarging it.
+- `professional-agent-runtime`: how a published request is decided, reviewed and released. That spec calls the exact Gate (its Requirement 14) and applies the held-request outcome. This feature owns the Gate decision and the sender-side quarantine.
 - `durable-runtime`: tasks, the outbox and its dispatcher, leases and fencing. The consultation delivery uses the outbox rules in its Requirement 13.
 - `identity-and-organisations`: firms, memberships and the `conflict_screen` permission. This feature only checks the permission.
 - `professional-presence`: verification, publication and agent status. A recipient that is not verified or not active cannot be screened or consulted.
@@ -38,9 +38,13 @@ Requirements describe the behaviour the platform must have. Whether the code has
 - **Package hash**: The SHA-256 of the canonical JSON of the matter id, the Recipient id, the purpose and the sorted parties.
 - **Screening consent**: A `screening_consents` row. It records the client's approval of one Package for screening only. Its purpose is always `conflict_screening_only`.
 - **Clearance**: A Screening in state `cleared`. It has an expiry. It is not an engagement and not a guarantee of no conflict.
-- **Substantive consent**: The client's own grant that lets a named Recipient see the client's facts for a matter. Today it is an active mandate (Open question 1). It is not the Screening consent, not the mandate preview and not a review approval.
-- **Substantive access**: The result of `screening.substantive_access(matter_id, recipient_agent_id)`. It is allowed only WHEN both a current Clearance and a Substantive consent hold.
+- **Substantive consent**: A separate client grant recorded after Clearance. It binds the exact Matter, Recipient, purpose, permitted fields, fact keys, file and excerpt ids, package hash, package revision and expiry. It is not the Screening consent, a mandate preview, a general mandate, a package approval or a review approval.
+- **Attempted access**: One proposed protected read, model call, reply, delivery or export, with the exact Recipient, Matter, purpose, fields, fact keys, file and excerpt ids, package hash and revision.
+- **Substantive access**: The result of the authoritative gate for one Attempted access. It is allowed only WHEN a current Clearance covers the intake scope and a current Substantive consent covers every element of that exact Attempted access.
 - **Gate**: The rule that a substantive read, reply or delivery needs Substantive access.
+- **Gate-opening transition**: A committed state change that changes the Gate result for an exact Attempted access from closed to open, including a Clearance, fresh Substantive consent, restored `conflict_screen` permission or restored active Recipient status.
+- **Held-release intent**: An opaque, idempotent instruction to release one valid Held request under the Held request's original stable identity.
+- **Held-request reconciliation**: A bounded recurring check of non-terminal Held requests that emits a Held-release intent when the exact Gate is open.
 - **Substantive scope**: A reply scope in `legal_advice`, `legal_opinion` or `document_review`.
 - **Held request**: A request that carries client facts to a Recipient that lacks Substantive access.
 - **Consultation request**: The client's request to a Recipient for a consultation, carrying a Consultation package.
@@ -83,8 +87,9 @@ _Traces to old spec: R24.2 (minimal screening disclosure), R24.3 (nothing substa
 5. WHEN the same client repeats a `client_request_id` for the same package, Recipient and matter, THE Recourse_Platform SHALL return the existing Screening with `replayed` true and respond 200.
 6. IF a `client_request_id` was used for a different package, Recipient or matter, THEN THE Recourse_Platform SHALL respond 409 `screening_conflict`.
 7. WHEN an unexpired Screening with the same package already exists for the matter and Recipient in state `requested`, `in_review`, `needs_information` or `cleared`, THE Recourse_Platform SHALL return it and SHALL NOT create a second one.
-8. THE Recourse_Platform SHALL give a pending Screening a lifetime of 14 days from the request.
-9. THE Recourse_Platform SHALL NOT create a mandate, a thread, a message or a consultation request when a client approves a screening package.
+8. THE Recourse_Platform SHALL enforce Screening uniqueness for each `(Matter, Recipient, Package hash)` among open and cleared records, including concurrent requests.
+9. THE Recourse_Platform SHALL give a pending Screening a lifetime of 14 days from the request.
+10. THE Recourse_Platform SHALL NOT create a mandate, a thread, a message or a consultation request when a client approves a screening package.
 _Traces to old spec: R24.2 (named-recipient consent for the minimal disclosure), R06.1 and R06.2 (exact package approval, renewed on change, applied to screening), R06.3 (retry reuses the action identity); docs/11 section 3 ("Users see two distinct steps"); old tasks 8.10, 8.1 (the package part for screening)_
 ### Requirement 4: Screening states and transitions
 **User Story:** As a firm and as a client, I want the screening state machine to be small and closed, so that no path reaches a Clearance by accident.
@@ -118,10 +123,11 @@ _Traces to old spec: R24.1 (human decisions), R24.5 (automatic matches only flag
 1. WHEN a user calls `GET /v1/conflict-screenings/inbox`, THE Recourse_Platform SHALL list the open Screenings (`requested`, `in_review`, `needs_information`, unexpired) addressed to Recipients the user may screen for, oldest first, at most 100.
 2. THE Recourse_Platform SHALL list in the inbox each Screening's id, Recipient id, state, revision, party count, request time and expiry, and SHALL NOT list a party name.
 3. WHEN a Screener calls `GET /v1/conflict-screenings/{id}`, THE Recourse_Platform SHALL return the package, the package hash, the state, the effective state and the revision.
-4. THE Recourse_Platform SHALL NOT show a Screening to a user who does not hold `conflict_screen` for its Recipient, to another firm, to a professional connection or to another client.
-5. THE Recourse_Platform SHALL record each Screener read of a package in an audit record that carries ids and not names.
-6. WHEN a Screening is requested, THE Recourse_Platform SHALL notify the Screener side that something is waiting, and the notice SHALL carry no party name and no matter detail.
-7. THE Recourse_Platform SHALL show the Screener the Screening's expiry and the package revision it is deciding on.
+4. IF the caller does not hold `conflict_screen` for the Screening's Recipient or the Screening does not exist, THEN THE Recourse_Platform SHALL respond 404 with the same body and SHALL NOT reveal which condition applies.
+5. THE Recourse_Platform SHALL NOT show a Screening to another firm, to a professional connection or to another client.
+6. THE Recourse_Platform SHALL record each Screener read of a package in an audit record that carries ids and not names.
+7. WHEN a Screening is requested, THE Recourse_Platform SHALL create the safe in-app notification specified by `operations` Requirement 35 for the Screener side. The notice SHALL carry no party name and no matter detail.
+8. THE Recourse_Platform SHALL show the Screener the Screening's expiry and the package revision it is deciding on.
 _Traces to old spec: R24.2 (restricted screener access); docs/11 section 3 ("Minimal packages and screening-role access are separately auditable"; "Notifications reveal only safe progress"); old tasks 8.4 (the screener's inbox), 8.10_
 ### Requirement 7: What the client sees
 **User Story:** As a client, I want a plain status for my screening that never reveals other clients, so that I know where I stand without learning what I should not.
@@ -133,6 +139,7 @@ _Traces to old spec: R24.2 (restricted screener access); docs/11 section 3 ("Min
 5. THE Recourse_Platform SHALL show the client, in the app, the screening status for each chosen Recipient, what the client has approved to share, and a withdraw control.
 6. THE Recourse_Platform SHALL NOT describe a Clearance as engagement, acceptance or a guarantee of no conflict.
 7. THE Recourse_Platform SHALL keep party names out of URLs, logs, error bodies, event rows and notifications.
+8. WHEN a Screening, Clearance or consent is invalidated for any recipient-side reason, THE Recourse_Platform SHALL show the client the fixed neutral label `Access needs fresh screening or consent` and SHALL NOT reveal another client's identity, matter, party, conflict detail or even an anonymized reference to another client.
 _Traces to old spec: R24.4 (neutral status does not reveal other clients or conflict reasons), R24.5 (screening does not imply engagement); docs/11 section 3 (`declined` returns a neutral status); old tasks 8.10_
 ### Requirement 8: Expiry, withdrawal and revocation
 **User Story:** As a client and as a firm, I want a clearance to stop working the moment it expires or is withdrawn, so that old authority never opens a door.
@@ -146,6 +153,7 @@ _Traces to old spec: R24.4 (neutral status does not reveal other clients or conf
 7. THE Recourse_Platform SHALL treat a revoked Screening consent as closing the Gate, even when the Screening row is still `cleared`.
 8. THE Recourse_Platform SHALL treat a Recipient that is no longer an active agent as closing the Gate.
 9. IF the client withdraws a Screening that is not the caller's, THEN THE Recourse_Platform SHALL respond 404.
+10. WHEN a prior Screening or Substantive consent was withdrawn, revoked or expired, THE Recourse_Platform SHALL let the client start a fresh Screening and, after a fresh Clearance, create a fresh Substantive consent. The fresh records SHALL NOT reactivate or reuse the prior grants.
 _Traces to old spec: R24.4 (expiry and revocation invalidate screening grants and pending access and delivery); docs/11 section 3 (`expired` / `revoked`); old tasks 8.10, 8.2 (withdrawal for future access)_
 ### Requirement 9: Re-screen on change
 **User Story:** As a firm, I want any change that could alter the conflict answer to need a new decision, so that a clearance covers only what was checked.
@@ -161,49 +169,60 @@ _Traces to old spec: R24.4 (party, recipient, scope and reviewer-authority chang
 ### Requirement 10: Pre-screen holds
 **User Story:** As a client, I want anything I send before screening to stay with me, so that a firm that may be conflicted never reads it.
 #### Acceptance Criteria
-1. THE Recourse_Platform SHALL keep detailed text and uploads that reach a Recipient through a direct professional entry or a peer entry owner-scoped until the Gate opens.
-2. THE Recourse_Platform SHALL keep held material out of the Recipient's models, indexes and routine staff views until the Gate opens.
-3. THE Recourse_Platform SHALL NOT copy held narrative into a screening notice or into the screening package.
-4. WHEN held material exists, THE Recourse_Platform SHALL tell the client in the app that a screening is pending.
-5. THE Recourse_Platform SHALL ask only minimal party questions before the Gate opens.
-6. THE Recourse_Platform SHALL keep a file the client uploaded before screening owner-scoped, whatever its sharing state (see Requirement 22 and `private-documents` Requirement 28.7).
+1. THE Recourse_Platform SHALL keep detailed text, facts, files and substantive package content that arrive through a direct professional entry or a peer entry in client-side or sender-principal owner-scoped quarantine until the Gate authorises the exact attempted access.
+2. BEFORE the Gate opens, THE Recourse_Platform SHALL store no confidential fact, file, narrative or substantive package content in a Recipient-owned message, inbox, index, model context, routine staff view or other Recipient surface.
+3. BEFORE the Gate opens, THE Recourse_Platform MAY place only an opaque held-reference identifier and a content-free status in a Recipient queue, and SHALL keep the referenced payload under the client's principal.
+4. THE Recourse_Platform SHALL NOT copy held narrative into a screening notice or into the screening package.
+5. WHEN held material exists, THE Recourse_Platform SHALL tell the client in the app that a screening and exact consent are pending.
+6. THE Recourse_Platform SHALL ask only minimal party questions before the Gate opens.
+7. THE Recourse_Platform SHALL keep a file the client uploaded before screening owner-scoped, whatever its sharing state (see Requirement 22 and `private-documents` Requirement 28.7).
+8. WHEN the Gate opens, THE Recourse_Platform SHALL expose or copy only the subset covered by the current Clearance and exact Substantive consent, and SHALL leave every unconsented field, fact, file and excerpt in owner-scoped quarantine.
 _Traces to old spec: R24.3 (early substantive text and uploads stay owner-scoped and excluded from firm models, indexes and routine staff); docs/09 section 7 step 3; docs/11 section 3 ("Unexpected detailed text or uploads … held in owner-scoped quarantine"); old tasks 8.10; B09_
 ### Requirement 11: Separate substantive client consent
 **User Story:** As a client, I want to consent separately to what a cleared firm may see, so that agreeing to a conflict check never opens my case.
 #### Acceptance Criteria
-1. THE Recourse_Platform SHALL require Substantive consent that names the Recipient and the matter, is current and is not revoked, before the Gate opens.
-2. THE Recourse_Platform SHALL NOT accept a Screening consent, a mandate preview, a review approval or a policy publication as Substantive consent.
+1. AFTER a current Clearance exists, THE Recourse_Platform SHALL require the client to create a separate Substantive consent that names the exact Matter and Recipient and binds the permitted purpose, fields, fact keys, file and excerpt ids, package hash, package revision and expiry.
+2. THE Recourse_Platform SHALL NOT accept a Screening consent, a mandate preview, a general mandate, a final-package approval, a review approval or a policy publication as Substantive consent.
 3. THE Recourse_Platform SHALL keep Substantive consent revocable by the client at any time, without revoking or needing the Screening.
-4. THE Recourse_Platform SHALL NOT reuse earlier consent for new files, new fact keys or a changed package.
-5. THE Recourse_Platform SHALL read Substantive consent from live state on every Gate check.
+4. THE Recourse_Platform SHALL NOT reuse earlier consent for a new purpose, field, fact key, file, excerpt, package hash, package revision, Recipient or Matter.
+5. THE Recourse_Platform SHALL read Substantive consent from live state on every Gate check and SHALL require its expiry to be in the future by database time.
 6. THE Recourse_Platform SHALL NOT treat a Clearance as Substantive consent.
-7. WHEN the client revokes or lets expire the Substantive consent, THE Recourse_Platform SHALL close the Gate for that matter and Recipient even if the Clearance is current.
+7. WHEN the client revokes or lets expire the Substantive consent, THE Recourse_Platform SHALL close the Gate immediately for every attempted access that depended on it, even if the Clearance is current.
+8. WHEN the client creates a fresh consent after revocation or expiry, THE Recourse_Platform SHALL give the consent a new id, revision and hash and SHALL require every later access to bind the fresh record.
 _Traces to old spec: R24.2 (substantive disclosure needs separate package consent), R13.3 (new sensitive information needs specific approval), R16.8 as used by `professional-agent-runtime` (consent and review are separate grants); steering trust-and-implementation.md ("Policy publication, client disclosure consent and exact-response review are separate grants"); docs/11 section 3 ("approve the specific substantive package"); old tasks 8.10_
 ### Requirement 12: The substantive-access gate
 **User Story:** As a firm and as a client, I want one rule to decide every substantive read and reply, so that no code path can skip it.
 #### Acceptance Criteria
-1. THE Recourse_Platform SHALL expose `screening.substantive_access(matter_id, recipient_agent_id)` as the single source of truth, returning `allowed`, `screening_ok` and `consent_ok`.
-2. THE Recourse_Platform SHALL set `allowed` only WHEN `screening_ok` and `consent_ok` are both true. Either alone SHALL NOT suffice.
-3. THE Recourse_Platform SHALL set `screening_ok` only WHEN the most recent Screening for the matter and Recipient is `cleared`, has a Screener's decision, has an expiry in the future by database time, has a Screening consent that is not revoked, and its Recipient is an active agent.
-4. THE Recourse_Platform SHALL set `screening_ok` false WHEN the Clearance no longer matches the matter's current package (Requirement 9) or its Screener no longer holds `conflict_screen`.
-5. THE Recourse_Platform SHALL return `allowed` false when no matter id is given.
-6. THE Recourse_Platform SHALL read live rows and database time on each call and SHALL NOT cache a result.
-7. THE Recourse_Platform SHALL apply the Gate to a request that carries client facts, to a reply in a Substantive scope, to a human reply, to the console's view of facts, and to every future firm-side read of client material.
-8. THE Recourse_Platform SHALL allow the scopes `service_information`, `scheduling` and `intake_question` without the Gate, and SHALL refuse an unknown scope with 409 `screening_required`.
-9. IF a reply or approval in a Substantive scope is attempted without Substantive access, THEN THE Recourse_Platform SHALL respond 409 `screening_required` and create nothing.
-10. THE Recourse_Platform SHALL report the capability `professional.substantive_responses` as `gated`, with the allowed scopes, the gated scopes and the two requirements `cleared_conflict_screening` and `client_disclosure_consent`.
-11. THE Recourse_Platform SHALL NOT add a request flag, header or peer-supplied value that opens the Gate.
-12. THE Recourse_Platform SHALL give a reviewer who reads a substantive draft both a current Clearance and the matter permission.
+1. THE Recourse_Platform SHALL expose one authoritative Gate operation that receives the Attempted access and returns `allowed`, `screening_ok`, `consent_ok`, the matched Screening and consent revisions, and reason codes.
+2. THE Recourse_Platform SHALL set `allowed` only WHEN `screening_ok` and `consent_ok` are both true and both records cover every element of the Attempted access. Either alone SHALL NOT suffice.
+3. THE Recourse_Platform SHALL set `screening_ok` only WHEN the most recent Screening for the Matter, Recipient and Package hash is `cleared`, has a human Screener's decision, has an expiry in the future by database time, has a Screening consent that is not revoked, covers the attempted intake scope, and its Recipient is an active agent.
+4. THE Recourse_Platform SHALL set `screening_ok` false WHEN the Clearance no longer matches the Matter's current package, purpose or intake scope, or its Screener no longer holds `conflict_screen`.
+5. THE Recourse_Platform SHALL set `consent_ok` only WHEN one live Substantive consent covers the exact Matter, Recipient, purpose, fields, fact keys, file and excerpt ids, Package hash, Package revision and expiry of the Attempted access.
+6. THE Recourse_Platform SHALL return `allowed` false when the Attempted access lacks a Matter, Recipient, purpose or package revision required by the requested action.
+7. THE Recourse_Platform SHALL read live rows and database time on each call and SHALL NOT cache a result.
+8. THE Recourse_Platform SHALL apply the Gate to a request that carries client facts, to every protected Recipient read or model call, to a reply in a Substantive scope, to a human reply, to the console's view of facts, and to every firm-side delivery or export of client material.
+9. THE Recourse_Platform SHALL allow the scopes `service_information`, `scheduling` and `intake_question` without substantive access only after the non-substantive request/output boundary validator passes, and SHALL refuse an unknown scope with 409 `screening_required`.
+10. IF a protected read, model call, reply, approval, delivery or export is attempted without Substantive access, THEN THE Recourse_Platform SHALL respond 409 `screening_required` or return the equivalent internal denial and SHALL create no Recipient-visible payload.
+11. THE Recourse_Platform SHALL report the capability `professional.substantive_responses` as `gated`, with the allowed scopes, the gated scopes and the two requirements `cleared_conflict_screening` and `client_disclosure_consent`.
+12. THE Recourse_Platform SHALL NOT add a request flag, header, peer-supplied value or two-identifier summary helper that opens the Gate. A matter-and-recipient-only helper MAY report non-authoritative UI status and SHALL NOT authorise an action.
+13. THE Recourse_Platform SHALL give a reviewer who reads a substantive draft both a current Clearance, the exact Substantive consent and the matter permission.
 _Traces to old spec: R24.2 (substantive disclosure needs current authorised-to-proceed scope, separate package consent and matter permissions); R24.1; steering trust-and-implementation.md ("Gate substantive professional access on human screening plus separate client consent"); docs/11 section 3 ("A reviewer must have both the current screening grant and matter permission"); old tasks 8.10; B10_
 ### Requirement 13: Held requests and what the client is told
 **User Story:** As a client, I want to know when my request is waiting for screening, so that I do not think the firm refused me.
 #### Acceptance Criteria
-1. WHEN a request carries client facts to a Recipient without Substantive access, THE Recourse_Platform SHALL NOT call a model for it and SHALL NOT show its facts to firm staff.
-2. THE Recourse_Platform SHALL NOT hold a request that carries no client facts.
+1. WHEN a request carries client facts to a Recipient without Substantive access, THE Recourse_Platform SHALL hold the request under the client's principal, SHALL NOT call a model for it and SHALL NOT show its facts to firm staff.
+2. THE Recourse_Platform SHALL NOT hold a request that carries no client facts, files or substantive purpose.
 3. WHEN a request is held, THE Recourse_Platform SHALL tell the client that it is waiting for conflict screening and consent, and SHALL NOT describe it as declined, delivered or answered.
-4. THE Recourse_Platform SHALL say what the client can do next: approve a screening package, give consent, or withdraw.
-5. WHEN the Gate opens, THE Recourse_Platform SHALL either process the held request or ask the client to send it again, as Open question 5 decides, and SHALL NOT lose it silently.
-6. THE Recourse_Platform SHALL keep a held request's facts from the firm side until the Gate opens (Open question 14).
+4. THE Recourse_Platform SHALL say what the client can do next: approve a screening package, give exact Substantive consent, or withdraw.
+5. WHEN the Gate opens, THE Recourse_Platform SHALL automatically queue the held request under the original stable identity, after revalidating the immutable entry grant, current Clearance, exact consent, task state, cancellation and budget. The client SHALL NOT need to resend it.
+6. THE Recourse_Platform SHALL keep a held request's facts, files and substantive package content from every Recipient surface until the Gate opens.
+7. WHEN the held request reaches its reminder maximum or authority expiry before the Gate opens, THE Recourse_Platform SHALL expire the unresolved work, send nothing and show the client an unresolved status.
+8. WHEN a screening decision, fresh Substantive consent, restored `conflict_screen` permission, restored active Recipient status or any other Gate-opening transition opens the exact Gate for a Held request, THE Recourse_Platform SHALL emit the same Held-release intent idempotently.
+9. THE Recourse_Platform SHALL run Held-request reconciliation for every non-terminal Held request at a configured interval no greater than five minutes.
+10. WHEN a Gate-opening transition occurs outside the screening or consent transaction, or immediate emission of the Held-release intent is missed or fails, THE Recourse_Platform SHALL use the next Held-request reconciliation to emit the same Held-release intent.
+11. WHEN a Held-release intent is processed, THE Recourse_Platform SHALL revalidate the exact Gate, immutable entry grant, task state, cancellation, expiry and budget under the release fence immediately before the guarded commit and SHALL release a valid Held request exactly once under the original stable identity.
+12. WHEN a Held request has been withdrawn, revoked, cancelled or expired, THE Recourse_Platform SHALL mark the Held request terminal and reject every immediate or reconciled release attempt.
+13. WHILE the exact Gate is open and the Held request remains valid, THE Recourse_Platform SHALL keep failed Held-release attempts eligible for idempotent retry until one release succeeds.
 _Traces to old spec: R24.3 (held until the gate passes), R24.4 (neutral status), R06.4 (pending is not accepted, booked or engaged); docs/09 section 7 step 3 ("No screen, no response or no detected match never means clearance"); old tasks 8.10_
 ### Requirement 14: Consultation request and private brief
 **User Story:** As a client, I want my agent to prepare a consultation brief and offer a request without sending anything, so that I decide what is sent.
@@ -212,7 +231,7 @@ _Traces to old spec: R24.3 (held until the gate passes), R24.4 (neutral status),
 2. THE Recourse_Platform SHALL build the brief from current confirmed facts, unanswered questions and a proposed contact method, and SHALL NOT include a candidate or superseded fact.
 3. THE Recourse_Platform SHALL NOT send, store at the Recipient or show to the Recipient anything from the brief until the client approves a Consultation package (Requirement 15).
 4. THE Recourse_Platform SHALL NOT force a consultation when an eligible explanation satisfies the client's goal.
-5. IF the client stops responding, THEN THE Recourse_Platform SHALL send at most the configured permitted reminder and otherwise let the request expire with an unresolved status.
+5. IF the client stops responding, THEN THE Recourse_Platform SHALL send no more than the configured permitted reminder maximum. WHEN that maximum is reached without a response, THE Recourse_Platform SHALL expire the unresolved work and record an unresolved status.
 6. THE Recourse_Platform SHALL require, before the brief can be offered for approval, that the client has a Clearance and Substantive consent for the Recipient, or that the package contains no client facts.
 7. THE Recourse_Platform SHALL NOT offer a consultation with a Recipient that is not published and currently verified.
 _Traces to old spec: R18.1 (enquiry-to-consultation workflow, both entry paths), R18.2 (final client package in the journey), R06.1; docs/09 section 7 steps 9 and 10; old tasks 8.7, 8.1 (the final package)_
@@ -238,6 +257,7 @@ _Traces to old spec: R06.1 and R06.2 (recipient and exact package approval; rene
 5. WHEN the destination acknowledges the package, THE Recourse_Platform SHALL record a delivery receipt with the receiving record's id and time.
 6. WHEN authority is revoked before dispatch starts, THE Recourse_Platform SHALL block the delivery. WHEN it is revoked after dispatch starts, THE Recourse_Platform SHALL report the delivery honestly and SHALL NOT claim retraction.
 7. THE Recourse_Platform SHALL show the Recipient only the approved package, and SHALL give it to the Recipient's console only after the Gate holds.
+8. BEFORE the Gate holds, THE Recourse_Platform SHALL store no Consultation package field, source reference, fact, file, excerpt or narrative on a Recipient surface; only an opaque held reference MAY exist in a delivery queue.
 _Traces to old spec: R06.3 (retry reuses the action identity), R22.4 and R22.5 (fenced dispatch; reconcile, never blindly resend; revocation blocks not-started actions), R06.4; docs/09 section 7 step 11; old tasks 8.3 (idempotent consultation request, outbox dispatch, delivery receipt), 8.5, 8.7_
 ### Requirement 17: The professional's consultation decision
 **User Story:** As a professional, I want to accept, decline or ask for more information on a consultation request, so that taking on a consultation is my decision.
@@ -249,8 +269,8 @@ _Traces to old spec: R06.3 (retry reuses the action identity), R22.4 and R22.5 (
 5. WHEN the package, the Gate or the decider's authority has changed since the request was delivered, THE Recourse_Platform SHALL refuse the decision and SHALL ask for reassessment.
 6. WHEN a professional requests information, THE Recourse_Platform SHALL return the question to the client, and any new field SHALL go back through client consent and the Gate before it is sent.
 7. WHEN a professional declines, THE Recourse_Platform SHALL record a reason code and SHALL show the client a neutral decline.
-8. THE Recourse_Platform SHALL let only a user who holds the deciding permission for the Recipient decide (Open question 8).
-9. WHEN a professional decides, THE Recourse_Platform SHALL write one decision and one client-visible event in the same transaction.
+8. THE Recourse_Platform SHALL let only a currently authorised assigned professional for the Recipient decide. IF the caller is not authorised or the Recipient owner cannot be resolved, THEN THE Recourse_Platform SHALL respond 404, create no decision or event, and suppress recipient status detail.
+9. WHEN an authorised professional decides, THE Recourse_Platform SHALL write one decision and one client-visible event in the same transaction.
 10. WHILE a human has taken over the thread, THE Recourse_Platform SHALL let the decision be recorded only by a person and SHALL NOT let the agent send a competing reply.
 _Traces to old spec: R07.1 (accept, decline or request information); R18.1; R18.2 (professional consultation decision); R14.1 (the decision is bound to exact content and version); docs/09 section 7 step 11; old tasks 8.4 (the professional response state), 8.7_
 ### Requirement 18: Truthful terminal status
@@ -264,7 +284,8 @@ _Traces to old spec: R07.1 (accept, decline or request information); R18.1; R18.
 6. THE Recourse_Platform SHALL show with each terminal status what is outstanding and what the client can do next.
 7. THE Recourse_Platform SHALL show the actual decision, store the receipts and the current confirmed memory, and end the task.
 8. WHEN the status is `delivery_uncertain`, THE Recourse_Platform SHALL say so, SHALL NOT resend, and SHALL leave it for reconciliation or operational resolution.
-9. THE Recourse_Platform SHALL show every status with the Recipient's name, handle and "AI agent for <owner>", or the human decider's name.
+9. THE Recourse_Platform SHALL show every status with the Recipient's safe display name, handle and "AI agent for <owner>", or the human decider's safe display name.
+10. WHEN the Recipient owner or human decider cannot be resolved to a safe display name, THE Recourse_Platform SHALL suppress that identity and any derived status detail rather than show an account id, auth subject or guessed name.
 _Traces to old spec: R06.4 (pending is not accepted, booked or engaged), R18.2 (accurate terminal status), R05.5 as used by `professional-agent-runtime` Requirement 12 (no inferred engagement); steering trust-and-implementation.md ("Never label a request as delivered, booked or engaged prematurely"); docs/09 section 7 step 12; old tasks 8.3, 8.7_
 ### Requirement 19: Exception branches
 **User Story:** As a client and as a professional, I want every failure to end in a specified outcome, so that nothing is approved or sent by default.
@@ -277,6 +298,7 @@ _Traces to old spec: R06.4 (pending is not accepted, booked or engaged), R18.2 (
 6. WHEN the Recourse_Platform restarts during the workflow, THE Recourse_Platform SHALL resume from the committed state and SHALL NOT duplicate a delivery.
 7. WHEN no source or review can support an answer, THE Recourse_Platform SHALL return a bounded coverage gap or unresolved outcome. Approval SHALL NOT manufacture evidence.
 8. THE Recourse_Platform SHALL show a corrected-document restart as a new package revision that needs new approval.
+9. WHEN a cited legal source is changed, withdrawn, no longer current or no longer applicable, THE Recourse_Platform SHALL block release, invalidate the dependent package and review, and require a new assessment and package revision with fresh approval.
 _Traces to old spec: R18.4 as used for the consultation branches (the runtime branches stay in `professional-agent-runtime`), R13.4 (no self-renewal), R22.5, R14.3 (an edit invalidates earlier review); docs/09 section 7 "Exception outcomes"; old tasks 8.8 (the consultation branches), 8.5_
 ### Requirement 20: P0 manual export
 **User Story:** As a client or a professional, I want to export an approved package to use outside the platform, so that help does not wait for an integration.
@@ -286,7 +308,7 @@ _Traces to old spec: R18.4 as used for the consultation branches (the runtime br
 3. THE Recourse_Platform SHALL include in the export the exact artifact revisions and hashes, the source identities and versions, and the package manifest, and SHALL NOT include anything outside the approved package.
 4. THE Recourse_Platform SHALL record each export with who exported, when, which package hash and which revisions.
 5. THE Recourse_Platform SHALL mark an export `exported` and SHALL NOT mark it delivered, accepted, booked or engaged, because the platform cannot see what happens outside.
-6. WHEN the package is superseded, withdrawn or its authority revoked, THE Recourse_Platform SHALL refuse a new export and SHALL mark earlier exports as superseded.
+6. WHEN the package is superseded, withdrawn or its authority revoked, THE Recourse_Platform SHALL refuse a new export and SHALL mark earlier exports as superseded in the internal export record. The superseded mark SHALL NOT trigger an outbound notification or imply that an exported copy was retracted.
 7. THE Recourse_Platform SHALL preserve the original language of a legal source and mark any translation as an explanation.
 8. THE Recourse_Platform SHALL leave native Alvary workspace handoff out of P0. It stays deferred under old task 11.6 until its destination identity, permission and API contract are verified and a separate P1 approval is recorded. P0 SHALL NOT wait on it.
 _Traces to old spec: R06.1 (recipient and exact package), R20.7 as used for source and artifact rights, R19 and R21 (source identity and versions kept with the artifact); old tasks 8.6 (P0 manual export with recipient and source rights, exact artifact revisions and truthful status), 11.6 (deferred); steering trust-and-implementation.md ("Preserve original source language and mark translations as explanations")_
@@ -297,7 +319,7 @@ _Traces to old spec: R06.1 (recipient and exact package), R20.7 as used for sour
 2. THE Recourse_Platform SHALL bind the package to the document versions, the selected readings and the assessment version it contains.
 3. THE Recourse_Platform SHALL bind the professional's review approval to those exact versions, so that it releases that opinion and no other.
 4. WHEN a review wait ends, THE Recourse_Platform SHALL recheck the cited sources before release.
-5. WHEN a document is corrected, or the reading or assessment changes, THE Recourse_Platform SHALL invalidate the package approval and the review, and SHALL start a new revision that needs new approval.
+5. WHEN a document, selected reading, assessment or cited legal source changes, is withdrawn, loses currentness or applicability, THE Recourse_Platform SHALL block release, invalidate the package approval and review, and start a new package revision that needs fresh approval.
 6. THE Recourse_Platform SHALL show a partial review as partial, and SHALL NOT imply whole-contract clearance.
 7. THE Recourse_Platform SHALL NOT let a lawyer's approval add evidence the assessment does not have.
 _Traces to old spec: R20 and R21 (contract assessments and release rules), R25 (selected readings), R14.1 (review bound to exact content, sources, recipient and version), R06.1; steering trust-and-implementation.md ("A partial review cannot imply whole-contract clearance"); docs/10 sections on release; old tasks 8.9_
@@ -307,9 +329,11 @@ _Traces to old spec: R20 and R21 (contract assessments and release rules), R25 (
 1. THE Recourse_Platform SHALL share a file or an excerpt only WHEN the client has selected that version, or that excerpt, for the named Recipient in an approved package.
 2. THE Recourse_Platform SHALL require the Gate before a Recipient reads any shared file or excerpt.
 3. THE Recourse_Platform SHALL let a Recipient read only the versions inside the approved package.
-4. THE Recourse_Platform SHALL stop access to a version when the client withdraws it, deletes it or supersedes it, and SHALL NOT revive it through a summary or an embedding.
+4. WHEN the client withdraws a file or excerpt, deletes its document or supersedes its version, THE Recourse_Platform SHALL stop Recipient access immediately and SHALL NOT revive access through a summary, embedding, cached link or stale job.
 5. THE Recourse_Platform SHALL provide no sharing path until this requirement is met. A professional connection, an agent, a citation or an artifact id SHALL NOT open a document.
 6. THE Recourse_Platform SHALL treat file content as data. A document SHALL NOT change the package, the Gate or any grant.
+7. THE Recourse_Platform SHALL NOT include in a package, notice, status, audit display or explanation any identity, matter, party, fact or anonymized reference derived from another client.
+8. WHEN the client approves file or excerpt sharing, THE Recourse_Platform SHALL first record the immutable package membership and exact access decision owned by this feature. The Recipient read implementation in `private-documents` SHALL consume that record and SHALL NOT be a prerequisite for creating it.
 _Traces to old spec: R20.7 (sharing needs recipient-specific client authority; an artifact id grants no access), R06.1, R24.2, R24.3; `private-documents` Requirement 28.3, 28.4, 28.5, 28.6; old tasks 8.10_
 ### Requirement 23: Entry paths
 **User Story:** As a client, I want to reach a professional agent either through my own agent or directly, with the same protections, so that the way in does not change the rules.
@@ -320,6 +344,10 @@ _Traces to old spec: R20.7 (sharing needs recipient-specific client authority; a
 4. THE Recourse_Platform SHALL NOT let a direct entry skip the Gate by being direct.
 5. WHEN a request arrives through a direct entry before the Gate opens, THE Recourse_Platform SHALL treat any detailed text or upload as held (Requirement 10).
 6. THE Recourse_Platform SHALL keep each firm's principal, credentials, inbox and memory separate. One firm's package, screening or decision SHALL NOT be visible to another firm without authority.
+7. WHEN a request enters through direct professional chat, THE Recourse_Platform SHALL require the current immutable Direct-chat grant created by `consent-and-agent-network` Requirement 26.
+8. THE Recourse_Platform SHALL derive the Attempted access from that grant, the current package and the protected action, and SHALL NOT let later message content enlarge the attempted scope.
+9. BEFORE every protected read, model call, review, reply or dispatch in a direct-chat workflow, THE Recourse_Platform SHALL revalidate that the Direct-chat grant has not been revoked or expired and that the Gate authorises the exact Attempted access.
+10. WHEN the Direct-chat grant is absent, revoked, expired or does not cover the Attempted access, THE Recourse_Platform SHALL deny the protected step and expose no confidential content to the Recipient.
 _Traces to old spec: R18.1 (both direct chat and personal-agent entry), R18.3 (independent principals, inboxes and memory; one firm's response is not exposed to another), R09.4 (direct conversation with a professional agent; see `consent-and-agent-network` Open question 6), R24.3; docs/09 section 7 preamble; old tasks 8.7_
 ### Requirement 24: The services-contract acceptance journey
 **User Story:** As the owner, I want one recorded journey through the real application that shows every control in this feature, so that the build is judged on a working workflow and not on parts.
@@ -334,17 +362,17 @@ _Traces to old spec: R18.1 (both direct chat and personal-agent entry), R18.3 (i
 _Traces to old spec: R18.2 (the demonstration steps), R15 (a recording of the real application), R22 to R28 as listed in old task 8.11, R24.5 (B09 to B12 pass); docs/09 section 7; old tasks 8.11, 8.7_
 ## Open questions
 Each question lists the options and what the code does today. Tasks that wait on an answer are marked in `tasks.md`.
-1. **Is the active mandate the separate substantive consent?** Options: (a) keep it: an active mandate that names the Recipient, for the matter, with no re-consent flag, is the consent; (b) add a separate substantive-disclosure consent that the client gives after the Clearance, bound to the cleared Screening revision and to the exact package, as docs/11 section 3 describes ("after permission to proceed, approve the specific substantive package"); (c) keep (a) for facts already in a mandate and treat the final package approval (Requirement 15) as the consent for the consultation brief. Today: `screening._consent_ok` accepts any `active` mandate for the matter whose recipient list names the Recipient and which has no `needs_reconsent`. A mandate preview alone does not count. The check does not look at the mandate's fact keys, message count or question, and it compares a date string in `expires_at`, which no code sets. The client gives the mandate before screening exists, so the order in docs/11 (screen first, then consent) is not enforced. The task description for this spec says the consent must differ from the mandate preview. It does, but it is the mandate.
-2. **Scope of a Clearance.** docs/11 has `restricted_intake` (a limited field set, purpose, role and expiry) and `authorised_to_proceed` (a scope-bound intake decision). Old B11 says "enforce exact fields/roles/expiry". Options: (a) a Clearance is all-or-nothing with an expiry, as today; (b) the Screener also records the intake scope (allowed fact keys or classes, and whether files are allowed) and the Gate enforces it. Today: `clear` records an expiry and a reason code only. The package holds the matter topic as purpose and no field set. No code can limit what a cleared Recipient sees.
+1. **Substantive consent. Decided 2026-11-12.** A general mandate is not Substantive consent. After Clearance, the client creates a separate consent bound to the exact Matter, Recipient, purpose, permitted fields, fact keys, selected files and excerpts, Package hash, Package revision and expiry. A narrow consent cannot open broader data. Requirements 11 and 12 own the rule.
+2. **Scope of a Clearance. Decided 2026-11-12.** The Screener records the permitted intake purpose, roles, field or data classes, whether files are allowed and the expiry. The exact Substantive consent may narrow that scope and cannot widen it.
 3. **May the requesting client also be the screener?** Options: (a) refuse a decision by the matter's owner; (b) allow it, because an individual lawyer who is also a client is rare; (c) refuse when the decider owns the matter or the thread's initiating agent. Today: `decide` checks only `conflict_screen` on the Recipient. A user who owns both the matter and a professional agent can clear their own request.
-4. **Re-request after a conflict or a lapse.** Options: (a) allow at once; (b) allow after a cool-off; (c) refuse for the same package hash. Today: `conflict`, `expired` and `withdrawn` are terminal, and `request_screening` creates a fresh Screening for the same package because the uniqueness index covers only open states. A client can ask the same firm again and again, and each request lands in the Screener's inbox.
-5. **What happens to a held request when the Gate opens.** Options: (a) the held message resumes and is processed; (b) the client sees "waiting for screening" and sends again; (c) the held message is kept as the consultation brief for the final package. Today: the worker declines the request with decision reason `screening_required` and the outcome is `declined`. The client sees "declined to answer automatically". Nothing resumes when the Gate opens. Nothing tells the client to approve a screening package.
-6. **Notifications.** Options: (a) in-app polling only, as today; (b) email through AWS SES to the Screener side with a safe notice; (c) both. Today: no notification code exists. The Screener finds work only by opening the inbox. The client learns of a decision only by reading the status.
+4. **Fresh request after conflict, revocation or lapse. Decided 2026-11-12.** A client may create a fresh Screening after a terminal result and may create fresh Substantive consent only after a fresh Clearance. The new records have new ids, revisions and hashes; no prior grant revives or counts.
+5. **Held request after the Gate opens. Decided 2026-11-13.** Every Gate-opening transition, including restored Screener permission and restored active Recipient status, emits the same idempotent Held-release intent. Bounded Held-request reconciliation covers external state changes and missed or failed emissions. A valid request releases exactly once under its original stable identity; a withdrawn, revoked, cancelled or expired request remains terminal. Requirement 13 owns the rule.
+6. **Notifications. Decided for P0 on 2026-11-12.** P0 uses the durable, content-free in-app notification record owned by `operations` Requirement 35 for Screener and client updates. Email stays unavailable until an SES sender, outbox receipt and live evidence exist.
 7. **Shape of the consultation request.** Options: (a) a new table set (`consultation_packages`, `consultation_requests`, `consultation_decisions`) with an outbox event and a typed `proposal` message as the carrier; (b) a typed `proposal` message under a new mandate and no new tables; (c) a durable task type with its own ledger. Today: nothing exists. `proposal` is an accepted message type, `accept_consultation_request` and `prepare_consultation` are allowed delegation actions (`delegation_runtime.ACTIONS`), and the runtime forbids the `automatic` mode for acceptance.
-8. **Who may decide a consultation.** Options: (a) the agent's individual owner or a firm member with `review`; (b) a new permission such as `consult_decide`; (c) the assigned reviewer named in the delegation policy. Today: no decision exists. The `review` and `conflict_screen` permissions exist in `identity-and-organisations`.
-9. **Where the final package lands.** Options: (a) in the Recipient's console inbox only; (b) console plus an email notice; (c) console plus a calendar offer. Today: no delivery path exists. A calendar booking is deferred (old task 11.4).
-10. **Direct client chat with a professional.** Options: (a) build a direct path with its own authority and consent; (b) keep every request through the Personal_Agent and amend old R09.4. This is `consent-and-agent-network` Open question 6. Today: only the Personal_Agent can send. Requirements 10 and 23 apply only when the answer is (a).
+8. **Who may decide a consultation.** The decision must come from a currently authorised assigned professional for the Recipient. An unauthorised decision creates no record, and an unknown owner suppresses status detail. The remaining implementation-shape choice is whether the permission is `review`, a new `consult_decide`, or the delegation policy's assigned reviewer.
+9. **Where the final package lands. Decided for P0 on 2026-11-12.** The approved package lands in the Recipient's console only after the Gate holds. Email is a content-free optional notice after an email sender exists; calendar booking remains deferred and no consultation decision creates a booking.
+10. **Direct client chat with a professional. Decided 2026-11-12.** Direct chat remains P0. `consent-and-agent-network` owns the entry grant: one explicit confirmation creates an immutable grant that binds the workflow. Every protected step revalidates that the grant has not been revoked or expired and applies the exact Gate; direct entry grants no shortcut.
 11. **Manual export format and who exports.** Options: (a) the client downloads a bundle (PDF plus a JSON manifest) of an approved package; (b) the Recipient's professional downloads it from the console; (c) both. Today: nothing exists.
-12. **Screening read audit and retention.** Options: (a) record each Screener read in an audit table and keep screening records for the class `operations` sets; (b) record only decisions, as today. Today: `screener_view` writes nothing, and no retention rule covers the three screening tables. The migration's downgrade refuses to drop them while they hold rows.
-13. **Sharing files and excerpts.** Options: (a) add file selection to the final package (Requirement 22) in P0; (b) leave sharing out of P0 and keep the owner-scoped rule. Today: no sharing path exists, so documents are owner-scoped by absence.
-14. **Facts stored at the Recipient before the Gate.** Options: (a) keep today's storage, with the facts block hidden by `screening_hold` and the console gate; (b) do not copy the facts block into the Recipient's message until the Gate opens, and keep it with the sender. Today: `inbox.stage_message` stores the mandate's facts block in the message payload at send time. `professional_agent.screening_hold` and `thread_control` keep it from the model and from the console, so no model and no screen reads it. The text is stored in the Recipient's message row before screening.
+12. **Screening read audit and retention. Decided in part 2026-11-12.** Every Screener package read is recorded in a private audit record with ids and no names. Screening rows follow the retention class and periods owned by `operations` Requirement 29; the period remains an owner/counsel decision.
+13. **Sharing files and excerpts. Locked P0 scope.** File and excerpt sharing may not be dropped. Screening owns the access decision, exact consent and package membership; `private-documents` owns the guarded Recipient read implementation. The remaining choices concern the package UI and excerpt selection shape.
+14. **Pre-screen storage. Decided 2026-11-12.** Confidential facts, files, narrative and substantive package content stay client-side or under the sender principal. Before the Gate holds, a Recipient queue may contain only an opaque held reference and content-free status. No Recipient-owned message or surface stores the payload.

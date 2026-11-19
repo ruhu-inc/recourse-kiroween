@@ -30,7 +30,8 @@ SPECS = (
     "roadmap", "identity-and-organisations", "durable-runtime", "matters-and-memory",
     "usage-budgets", "professional-presence", "private-documents", "personal-agent",
     "consent-and-agent-network", "legal-research", "professional-agent-builder",
-    "professional-agent-runtime", "screening-and-consultation", "operations",
+    "professional-agent-runtime", "screening-and-consultation", "legal-agents", "billing",
+    "operations",
 )
 SPEC_FILES = ("requirements", "design", "tasks")
 STEERING = ("opensrc-references", "package-integrity", "product", "stack", "trust-and-implementation")

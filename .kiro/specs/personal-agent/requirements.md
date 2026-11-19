@@ -49,6 +49,7 @@ Requirements describe the behaviour the platform must have. Whether the code has
 - **Coverage note**: The collapsed "Coverage" block in the sidebar.
 - **Pending response**: A conversation request whose job is `queued`, `running` or `paused`.
 - **App shell**: `App.tsx` with its sidebar, header, timeline, composer and views.
+- **In-app notification**: A content-free state or action notice owned, stored, authorised and served by `operations` Requirement 35. This feature owns only the authenticated Client display and navigation.
 ## Requirements
 ### Requirement 1: Message request
 **User Story:** As a client, I want to send my agent a message and get an immediate, honest acknowledgement, so that I know it is saved before any reply exists.
@@ -314,6 +315,21 @@ _Traces to old spec: old task 10.2 (mobile, keyboard, screen-reader journey revi
 4. THE Recourse_Platform SHALL show network activity and approvals on the matter, as `consent-and-agent-network` says.
 5. WHERE a view has no owner yet, THE Recourse_Platform SHALL not claim to have it. Which views P0 needs is Open question 5.
 _Traces to old spec: old task 7.7 (My agent, Active work, Memory, Network activity, Approvals views); R09.3, R11.6 (inspect and control remembered facts; `matters-and-memory`)_
+### Requirement 24: Client in-app notification surface
+**User Story:** As a client, I want safe notices about work that needs attention or changes state, so that I can return to the right matter without private content appearing outside the matter.
+#### Acceptance Criteria
+1. WHEN an authenticated Client opens the App shell, THE Recourse_Platform SHALL list only the Client's In-app notifications returned by `operations` Requirement 35.
+2. THE Recourse_Platform SHALL show an unread count and a newest-first notification list containing only the notification type, safe state or action text, and creation time.
+3. THE Recourse_Platform SHALL NOT show a client name, party name, Matter narrative, Fact value, document name, quote, draft or package content in an In-app notification.
+4. WHEN notifications share one stable deduplication key, THE Recourse_Platform SHALL show at most one notification for that key.
+5. WHEN the Client marks an In-app notification as read, THE Recourse_Platform SHALL use the `operations` read route and update the unread count from the authorised server response.
+6. WHEN the Client opens an In-app notification, THE Recourse_Platform SHALL navigate through authenticated application state to the owning Matter or task by opaque identifier.
+7. THE Recourse_Platform SHALL NOT put notification content, a private narrative, a party name, a document name, a quote or a Fact value in a URL, query string, browser title or client log.
+8. IF current authorisation no longer permits the Client to read the protected Matter or task, THEN THE Recourse_Platform SHALL remove the In-app notification from the displayed list and SHALL NOT reveal that the protected object exists.
+9. THE Recourse_Platform SHALL treat an In-app notification only as a state or action notice and SHALL NOT treat an In-app notification as consent, authority, approval, delivery, engagement or a completed action.
+10. THE Recourse_Platform SHALL leave notification storage, event creation, authorisation, deduplication and API ownership to `operations` Requirement 35.
+11. THE Recourse_Platform SHALL own only the client display and authenticated navigation specified in this requirement.
+_Traces to old spec: R24.2, R24.4 (safe progress notices), R08.4 (implemented capability shown honestly); old task 10.11 (notification smoke evidence); current personal-agent task 8.3; `operations` Requirement 35_
 ## Open questions
 Each question lists the options and what the code does today. Tasks that wait on an answer are marked in `tasks.md`.
 1. **Guidance for a visitor who is not signed in.** Requirement 16.5 follows old R01.1. Options: (a) a public page before sign-in with what the service does, the coverage note, a read-only lawyer directory and a "For lawyers and firms" entry; (b) keep sign-in only and change old R01.1 to "after sign-in"; (c) a minimal public page with the coverage note and sign-in. Today: `AuthGate` shows only the Clerk sign-in card and one line ("One account for everyone…"). `GET /v1/coverage` is public but the app never calls it before sign-in. The registry and matches need a sign-in.
@@ -325,5 +341,5 @@ Each question lists the options and what the code does today. Tasks that wait on
 7. **Dispatch state words for a chat message.** Requirement 5.2 and 5.3. Options: (a) map the POST answer to the four network values and keep three words for later reads (`dispatched`, `pending_retry`, `not_dispatched`); (b) one shared mapping for both, with `not_dispatched` added to the network list; (c) keep today's raw words. Today `POST /v1/inquiries/{id}/messages` returns the raw outcome of `dispatch_job` (`dispatched`, `duplicate`, `already_dispatched`, `not_needed`, `not_configured`, `failed`). Later reads return `dispatched`, `pending_retry` or `not_dispatched`. The app does not read the field.
 8. **Unsupported jurisdiction on a matter.** Requirement 16.4. Options: (a) compare the matter's confirmed jurisdiction with the coverage list and show a notice on the matter; (b) show the global coverage note only; (c) decide per request at the research step and say it in the reply. Today: (b). Whether "covered" means "approved for advice" is a separate decision (Requirement 15.7).
 9. **Closed list of timeline kinds.** Requirement 14. Options: (a) a closed list in code with a test that fails on an unlisted kind; (b) keep the list in the design only; (c) keep it open. Today `add_turn` accepts any kind, and `processor._record_outcome_turn` passes unknown outcomes through as kinds. The app shows any kind it does not know as "<name>: <kind>."
-10. **Direct client chat with a professional agent.** Old R09.4. Owned by `consent-and-agent-network` Open question 6 and task 8.2; the entry paths are also `screening-and-consultation` Requirement 23. This feature takes no position. Today every client request to a professional goes through the personal agent.
+10. **Direct client chat with a professional agent. Decided 2026-11-12.** Direct chat remains P0 and is owned by `consent-and-agent-network` Requirement 26, with the Gate applied by `screening-and-consultation` Requirement 23. This feature adds no second authority path.
 11. **Matter topic.** Owned by `matters-and-memory` Open question 5 and task 5.4; answer it there. The personal agent prompt asks for the jurisdiction only, and would change only if that answer asks it to collect the topic.
