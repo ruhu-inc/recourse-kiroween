@@ -63,3 +63,6 @@ Recourse-Platform-Foundation.zip
 
 # Firebase CLI deploy cache
 .firebase/
+
+# Local IDE / worktree directories
+.claude/

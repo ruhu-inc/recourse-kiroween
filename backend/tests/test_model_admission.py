@@ -356,11 +356,16 @@ async def test_missing_admission_cannot_reach_private_output_or_professional_rev
     outcome = await processor.process(session, provider, claim)
     assert outcome["outcome"] == "failed" and "reconciliation" in outcome["reason"]
     assert await count(session, Fact) == await count(session, HumanReview) == 0
-    # No reply reaches the matter. A professional job's failure leaves one
-    # `failed` event for the client instead (worker_failure._stage_failed_event).
-    kinds = list((await session.execute(select(ConversationTurn.kind))).scalars().all())
-    assert len([k for k in kinds if k != "failed"]) == (1 if kind == "private" else 0)
-    assert kinds.count("failed") == (0 if kind == "private" else 1)
+    turns = (await session.execute(select(ConversationTurn))).scalars().all()
+    assert len(turns) == 1
+    if kind == "professional":
+        # The only turn is the client's `failed` event (consent-and-agent-network
+        # task 5.1): fixed wording, no model output and no raw failure reason.
+        (event,) = turns
+        assert (event.role, event.kind, event.text) == ("event", "failed", "")
+        detail = json.loads(event.data)
+        assert detail["reason_code"] == "processing_failed"
+        assert "reconciliation" not in event.data
     assert await count(session, ModelCall) == 1
     task = await session.get(DurableTask, task_id, populate_existing=True)
     assert task.tokens_used > 0 and task.tokens_reserved == 0
