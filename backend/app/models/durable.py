@@ -381,6 +381,12 @@ class TaskProjection(Base, TimestampMixin):
     snapshot_hash: Mapped[str] = mapped_column(String(64), nullable=False)
 
 
+OUTBOX_STATUSES = (
+    "pending", "paused", "dispatching", "reconciliation_required",
+    "delivered", "failed", "cancelled",
+)
+
+
 class OutboxEvent(Base, IdMixin, TimestampMixin):
     """Transactional outbox. Delivery is reconciled by idempotency_key.
     status: pending | paused | dispatching | reconciliation_required |
@@ -388,7 +394,19 @@ class OutboxEvent(Base, IdMixin, TimestampMixin):
     reconciliation, never a blind resend (R22).
     """
     __tablename__ = "outbox_events"
-    __table_args__ = (UniqueConstraint("idempotency_key", name="uq_outbox_idem"),)
+    __table_args__ = (
+        UniqueConstraint("idempotency_key", name="uq_outbox_idem"),
+        CheckConstraint(
+            "status IN ('pending', 'paused', 'dispatching', "
+            "'reconciliation_required', 'delivered', 'failed', 'cancelled')",
+            name="ck_outbox_status",
+        ),
+        Index("ix_outbox_events_status", "status"),
+        Index(
+            "uq_outbox_dispatch_identity", "dispatch_identity", unique=True,
+            postgresql_where=text("dispatch_identity IS NOT NULL"),
+        ),
+    )
     task_id: Mapped[str] = mapped_column(ForeignKey("durable_tasks.id"), index=True, nullable=True)
     step_commit_id: Mapped[str | None] = mapped_column(
         ForeignKey("application_step_commits.id"), nullable=True,
@@ -399,6 +417,35 @@ class OutboxEvent(Base, IdMixin, TimestampMixin):
     payload_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     status: Mapped[str] = mapped_column(String(32), default="pending", nullable=False)
     attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    # Fenced dispatch claim, immutable action identity, receipt and wake state (R22.4).
+    lease_token: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0", nullable=False,
+    )
+    revision: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0", nullable=False,
+    )
+    lease_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True,
+    )
+    action_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    dispatch_identity: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    receipt: Mapped[str | None] = mapped_column(Text, nullable=True)
+    receipt_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    acknowledged_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True,
+    )
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    reconciliation_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    dispatch_seq: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0", nullable=False,
+    )
+    dispatch_attempts: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0", nullable=False,
+    )
+    dispatched_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True,
+    )
+    dispatch_error: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class ProcessingJob(Base, IdMixin, TimestampMixin):

@@ -439,13 +439,22 @@ async def _stop_effects(session: AsyncSession, task: DurableTask, *, paused: boo
                 "reason": task.stop_reason,
             })
     events = (await session.execute(
-        select(OutboxEvent).where(OutboxEvent.task_id == task.id).with_for_update()
+        select(OutboxEvent).where(OutboxEvent.task_id == task.id)
+        .with_for_update().execution_options(populate_existing=True)
     )).scalars().all()
     for event in events:
         if event.status in ("pending", "paused"):
             event.status = "paused" if paused else "cancelled"
+            event.lease_token += 1
+            event.revision += 1
+            event.lease_expires_at = None
         elif event.status == "dispatching":
             event.status = "reconciliation_required"
+            event.revision += 1
+            event.lease_expires_at = None
+            event.reconciliation_reason = (
+                "task_paused_in_flight" if paused else "task_stopped_in_flight"
+            )
     if not paused:
         reviews = (await session.execute(
             select(HumanReview).where(
@@ -669,10 +678,14 @@ async def _resume(
     events = (await session.execute(
         select(OutboxEvent).where(
             OutboxEvent.task_id.in_(resuming_ids), OutboxEvent.status == "paused",
-        ).with_for_update()
+        ).with_for_update().execution_options(populate_existing=True)
     )).scalars().all()
     for event in events:
         event.status = "pending"
+        event.revision += 1
+        event.lease_token += 1
+        event.dispatched_at = None
+        event.dispatch_seq += 1
     held = (await session.execute(
         select(AgentInboxReceipt).join(
             AgentMessage, AgentMessage.id == AgentInboxReceipt.message_id,

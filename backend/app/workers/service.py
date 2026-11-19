@@ -40,7 +40,7 @@ from app.db.session import get_session
 from app.llm.base import ModelBudgetBusy, ModelProvider
 from app.llm.factory import get_provider
 from app.models.durable import ProcessingJob
-from app.services import task_projection, task_service
+from app.services import outbox_dispatch, task_projection, task_service
 from app.workers import dispatch as dispatch_svc
 from app.workers import processor
 from app.workers.auth import (
@@ -55,8 +55,17 @@ class ProcessJobRequest(BaseModel):
     job_id: str = Field(min_length=1, max_length=64)
 
 
+class ProcessOutboxRequest(BaseModel):
+    event_id: str = Field(min_length=1, max_length=64)
+
+
 class ReconcileRequest(BaseModel):
     limit: int | None = Field(default=None, ge=1, le=500)
+
+
+@lru_cache
+def get_outbox_registry() -> outbox_dispatch.DestinationRegistry:
+    return outbox_dispatch.DestinationRegistry()
 
 
 @lru_cache
@@ -159,6 +168,43 @@ async def process_job_request(
                else "failed", outcome=outcome.get("outcome"))
 
 
+async def process_outbox_request(
+    session: AsyncSession,
+    registry: outbox_dispatch.DestinationRegistry,
+    settings: Settings,
+    event_id: str,
+) -> JSONResponse:
+    try:
+        res = await asyncio.wait_for(
+            outbox_dispatch.process_outbox_event(session, event_id, registry),
+            timeout=settings.worker_step_budget_seconds,
+        )
+    except TimeoutError:
+        record_failure("outbox_dispatch_timeout", TimeoutError("step budget exceeded"),
+                       record_id=event_id)
+        return JSONResponse(
+            status_code=503,
+            content={"result": "retry", "event_id": event_id, "retryable": True,
+                     "error": "step budget exceeded"},
+        )
+    except outbox_dispatch.OutboxConflictError as exc:
+        record_failure("outbox_conflict", exc, record_id=event_id)
+        return JSONResponse(
+            status_code=200,
+            content={"result": "conflict", "event_id": event_id, "error": str(exc)},
+        )
+    body: dict[str, object] = {"result": res.outcome, "event_id": res.event_id}
+    if res.status is not None:
+        body["status"] = res.status
+    if res.dispatch_identity is not None:
+        body["dispatch_identity"] = res.dispatch_identity
+    if res.reason is not None:
+        body["reason"] = res.reason
+    if res.outcome == "retry_pending":
+        return JSONResponse(status_code=503, content={**body, "retryable": True})
+    return JSONResponse(status_code=200, content=body)
+
+
 async def _enqueue_followups(session: AsyncSession, limit: int) -> list[Any]:
     from app.services.delegation_followup import enqueue_due
     return list(await enqueue_due(session, limit=limit))
@@ -257,6 +303,24 @@ def create_worker_app() -> FastAPI:
             raise Problem(403, "forbidden", "wake name does not match the job")
         return await process_job_request(session, provider, settings, body.job_id)
 
+    @app.post("/tasks/process-outbox")
+    async def process_outbox(
+        body: ProcessOutboxRequest,
+        _invoker: Invoker = Depends(require_invoker),
+        session: AsyncSession = Depends(get_session),
+        registry: outbox_dispatch.DestinationRegistry = Depends(get_outbox_registry),
+        settings: Settings = Depends(get_settings),
+        x_cloudtasks_queuename: str | None = Header(default=None),
+        x_cloudtasks_taskname: str | None = Header(default=None),
+    ) -> JSONResponse:
+        if (x_cloudtasks_queuename is not None and settings.cloud_tasks_queue
+                and x_cloudtasks_queuename != settings.cloud_tasks_queue):
+            raise Problem(403, "forbidden", "wake came from an unexpected queue")
+        if (x_cloudtasks_taskname is not None
+                and not x_cloudtasks_taskname.startswith(f"outbox-{body.event_id}-")):
+            raise Problem(403, "forbidden", "wake name does not match the outbox event")
+        return await process_outbox_request(session, registry, settings, body.event_id)
+
     @app.post("/tasks/reconcile")
     async def reconcile(
         body: ReconcileRequest | None = None,
@@ -264,6 +328,7 @@ def create_worker_app() -> FastAPI:
         session: AsyncSession = Depends(get_session),
         settings: Settings = Depends(get_settings),
         dispatcher: dispatch_svc.WorkerDispatcher | None = Depends(dispatch_svc.get_dispatcher),
+        registry: outbox_dispatch.DestinationRegistry = Depends(get_outbox_registry),
     ) -> JSONResponse:
         limit = (body.limit if body else None) or settings.worker_reconcile_batch_limit
         sweep_errors: dict[str, str] = {}
@@ -279,6 +344,9 @@ def create_worker_app() -> FastAPI:
         projected_steps = await task_projection.reconcile(
             session, limit=(body.limit if body else None) or settings.worker_reconcile_batch_limit,
         )
+        outbox_rec = await isolated_pass(
+            session, "outbox_reconcile", sweep_errors,
+            lambda s, n: outbox_dispatch.reconcile_outbox_rows(s, registry, limit=n), limit)
         research_report = await research_reconcile(
             session, settings, limit=(body.limit if body else None)
             or settings.worker_reconcile_batch_limit)
@@ -292,6 +360,9 @@ def create_worker_app() -> FastAPI:
             session, dispatcher, settings=settings, max_attempts=processor.MAX_ATTEMPTS,
             limit=body.limit if body else None,
         )
+        outbox_wakes = await dispatch_svc.reconcile_outbox_wakes(
+            session, dispatcher, settings=settings, limit=body.limit if body else None,
+        )
         return JSONResponse(status_code=200, content={
             "examined": report.examined, "dispatched": report.dispatched,
             "duplicates": report.duplicates, "failed": report.failed,
@@ -303,6 +374,25 @@ def create_worker_app() -> FastAPI:
             "sweep_errors": sweep_errors,
             "research": research_report,
             "purged_originals": purged_originals,
+            "outbox": {
+                "reconciled": (
+                    {
+                        "examined": outbox_rec.examined,
+                        "delivered": outbox_rec.delivered,
+                        "retried": outbox_rec.retried,
+                        "blocked": outbox_rec.blocked,
+                        "failed": outbox_rec.failed,
+                        "operational_resolution": outbox_rec.operational_resolution,
+                        "pending_reconciliation": outbox_rec.pending_reconciliation,
+                    }
+                    if outbox_rec is not None
+                    else None
+                ),
+                "examined": outbox_wakes.examined,
+                "dispatched": outbox_wakes.dispatched,
+                "duplicates": outbox_wakes.duplicates,
+                "failed": outbox_wakes.failed,
+            },
         })
 
     from app.core.capabilities import log_capabilities

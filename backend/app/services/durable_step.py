@@ -85,6 +85,7 @@ class StepResult:
     commit_id: str
     replayed: bool
     snapshot: dict[str, Any] | None
+    outbox_event_id: str | None = None
 
 
 def step_commit_id(task_id: str, step_id: str) -> str:
@@ -307,7 +308,8 @@ async def _commit(
                 if not control_receipt_valid(existing, decision, snapshot,
                         json.loads(decision.snapshot), operation, None, thread):
                     raise StepConflictError("recorded control does not bind this conversation")
-        result = StepResult(existing.id, True, snapshot)
+        outbox_id = events[0].id if req.outbox_type and events else None
+        result = StepResult(existing.id, True, snapshot, outbox_event_id=outbox_id)
         await session.rollback()  # A replay cannot commit newly staged application output.
         return result
     chain = await task_service.validate_task(
@@ -504,14 +506,16 @@ async def _commit(
         ))
     # The guarded ledger now exists for the action's FK. Staged application
     # objects remain unflushed in this transaction until final commit.
+    outbox_event_id: str | None = None
     if req.outbox_type:
         assert req.outbox_idempotency_key is not None
+        outbox_event_id = hashlib.sha256(req.outbox_idempotency_key.encode()).hexdigest()[:32]
         inserted = (await session.execute(text(
             "INSERT INTO outbox_events (id, task_id, step_commit_id, type, payload, "
             "idempotency_key, payload_hash, status, attempts, created_at, updated_at) "
             "VALUES (:id, :task, :step, :type, :payload, :key, :hash, 'pending', 0, now(), now()) "
             "ON CONFLICT (idempotency_key) DO NOTHING RETURNING id",
-        ), {"id": hashlib.sha256(req.outbox_idempotency_key.encode()).hexdigest()[:32],
+        ), {"id": outbox_event_id,
             "task": req.task_id, "step": commit_id, "type": req.outbox_type,
             "payload": json.dumps(req.outbox_payload, sort_keys=True, allow_nan=False),
             "key": req.outbox_idempotency_key, "hash": hash_payload(req.outbox_payload)})).first()
@@ -534,4 +538,4 @@ async def _commit(
         ), {"id": commit_id, "snapshot": json.dumps(snapshot, sort_keys=True, allow_nan=False),
             "hash": hash_payload(snapshot)})
     await session.commit()
-    return StepResult(commit_id, False, snapshot)
+    return StepResult(commit_id, False, snapshot, outbox_event_id=outbox_event_id)

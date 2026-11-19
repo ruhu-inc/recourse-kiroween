@@ -43,6 +43,7 @@ from app.services.task_service import database_time
 from app.workers.auth import dev_auth_enabled, mint_dev_invoker_token
 
 PROCESS_JOB_PATH = "/tasks/process-job"
+PROCESS_OUTBOX_PATH = "/tasks/process-outbox"
 RECONCILE_PATH = "/tasks/reconcile"
 NOT_CONFIGURED = "worker dispatch is not configured"
 
@@ -63,15 +64,38 @@ class Wake:
     def name(self) -> str:
         return f"job-{self.job_id}-{self.seq}"
 
+    @property
+    def path(self) -> str:
+        return PROCESS_JOB_PATH
+
     def body(self) -> bytes:
         # Only the job id travels; the worker reads everything else from the DB.
         return json.dumps({"job_id": self.job_id}).encode()
 
 
+@dataclass(frozen=True)
+class OutboxWake:
+    event_id: str
+    seq: int
+    schedule_time: datetime | None = None
+
+    @property
+    def name(self) -> str:
+        return f"outbox-{self.event_id}-{self.seq}"
+
+    @property
+    def path(self) -> str:
+        return PROCESS_OUTBOX_PATH
+
+    def body(self) -> bytes:
+        # Only the outbox event id travels; the worker re-reads & rechecks DB state.
+        return json.dumps({"event_id": self.event_id}).encode()
+
+
 class WorkerDispatcher(Protocol):
     mode: str
 
-    async def dispatch(self, wake: Wake) -> DispatchStatus: ...
+    async def dispatch(self, wake: Wake | OutboxWake) -> DispatchStatus: ...
 
 
 @dataclass(frozen=True)
@@ -139,16 +163,17 @@ class CloudTasksDispatcher:
             self._client = tasks_v2.CloudTasksAsyncClient()
         return self._client
 
-    def build_task(self, wake: Wake) -> Any:
+    def build_task(self, wake: Wake | OutboxWake) -> Any:
         from google.cloud import tasks_v2
         from google.protobuf import duration_pb2, timestamp_pb2
 
         s = self._settings
+        target_path = getattr(wake, "path", PROCESS_JOB_PATH)
         task = tasks_v2.Task(
             name=f"{self.queue_path}/tasks/{wake.name}",
             http_request=tasks_v2.HttpRequest(
                 http_method=tasks_v2.HttpMethod.POST,
-                url=s.worker_service_url.rstrip("/") + PROCESS_JOB_PATH,
+                url=s.worker_service_url.rstrip("/") + target_path,
                 headers={"Content-Type": "application/json"},
                 body=wake.body(),
                 oidc_token=tasks_v2.OidcToken(
@@ -166,7 +191,7 @@ class CloudTasksDispatcher:
             task.schedule_time = ts
         return task
 
-    async def dispatch(self, wake: Wake) -> DispatchStatus:
+    async def dispatch(self, wake: Wake | OutboxWake) -> DispatchStatus:
         from google.api_core import exceptions as gexc
 
         task = self.build_task(wake)
@@ -197,19 +222,20 @@ class LocalHttpDispatcher:
         self._settings = settings
         self._transport = transport
 
-    async def dispatch(self, wake: Wake) -> DispatchStatus:
+    async def dispatch(self, wake: Wake | OutboxWake) -> DispatchStatus:
         import httpx
 
         if wake.schedule_time is not None and wake.schedule_time > datetime.now(UTC):
             raise DispatchError("the local development dispatcher cannot schedule future wakes")
         s = self._settings
         token = mint_dev_invoker_token(s)
+        target_path = getattr(wake, "path", PROCESS_JOB_PATH)
         try:
             async with httpx.AsyncClient(
                 transport=self._transport, timeout=s.worker_request_timeout_seconds
             ) as client:
                 resp = await client.post(
-                    s.worker_service_url.rstrip("/") + PROCESS_JOB_PATH,
+                    s.worker_service_url.rstrip("/") + target_path,
                     content=wake.body(),
                     headers={"Authorization": f"Bearer {token}",
                              "Content-Type": "application/json"},
@@ -366,6 +392,115 @@ async def reconcile(
     report.examined = len(rows)
     for r in rows:
         outcome = await dispatch_job(session, dispatcher, r.id)
+        report.job_ids.append(r.id)
+        if outcome == "dispatched":
+            report.dispatched += 1
+        elif outcome in ("duplicate", "already_dispatched"):
+            report.duplicates += 1
+        elif outcome == "failed":
+            report.failed += 1
+    return report
+
+
+async def dispatch_outbox(
+    session: AsyncSession,
+    dispatcher: WorkerDispatcher | None,
+    event_id: str,
+    *,
+    schedule_time: datetime | None = None,
+) -> DispatchOutcome:
+    """Dispatch a wake for an already COMMITTED outbox row. Never raises: a
+    failure is recorded on the row, which stays pending for reconcile."""
+    if dispatcher is None:
+        return "not_configured"
+    try:
+        row = (await session.execute(
+            text(
+                "SELECT dispatch_seq, status, dispatched_at "
+                "FROM outbox_events WHERE id = :id"
+            ),
+            {"id": event_id},
+        )).first()
+        await session.commit()
+    except Exception as exc:  # noqa: BLE001 - never fail the caller's committed step
+        record_failure("outbox_dispatch_lookup", exc, record_id=event_id)
+        return "failed"
+    if row is None or row.status not in ("pending", "dispatching", "reconciliation_required"):
+        return "not_needed"
+    if row.dispatched_at is not None:
+        return "already_dispatched"
+    wake = OutboxWake(event_id=event_id, seq=row.dispatch_seq, schedule_time=schedule_time)
+    try:
+        status = await dispatcher.dispatch(wake)
+    except Exception as exc:  # noqa: BLE001 - recorded, recovered by reconcile
+        record_failure("outbox_dispatch_send", exc, record_id=event_id)
+        await _record_outbox_dispatch(session, wake, error=exception_name(exc))
+        return "failed"
+    await _record_outbox_dispatch(session, wake, error=None)
+    return "dispatched" if status == "created" else "duplicate"
+
+
+async def _record_outbox_dispatch(
+    session: AsyncSession, wake: OutboxWake, *, error: str | None,
+) -> None:
+    try:
+        await session.execute(
+            text(
+                "UPDATE outbox_events SET dispatch_attempts = dispatch_attempts + 1, "
+                "  dispatched_at = CASE WHEN :ok THEN now() ELSE dispatched_at END, "
+                "  dispatch_error = :err "
+                "WHERE id = :id AND dispatch_seq = :seq"
+            ),
+            {"ok": error is None, "err": error, "id": wake.event_id, "seq": wake.seq},
+        )
+        await session.commit()
+    except Exception as exc:  # noqa: BLE001 - unrecorded success re-sends under same name
+        record_failure("outbox_dispatch_record", exc, record_id=wake.event_id)
+        try:
+            await session.rollback()
+        except Exception as rollback_error:  # noqa: BLE001 -- committed row is recovered later
+            record_failure("outbox_dispatch_rollback", rollback_error, record_id=wake.event_id)
+
+
+async def reconcile_outbox_wakes(
+    session: AsyncSession,
+    dispatcher: WorkerDispatcher,
+    *,
+    settings: Settings,
+    limit: int | None = None,
+    now: datetime | None = None,
+) -> ReconcileReport:
+    """Bounded wake re-dispatch for pending outbox rows whose wake was missed or went stale."""
+    from app.services.outbox_dispatch import MAX_OUTBOX_ATTEMPTS
+
+    now = now or await database_time(session)
+    limit = limit or settings.worker_reconcile_batch_limit
+    stale_before = now - timedelta(seconds=settings.worker_redispatch_after_seconds)
+    report = ReconcileReport()
+
+    rows = (await session.execute(
+        text(
+            "SELECT id, dispatched_at FROM outbox_events "
+            "WHERE status = 'pending' AND attempts < :max "
+            "  AND (dispatched_at IS NULL OR dispatched_at < :stale) "
+            "ORDER BY created_at, id LIMIT :limit FOR UPDATE SKIP LOCKED"
+        ),
+        {"max": MAX_OUTBOX_ATTEMPTS, "stale": stale_before, "limit": limit},
+    )).all()
+    superseded = [r.id for r in rows if r.dispatched_at is not None]
+    if superseded:
+        await session.execute(
+            text(
+                "UPDATE outbox_events SET dispatch_seq = dispatch_seq + 1, "
+                "  dispatched_at = NULL WHERE id IN :ids"
+            ).bindparams(bindparam("ids", expanding=True)),
+            {"ids": superseded},
+        )
+    await session.commit()
+
+    report.examined = len(rows)
+    for r in rows:
+        outcome = await dispatch_outbox(session, dispatcher, r.id)
         report.job_ids.append(r.id)
         if outcome == "dispatched":
             report.dispatched += 1
