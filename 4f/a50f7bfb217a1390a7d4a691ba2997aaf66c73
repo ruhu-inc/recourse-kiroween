@@ -1,0 +1,25 @@
+backend/app/api/advisory.py
+  s_0ed6ab0ab09b32::t_b0dfa806ef0082 1-12,46-55,78-80,98-105,120-142,162-181,188,198,228,238-245,256-263,271-297,303,308-320,322-327
+backend/app/research/admission.py
+  s_0ed6ab0ab09b32::t_3046dead5de957 42-44,62-64,80-82,94-95,108-109,130-133,322-324,358-363,378-383,388-410,461-466,472-475,492-494
+backend/tests/test_advisory_admission.py
+  s_0ed6ab0ab09b32::t_01484b6e35070e 27-28,48-66,77-103,109-131,135-137,150-153,157-160,235-238,241-244,247-250,254-257,261-264,274,289-292,302-305,343-346,356-361,408-410,415-417,464-467
+backend/tests/test_advisory_category_controls.py
+  s_0ed6ab0ab09b32::t_9c75f938670a28 1-456
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4fa50f7bfb217a1390a7d4a691ba2997aaf66c73",
+  "prompts": {},
+  "sessions": {
+    "s_0ed6ab0ab09b32": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c9511c9e-99ac-4731-ad1d-f85a25a909ba",
+        "model": "unknown"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
