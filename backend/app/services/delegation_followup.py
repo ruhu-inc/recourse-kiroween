@@ -193,10 +193,13 @@ async def conditions(
     if origin is None:
         return "stop", "origin_missing", None
     await task_service.validate_peer_request(session, origin)
-    config = await professional_service.published_config_for_agent(
+    act_status = await professional_service.agent_may_act_now(
         session, origin.recipient_agent_id
     )
-    if config is None or not config.policy_revision:
+    if not act_status.allowed or act_status.config is None:
+        return "stop", act_status.code or "agent_stopped", None
+    config = act_status.config
+    if not config.policy_revision:
         return "stop", "delegation_changed", None
     if row.kind == "review_timeout":
         # Expiry removes authority even when the execution deadline has already

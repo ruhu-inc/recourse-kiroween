@@ -42,8 +42,21 @@ class LawyerProfile(Base, IdMixin, TimestampMixin, RevisionMixin):
     jurisdictions: Mapped[str] = mapped_column(Text, default="", nullable=False)
     practice_areas: Mapped[str] = mapped_column(Text, default="", nullable=False)
     languages: Mapped[str] = mapped_column(Text, default="en", nullable=False)
-    # draft | published | suspended
+    # draft | published | paused | suspended
     publication_state: Mapped[str] = mapped_column(String(32), default="draft", nullable=False)
+    # Previous publication_state before an operator suspension; restored on lift.
+    state_before_suspension: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    paused_by_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    paused_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    resumed_by_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    resumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    suspended_by_subject: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    suspended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    suspension_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    suspension_lifted_by_subject: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    suspension_lifted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True)
+    suspension_lift_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     # When the agent's public handle last changed; renames are at most once
     # every 30 days (docs/14 section 6). Null until the first rename.
     handle_renamed_at: Mapped[datetime | None] = mapped_column(

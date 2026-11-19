@@ -129,6 +129,21 @@ async def _authorise_personal_request(
         raise MandateViolationError("mandate was not granted to this agent")
     if msg.recipient_agent_id not in _csv(mandate.allowed_recipient_agent_ids):
         raise MandateViolationError("recipient not named in mandate")
+    from app.services import professional_service
+    recipient_status = await professional_service.agent_may_act_now(
+        session, msg.recipient_agent_id
+    )
+    if (
+        not recipient_status.allowed
+        and recipient_status.profile is not None
+        and recipient_status.profile.publication_state in (
+            professional_service.PAUSED,
+            professional_service.SUSPENDED,
+        )
+    ):
+        raise MandateViolationError(
+            recipient_status.reason or "recipient agent is currently unavailable"
+        )
     if msg.message_type not in _csv(mandate.allowed_message_types):
         raise MandateViolationError("message type not permitted by mandate")
 

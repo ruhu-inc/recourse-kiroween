@@ -22,7 +22,6 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass
-from datetime import UTC
 from typing import Any
 
 from sqlalchemy import select
@@ -30,10 +29,9 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import get_settings
 from app.llm.base import ChatMessage, ModelProvider, ModelResult, ModelRole
-from app.models.identity import AgentIdentity
 from app.models.inquiry import Inquiry
 from app.models.network import AgentMessage, HumanReview, NetworkThread
-from app.models.professional import AgentConfiguration, LawyerProfile, Verification
+from app.models.professional import AgentConfiguration
 from app.services import inbox as inbox_svc
 from app.services import professional_service as prof_svc
 from app.services import release_gate as gate
@@ -129,14 +127,10 @@ async def prepare_request(
     require_human_control: bool = False,
 ) -> PreparedReply:
     """Prepare buffered text without staging messages, reviews or task state."""
-    recipient = await session.get(AgentIdentity, inbound.recipient_agent_id)
-    if recipient is None or recipient.agent_type not in ("lawyer", "firm"):
-        raise NoPublishedConfigError("recipient is not a professional agent")
-    config = await prof_svc.published_config_for_agent(session, recipient.id)
-    if config is None:
-        raise NoPublishedConfigError("no published configuration")
-    if not await prof_svc.is_verified(session, config.profile_id):
-        raise NoPublishedConfigError("profile verification is not current")
+    status = await prof_svc.agent_may_act_now(session, inbound.recipient_agent_id)
+    if not status.allowed or status.agent is None or status.config is None:
+        raise NoPublishedConfigError(status.reason or "professional agent cannot act")
+    recipient, config = status.agent, status.config
     thread = await session.get(NetworkThread, inbound.thread_id)
     if thread is None or thread.recipient_agent_id != recipient.id:
         raise NoPublishedConfigError("thread does not belong to this agent")
@@ -290,37 +284,19 @@ async def validate_prepared(
             raise task_service.TaskPermissionError("human conversation control changed")
     elif not allow_human_control:
         await thread_control.require_agent(session, inbound.thread_id)
-    config = await session.get(AgentConfiguration, prepared.configuration_id)
-    if config is None:
-        raise task_service.TaskPermissionError("prepared configuration no longer exists")
-    profile_query = select(LawyerProfile).where(LawyerProfile.id == config.profile_id)
-    config_query = select(AgentConfiguration).where(
-        AgentConfiguration.id == prepared.configuration_id)
-    verification_query = select(Verification).where(
-        Verification.profile_id == config.profile_id).order_by(Verification.id)
-    recipient_query = select(AgentIdentity).where(AgentIdentity.id == inbound.recipient_agent_id)
-    if lock:
-        profile_query = profile_query.with_for_update()
-        config_query = config_query.with_for_update()
-        verification_query = verification_query.with_for_update()
-        recipient_query = recipient_query.with_for_update(read=True)
-    profile = (await session.execute(profile_query.execution_options(
-        populate_existing=True))).scalar_one_or_none()
-    config = (await session.execute(config_query.execution_options(
-        populate_existing=True))).scalar_one()
-    verifications = list((await session.execute(verification_query.execution_options(
-        populate_existing=True))).scalars())
-    today = (await task_service.database_time(session)).astimezone(UTC).date()
-    recipient = (await session.execute(recipient_query.execution_options(
-        populate_existing=True))).scalar_one_or_none()
-    if (profile is None or profile.agent_id != inbound.recipient_agent_id
-            or recipient is None or recipient.status != "active"
-            or recipient.agent_type not in ("lawyer", "firm")
-            or config.agent_id != recipient.id or config.status != prof_svc.PUBLISHED
-            or config.content_hash != prepared.configuration_hash
-            or prof_svc.compute_content_hash(config) != prepared.configuration_hash
-            or not any(prof_svc.verification_current(v, today)
-                       for v in verifications)):
+    status = await prof_svc.agent_may_act_now(
+        session,
+        inbound.recipient_agent_id,
+        config_id=prepared.configuration_id,
+        lock=lock,
+    )
+    if not status.allowed or status.config is None:
+        raise task_service.TaskPermissionError(
+            status.reason or "professional configuration or verification changed"
+        )
+    config = status.config
+    if (config.content_hash != prepared.configuration_hash
+            or prof_svc.compute_content_hash(config) != prepared.configuration_hash):
         raise task_service.TaskPermissionError("professional configuration or verification changed")
     actual_payload_hash = hashlib.sha256(
         f"{inbound.message_type}\n{inbound.purpose}\n{inbound.payload}".encode(),

@@ -18,12 +18,13 @@ from app.api.schemas import (
     HandleCheckResponse,
     HandleClaimRequest,
     HandleResolution,
+    ProfileModerationReasonRequest,
     ProfileResponse,
     SubmitVerificationEvidenceRequest,
     VerificationRecordResponse,
 )
 from app.core.auth import Principal, get_principal
-from app.core.problem import Problem, not_found
+from app.core.problem import Problem, conflict, not_found
 from app.db.session import get_session
 from app.models.identity import AgentIdentity
 from app.models.professional import (
@@ -66,6 +67,9 @@ async def _profile_response(session: AsyncSession, p: LawyerProfile) -> ProfileR
         practice_areas=_split(p.practice_areas), languages=_split(p.languages),
         publication_state=p.publication_state,
         verified=await svc.is_verified(session, p.id),
+        paused_at=p.paused_at.isoformat() if p.paused_at else None,
+        suspended_at=p.suspended_at.isoformat() if p.suspended_at else None,
+        suspension_reason=p.suspension_reason if p.publication_state == svc.SUSPENDED else None,
     )
 
 
@@ -107,6 +111,90 @@ async def my_profiles(
         ) | set(await agents_user_can_act_for(session, principal.user_id, PERM_PUBLISH))))
     )).scalars().all()
     return [await _profile_response(session, p) for p in rows]
+
+
+@router.post("/profiles/{profile_id}/pause", response_model=ProfileResponse)
+async def pause_profile(
+    profile_id: str,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> ProfileResponse:
+    """Owner pauses a published agent without altering its configuration or handle."""
+    try:
+        profile = await svc.pause_profile(
+            session, profile_id=profile_id, actor_user_id=principal.user_id
+        )
+    except svc.OwnershipError as exc:
+        raise not_found() from exc
+    except svc.ProfileStateError as exc:
+        raise conflict("profile_state_conflict", str(exc)) from exc
+    return await _profile_response(session, profile)
+
+
+@router.post("/profiles/{profile_id}/resume", response_model=ProfileResponse)
+async def resume_profile(
+    profile_id: str,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> ProfileResponse:
+    """Owner resumes a paused agent. Refused while suspended (409)."""
+    try:
+        profile = await svc.resume_profile(
+            session, profile_id=profile_id, actor_user_id=principal.user_id
+        )
+    except svc.OwnershipError as exc:
+        raise not_found() from exc
+    except svc.ProfileStateError as exc:
+        raise conflict("profile_state_conflict", str(exc)) from exc
+    return await _profile_response(session, profile)
+
+
+@router.post("/operator/profiles/{profile_id}/suspend", response_model=ProfileResponse)
+async def suspend_profile(
+    profile_id: str,
+    body: ProfileModerationReasonRequest,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> ProfileResponse:
+    """Operator-only suspension (404 for non-operators)."""
+    if not principal.is_operator:
+        raise not_found()
+    try:
+        profile = await svc.suspend_profile(
+            session,
+            profile_id=profile_id,
+            operator_subject=principal.auth_subject,
+            reason=body.reason,
+        )
+    except svc.OwnershipError as exc:
+        raise not_found() from exc
+    except svc.ProfileStateError as exc:
+        raise Problem(422, "invalid_reason", str(exc)) from exc
+    return await _profile_response(session, profile)
+
+
+@router.post("/operator/profiles/{profile_id}/lift", response_model=ProfileResponse)
+async def lift_suspension(
+    profile_id: str,
+    body: ProfileModerationReasonRequest,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> ProfileResponse:
+    """Operator-only lift of a suspension (404 for non-operators). Restores prior state."""
+    if not principal.is_operator:
+        raise not_found()
+    try:
+        profile = await svc.lift_suspension(
+            session,
+            profile_id=profile_id,
+            operator_subject=principal.auth_subject,
+            reason=body.reason,
+        )
+    except svc.OwnershipError as exc:
+        raise not_found() from exc
+    except svc.ProfileStateError as exc:
+        raise conflict("profile_state_conflict", str(exc)) from exc
+    return await _profile_response(session, profile)
 
 
 @router.post("/profiles/{profile_id}/verification",

@@ -190,9 +190,13 @@ async def _approval_gap(
         await task_svc.validate_peer_request(session, origin, lock=lock)
     except (task_svc.TaskStateError, task_svc.TaskOwnershipError):
         return "originating request permission changed"
-    config = await session.get(AgentConfiguration, review.configuration_id, populate_existing=True)
-    if config is None or config.status != "published":
-        return "configuration is no longer published"
+    from app.services import professional_service as prof_svc
+    status = await prof_svc.agent_may_act_now(
+        session, review.reviewer_agent_id, config_id=review.configuration_id, lock=lock
+    )
+    if not status.allowed or status.config is None:
+        return status.reason or "configuration is no longer published"
+    config = status.config
     decision = await professional.evaluate_current(session, config, origin, content,
                                      review.scope_jurisdiction, review.scope_category, lock=lock)
     prepared = professional.PreparedReply(

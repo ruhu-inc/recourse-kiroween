@@ -62,6 +62,22 @@ class CoverageError(RuntimeError):
     """A simulation/coverage operation could not proceed."""
 
 
+class ProfileStateError(RuntimeError):
+    """A pause, resume, suspend or lift transition is not permitted."""
+
+
+@dataclass(frozen=True)
+class AgentActStatus:
+    """Result of the single shared 'may this agent act now' check (Req 29.7)."""
+
+    allowed: bool
+    code: str | None = None
+    reason: str | None = None
+    agent: AgentIdentity | None = None
+    profile: LawyerProfile | None = None
+    config: AgentConfiguration | None = None
+
+
 @dataclass(frozen=True)
 class ConfigDraft:
     display_name: str
@@ -239,6 +255,237 @@ async def is_verified(session: AsyncSession, profile_id: str) -> bool:
     ).scalars().all()
     today = (await database_time(session)).astimezone(UTC).date()
     return any(verification_current(v, today) for v in rows)
+
+
+async def agent_may_act_now(
+    session: AsyncSession,
+    agent_id: str,
+    *,
+    config_id: str | None = None,
+    lock: bool = False,
+) -> AgentActStatus:
+    """Single shared 'may this agent act now' check (professional-presence Req 29.7,
+    professional-agent-runtime Req 32.1-32.3).
+
+    Checks agent identity, profile publication state (paused/suspended/draft),
+    published configuration, and current verification in one place so the API,
+    worker preparation, guarded commit, review approval, human reply and
+    delegation reminders all apply the exact same rule.
+    """
+    from app.services.task_service import database_time
+
+    agent_q = select(AgentIdentity).where(AgentIdentity.id == agent_id)
+    if lock:
+        agent_q = agent_q.with_for_update(read=True)
+    agent = (
+        await session.execute(agent_q.execution_options(populate_existing=True))
+    ).scalar_one_or_none()
+    if agent is None or agent.agent_type not in PROFESSIONAL_TYPES:
+        return AgentActStatus(
+            False, "not_professional_agent", "recipient is not a professional agent"
+        )
+    if agent.status != "active":
+        return AgentActStatus(
+            False, "agent_inactive", "This professional agent is not currently active.", agent=agent
+        )
+
+    profile_q = select(LawyerProfile).where(LawyerProfile.agent_id == agent.id)
+    if lock:
+        profile_q = profile_q.with_for_update()
+    profile = (
+        await session.execute(profile_q.execution_options(populate_existing=True))
+    ).scalar_one_or_none()
+    if profile is None:
+        return AgentActStatus(
+            False, "profile_missing", "No professional profile exists for this agent.", agent=agent
+        )
+    if profile.publication_state == SUSPENDED:
+        return AgentActStatus(
+            False,
+            "agent_suspended",
+            "This professional agent is currently suspended.",
+            agent=agent,
+            profile=profile,
+        )
+    if profile.publication_state == PAUSED:
+        return AgentActStatus(
+            False,
+            "agent_paused",
+            "This professional agent is currently paused.",
+            agent=agent,
+            profile=profile,
+        )
+    if profile.publication_state != PUBLISHED:
+        return AgentActStatus(
+            False,
+            "agent_not_published",
+            "This professional agent is not published.",
+            agent=agent,
+            profile=profile,
+        )
+
+    if config_id is not None:
+        cfg_q = select(AgentConfiguration).where(AgentConfiguration.id == config_id)
+    else:
+        cfg_q = (
+            select(AgentConfiguration)
+            .where(
+                AgentConfiguration.agent_id == agent.id,
+                AgentConfiguration.status == PUBLISHED,
+            )
+            .order_by(AgentConfiguration.version.desc())
+            .limit(1)
+        )
+    if lock:
+        cfg_q = cfg_q.with_for_update()
+    config = (
+        await session.execute(cfg_q.execution_options(populate_existing=True))
+    ).scalar_one_or_none()
+    if (
+        config is None
+        or config.agent_id != agent.id
+        or config.profile_id != profile.id
+        or config.status != PUBLISHED
+    ):
+        return AgentActStatus(
+            False,
+            "no_published_config",
+            "No published configuration is available for this agent.",
+            agent=agent,
+            profile=profile,
+            config=config,
+        )
+
+    ver_q = select(Verification).where(Verification.profile_id == profile.id).order_by(
+        Verification.id
+    )
+    if lock:
+        ver_q = ver_q.with_for_update()
+    verifications = list(
+        (await session.execute(ver_q.execution_options(populate_existing=True))).scalars()
+    )
+    today = (await database_time(session)).astimezone(UTC).date()
+    if not any(verification_current(v, today) for v in verifications):
+        return AgentActStatus(
+            False,
+            "verification_not_current",
+            "Professional verification is not current.",
+            agent=agent,
+            profile=profile,
+            config=config,
+        )
+    return AgentActStatus(True, agent=agent, profile=profile, config=config)
+
+
+async def pause_profile(
+    session: AsyncSession, *, profile_id: str, actor_user_id: str,
+) -> LawyerProfile:
+    """Owner pauses a published agent without altering config, handle or verification."""
+    from app.services.task_service import database_time
+
+    profile = await _owned_profile(
+        session, profile_id, actor_user_id, lock=True, permission=PERM_PUBLISH
+    )
+    if profile.publication_state == SUSPENDED:
+        raise ProfileStateError("a suspended profile cannot be paused")
+    if profile.publication_state == PAUSED:
+        return profile
+    if profile.publication_state != PUBLISHED:
+        raise ProfileStateError("only a published profile can be paused")
+    now = await database_time(session)
+    profile.publication_state = PAUSED
+    profile.paused_by_user_id = actor_user_id
+    profile.paused_at = now
+    profile.revision += 1
+    await session.commit()
+    return profile
+
+
+async def resume_profile(
+    session: AsyncSession, *, profile_id: str, actor_user_id: str,
+) -> LawyerProfile:
+    """Owner resumes a paused agent. Refused while suspended (Req 27.6)."""
+    from app.services.task_service import database_time
+
+    profile = await _owned_profile(
+        session, profile_id, actor_user_id, lock=True, permission=PERM_PUBLISH
+    )
+    if profile.publication_state == SUSPENDED:
+        raise ProfileStateError("a suspended profile can only be lifted by an operator")
+    if profile.publication_state == PUBLISHED:
+        return profile
+    if profile.publication_state != PAUSED:
+        raise ProfileStateError("only a paused profile can be resumed")
+    now = await database_time(session)
+    profile.publication_state = PUBLISHED
+    profile.resumed_by_user_id = actor_user_id
+    profile.resumed_at = now
+    profile.revision += 1
+    await session.commit()
+    return profile
+
+
+async def suspend_profile(
+    session: AsyncSession, *, profile_id: str, operator_subject: str, reason: str,
+) -> LawyerProfile:
+    """Operator suspends a profile with a mandatory reason (Req 28.1-28.7)."""
+    from app.services.task_service import database_time
+
+    cleaned = reason.strip()
+    if not cleaned:
+        raise ProfileStateError("suspension requires a reason")
+    profile = (
+        await session.execute(
+            select(LawyerProfile)
+            .where(LawyerProfile.id == profile_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one_or_none()
+    if profile is None:
+        raise OwnershipError("profile not found")
+    now = await database_time(session)
+    if profile.publication_state != SUSPENDED:
+        profile.state_before_suspension = profile.publication_state
+    profile.publication_state = SUSPENDED
+    profile.suspended_by_subject = operator_subject
+    profile.suspended_at = now
+    profile.suspension_reason = cleaned
+    profile.revision += 1
+    await session.commit()
+    return profile
+
+
+async def lift_suspension(
+    session: AsyncSession, *, profile_id: str, operator_subject: str, reason: str,
+) -> LawyerProfile:
+    """Operator lifts a suspension, restoring prior state without republishing (Req 28.5)."""
+    from app.services.task_service import database_time
+
+    cleaned = reason.strip()
+    if not cleaned:
+        raise ProfileStateError("lifting a suspension requires a reason")
+    profile = (
+        await session.execute(
+            select(LawyerProfile)
+            .where(LawyerProfile.id == profile_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one_or_none()
+    if profile is None:
+        raise OwnershipError("profile not found")
+    if profile.publication_state != SUSPENDED:
+        raise ProfileStateError("profile is not suspended")
+    now = await database_time(session)
+    profile.publication_state = profile.state_before_suspension or DRAFT
+    profile.state_before_suspension = None
+    profile.suspension_lifted_by_subject = operator_subject
+    profile.suspension_lifted_at = now
+    profile.suspension_lift_reason = cleaned
+    profile.revision += 1
+    await session.commit()
+    return profile
 
 
 async def submit_verification_evidence(
@@ -648,6 +895,11 @@ async def publish_configuration(
     profile = await _owned_profile(
         session, config.profile_id, owner_user_id, lock=True, permission=PERM_PUBLISH
     )
+    if profile.publication_state in (SUSPENDED, PAUSED):
+        raise PublicationError(
+            f"cannot publish while profile is {profile.publication_state}",
+            code="publication_blocked",
+        )
     config = (
         await session.execute(
             select(AgentConfiguration)

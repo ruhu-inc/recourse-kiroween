@@ -433,9 +433,10 @@ async def _authorize(session: AsyncSession, operation_id: str, result_hash: str)
                 or current.controller_user_id != operation.actor_user_id):
             raise ControlConflict("human control was replaced")
         await task_service.validate_task(session, source.id, lock=True, permissions=True)
-        config = await professional_service.published_config_for_agent(session, agent.id)
-        if config is None:
-            raise ControlConflict("professional configuration is unavailable")
+        act_status = await professional_service.agent_may_act_now(session, agent.id, lock=True)
+        if not act_status.allowed or act_status.config is None:
+            raise ControlConflict(act_status.reason or "professional configuration is unavailable")
+        config = act_status.config
         matter = await session.get(Inquiry, source.matter_id) if source.matter_id else None
         jurisdiction = matter.jurisdiction if matter else None
         category = matter.topic if matter else None

@@ -36,7 +36,6 @@ from app.core.config import get_settings
 from app.models.identity import AgentIdentity
 from app.models.inquiry import Fact, Inquiry
 from app.models.network import AgentMandate, MandatePreview
-from app.models.professional import LawyerProfile
 from app.services import people
 from app.services import professional_service as prof_svc
 from app.services.inquiry_service import _load_owned
@@ -121,17 +120,11 @@ async def _resolve_recipient(
     session: AsyncSession, recipient_agent_id: str
 ) -> RecipientView:
     """Resolve a recipient from the verified registry only. Refuse any agent that
-    is not a professional with a current published config AND current
-    verification."""
-    agent = await session.get(AgentIdentity, recipient_agent_id)
-    if agent is None or agent.agent_type not in ("lawyer", "firm"):
-        raise PreviewError(f"recipient {recipient_agent_id} is not a professional agent")
-    config = await prof_svc.published_config_for_agent(session, agent.id)
-    if config is None:
-        raise PreviewError(f"recipient {recipient_agent_id} has no published configuration")
-    profile = await session.get(LawyerProfile, config.profile_id)
-    if profile is None or not await prof_svc.is_verified(session, profile.id):
-        raise PreviewError(f"recipient {recipient_agent_id} is not currently verified")
+    is not currently allowed to act (paused, suspended, unpublished or unverified)."""
+    status = await prof_svc.agent_may_act_now(session, recipient_agent_id)
+    if not status.allowed or status.agent is None or status.config is None:
+        raise PreviewError(status.reason or f"recipient {recipient_agent_id} is not available")
+    agent, config = status.agent, status.config
     owner_name = await _owner_display_name(session, agent)
     return RecipientView(
         agent_id=agent.id,

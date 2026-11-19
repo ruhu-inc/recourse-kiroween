@@ -373,6 +373,13 @@ class ProfileResponse(BaseModel):
     handle_expires_at: str | None = None
     # When the handle can next be changed, for a published agent.
     handle_rename_after: str | None = None
+    paused_at: str | None = None
+    suspended_at: str | None = None
+    suspension_reason: str | None = None
+
+
+class ProfileModerationReasonRequest(BaseModel):
+    reason: str = Field(min_length=1, max_length=500)
 
 
 class HandleClaimRequest(BaseModel):
