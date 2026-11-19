@@ -1,0 +1,27 @@
+backend/app/db/migrations/versions/c3b7a9e1d402_long_term_memory_lifecycle.py
+  s_0ed6ab0ab09b32::t_f4dcc935956ac2 1-294
+backend/app/models/__init__.py
+  s_0ed6ab0ab09b32::t_a83faaebfe4e6c 60-67,120-121
+backend/app/models/conversation.py
+  s_0ed6ab0ab09b32::t_d8b6ea7abf8972 14,53-56
+backend/app/models/inquiry.py
+  s_0ed6ab0ab09b32::t_0adce55186036b 8,22-27
+backend/app/models/memory.py
+  s_0ed6ab0ab09b32::t_8c03ce25e07538 1-265
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1b47dbc9e4edad1e9688a98360bd932f7237c30c",
+  "prompts": {},
+  "sessions": {
+    "s_0ed6ab0ab09b32": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c9511c9e-99ac-4731-ad1d-f85a25a909ba",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
