@@ -1,7 +1,7 @@
 """screening clearance scope, read audit, and consultation workflow tables
 
 Revision ID: d4f1a8c3b209
-Revises: f2a9c4b8e107
+Revises: 9e4b2a7c1d83
 Create Date: 2026-11-19 02:55:00.000000
 
 """
@@ -12,7 +12,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "d4f1a8c3b209"
-down_revision: str | Sequence[str] | None = "f2a9c4b8e107"
+down_revision: str | Sequence[str] | None = "9e4b2a7c1d83"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
