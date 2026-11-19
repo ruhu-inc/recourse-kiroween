@@ -1,0 +1,56 @@
+backend/app/documents/service.py
+  h_137cc690990511 605,614,652-653
+backend/app/research/held_review.py
+  h_137cc690990511 255
+backend/app/research/professional_admission.py
+  h_137cc690990511 457,461,467,470-472,488-489
+backend/app/services/direct_chat.py
+  h_137cc690990511 41,731
+backend/app/services/professional_agent.py
+  h_137cc690990511 186-187
+backend/app/services/professional_service.py
+  h_137cc690990511 613-630
+backend/app/services/thread_control.py
+  h_137cc690990511 451-453
+backend/tests/conftest.py
+  h_137cc690990511 110-111,116-119,121-161,167-168
+backend/tests/test_api_network_e2e.py
+  h_137cc690990511 191
+backend/tests/test_document_scopes_anchors.py
+  h_137cc690990511 352-353
+backend/tests/test_firm_handles.py
+  h_137cc690990511 211
+backend/tests/test_llm_provider.py
+  h_137cc690990511 91,99,129,136,256
+backend/tests/test_matter_memory.py
+  h_137cc690990511 174,177
+backend/tests/test_notifications.py
+  h_137cc690990511 562-564,584,588,590,594-608,611-616,745,747,751-765,768-773
+backend/tests/test_processor.py
+  h_137cc690990511 94-124
+backend/tests/test_professional_agent.py
+  h_137cc690990511 87-88,92-95
+backend/tests/test_provider_privacy.py
+  h_137cc690990511 45
+backend/tests/test_public_pages.py
+  h_137cc690990511 112
+backend/tests/test_reply_scope.py
+  h_137cc690990511 166
+backend/tests/test_research_admission_and_held_review.py
+  h_137cc690990511 132,349-350,354,362,367,371,373,381,384,524
+backend/tests/test_review_service.py
+  h_137cc690990511 76
+backend/tests/test_worker_service.py
+  h_137cc690990511 692
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b4359aaa75237395ea698929df6c8e9c17a94f5d",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
