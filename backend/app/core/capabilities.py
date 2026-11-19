@@ -182,6 +182,19 @@ def capability_report(settings: Settings) -> dict[str, Any]:
                     "no SES sender, outbox dispatch, receipt reconciliation or live check exists"
                 ),
             },
+            "consultations": {
+                "state": "blocked" if dispatch.state != "configured" else "configured",
+                "detail": (
+                    "blocked until outbox worker dispatch is configured; "
+                    "delivery never creates a booking or legal engagement"
+                    if dispatch.state != "configured"
+                    else "outbox consultation delivery and recipient inbox configured; "
+                    "live delivery requires credentialed smoke check"
+                ),
+                "calendar_booking": "deferred",
+                "email_notices": "not_built",
+                "live_access": NOT_VERIFIED,
+            },
         },
         "limits": {
             "step_budget_seconds": settings.worker_step_budget_seconds,

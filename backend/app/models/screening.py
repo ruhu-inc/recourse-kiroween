@@ -89,6 +89,33 @@ class ConflictScreening(Base, IdMixin, TimestampMixin, RevisionMixin):
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     reason_code: Mapped[str | None] = mapped_column(String(48), nullable=True)
     consent_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    # Task 4.1: recorded Clearance intake scope (consent may narrow, never widen).
+    permitted_purpose: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    permitted_roles: Mapped[list[str] | None] = mapped_column(JSONB, nullable=True)
+    permitted_field_classes: Mapped[list[str] | None] = mapped_column(JSONB, nullable=True)
+    files_allowed: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+
+
+class ScreeningRead(Base, IdMixin):
+    """Content-free audit record of every Screener package read (Task 4.4 / Req 6.6)."""
+
+    __tablename__ = "screening_reads"
+    __table_args__ = (
+        Index("ix_screening_reads_screening_at", "screening_id", "read_at"),
+    )
+    screening_id: Mapped[str] = mapped_column(
+        ForeignKey("conflict_screenings.id"), index=True, nullable=False
+    )
+    reader_user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id"), index=True, nullable=False
+    )
+    recipient_agent_id: Mapped[str] = mapped_column(
+        ForeignKey("agent_identities.id"), nullable=False
+    )
+    screening_revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    read_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()"), nullable=False
+    )
 
 
 class ScreeningConsent(Base, IdMixin, TimestampMixin):

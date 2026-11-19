@@ -204,6 +204,18 @@ async def quarantine_held_request(
     )
     session.add(held)
     await session.flush()
+    from app.models.notification import OBJ_MATTER, REQUEST_HELD
+    from app.services import notifications
+
+    await notifications.create_notification(
+        session,
+        principal_id=owner_user_id,
+        notification_type=REQUEST_HELD,
+        object_type=OBJ_MATTER,
+        object_id=matter_id,
+        status_code="held_request_waiting",
+        revision=f"{held.id}:{held.revision}",
+    )
     return held, True
 
 
@@ -246,6 +258,19 @@ async def mark_held_terminal(
     held.revision += 1
     await _cancel_outbox_for_held(session, held)
     await session.flush()
+    if state == "expired":
+        from app.models.notification import OBJ_MATTER, REQUEST_HELD
+        from app.services import notifications
+
+        await notifications.create_notification(
+            session,
+            principal_id=held.owner_user_id,
+            notification_type=REQUEST_HELD,
+            object_type=OBJ_MATTER,
+            object_id=held.matter_id,
+            status_code="held_request_expired",
+            revision=f"{held.id}:{held.revision}",
+        )
     return held
 
 
@@ -488,6 +513,18 @@ async def release_held_request(
         if outbox is not None:
             outbox.status = "delivered"
     await session.flush()
+    from app.models.notification import OBJ_MATTER, REQUEST_HELD
+    from app.services import notifications
+
+    await notifications.create_notification(
+        session,
+        principal_id=held.owner_user_id,
+        notification_type=REQUEST_HELD,
+        object_type=OBJ_MATTER,
+        object_id=held.matter_id,
+        status_code="held_request_released",
+        revision=f"{held.id}:{held.revision}",
+    )
     return msg, True
 
 

@@ -31,8 +31,8 @@ DOCUMENT_REVIEW = "document_review"
 SUBSTANTIVE_SCOPES = frozenset({LEGAL_ADVICE, LEGAL_OPINION, DOCUMENT_REVIEW})
 
 SUBSTANTIVE_BLOCKED = (
-    "Substantive professional responses need a current cleared conflict screening for this "
-    "matter and a separate client disclosure consent (task 8.10). Neither alone is enough."
+    "Substantive professional responses require a current cleared conflict screening for this "
+    "matter and an active exact client disclosure consent. Neither alone is enough."
 )
 
 

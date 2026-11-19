@@ -147,7 +147,7 @@ const builder: BuilderView = {
     { name: "Eviction keyword escalates", expected: "human_review", observed: "human_review", ok: true, failed_checks: [] },
   ],
   limits: [
-    "Cannot give legal advice until conflict screening is built.",
+    "Substantive advice requires current conflict clearance and exact client disclosure consent.",
     "Cannot sign, file, pay or accept representation.",
     "Shares only facts the client confirmed and chose to share.",
   ],

@@ -26,6 +26,7 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.consultation import ConsultationPackage
 from app.models.durable import DurableTask
 from app.models.identity import AgentIdentity, Membership, Organisation
 from app.models.inquiry import Inquiry
@@ -34,6 +35,7 @@ from app.models.notification import (
     CONSULTATION_UPDATE,
     EXACT_CONSENT_REQUESTED,
     NOTIFICATION_TYPES,
+    OBJ_CONSULTATION,
     OBJ_DISCLOSURE_REQUEST,
     OBJ_MATTER,
     OBJ_REVIEW,
@@ -74,12 +76,19 @@ SAFE_STATUS_LABELS: dict[str, str] = {
     "screening_needs_information": "Conflict screening needs more information",
     "screening_withdrawn": "Conflict screening withdrawn",
     "screening_expired": "Conflict screening expired",
+    "screening_decided": "Conflict screening decided",
     "consent_required": "Exact disclosure consent required",
+    "consent_needed": "Exact disclosure consent required",
     "request_held": "Request held pending screening or consent",
+    "held_request_waiting": "Request held pending screening or consent",
+    "held_request_released": "Held request released",
+    "held_request_expired": "Held request expired",
     "review_pending": "Draft awaiting human review",
     "review_approved": "Draft review completed",
     "review_rejected": "Draft review rejected",
     "consultation_updated": "Consultation state updated",
+    "consultation_delivered": "Consultation request delivered",
+    "consultation_decided": "Consultation decision recorded",
     "task_waiting": "Task waiting for your decision",
     "task_updated": "Task state updated",
 }
@@ -353,6 +362,21 @@ async def authorize_notification_object(
                 session, user_id, agent, PERM_REVIEW, lock=False
             ):
                 return AuthorisedObject()
+        return None
+
+    if object_type == OBJ_CONSULTATION:
+        pkg = await session.get(ConsultationPackage, object_id)
+        if pkg is None:
+            return None
+        if pkg.owner_user_id == user_id:
+            if not await _matter_owned_and_active(session, pkg.matter_id, user_id):
+                return None
+            return AuthorisedObject(matter_id=pkg.matter_id)
+        agent = await session.get(AgentIdentity, pkg.recipient_agent_id)
+        if agent is not None and await can_act_for_agent(
+            session, user_id, agent, PERM_REVIEW, lock=False
+        ):
+            return AuthorisedObject()
         return None
 
     return None

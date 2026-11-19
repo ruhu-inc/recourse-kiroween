@@ -325,16 +325,16 @@ export interface HumanControlRequest {
   text: string;
   reply_scope?: string;
 }
-// Non-substantive reply scopes. The server holds the real allowlist and refuses
-// anything else (`screening_required`) until conflict screening and substantive
-// consent exist (task 8.10); this list only labels the choices.
+// Non-substantive reply scopes. The server holds the real allowlist and gates
+// substantive scopes behind a current cleared conflict screening and an active
+// exact client disclosure consent (`screening_required`).
 export const REPLY_SCOPES: Array<{ id: string; label: string }> = [
   { id: "service_information", label: "Service information" },
   { id: "scheduling", label: "Scheduling" },
   { id: "intake_question", label: "Intake question" },
 ];
 export const SUBSTANTIVE_UNAVAILABLE =
-  "A substantive reply needs current conflict clearance and the client’s approval for that reply scope.";
+  "Access needs fresh screening or consent. A substantive reply requires current conflict clearance and exact client disclosure consent.";
 
 // Token provider: a component inside ClerkProvider registers a function that
 // returns the current Clerk session token (or null when signed out). The API
@@ -693,6 +693,108 @@ export const api = {
       `/v1/matters/${matterId}/research`,
       body,
     ),
+  previewConflictScreening: (matterId: string, body: ScreeningPreviewRequest) =>
+    req<ScreeningPreviewResponse>(
+      "POST",
+      `/v1/inquiries/${encodeURIComponent(matterId)}/conflict-screenings/preview`,
+      body,
+    ),
+  createConflictScreening: (matterId: string, body: ScreeningCreateRequest) =>
+    req<ClientScreeningView>(
+      "POST",
+      `/v1/inquiries/${encodeURIComponent(matterId)}/conflict-screenings`,
+      body,
+    ),
+  listMatterScreenings: (matterId: string) =>
+    req<{ screenings: ClientScreeningView[] }>(
+      "GET",
+      `/v1/inquiries/${encodeURIComponent(matterId)}/conflict-screenings`,
+    ),
+  withdrawScreening: (screeningId: string, operationId: string) =>
+    req<ClientScreeningView>(
+      "POST",
+      `/v1/conflict-screenings/${encodeURIComponent(screeningId)}/withdraw`,
+      { operation_id: operationId },
+    ),
+  listConflictScreeningInbox: (limit = 50) =>
+    req<{ screenings: ScreenerInboxItem[] }>(
+      "GET",
+      `/v1/conflict-screenings/inbox?limit=${encodeURIComponent(String(limit))}`,
+    ),
+  getScreening: (screeningId: string) =>
+    req<ScreenerScreeningDetail | ClientScreeningView>(
+      "GET",
+      `/v1/conflict-screenings/${encodeURIComponent(screeningId)}`,
+    ),
+  recordScreeningDecision: (screeningId: string, body: ScreeningDecisionRequest) =>
+    req<ScreeningDecisionResponse>(
+      "POST",
+      `/v1/conflict-screenings/${encodeURIComponent(screeningId)}/decisions`,
+      body,
+    ),
+  previewSubstantiveConsent: (matterId: string, body: SubstantiveConsentPreviewRequest) =>
+    req<SubstantiveConsentPreviewResponse>(
+      "POST",
+      `/v1/inquiries/${encodeURIComponent(matterId)}/substantive-consents/preview`,
+      body,
+    ),
+  createSubstantiveConsent: (matterId: string, body: SubstantiveConsentCreateRequest) =>
+    req<SubstantiveConsentRecord>(
+      "POST",
+      `/v1/inquiries/${encodeURIComponent(matterId)}/substantive-consents`,
+      body,
+    ),
+  revokeSubstantiveConsent: (consentId: string) =>
+    req<{ id: string; revoked_at: string }>(
+      "POST",
+      `/v1/substantive-consents/${encodeURIComponent(consentId)}/revoke`,
+    ),
+  previewConsultationPackage: (matterId: string, body: ConsultationPackagePreviewRequest) =>
+    req<ConsultationPackagePreviewResponse>(
+      "POST",
+      `/v1/inquiries/${encodeURIComponent(matterId)}/consultation-packages/preview`,
+      body,
+    ),
+  createConsultationPackage: (matterId: string, body: ConsultationPackageCreateRequest) =>
+    req<ConsultationPackageSummary>(
+      "POST",
+      `/v1/inquiries/${encodeURIComponent(matterId)}/consultation-packages`,
+      body,
+    ),
+  approveConsultationPackage: (
+    packageId: string,
+    body: { expected_package_hash: string; operation_id: string },
+  ) =>
+    req<ConsultationApproveResponse>(
+      "POST",
+      `/v1/consultation-packages/${encodeURIComponent(packageId)}/approve`,
+      body,
+    ),
+  withdrawConsultationPackage: (
+    packageId: string,
+    body: { operation_id: string; reason_code?: string },
+  ) =>
+    req<{ id: string; state: string; revision: number }>(
+      "POST",
+      `/v1/consultation-packages/${encodeURIComponent(packageId)}/withdraw`,
+      body,
+    ),
+  listMatterConsultations: (matterId: string) =>
+    req<{ consultations: ConsultationPackageSummary[] }>(
+      "GET",
+      `/v1/inquiries/${encodeURIComponent(matterId)}/consultations`,
+    ),
+  consultationInbox: (limit = 50) =>
+    req<{ consultations: ConsultationInboxItemView[] }>(
+      "GET",
+      `/v1/consultation-requests/inbox?limit=${encodeURIComponent(String(limit))}`,
+    ),
+  decideConsultation: (inboxId: string, body: ConsultationDecisionRequest) =>
+    req<ConsultationDecisionResponse>(
+      "POST",
+      `/v1/consultation-requests/${encodeURIComponent(inboxId)}/decisions`,
+      body,
+    ),
 };
 // Poll a durable job until it settles. Processing happens in the worker, not
 // in the HTTP request, so the UI waits on job state.
@@ -814,4 +916,237 @@ export interface StartResearchRequest {
   review_scope_id?: string | null;
   as_of_omitted?: boolean;
   current_law?: boolean;
+}
+export type ScreeningPartyRole = "client" | "counterparty" | "related_entity";
+export interface ScreeningParty {
+  name: string;
+  role: ScreeningPartyRole;
+}
+export interface ScreeningPreviewRequest {
+  recipient_agent_id: string;
+  parties: ScreeningParty[];
+}
+export interface ScreeningPreviewResponse {
+  recipient_agent_id: string;
+  purpose: string;
+  package: {
+    jurisdiction: string | null;
+    topic: string | null;
+    parties: ScreeningParty[];
+  };
+  package_hash: string;
+}
+export interface ScreeningCreateRequest extends ScreeningPreviewRequest {
+  client_request_id: string;
+  package_hash: string;
+}
+export interface ClientScreeningView {
+  id: string;
+  role?: "client";
+  matter_id?: string;
+  recipient_agent_id: string;
+  state: string;
+  revision: number;
+  expires_at: string | null;
+  needs?: string | null;
+  package_hash: string;
+  replayed?: boolean;
+}
+export interface ScreenerInboxItem {
+  id: string;
+  recipient_agent_id: string;
+  state: string;
+  revision: number;
+  party_count: number;
+  requested_at: string;
+  expires_at: string | null;
+}
+export interface ScreenerScreeningDetail {
+  id: string;
+  role?: "screener";
+  recipient_agent_id: string;
+  state: string;
+  effective_state: string;
+  revision: number;
+  package: {
+    jurisdiction: string | null;
+    topic: string | null;
+    parties: ScreeningParty[];
+  };
+  package_hash: string;
+  expires_at: string | null;
+  reason_code: string | null;
+  permitted_purpose?: string | null;
+  permitted_roles?: string[] | null;
+  permitted_field_classes?: string[] | null;
+  files_allowed?: boolean | null;
+}
+export interface ScreeningDecisionRequest {
+  operation_id: string;
+  expected_revision: number;
+  decision: "start_review" | "clear" | "conflict" | "needs_information";
+  reason_code?: string | null;
+  valid_days?: number | null;
+  permitted_purpose?: string | null;
+  permitted_roles?: string[] | null;
+  permitted_field_classes?: string[] | null;
+  files_allowed?: boolean | null;
+}
+export interface ScreeningDecisionResponse {
+  id: string;
+  state: string;
+  revision: number;
+  expires_at: string | null;
+}
+export interface SubstantiveConsentPreviewRequest {
+  recipient_agent_id: string;
+  purpose: string;
+  permitted_fields?: string[];
+  fact_keys?: string[];
+  file_ids?: string[];
+  excerpt_ids?: string[];
+  package_revision?: number;
+  reply_scope?: string | null;
+  valid_days?: number;
+}
+export interface SubstantiveConsentPreviewResponse {
+  matter_id: string;
+  recipient_agent_id: string;
+  screening_id: string;
+  screening_revision: number;
+  purpose: string;
+  permitted_fields: string[];
+  fact_keys: string[];
+  file_ids: string[];
+  excerpt_ids: string[];
+  package_revision: number;
+  package_hash: string;
+  reply_scope: string | null;
+  valid_days: number;
+  reasons: string[];
+}
+export interface SubstantiveConsentCreateRequest extends SubstantiveConsentPreviewRequest {
+  screening_id: string;
+  screening_revision: number;
+  package_hash: string;
+}
+export interface SubstantiveConsentRecord {
+  id: string;
+  matter_id: string;
+  recipient_agent_id: string;
+  screening_id: string;
+  screening_revision: number;
+  purpose: string;
+  permitted_fields: string[];
+  fact_keys: string[];
+  file_ids: string[];
+  excerpt_ids: string[];
+  package_revision: number;
+  package_hash: string;
+  reply_scope: string | null;
+  expires_at: string;
+  revoked_at: string | null;
+}
+export interface ConsultationPackagePreviewRequest {
+  recipient_agent_id: string;
+  purpose?: string;
+  fields?: string[];
+  fact_keys?: string[];
+  file_ids?: string[];
+  excerpt_ids?: string[];
+  open_questions?: string[];
+  summary?: string | null;
+}
+export interface ConsultationPackageCreateRequest extends ConsultationPackagePreviewRequest {
+  client_request_id?: string | null;
+}
+export interface ConsultationPackagePreviewResponse {
+  matter_id: string;
+  recipient_agent_id: string;
+  recipient_display_name: string;
+  purpose: string;
+  fields: string[];
+  payload: {
+    facts: Array<{ key: string; value: string }>;
+    fact_keys: string[];
+    open_questions: string[];
+    summary: string;
+    file_ids: string[];
+    excerpt_ids: string[];
+  };
+  included_fact_keys: string[];
+  included_file_ids: string[];
+  included_excerpt_ids: string[];
+  package_hash: string;
+  gate_allowed: boolean;
+  gate_reasons: string[];
+  is_booking: boolean;
+  is_engagement: boolean;
+}
+export interface ConsultationPackageSummary {
+  id: string;
+  matter_id: string;
+  recipient_agent_id: string;
+  recipient_display_name?: string;
+  purpose: string;
+  fields: string[];
+  state: string;
+  state_reason?: string | null;
+  is_terminal?: boolean;
+  revision: number;
+  package_hash: string;
+  included_fact_keys: string[];
+  included_file_ids: string[];
+  included_excerpt_ids: string[];
+  approved_at?: string | null;
+  delivered_at?: string | null;
+  decided_at?: string | null;
+  decision_reason_code?: string | null;
+  is_booking: boolean;
+  is_engagement: boolean;
+}
+export interface ConsultationApproveResponse {
+  id: string;
+  state: string;
+  revision: number;
+  package_hash: string;
+  outbox_event_id: string;
+  approved_at: string | null;
+  is_booking: boolean;
+  is_engagement: boolean;
+}
+export interface ConsultationInboxItemView {
+  id: string;
+  package_id: string;
+  recipient_agent_id: string;
+  recipient_display_name: string;
+  client_display_label: string;
+  state: string;
+  is_terminal: boolean;
+  package_hash: string;
+  package_revision: number;
+  approved_payload: Record<string, unknown>;
+  delivered_at: string;
+  decided_at: string | null;
+  decision_reason_code: string | null;
+  is_booking: boolean;
+  is_engagement: boolean;
+}
+export interface ConsultationDecisionRequest {
+  decision: "accept" | "decline" | "request_information";
+  operation_id: string;
+  expected_hash: string;
+  expected_revision: number;
+  reason_code?: string | null;
+}
+export interface ConsultationDecisionResponse {
+  id: string;
+  package_id: string;
+  state: string;
+  revision: number;
+  decision_reason_code: string | null;
+  decided_at: string | null;
+  is_booking: boolean;
+  is_engagement: boolean;
+  replayed?: boolean;
 }

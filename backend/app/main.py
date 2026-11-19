@@ -11,6 +11,7 @@ from app.api import (
     builder,
     capabilities,
     connections,
+    consultations,
     coverage,
     delegation,
     direct_chat,
@@ -83,6 +84,7 @@ def create_app() -> FastAPI:
     app.include_router(readings.router)
     app.include_router(research.router)
     app.include_router(screening.router)
+    app.include_router(consultations.router)
     app.include_router(advisory.router)
     app.include_router(notifications.router)
     log_capabilities(settings, component="api")

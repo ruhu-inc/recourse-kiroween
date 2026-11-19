@@ -13,6 +13,11 @@ from app.models.builder import (
                                 BuilderRequirement,
 )
 from app.models.connection import ConnectionCommand, ProfessionalConnection
+from app.models.consultation import (
+                                ConsultationEvent,
+                                ConsultationInboxItem,
+                                ConsultationPackage,
+)
 from app.models.conversation import (
                                 ConversationExtraction,
                                 ConversationRequest,
@@ -124,14 +129,16 @@ from app.models.screening import (
                                 HeldRequest,
                                 ScreeningConsent,
                                 ScreeningEvent,
+                                ScreeningRead,
                                 SubstantiveConsent,
 )
 
 __all__ = [
     "AdvisoryCategoryVersion", "AdvisoryCategoryApproval",
     "AdvisoryCategoryTransitionReceipt", "AdviceAdmissionDecision",
-    "ConflictScreening", "ScreeningConsent", "ScreeningEvent",
+    "ConflictScreening", "ScreeningConsent", "ScreeningEvent", "ScreeningRead",
     "DisclosureRequest", "SubstantiveConsent", "HeldRequest",
+    "ConsultationPackage", "ConsultationInboxItem", "ConsultationEvent",
     "ResearchPlan", "ResearchIssue", "ResearchQueryRecord", "EvidenceSnapshot",
     "LegalAssessmentRevision", "ChangeFeedCursor",
     "AgentSimulationRun", "DelegationExecution", "DelegationGuard", "DelegationFollowup",

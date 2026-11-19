@@ -44,6 +44,7 @@ from app.models.screening import (
     ConflictScreening,
     ScreeningConsent,
     ScreeningEvent,
+    ScreeningRead,
     SubstantiveConsent,
 )
 from app.services import task_service
@@ -375,10 +376,25 @@ async def decide(
     session: AsyncSession, *, user_id: str, screening_id: str, decision: str,
     operation_id: str, expected_revision: int, reason_code: str | None = None,
     valid_days: int | None = None,
+    permitted_purpose: str | None = None,
+    permitted_roles: list[str] | None = None,
+    permitted_field_classes: list[str] | None = None,
+    files_allowed: bool | None = None,
 ) -> ConflictScreening:
     """A human screener's decision. Idempotent on operation_id; guarded by revision."""
     if decision not in DECISIONS or not 1 <= len(operation_id) <= 128:
         raise ScreeningInputError("invalid decision")
+    clean_purpose = permitted_purpose.strip()[:128] if permitted_purpose else None
+    clean_roles = (
+        sorted({r.strip()[:64] for r in permitted_roles if r.strip()})
+        if permitted_roles is not None
+        else None
+    )
+    clean_fields = (
+        sorted({f.strip()[:64] for f in permitted_field_classes if f.strip()})
+        if permitted_field_classes is not None
+        else None
+    )
     if decision == "clear":
         days = DEFAULT_CLEARANCE_DAYS if valid_days is None else valid_days
         if not 1 <= days <= MAX_CLEARANCE_DAYS or reason_code not in CLEAR_REASONS:
@@ -390,7 +406,15 @@ async def decide(
         if reason_code not in allowed:
             raise ScreeningInputError("invalid reason code for this decision")
     s = await _screener_screening(session, user_id, screening_id, lock=True)
-    intent = _intent(action=decision, reason=reason_code, days=days, rev=expected_revision)
+    # Task 4.2: requesting client may never decide their own screening, even if
+    # they hold screening authority on the recipient.
+    if s.owner_user_id == user_id:
+        raise ScreeningAccessError("not accessible")
+    intent = _intent(
+        action=decision, reason=reason_code, days=days, rev=expected_revision,
+        permitted_purpose=clean_purpose, permitted_roles=clean_roles,
+        permitted_field_classes=clean_fields, files_allowed=files_allowed,
+    )
     if await _replayed(session, s, operation_id, intent):
         return s
     now = await task_service.database_time(session)
@@ -402,6 +426,10 @@ async def decide(
               "needs_information": NEEDS_INFORMATION}[decision]
     if target == CLEARED:
         s.expires_at = now + timedelta(days=days)
+        s.permitted_purpose = clean_purpose
+        s.permitted_roles = clean_roles
+        s.permitted_field_classes = clean_fields
+        s.files_allowed = files_allowed
     await _transition(session, s, target, actor_user_id=user_id, actor_kind="screener",
                       reason_code=reason_code, operation_id=operation_id, intent_hash=intent,
                       now=now)
@@ -472,12 +500,26 @@ async def screener_view(
 ) -> dict[str, Any]:
     s = await _screener_screening(session, user_id, screening_id, lock=False)
     now = await task_service.database_time(session)
+    # Task 4.4: record every Screener read of the screening package (ids only, no party names).
+    session.add(
+        ScreeningRead(
+            screening_id=s.id,
+            reader_user_id=user_id,
+            recipient_agent_id=s.recipient_agent_id,
+            screening_revision=s.revision,
+        )
+    )
+    await session.flush()
     return {"id": s.id, "recipient_agent_id": s.recipient_agent_id, "state": s.state,
             "effective_state": EXPIRED if (s.state in ACTIVE and s.expires_at
                                            and s.expires_at <= now) else s.state,
             "revision": s.revision, "package": s.package, "package_hash": s.package_hash,
             "expires_at": s.expires_at.isoformat() if s.expires_at else None,
-            "reason_code": s.reason_code}
+            "reason_code": s.reason_code,
+            "permitted_purpose": s.permitted_purpose,
+            "permitted_roles": s.permitted_roles,
+            "permitted_field_classes": s.permitted_field_classes,
+            "files_allowed": s.files_allowed}
 
 
 async def inbox(
@@ -571,6 +613,15 @@ async def preview_substantive_consent(
     facts_sorted = sorted({k.strip() for k in (fact_keys or []) if k.strip()})
     files_sorted = sorted({f.strip() for f in (file_ids or []) if f.strip()})
     excerpts_sorted = sorted({e.strip() for e in (excerpt_ids or []) if e.strip()})
+    # Task 4.1: Consent may narrow Clearance; it may never widen it.
+    if latest.permitted_purpose and clean_purpose != latest.permitted_purpose:
+        raise ScreeningInputError("consent purpose cannot widen clearance scope")
+    if latest.permitted_field_classes is not None and not (
+        set(fields_sorted) <= set(latest.permitted_field_classes)
+    ):
+        raise ScreeningInputError("consent fields cannot widen clearance field classes")
+    if latest.files_allowed is False and (files_sorted or excerpts_sorted):
+        raise ScreeningInputError("clearance does not allow file or excerpt disclosure")
     pkg_hash = _consent_package_hash(
         matter_id=matter_id,
         recipient_agent_id=recipient_agent_id,
@@ -648,6 +699,15 @@ async def create_substantive_consent(
     facts_sorted = sorted({k.strip() for k in (fact_keys or []) if k.strip()})
     files_sorted = sorted({f.strip() for f in (file_ids or []) if f.strip()})
     excerpts_sorted = sorted({e.strip() for e in (excerpt_ids or []) if e.strip()})
+    # Task 4.1: Consent may narrow Clearance; it may never widen it.
+    if latest.permitted_purpose and clean_purpose != latest.permitted_purpose:
+        raise ScreeningInputError("consent purpose cannot widen clearance scope")
+    if latest.permitted_field_classes is not None and not (
+        set(fields_sorted) <= set(latest.permitted_field_classes)
+    ):
+        raise ScreeningInputError("consent fields cannot widen clearance field classes")
+    if latest.files_allowed is False and (files_sorted or excerpts_sorted):
+        raise ScreeningInputError("clearance does not allow file or excerpt disclosure")
     expected_hash = _consent_package_hash(
         matter_id=matter_id,
         recipient_agent_id=recipient_agent_id,
@@ -861,6 +921,23 @@ async def evaluate_gate(session: AsyncSession, attempt: AttemptedAccess) -> Gate
         session, attempt.matter_id, attempt.recipient_agent_id, now
     )
     reasons.extend(s_reasons)
+
+    # Task 4.1: enforce Clearance intake scope (Consent may narrow, never widen).
+    if screening_ok and latest is not None:
+        if (
+            latest.permitted_purpose
+            and attempt.purpose is not None
+            and attempt.purpose.strip() != latest.permitted_purpose
+        ):
+            screening_ok = False
+            reasons.append("clearance_purpose_mismatch")
+        if latest.permitted_field_classes is not None and attempt.fields:
+            if not (attempt.fields <= set(latest.permitted_field_classes)):
+                screening_ok = False
+                reasons.append("clearance_field_class_exceeded")
+        if latest.files_allowed is False and (attempt.file_ids or attempt.excerpt_ids):
+            screening_ok = False
+            reasons.append("clearance_files_disallowed")
 
     matched_consent: SubstantiveConsent | None = None
     consent_ok = False

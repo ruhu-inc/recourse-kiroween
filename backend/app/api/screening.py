@@ -50,6 +50,10 @@ class DecisionBody(_Body):
     decision: str = Field(max_length=32)
     reason_code: str | None = Field(default=None, max_length=48)
     valid_days: int | None = Field(default=None, strict=True)
+    permitted_purpose: str | None = Field(default=None, max_length=128)
+    permitted_roles: list[str] | None = Field(default=None, max_length=20)
+    permitted_field_classes: list[str] | None = Field(default=None, max_length=50)
+    files_allowed: bool | None = None
 
 
 class SubstantiveConsentPreviewBody(_Body):
@@ -167,9 +171,13 @@ async def get_screening(
     except svc.ScreeningAccessError:
         pass
     try:
-        return {"role": "screener", **await svc.screener_view(
-            session, user_id=principal.user_id, screening_id=screening_id)}
+        view = await svc.screener_view(
+            session, user_id=principal.user_id, screening_id=screening_id
+        )
+        await session.commit()
+        return {"role": "screener", **view}
     except svc.ScreeningError as exc:
+        await session.rollback()
         raise _problem(exc) from exc
 
 
@@ -200,7 +208,11 @@ async def decide_screening(
             session, user_id=principal.user_id, screening_id=screening_id,
             decision=body.decision, operation_id=body.operation_id,
             expected_revision=body.expected_revision, reason_code=body.reason_code,
-            valid_days=body.valid_days)
+            valid_days=body.valid_days,
+            permitted_purpose=body.permitted_purpose,
+            permitted_roles=body.permitted_roles,
+            permitted_field_classes=body.permitted_field_classes,
+            files_allowed=body.files_allowed)
         await session.commit()
     except svc.ScreeningError as exc:
         await session.rollback()
