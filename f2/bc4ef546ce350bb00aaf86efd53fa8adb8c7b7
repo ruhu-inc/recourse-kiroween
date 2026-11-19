@@ -1,0 +1,41 @@
+backend/app/api/professional.py
+  s_42e3bddac568c7::t_0bd2be4e65af77 21,27,70-72,116-199
+backend/app/api/schemas.py
+  s_42e3bddac568c7::t_129a2eaf9f09cf 376-382
+backend/app/db/migrations/versions/c3e7a9f120b4_profile_pause_and_suspension.py
+  s_42e3bddac568c7::t_ba06541c573896 1-96
+backend/app/models/professional.py
+  s_42e3bddac568c7::t_edd21872b96416 45,47-59
+backend/app/services/delegation_followup.py
+  s_42e3bddac568c7::t_90e0b41a4295b7 196,199-202
+backend/app/services/inbox.py
+  s_42e3bddac568c7::t_b2e191d615bc71 132-146
+backend/app/services/mandate_service.py
+  s_42e3bddac568c7::t_3fc21af2920486 123-127
+backend/app/services/professional_agent.py
+  s_42e3bddac568c7::t_869de930b69c87 34,130-133,287-299
+backend/app/services/professional_service.py
+  s_42e3bddac568c7::t_7f62e0cc0d6630 65-80,260-490,898-902
+backend/app/services/review_service.py
+  s_42e3bddac568c7::t_05b991fee0a9ba 193-199
+backend/app/services/thread_control.py
+  s_42e3bddac568c7::t_9c929fe7c7b8ff 436-439
+backend/tests/test_professional_pause_suspension.py
+  s_42e3bddac568c7::t_4d6ee110883e43 1-524
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f2bc4ef546ce350bb00aaf86efd53fa8adb8c7b7",
+  "prompts": {},
+  "sessions": {
+    "s_42e3bddac568c7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ecf6b2a8-725c-47b6-8561-ec5124ba03d7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
