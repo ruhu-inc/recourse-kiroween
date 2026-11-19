@@ -1,0 +1,20 @@
+frontend/src/App.tsx
+  h_137cc690990511 5,12,21-26,95-106,250,275,328,598,639-702,717-721,724,763-764,767,779,796,814-821,823,886-891,893-896,902-921,1046-1080
+frontend/src/components/MatterInspector.tsx
+  h_137cc690990511 1-407
+frontend/src/styles/ux-inspector.css
+  h_137cc690990511 1-448
+frontend/tests/matter-inspector.test.mjs
+  h_137cc690990511 1-290
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ed2c94babaa13d139e5230186578923c99831600",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
