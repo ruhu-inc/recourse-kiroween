@@ -1,0 +1,16 @@
+frontend/src/components/ProfessionalConsole.tsx
+  h_137cc690990511 341,358,379,401,414
+frontend/tests/professional-console-ux.test.mjs
+  h_137cc690990511 122-130
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b5b4ae09ca95dd46bcb72abf33bc592f6b9411b7",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
