@@ -119,15 +119,15 @@ test("master-detail inbox groups reviews, private drafts, and conversations with
   });
 
   try {
-    const json = JSON.stringify(view.toJSON());
-    assert.match(json, /Needs your review \(2\)/);
-    assert.match(json, /Private drafts \(1\)/);
-    assert.match(json, /Conversations \(2\)/);
-    assert.match(json, /Ready to review/);
-    assert.match(json, /Access held/);
-    assert.match(json, /Private draft/);
-    assert.match(json, /Human control/);
-    assert.doesNotMatch(json, /Stale hidden draft/);
+    const rendered = textContent(view.toJSON());
+    assert.match(rendered, /Needs your review \(2\)/);
+    assert.match(rendered, /Private drafts \(1\)/);
+    assert.match(rendered, /Conversations \(2\)/);
+    assert.match(rendered, /Ready to review/);
+    assert.match(rendered, /Access held/);
+    assert.match(rendered, /Private draft/);
+    assert.match(rendered, /Human control/);
+    assert.doesNotMatch(JSON.stringify(view.toJSON()), /Stale hidden draft/);
     assert.ok(screeningVersions.some((v) => v >= 1));
 
     // Draft is rendered via MessageContent (Markdown + sanitized links) and never editable inline.

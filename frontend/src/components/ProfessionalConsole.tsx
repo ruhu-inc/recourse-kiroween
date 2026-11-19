@@ -338,7 +338,7 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
 
           <section className="ux-inbox-group" aria-label="Needs your review">
             <div className="ux-inbox-group-head">
-              <h3 className="ux-inbox-group-title">Needs your review ({reviews.length})</h3>
+              <h3 className="ux-inbox-group-title">{`Needs your review (${reviews.length})`}</h3>
             </div>
             {reviews.length === 0 ? (
               <p className="ux-inbox-empty-group">No drafts awaiting approval.</p>
@@ -355,7 +355,7 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
                       onClick={() => selectItem({ kind: "review", id: r.review_id })}
                     >
                       <span className="ux-inbox-item-top">
-                        <span className="ux-inbox-item-title">Draft response {index + 1}</span>
+                        <span className="ux-inbox-item-title">{`Draft response ${index + 1}`}</span>
                         {r.content_available ? (
                           <span className="ux-status-badge ux-status-badge--ready">Ready to review</span>
                         ) : (
@@ -376,7 +376,7 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
 
           <section className="ux-inbox-group" aria-label="Private drafts">
             <div className="ux-inbox-group-head">
-              <h3 className="ux-inbox-group-title">Private drafts ({privateDrafts.length})</h3>
+              <h3 className="ux-inbox-group-title">{`Private drafts (${privateDrafts.length})`}</h3>
             </div>
             {privateDrafts.length > 0 && (
               <p className="ux-inbox-group-note">
@@ -398,7 +398,7 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
                       onClick={() => selectItem({ kind: "private", id: d.review_id })}
                     >
                       <span className="ux-inbox-item-top">
-                        <span className="ux-inbox-item-title">Private draft {index + 1}</span>
+                        <span className="ux-inbox-item-title">{`Private draft ${index + 1}`}</span>
                         <span className="ux-status-badge ux-status-badge--private">Private draft</span>
                       </span>
                       <span className="ux-inbox-item-preview">{d.draft_content}</span>
@@ -411,7 +411,7 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
 
           <section className="ux-inbox-group" aria-label="Conversations">
             <div className="ux-inbox-group-head">
-              <h3 className="ux-inbox-group-title">Conversations ({conversationCount})</h3>
+              <h3 className="ux-inbox-group-title">{`Conversations (${conversationCount})`}</h3>
             </div>
             {conversationCount === 0 ? (
               <p className="ux-inbox-empty-group">No active conversations.</p>
