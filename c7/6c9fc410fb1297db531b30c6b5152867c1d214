@@ -1,0 +1,27 @@
+backend/app/services/professional_agent.py
+  s_42e3bddac568c7::t_a5793a0d7cc475 52-53,56,344-349
+backend/app/services/screening.py
+  s_42e3bddac568c7::t_a7c8b4488f6610 47,112-144,397-405,475-733,737-739,752-759,766-787,789-908,915-923,925
+backend/tests/test_screening_gate_and_held_requests.py
+  s_42e3bddac568c7::t_6e61b6d4530ab1 1-739
+frontend/src/components/MatterTimeline.tsx
+  s_42e3bddac568c7::t_ec1e651410100b 58,62-64,67-71,193-194
+frontend/src/lib/turnContent.ts
+  s_42e3bddac568c7::t_274e20720d0d8a 6-14,46-53,63,66-75
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c76c9fc410fb1297db531b30c6b5152867c1d214",
+  "prompts": {},
+  "sessions": {
+    "s_42e3bddac568c7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ecf6b2a8-725c-47b6-8561-ec5124ba03d7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
