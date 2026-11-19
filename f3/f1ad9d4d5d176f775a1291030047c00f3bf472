@@ -1,0 +1,45 @@
+backend/app/api/notifications.py
+  s_42e3bddac568c7::t_1d68c8bea2201b 1-53
+backend/app/core/capabilities.py
+  s_42e3bddac568c7::t_58a96d0465a015 171-184
+backend/app/main.py
+  s_42e3bddac568c7::t_db89d0128c5dc5 24,82
+backend/app/models/__init__.py
+  s_42e3bddac568c7::t_9532674162e4f5 82,129
+backend/app/models/notification.py
+  s_42e3bddac568c7::t_aab3c65bdc6655 1-90
+backend/app/services/disclosures.py
+  s_42e3bddac568c7::t_d063f6b30655e9 149-160
+backend/app/services/notifications.py
+  s_da9dadfac6e2b5::t_1249513279b2c6 1-484
+backend/app/services/professional_agent.py
+  s_42e3bddac568c7::t_59df8de6b34ed4 381-394
+backend/app/services/screening.py
+  s_42e3bddac568c7::t_07a452206af230 279-291,376-389
+backend/tests/test_notifications.py
+  s_da9dadfac6e2b5::t_c0086a8a272869 1-788
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f3f1ad9d4d5d176f775a1291030047c00f3bf472",
+  "prompts": {},
+  "sessions": {
+    "s_42e3bddac568c7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ecf6b2a8-725c-47b6-8561-ec5124ba03d7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    },
+    "s_da9dadfac6e2b5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7be00b46-3b10-4eb9-823f-05512f609c2c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
