@@ -1,0 +1,28 @@
+.kiro/hooks/post-file-save-citation-integrity.kiro.hook
+  h_137cc690990511 1-19
+.kiro/hooks/post-task-exec-tenant-isolation.kiro.hook
+  h_137cc690990511 1-14
+.kiro/hooks/pre-tool-use-security-patterns.kiro.hook
+  h_137cc690990511 1-17
+.kiro/hooks/session-start-opensrc-references.kiro.hook
+  h_137cc690990511 1-14
+backend/app/core/evidence.py
+  h_137cc690990511 1-221
+backend/evidence/README.md
+  h_137cc690990511 1-79
+backend/tests/test_evidence_and_hooks.py
+  h_137cc690990511 1-239
+scripts/validate_evidence.py
+  h_137cc690990511 1-44
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1cb761844a4671a60fdbf84af67ccfa74ea9a2c8",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
