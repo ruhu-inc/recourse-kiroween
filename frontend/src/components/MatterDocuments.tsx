@@ -6,6 +6,8 @@ import { useState } from "react";
 import { FileText, Image as ImageIcon, Loader2 } from "lucide-react";
 import { api, type DocumentFact, type DocumentState, type MatterDocument } from "../lib/api";
 import { documentName, documentTypeLabel } from "../lib/documentNames";
+import { AnchorViewer } from "./AnchorViewer";
+import { ReviewScopePicker } from "./ReviewScopePicker";
 
 export interface PendingUpload { key: string; name: string; type: string }
 
@@ -56,6 +58,7 @@ export function MatterDocuments({ matterId, documents, uploads, onChanged }: {
       ))}
       {documents.map((doc) => <DocumentRow key={doc.id} matterId={matterId} doc={doc} onChanged={onChanged} />)}
     </ul>
+    <ReviewScopePicker matterId={matterId} documents={documents} />
   </>;
 }
 
@@ -69,6 +72,7 @@ function DocumentRow({ matterId, doc, onChanged }: { matterId: string; doc: Matt
   const state = version ? STATE[version.state] ?? STATE.failed : STATE.uploading;
   const [facts, setFacts] = useState<DocumentFact[] | null>(null);
   const [open, setOpen] = useState(false);
+  const [inspectingAnchorId, setInspectingAnchorId] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const name = documentName(doc.id) ?? documentTypeLabel(version?.detected_type);
@@ -125,12 +129,50 @@ function DocumentRow({ matterId, doc, onChanged }: { matterId: string; doc: Matt
               <div className="fact-actions">
                 <button className="primary" disabled={busy === f.id} onClick={() => decide(f, "confirm")}>Confirm</button>
                 <button className="secondary" disabled={busy === f.id} onClick={() => decide(f, "reject")}>Reject</button>
+                {f.anchor_id && (
+                  <button
+                    type="button"
+                    className="link-btn"
+                    onClick={() =>
+                      setInspectingAnchorId((prev) => (prev === f.anchor_id ? null : f.anchor_id))
+                    }
+                  >
+                    {inspectingAnchorId === f.anchor_id ? "Hide quote" : "View quote"}
+                  </button>
+                )}
               </div>
+              {f.anchor_id && inspectingAnchorId === f.anchor_id && (
+                <AnchorViewer
+                  matterId={matterId}
+                  anchorId={f.anchor_id}
+                  onClose={() => setInspectingAnchorId(null)}
+                />
+              )}
             </div>
           ))}
           {confirmed.map((f) => (
-            <div key={f.id} className="fact"><span className="fact-value">{f.assertion}</span>
-              <span className="badge verified">Confirmed</span></div>
+            <div key={f.id} className="fact">
+              <span className="fact-value">{f.assertion}</span>
+              <span className="badge verified">Confirmed</span>
+              {f.anchor_id && (
+                <button
+                  type="button"
+                  className="link-btn"
+                  onClick={() =>
+                    setInspectingAnchorId((prev) => (prev === f.anchor_id ? null : f.anchor_id))
+                  }
+                >
+                  {inspectingAnchorId === f.anchor_id ? "Hide quote" : "View quote"}
+                </button>
+              )}
+              {f.anchor_id && inspectingAnchorId === f.anchor_id && (
+                <AnchorViewer
+                  matterId={matterId}
+                  anchorId={f.anchor_id}
+                  onClose={() => setInspectingAnchorId(null)}
+                />
+              )}
+            </div>
           ))}
         </div>}
       </span>

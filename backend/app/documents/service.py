@@ -397,6 +397,140 @@ async def load_anchor_owned(
     return a
 
 
+def _anchor_reading_label(
+    anchor: PrivateDocumentAnchor,
+    ext: ExtractionVersion,
+    live_readings: list[Any],
+) -> str:
+    """Resolve the reading label for an anchor (Requirement 15.4).
+
+    Labels: `selected_text`, `proposed_insertion`, `proposed_deletion`, `commentary`.
+    """
+    rev_map = ext.revision_map if isinstance(ext.revision_map, dict) else None
+    revisions = rev_map.get("revisions", []) if rev_map else []
+    selected_rev_ids: set[str] = set()
+    active_views: set[str] = set()
+    for r in live_readings:
+        active_views.add(getattr(r, "view", ""))
+        selected_rev_ids.update(getattr(r, "selected_revision_ids", []) or [])
+
+    for rev in revisions:
+        if not isinstance(rev, dict):
+            continue
+        rev_ref = rev.get("block_ref") or rev.get("ref")
+        rev_start = rev.get("byte_start")
+        rev_end = rev.get("byte_end")
+        overlaps = (
+            isinstance(rev_start, int)
+            and isinstance(rev_end, int)
+            and rev_start < anchor.byte_end
+            and rev_end > anchor.byte_start
+        )
+        if (rev_ref and rev_ref == anchor.block_ref) or overlaps:
+            kind = str(rev.get("kind") or rev.get("type") or "").lower()
+            rev_id = str(rev.get("id") or "")
+            if kind in ("comment", "commentary"):
+                return "commentary"
+            if kind in ("ins", "insert", "insertion", "proposed_insertion"):
+                if "proposed_changes_applied" in active_views and (
+                    not selected_rev_ids or rev_id in selected_rev_ids
+                ):
+                    return "selected_text"
+                return "proposed_insertion"
+            if kind in ("del", "delete", "deletion", "proposed_deletion"):
+                return "proposed_deletion"
+    return "selected_text"
+
+
+async def inspect_anchor(
+    session: AsyncSession, *, owner_user_id: str, matter_id: str, anchor_id: str
+) -> dict[str, Any]:
+    """Return an anchor's verified quote, locator and labels (Requirement 15).
+
+    Verifies ownership, matter match, active retention, non-invalidated extraction
+    and exact SHA-256 `quote_hash` match. Any failure raises DocumentNotFound (404)
+    without revealing which condition failed. Never exposes object names or URLs.
+    """
+    anchor = await load_anchor_owned(
+        session, owner_user_id=owner_user_id, matter_id=matter_id, anchor_id=anchor_id
+    )
+    ext = await session.get(ExtractionVersion, anchor.extraction_version_id)
+    if ext is None or ext.status == "invalidated" or ext.text_content is None:
+        raise DocumentNotFound("anchor not accessible")
+    version = await session.get(PrivateDocumentVersion, ext.document_version_id)
+    if (
+        version is None
+        or version.owner_user_id != owner_user_id
+        or version.matter_id != matter_id
+        or version.retention_state != "retained"
+    ):
+        raise DocumentNotFound("anchor not accessible")
+    doc = await session.get(PrivateDocument, version.document_id)
+    if doc is None or doc.owner_user_id != owner_user_id or doc.state == "tombstoned":
+        raise DocumentNotFound("anchor not accessible")
+
+    raw = ext.text_content.encode("utf-8")
+    if not (0 <= anchor.byte_start <= anchor.byte_end <= len(raw)):
+        raise DocumentNotFound("anchor not accessible")
+    quote_bytes = raw[anchor.byte_start : anchor.byte_end]
+    if hashlib.sha256(quote_bytes).hexdigest() != anchor.quote_hash:
+        raise DocumentNotFound("anchor not accessible")
+    try:
+        quote = quote_bytes.decode("utf-8")
+    except UnicodeDecodeError:
+        raise DocumentNotFound("anchor not accessible") from None
+
+    from app.models.documents import LIVE_STATES, DocumentReadingVersion
+
+    live_readings = list(
+        (
+            await session.execute(
+                select(DocumentReadingVersion)
+                .where(
+                    DocumentReadingVersion.document_version_id == version.id,
+                    DocumentReadingVersion.owner_user_id == owner_user_id,
+                    DocumentReadingVersion.matter_id == matter_id,
+                    DocumentReadingVersion.state.in_(LIVE_STATES),
+                )
+                .order_by(
+                    DocumentReadingVersion.created_at.desc(),
+                    DocumentReadingVersion.id.desc(),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    ocr_label = (
+        "ocr_text_unverified"
+        if ext.ocr_version or "ocr_text_unverified" in (ext.warnings or [])
+        else None
+    )
+    reading_label = _anchor_reading_label(anchor, ext, live_readings)
+    return {
+        "id": anchor.id,
+        "matter_id": anchor.matter_id,
+        "document_id": version.document_id,
+        "document_version_id": version.id,
+        "extraction_version_id": ext.id,
+        "reading_version_ids": [r.id for r in live_readings],
+        "locator": {
+            "block_kind": anchor.block_kind,
+            "block_ref": anchor.block_ref,
+            "page": anchor.page,
+            "printed_page_label": anchor.printed_page_label,
+            "bbox": anchor.bbox,
+            "byte_start": anchor.byte_start,
+            "byte_end": anchor.byte_end,
+        },
+        "quote": quote,
+        "quote_hash": anchor.quote_hash,
+        "extraction_status": ext.status,
+        "ocr_label": ocr_label,
+        "reading_label": reading_label,
+    }
+
+
 async def propose_fact(
     session: AsyncSession, *, owner_user_id: str, matter_id: str, anchor_id: str,
     assertion: str, assertion_kind: str = "contract_language",
@@ -468,6 +602,8 @@ async def create_review_scope(
     contract_set_version_id: str | None = None,
 ) -> ReviewScope:
     await load_matter(session, matter_id, owner_user_id)
+    if not document_version_ids:
+        raise DocumentRejected("empty_scope")
     rows = (await session.execute(
         select(PrivateDocumentVersion).where(
             PrivateDocumentVersion.id.in_(document_version_ids),
@@ -522,6 +658,26 @@ async def create_review_scope(
     session.add(scope)
     await session.flush()
     return scope
+
+
+async def list_review_scopes(
+    session: AsyncSession, *, owner_user_id: str, matter_id: str
+) -> list[ReviewScope]:
+    await load_matter(session, matter_id, owner_user_id)
+    return list(
+        (
+            await session.execute(
+                select(ReviewScope)
+                .where(
+                    ReviewScope.owner_user_id == owner_user_id,
+                    ReviewScope.matter_id == matter_id,
+                )
+                .order_by(ReviewScope.created_at.desc(), ReviewScope.id.desc())
+            )
+        )
+        .scalars()
+        .all()
+    )
 
 
 def version_summary(v: PrivateDocumentVersion, ext: ExtractionVersion | None) -> dict[str, Any]:

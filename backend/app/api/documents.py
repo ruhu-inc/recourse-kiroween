@@ -7,9 +7,10 @@ state. Errors and logs never carry content or client filenames.
 """
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, TypeVar
 
 from fastapi import APIRouter, Depends, Request, Response
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -20,7 +21,7 @@ from app.db.session import get_session
 from app.documents import jobs, service
 from app.documents.interfaces import ObjectStorage, StorageError, build_storage, storage_status
 from app.documents.settings import DocumentSettings, get_document_settings
-from app.models.documents import DocumentFact, ExtractionVersion, PrivateDocument
+from app.models.documents import DocumentFact, ExtractionVersion, PrivateDocument, ReviewScope
 from app.workers import dispatch as dispatch_svc
 
 router = APIRouter(prefix="/v1/matters", tags=["documents"])
@@ -55,6 +56,8 @@ _REJECT_STATUS = {
     "empty_file": 400, "file_too_large": 413, "unsupported_type": 415, "type_mismatch": 415,
     "fact_not_candidate": 409, "version_not_ready": 409, "review_page_limit": 422,
     "page_count_unknown": 422, "bad_decision": 422, "bad_assertion_kind": 422,
+    "empty_scope": 422, "set_not_current": 409, "reading_not_confirmed": 409,
+    "reading_not_in_scope": 422, "idempotency_conflict": 409,
 }
 _REJECT_MESSAGE = {
     "empty_file": "The file is empty.",
@@ -62,6 +65,14 @@ _REJECT_MESSAGE = {
     "unsupported_type": "Only PDF, DOCX, PNG and JPEG files are accepted.",
     "type_mismatch": "The declared content type does not match the file.",
     "fact_not_candidate": "Only a candidate fact can be confirmed or rejected.",
+    "version_not_ready": "One or more selected document versions are not ready for review.",
+    "page_count_unknown": "A selected document has no computed page count.",
+    "review_page_limit": "The selected documents exceed the per-review page limit.",
+    "empty_scope": "Choose at least one document version for the review scope.",
+    "set_not_current": "The selected contract set is not confirmed and current.",
+    "reading_not_confirmed": "Every selected reading must be confirmed first.",
+    "reading_not_in_scope": "A selected reading does not belong to the chosen document versions.",
+    "idempotency_conflict": "This request id was already used for a different request.",
 }
 
 
@@ -284,3 +295,102 @@ async def reject_fact(
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
     return await _decide(matter_id, fact_id, "rejected", principal, session)
+
+
+class _ScopeBody(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+
+class CreateReviewScopeBody(_ScopeBody):
+    client_request_id: str = Field(min_length=1, max_length=64)
+    document_version_ids: list[str] = Field(min_length=1, max_length=50)
+    objective: str | None = Field(default=None, max_length=1000)
+    reading_version_ids: list[str] = Field(default_factory=list, max_length=50)
+    contract_set_version_id: str | None = Field(default=None, min_length=1, max_length=32)
+
+
+_T = TypeVar("_T", bound=BaseModel)
+
+
+async def _parse_json_body(request: Request, model: type[_T]) -> _T:
+    try:
+        return model.model_validate_json(await request.body())
+    except (ValidationError, ValueError):
+        raise Problem(422, "invalid_request", "The request body is not valid.") from None
+
+
+def _scope_json(scope: ReviewScope) -> dict[str, Any]:
+    return {
+        "id": scope.id,
+        "matter_id": scope.matter_id,
+        "state": scope.state,
+        "revision": scope.revision,
+        "document_version_ids": list(scope.document_version_ids),
+        "reading_version_ids": list(scope.reading_version_ids),
+        "contract_set_version_id": scope.contract_set_version_id,
+        "objective": scope.objective,
+        "missing_schedules": list(scope.missing_schedules),
+        "created_at": scope.created_at.isoformat() if scope.created_at else None,
+    }
+
+
+@router.post("/{matter_id}/review-scopes", status_code=201)
+async def create_review_scope(
+    matter_id: str,
+    request: Request,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+    doc_settings: DocumentSettings = Depends(get_document_settings),
+) -> dict[str, Any]:
+    body = await _parse_json_body(request, CreateReviewScopeBody)
+    try:
+        scope = await service.create_review_scope(
+            session,
+            owner_user_id=principal.user_id,
+            matter_id=matter_id,
+            document_version_ids=body.document_version_ids,
+            settings=doc_settings,
+            objective=body.objective,
+            reading_version_ids=body.reading_version_ids,
+            contract_set_version_id=body.contract_set_version_id,
+        )
+    except service.DocumentNotFound:
+        raise not_found() from None
+    except service.DocumentRejected as exc:
+        raise _problem(exc) from None
+    await session.commit()
+    return {"review_scope": _scope_json(scope)}
+
+
+@router.get("/{matter_id}/review-scopes")
+async def list_review_scopes(
+    matter_id: str,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    try:
+        scopes = await service.list_review_scopes(
+            session, owner_user_id=principal.user_id, matter_id=matter_id
+        )
+    except service.DocumentNotFound:
+        raise not_found() from None
+    return {"review_scopes": [_scope_json(s) for s in scopes]}
+
+
+@router.get("/{matter_id}/anchors/{anchor_id}")
+async def inspect_anchor(
+    matter_id: str,
+    anchor_id: str,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    try:
+        data = await service.inspect_anchor(
+            session,
+            owner_user_id=principal.user_id,
+            matter_id=matter_id,
+            anchor_id=anchor_id,
+        )
+    except service.DocumentNotFound:
+        raise not_found() from None
+    return {"anchor": data}

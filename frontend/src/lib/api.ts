@@ -678,6 +678,21 @@ export const api = {
   },
   markNotificationRead: (notificationId: string) =>
     req<NotificationReadResponse>("POST", `/v1/notifications/${encodeURIComponent(notificationId)}/read`),
+  createReviewScope: (matterId: string, body: CreateReviewScopeRequest) =>
+    req<{ review_scope: ReviewScope }>("POST", `/v1/matters/${matterId}/review-scopes`, body),
+  listReviewScopes: (matterId: string) =>
+    req<{ review_scopes: ReviewScope[] }>("GET", `/v1/matters/${matterId}/review-scopes`),
+  inspectAnchor: (matterId: string, anchorId: string) =>
+    req<{ anchor: AnchorInspection }>(
+      "GET",
+      `/v1/matters/${matterId}/anchors/${encodeURIComponent(anchorId)}`,
+    ),
+  startResearch: (matterId: string, body: StartResearchRequest) =>
+    req<{ plan_id: string; job_id: string; state: string }>(
+      "POST",
+      `/v1/matters/${matterId}/research`,
+      body,
+    ),
 };
 // Poll a durable job until it settles. Processing happens in the worker, not
 // in the HTTP request, so the UI waits on job state.
@@ -750,4 +765,53 @@ export interface NotificationListResponse {
 export interface NotificationReadResponse {
   notification: InAppNotification;
   unread_count: number;
+}
+export interface CreateReviewScopeRequest {
+  client_request_id: string;
+  document_version_ids: string[];
+  objective?: string | null;
+  reading_version_ids?: string[];
+  contract_set_version_id?: string | null;
+}
+export interface ReviewScope {
+  id: string;
+  matter_id: string;
+  state: string;
+  revision: number;
+  document_version_ids: string[];
+  reading_version_ids: string[];
+  contract_set_version_id: string | null;
+  objective: string | null;
+  missing_schedules: string[];
+  created_at: string | null;
+}
+export interface AnchorLocator {
+  block_kind: string;
+  block_ref: string;
+  page: number | null;
+  printed_page_label: string | null;
+  bbox: number[] | null;
+  byte_start: number;
+  byte_end: number;
+}
+export interface AnchorInspection {
+  id: string;
+  matter_id: string;
+  document_id: string;
+  document_version_id: string;
+  extraction_version_id: string;
+  reading_version_ids: string[];
+  locator: AnchorLocator;
+  quote: string;
+  quote_hash: string;
+  extraction_status: string;
+  ocr_label: string | null;
+  reading_label: "selected_text" | "proposed_insertion" | "proposed_deletion" | "commentary";
+}
+export interface StartResearchRequest {
+  client_request_id: string;
+  question: string;
+  review_scope_id?: string | null;
+  as_of_omitted?: boolean;
+  current_law?: boolean;
 }
