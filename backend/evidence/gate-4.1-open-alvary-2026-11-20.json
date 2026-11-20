@@ -1,0 +1,46 @@
+{
+  "schema": "recourse-gate-evidence-v1",
+  "date": "2026-11-20",
+  "scope": "Authenticated Open Alvary API contract and coverage metadata check using Secret Manager open-alvary-api-key in recourse-513902",
+  "boundaries": {
+    "deployed": false,
+    "live_access_verified": true,
+    "public_contract_verified": true,
+    "authenticated_metadata_verified": true,
+    "live_research_verified": false,
+    "legal_quality_validated": false,
+    "release_authorized": false,
+    "reported_counts": {
+      "catalogued_sources": 7,
+      "open_full_text_sources": 0,
+      "metadata_only_sources": 7,
+      "published_versions": 0,
+      "reported_jurisdiction_count": 1
+    }
+  },
+  "kind": "live",
+  "check": "open_alvary_authenticated_contract",
+  "command": "OPEN_ALVARY_API_KEY=<from secret open-alvary-api-key> backend/.venv/bin/python scripts/check_open_alvary_contract.py -> exit 0 (authenticated_metadata_observed)",
+  "resource_id": "https://api.open.alvary.ai/api/v1",
+  "region": "global",
+  "outcome": "pass",
+  "error_class": null,
+  "redactions": [
+    "OPEN_ALVARY_API_KEY omitted",
+    "organisation and entitlement identifiers kept hashed only"
+  ],
+  "commit": "97f30cd",
+  "image_digest": "sha256:b63380dc7bbd05ea016e426487800bd9688db441e284a161e00922af1c690217",
+  "gate": "4.1 open_alvary_contract",
+  "build": {
+    "git_sha": "97f30cd",
+    "image_digest": "sha256:b63380dc7bbd05ea016e426487800bd9688db441e284a161e00922af1c690217"
+  },
+  "checked_at": "2026-11-20T21:13:18Z",
+  "checked_by": "operator-cli",
+  "stale_if": [
+    "OPEN_ALVARY_BASE_URL",
+    "open-alvary-api-key",
+    "LIVE_LEGAL_CORPUS_ENABLED"
+  ]
+}

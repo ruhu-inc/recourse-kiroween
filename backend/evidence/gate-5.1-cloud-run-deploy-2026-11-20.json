@@ -1,0 +1,40 @@
+{
+  "schema": "recourse-gate-evidence-v1",
+  "date": "2026-11-20",
+  "scope": "Cloud Run API/worker deployment, Cloud SQL migration job recourse-migrate-gzksw, Firebase Hosting release 1795210411815000, and live unauthenticated/readiness HTTP probes",
+  "boundaries": {
+    "deployed": true,
+    "live_access_verified": true,
+    "clerk_signed_in_session_verified": false,
+    "worker_cloud_tasks_wake_verified": false,
+    "legal_corpus_activated": false,
+    "release_approved": false
+  },
+  "kind": "deployed",
+  "check": "cloud_run_and_hosting_deploy",
+  "command": "bash infra/cloud-run/build-release-image.sh && gcloud run services replace infra/cloud-run/worker-service.yaml infra/cloud-run/api-service.yaml && Firebase Hosting v1beta1 release + curl probes (/readyz 200, /v1/coverage 200, /v1/my-agent 401, /docs 404, worker POST 404, Hosting / 200, Hosting /readyz 200, Hosting /@nonexistent 404)",
+  "resource_id": "recourse-api-00003-l82;recourse-worker-00003-84t;recourse-migrate-gzksw;sites/recourse-513902/releases/1795210411815000",
+  "region": "europe-west1",
+  "outcome": "pass",
+  "error_class": null,
+  "redactions": [
+    "bearer tokens and gcloud access tokens omitted",
+    "no secrets, client names, party names, or matter text recorded"
+  ],
+  "commit": "97f30cd",
+  "image_digest": "sha256:b63380dc7bbd05ea016e426487800bd9688db441e284a161e00922af1c690217",
+  "gate": "5.1 cloud_run_and_hosting_deploy",
+  "build": {
+    "git_sha": "97f30cd",
+    "source_commit": "404e43f4c884",
+    "image_digest": "sha256:b63380dc7bbd05ea016e426487800bd9688db441e284a161e00922af1c690217"
+  },
+  "checked_at": "2026-11-20T21:54:21Z",
+  "checked_by": "operator-cli",
+  "stale_if": [
+    "infra/cloud-run/api-service.yaml",
+    "infra/cloud-run/worker-service.yaml",
+    "firebase.json",
+    "backend/app/db/migrations"
+  ]
+}

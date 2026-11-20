@@ -1,0 +1,36 @@
+{
+  "schema": "recourse-gate-evidence-v1",
+  "date": "2026-11-20",
+  "scope": "Bounded synthetic Vertex AI primary model ping (maxOutputTokens=5, content='ping') on global endpoint for project recourse-513902",
+  "boundaries": {
+    "deployed": false,
+    "live_access_verified": true,
+    "legal_quality_validated": false,
+    "release_approved": false
+  },
+  "kind": "live",
+  "check": "vertex_primary_model_ping",
+  "command": "POST https://aiplatform.googleapis.com/v1/projects/recourse-513902/locations/global/publishers/google/models/gemini-3.8-flash:generateContent (synthetic ping, maxOutputTokens=5) -> HTTP 200",
+  "resource_id": "projects/recourse-513902/locations/global/publishers/google/models/gemini-3.8-flash",
+  "region": "global",
+  "outcome": "pass",
+  "error_class": null,
+  "redactions": [
+    "bearer token omitted",
+    "synthetic ping only; no client or matter text sent"
+  ],
+  "commit": "97f30cd",
+  "image_digest": "sha256:b63380dc7bbd05ea016e426487800bd9688db441e284a161e00922af1c690217",
+  "gate": "5.1 vertex_primary",
+  "build": {
+    "git_sha": "97f30cd",
+    "image_digest": "sha256:b63380dc7bbd05ea016e426487800bd9688db441e284a161e00922af1c690217"
+  },
+  "checked_at": "2026-11-20T21:13:04Z",
+  "checked_by": "operator-cli",
+  "stale_if": [
+    "PRIMARY_MODEL",
+    "VERTEX_LOCATION",
+    "MODEL_BUDGET_RATES"
+  ]
+}
