@@ -1,0 +1,20 @@
+.kiro/hooks/README.md
+  h_137cc690990511 3,5-8
+infra/cloud-run/README.md
+  h_137cc690990511 3-28,108,110
+infra/cloud-run/check-worker-invokers.sh
+  h_137cc690990511 1-40
+manifest.json
+  h_137cc690990511 7-8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e694b5fd8a5fe991ec157d3b9ac4066284e31042",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
