@@ -4,8 +4,8 @@
   "files": [
     {
       "path": ".kiro/hooks/README.md",
-      "bytes": 750,
-      "sha256": "13c65b9346de058e75c84729eae8e6d33d23a82799b2f86312229112ff2ed129"
+      "bytes": 887,
+      "sha256": "5c4174f1061416bee1fb62453acd35fd9f3a28a7836822d4ff5c1253ddc0d2d5"
     },
     {
       "path": ".kiro/specs/billing/design.md",

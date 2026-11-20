@@ -1,21 +1,32 @@
 # Cloud Run deployment guide (tasks 1.4 and 1.5)
 
-**Status: deployment not verified.** The owner selected GCP project
-`recourse-513902` (display name `recourse`) and application domain
-`recourse.alvary.ai`. The selected Git remote is
-`https://github.com/ruhu-inc/recourse.git`; repository access is not yet verified.
-The selected local AWS profile is `recourse`, using Alvary development account
-`008582146518` in `eu-north-1`. Profile identity and regional catalogue/account
-reads have passed; model invocation and SES production access remain unverified.
-Clerk production public identifiers are configured locally and the public JWKS
-endpoint is reachable; Google OAuth and an actual signed-in session still need
-end-to-end verification.
-No Recourse cloud resource has been created or changed during this review.
+**Status (2026-11-20): staging deployed; live readiness partly verified.**
+The owner selected GCP project `recourse-513902` (display name `recourse`),
+region `europe-west1`, application domain `recourse.alvary.ai`, GitHub remote
+`https://github.com/ruhu-inc/recourse.git`, and local AWS profile `recourse`
+(account `008582146518`, `eu-north-1`).
+See [documents-setup.md](documents-setup.md) for provisioned resource inventory
+and `backend/evidence/gate-*-2026-11-20.json` for dated gate records:
+
+- **Deployed & verified**: `recourse-api` (`recourse-api-00003-l82`), private
+  `recourse-worker` with ClamAV sidecar (`recourse-worker-00003-84t`), Cloud SQL
+  migration job `recourse-migrate` (`recourse-migrate-gzksw`), Cloud Tasks queue
+  `recourse-jobs`, Cloud Scheduler `recourse-reconcile` (`POST /tasks/reconcile`
+  returning `200` every minute), private GCS bucket
+  `gs://recourse-private-documents-recourse-513902`, and Firebase Hosting
+  (`sites/recourse-513902/releases/1795210411815000`). Live `/readyz` (`200`),
+  `/v1/coverage` (`200`), `/v1/my-agent` (`401` unauthenticated), `/docs` (`404`),
+  private worker refusal (`404`), Vertex AI primary model `gemini-3.8-flash` on
+  `global` (`200`), Clerk JWKS (`200`), and Open Alvary authenticated contract
+  check (`authenticated_metadata_observed`, 0 published full-text versions) are
+  recorded in `backend/evidence/`.
+- **Still open / blocked**: AWS Bedrock Anthropic models in `eu-north-1`
+  (`008582146518`) have an account-level `0.0` hold (`PermissionDeniedError` /
+  `RateLimitError`); `recourse.alvary.ai` DNS records are live and awaiting
+  Firebase managed TLS activation; signed-in Clerk session, end-to-end Cloud
+  Tasks wake/recovery, SES production access, and `RM1`/`RM2` pilot/corpus
+  approvals remain open.
 Do not use the active CLI project as an implicit deployment target.
-The backend image and IAM database adapter can be checked locally; that does
-not establish a deployed service, queue, scheduler, IAM grant or model access.
-Deployment is task 1.5. The credentialed checks below are task 10.11 evidence
-and remain open.
 
 The stack is fixed by D20, D24, D30, D35 and D37 in
 `docs/06-research-and-decisions.md`. All GCP resources are in `europe-west1`.
@@ -94,8 +105,9 @@ this before relying on it.
 | `CLOUD_SQL_IAM_USER` | runtime IAM DB username; service-account email without `.gserviceaccount.com` |
 | `CLOUD_SQL_IP_TYPE` | `private`; requires VPC access to the instance, or explicitly selected `public` |
 | `DATABASE_POOL_SIZE` / `DATABASE_MAX_OVERFLOW` | 5 / 5 initially; size against total API/worker instance concurrency and Cloud SQL limits |
-| `VERTEX_LOCATION` / `AWS_REGION` | `europe-west1` / `eu-north-1` |
+| `VERTEX_LOCATION` / `AWS_REGION` | `global` (D39, Vertex model calls) / `eu-north-1` |
 | `PRIMARY_MODEL`, `BULK_MODEL`, `FALLBACK_MODEL` | from the stack steering, unless 10.11 shows a different ID is required (see section 6) |
+| `MODEL_BUDGET_RATES` | JSON ceiling table per model; current owner-approved rates expire `2027-02-08`. To renew: review provider pricing pages, update `MODEL_BUDGET_RATES` in both `api-service.yaml` and `worker-service.yaml` with `source`, review date, and `valid_until` at most 90 days out, run `python -m app.core.deployment --component api` and `--component worker`, and redeploy both services |
 | `CLERK_JWKS_URL`, `CLERK_ISSUER`, `CLERK_AUTHORIZED_PARTIES` | API only |
 | `WORKER_DISPATCH_MODE` | `cloud_tasks` |
 | `CLOUD_TASKS_LOCATION` / `CLOUD_TASKS_QUEUE` | `europe-west1` / `$QUEUE` |
