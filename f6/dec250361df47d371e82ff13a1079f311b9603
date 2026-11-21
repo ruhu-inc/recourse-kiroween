@@ -1,0 +1,26 @@
+frontend/src/components/GroundedResearchPanel.tsx
+  h_137cc690990511 1-561
+frontend/src/components/ReferralsPanel.tsx
+  h_137cc690990511 1-1087
+frontend/src/lib/groundedResearchApi.ts
+  h_137cc690990511 1-325
+frontend/src/lib/referralsApi.ts
+  h_137cc690990511 1-399
+frontend/src/styles/ux-referrals.css
+  h_137cc690990511 1-409
+frontend/src/styles/ux-research.css
+  h_137cc690990511 1-477
+frontend/tests/groundedResearchAndReferrals.test.mjs
+  h_137cc690990511 1-733
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f6dec250361df47d371e82ff13a1079f311b9603",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
