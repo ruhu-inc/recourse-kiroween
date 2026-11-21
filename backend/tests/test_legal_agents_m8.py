@@ -1481,6 +1481,61 @@ async def test_unverified_profile_refused_and_parent_task_cancel_propagates(
     assert wo_after is not None and wo_after.state == "cancelled"
     assert child_after is not None and child_after.state == "cancelled"
 
+    # Cross-firm and cross-matter parent_task_id MUST return 404 without probing or mutating state.
+    lawyer_other, agent_other, _, _ = await published_professional(
+        session, action_modes=DEFAULT_MODES, jurisdictions=("uk",)
+    )
+    _, other_matter, _ = await _create_client_matter(session)
+    foreign_running = DurableTask(
+        owner_user_id=lawyer_other.id,
+        agent_id=agent_other.id,
+        matter_id=matter.id,
+        goal="Firm B running task",
+        state="running",
+    )
+    foreign_stopped = DurableTask(
+        owner_user_id=lawyer_other.id,
+        agent_id=agent_other.id,
+        matter_id=matter.id,
+        goal="Firm B cancelled task",
+        state="cancelled",
+    )
+    other_matter_task = DurableTask(
+        owner_user_id=lawyer.id,
+        agent_id=prof_agent.id,
+        matter_id=other_matter.id,
+        goal="Firm A task on another matter",
+        state="running",
+    )
+    session.add_all([foreign_running, foreign_stopped, other_matter_task])
+    await session.commit()
+
+    for idx, bad_parent in enumerate((foreign_running, foreign_stopped, other_matter_task)):
+        initial_state = bad_parent.state
+        initial_rev = bad_parent.state_revision
+        bad_res = await client.post(
+            "/v1/legal-work-orders",
+            headers=auth_headers(lawyer.auth_subject),
+            json={
+                "profile_id": profile.id,
+                "matter_id": matter.id,
+                "task_type": "document_summary",
+                "instruction": "Attempt to attach to foreign or cross-matter parent task.",
+                "represented_party": "Client Alice",
+                "jurisdiction": "uk",
+                "relevant_dates": {},
+                "desired_output": "chronology",
+                "input_scope_refs": {"fact_keys": ["jurisdiction"]},
+                "idempotency_key": f"wo-bad-parent-{idx}",
+                "parent_task_id": bad_parent.id,
+            },
+        )
+        assert bad_res.status_code == 404
+        reloaded = await session.get(DurableTask, bad_parent.id, populate_existing=True)
+        assert reloaded is not None
+        assert reloaded.state == initial_state
+        assert reloaded.state_revision == initial_rev
+
 
 def test_alembic_migration_branches_cleanly_from_d4f1a8c3b209() -> None:
     import importlib.util

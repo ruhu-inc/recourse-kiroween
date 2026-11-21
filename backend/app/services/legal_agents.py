@@ -1701,14 +1701,16 @@ async def submit_work_order(
     if matter is None or matter.deleted_at is not None:
         raise LegalAgentAccessError()
 
-    # Validate parent task if supplied (must be executable).
+    # Validate parent task if supplied (same firm professional agent + same matter, no probing).
     parent_task: DurableTask | None = None
     if parent_task_id is not None:
         parent_task = await session.get(DurableTask, parent_task_id, populate_existing=True)
-        if parent_task is None:
-            raise LegalAgentScopeError(
-                "Parent task not found.", code="parent_task_missing"
-            )
+        if (
+            parent_task is None
+            or parent_task.agent_id != profile.agent_id
+            or parent_task.matter_id not in (None, matter.id)
+        ):
+            raise LegalAgentAccessError()
         if parent_task.state in task_service.STOPPED:
             raise LegalWorkOrderConflictError(
                 f"Cannot attach legal work order to stopped parent task ({parent_task.state}).",
