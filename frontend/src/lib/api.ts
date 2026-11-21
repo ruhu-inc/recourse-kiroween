@@ -372,7 +372,7 @@ export class ApiError extends Error {
   }
 }
 
-async function req<T>(
+export async function req<T>(
   method: string,
   path: string,
   body?: unknown,
@@ -400,6 +400,32 @@ async function req<T>(
   }
   if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
+}
+
+export async function reqRaw(
+  method: string,
+  path: string,
+  extraHeaders?: Record<string, string>,
+  signal?: AbortSignal,
+): Promise<Response> {
+  const token = await authToken();
+  const res = await fetch(path, {
+    method,
+    signal,
+    cache: "no-store",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      ...extraHeaders,
+    },
+  });
+  if (!res.ok) {
+    const problem = await res.json().catch(() => ({ message: res.statusText }));
+    throw new ApiError(
+      res.status,
+      problem.message ?? `request failed (${res.status})`
+    );
+  }
+  return res;
 }
 // Uploads a file as the raw request body; its type is declared in Content-Type
 // and checked again by the server against the file's own bytes.
