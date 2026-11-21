@@ -1,0 +1,26 @@
+backend/app/api/billing.py
+  h_137cc690990511 1-813
+backend/app/db/migrations/versions/b8e4c1a7f302_billing_quotes_invoices_and_payments.py
+  h_137cc690990511 1-632
+backend/app/main.py
+  h_137cc690990511 11,95
+backend/app/models/__init__.py
+  h_137cc690990511 9-23,172-174
+backend/app/models/billing.py
+  h_137cc690990511 1-666
+backend/app/services/billing.py
+  h_137cc690990511 1-3728
+backend/tests/test_billing.py
+  h_137cc690990511 1-1485
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3e5255c4e1fc1b4b7a50652e8338c44de05bce85",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
