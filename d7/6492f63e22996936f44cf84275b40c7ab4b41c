@@ -1,0 +1,30 @@
+.gitignore
+  h_137cc690990511 69-71
+frontend/src/components/Disclosures.tsx
+  h_137cc690990511 73-79
+frontend/src/components/MatterInspector.tsx
+  h_137cc690990511 16,439-441
+frontend/src/components/PublicLanding.tsx
+  h_137cc690990511 4,111-114
+frontend/src/components/ScreeningStep.tsx
+  h_137cc690990511 219,294,357
+frontend/src/preview/fixtures.ts
+  h_137cc690990511 250-264,436-544
+frontend/src/preview/main.tsx
+  h_137cc690990511 54-56
+frontend/src/styles.css
+  h_137cc690990511 782,1243,1479,1589
+frontend/src/styles/ux-inspector.css
+  h_137cc690990511 107-110,122-126,153-154,356-363
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d76492f63e22996936f44cf84275b40c7ab4b41c",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
