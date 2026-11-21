@@ -1,0 +1,14 @@
+frontend/src/lib/api.ts
+  h_137cc690990511 375,404-429
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "383ff7e55d97b7902c03bb8dd7ac2b749138f5c3",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
