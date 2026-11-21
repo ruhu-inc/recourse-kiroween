@@ -1,0 +1,24 @@
+backend/app/api/reviews.py
+  h_137cc690990511 11-12,28-29,48-61,187-315
+backend/app/research/held_review.py
+  h_137cc690990511 23-24,32,40-47,61-68,135-165,167,170,191-269,280-281,291-316,319-322,371-374,454-494,510,522-662,670,675,677,691,693-701,704-707,709,711,713,715-721,735-737,745-828
+backend/app/research/reconcile.py
+  h_137cc690990511 1-83
+backend/app/research/runner.py
+  h_137cc690990511 27,29,34-44,459-484,489
+backend/app/services/professional_agent.py
+  h_137cc690990511 25,27,32,37-43,254-256,269,401-403,476-515,540-590
+backend/tests/test_research_held_review_and_admission.py
+  h_137cc690990511 1-599
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d34ae772cde2e2a3c44c3f036d4befdd3abc2907",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
