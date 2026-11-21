@@ -1,0 +1,16 @@
+frontend/src/preview/wave2MockRouter.ts
+  h_137cc690990511 4461-4516
+frontend/src/styles/ux-operator.css
+  h_137cc690990511 15-19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0317e9c0930f5bc6beb005e3f566e4cdd2972043",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
