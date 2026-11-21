@@ -1,0 +1,18 @@
+backend/app/benchmarks/harvey_lab/document_loader.py
+  h_137cc690990511 15-16,41-42,92-97,120-121,462-551,559-562
+frontend/src/components/PublicLanding.tsx
+  h_137cc690990511 160-165,179-192
+frontend/src/lib/api.ts
+  h_137cc690990511 82-83
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fefd3adc30f792e0994c2ed804901307c3ab315d",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
