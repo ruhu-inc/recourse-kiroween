@@ -1,0 +1,26 @@
+backend/app/api/legal_agents_phases.py
+  h_137cc690990511 1-1220
+backend/app/db/migrations/versions/c9f3a6d4e204_legal_agents_m9_m10_and_work_plans.py
+  h_137cc690990511 1-953
+backend/app/main.py
+  h_137cc690990511 25,99
+backend/app/models/__init__.py
+  h_137cc690990511 95-105,219-223
+backend/app/models/legal_agents_phases.py
+  h_137cc690990511 1-713
+backend/app/services/legal_agents_phases.py
+  h_137cc690990511 1-2862
+backend/tests/test_legal_agents_m9_m10.py
+  h_137cc690990511 1-1508
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "87f7dddad519cf198802bea5a3f15c77a050b238",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
