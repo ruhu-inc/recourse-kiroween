@@ -1,0 +1,38 @@
+frontend/src/components/BillingConsolePanel.tsx
+  h_137cc690990511 22,26,290,295-310,1095-1106
+frontend/src/components/ClientBillingPanel.tsx
+  h_137cc690990511 15,18,157,196-211,367-377
+frontend/src/components/Disclosures.tsx
+  h_137cc690990511 2-10,13-30,47,86-100,103-104,106-109,112-221,224,229-300
+frontend/src/components/LegalAgentsPanel.tsx
+  h_137cc690990511 19,45,263-267,546-608,1262-1336,1350-1360
+frontend/src/components/LiveAgentControls.tsx
+  h_137cc690990511 1-14,25,30-162,166-174,183-191,201-206,227-322,346-357,387-463
+frontend/src/components/MatterDocuments.tsx
+  h_137cc690990511 5-22,41-51,60-90,95,97-260,267,280-296,298-453,462-476,481-486,490-508,521-539,542,549,552-632,635-636,638,649-711,713-788
+frontend/src/components/ScreeningInbox.tsx
+  h_137cc690990511 1,21,43-44,48-49,59-79
+frontend/src/components/SharedDocReader.tsx
+  h_137cc690990511 1-264
+frontend/src/lib/billingApi.ts
+  h_137cc690990511 9-40,659-662,900,925
+frontend/src/lib/documentsExtendedApi.ts
+  h_137cc690990511 1-484
+frontend/src/lib/legalAgentsApi.ts
+  h_137cc690990511 170-187,679-699
+frontend/src/lib/notifications.ts
+  h_137cc690990511 24-25,38,40,42-44,49-61,83-89,202-206,208-210,216-220,223-228
+frontend/tests/p0p1UiHardening.test.mjs
+  h_137cc690990511 1-1217
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "64a5dcf27e88708ab4ba8ef1aa8682f0d79d46fa",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
