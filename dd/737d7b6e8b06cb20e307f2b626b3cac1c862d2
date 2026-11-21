@@ -1,0 +1,24 @@
+backend/app/api/billing.py
+  h_137cc690990511 17,19,24,182-183,200-201,222-272
+backend/app/api/coverage.py
+  h_137cc690990511 7,9,14,29-42,44-47,49,58,67,95
+backend/app/api/schemas.py
+  h_137cc690990511 13-19,34-35
+backend/app/core/config.py
+  h_137cc690990511 137-141
+backend/app/services/billing_provider.py
+  h_137cc690990511 1-724
+backend/tests/test_billing_provider_and_privacy.py
+  h_137cc690990511 1-1095
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dd737d7b6e8b06cb20e307f2b626b3cac1c862d2",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
