@@ -12,6 +12,11 @@
   min-width: 0;
 }
 
+.op-console [role="tablist"] {
+  flex-wrap: wrap;
+  row-gap: var(--space-1);
+}
+
 .op-header {
   display: flex;
   align-items: flex-start;

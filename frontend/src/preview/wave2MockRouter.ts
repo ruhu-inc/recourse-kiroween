@@ -4458,6 +4458,62 @@ export function createWave2MockHandler() {
       return jsonResponse(summary);
     }
 
+    // Conflict screening inbox (full ScreeningInbox preview)
+    if (method === "GET" && path === "/v1/conflict-screenings/inbox") {
+      return jsonResponse({
+        screenings: [
+          {
+            id: "scr-preview-1",
+            state: "requested",
+            revision: 1,
+            created_at: "2026-11-20T14:10:00Z",
+            updated_at: "2026-11-20T14:10:00Z",
+            recipient_agent_id: "ag-prof-1",
+            package_hash: HASH_A,
+          },
+        ],
+      });
+    }
+    const scrDetailMatch = path.match(/^\/v1\/conflict-screenings\/([^/]+)$/);
+    if (method === "GET" && scrDetailMatch) {
+      const screeningId = decodeURIComponent(scrDetailMatch[1]);
+      return jsonResponse({
+        id: screeningId,
+        state: "requested",
+        revision: 1,
+        recipient_agent_id: "ag-prof-1",
+        package_hash: HASH_A,
+        created_at: "2026-11-20T14:10:00Z",
+        updated_at: "2026-11-20T14:10:00Z",
+        parties: [
+          { name: "Northgate Lettings Ltd (Preview)", role: "opposing_party" },
+          { name: "Jordan Ellis (Preview)", role: "prospective_client" },
+        ],
+        purpose: "conflict_check",
+      });
+    }
+    const scrDecideMatch = path.match(/^\/v1\/conflict-screenings\/([^/]+)\/decisions$/);
+    if (method === "POST" && scrDecideMatch) {
+      const screeningId = decodeURIComponent(scrDecideMatch[1]);
+      const body = parseBody(init);
+      const decision = String(body.decision ?? "clear");
+      const nextState =
+        decision === "start_review"
+          ? "in_review"
+          : decision === "clear"
+            ? "cleared"
+            : decision === "conflict"
+              ? "conflicted"
+              : "needs_information";
+      return jsonResponse({
+        id: screeningId,
+        state: nextState,
+        revision: Number(body.expected_revision ?? 1) + 1,
+        decision,
+        reason_code: body.reason_code ?? null,
+      });
+    }
+
     return null;
   };
 }
