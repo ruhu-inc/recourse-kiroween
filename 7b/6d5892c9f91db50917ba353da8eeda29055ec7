@@ -1,0 +1,18 @@
+backend/app/db/migrations/versions/b8e4c1a7f302_billing_quotes_invoices_and_payments.py
+  h_137cc690990511 4,15
+backend/app/db/migrations/versions/e8a2c4f1b703_legal_agents_m8_core.py
+  h_137cc690990511 4,17
+backend/tests/test_legal_agents_m8.py
+  h_137cc690990511 1540,1557
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7b6d5892c9f91db50917ba353da8eeda29055ec7",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
