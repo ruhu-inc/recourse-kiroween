@@ -145,7 +145,7 @@ class Settings(BaseSettings):
     eu_us_legal_adapters_enabled: bool = False
     web_grounding_enabled: bool = False
     web_grounding_model: str = ""
-    web_grounding_timeout_seconds: float = Field(default=15.0, gt=0, le=60)
+    web_grounding_timeout_seconds: float = Field(default=25.0, gt=0, le=60)
     legal_adapter_timeout_seconds: float = Field(default=6.0, gt=0, le=60)
     gemini_api_key: SecretStr = Field(
         default=SecretStr(""),

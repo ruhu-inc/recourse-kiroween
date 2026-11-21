@@ -78,7 +78,7 @@ class GoogleGroundingAdapter:
         vertex_location: str = "global",
         api_key: str = "",
         model: str = "gemini-2.5-flash",
-        timeout: float = 15.0,
+        timeout: float = 25.0,
         jurisdiction_code: str = "EU",
         client_factory: Callable[[], Any] | None = None,
     ) -> None:
@@ -159,10 +159,10 @@ class GoogleGroundingAdapter:
 
         scope_desc = _JURISDICTION_SCOPES[target_jur]
         prompt = (
-            f"Locate authoritative primary legal sources in {scope_desc} relevant to the "
-            f"following generic legal issue: {minimized.query}. "
-            "Respond concisely with statute, regulation, or official agency citations only. "
-            "Do not invent citations."
+            f"Use Google Search to locate current authoritative primary legal sources in "
+            f"{scope_desc} relevant to the following generic legal issue: {minimized.query}. "
+            "Always search the web for official statutory, regulatory, or agency URLs and "
+            "respond concisely with verified citations only. Do not invent citations."
         )
         config = types.GenerateContentConfig(
             tools=[types.Tool(google_search=types.GoogleSearch())],
