@@ -28,9 +28,15 @@ import {
 import { JurisdictionConfirmation } from "./components/JurisdictionConfirmation";
 import { MatterTimeline, type TimelineItem } from "./components/MatterTimeline";
 import { NotificationsPanel } from "./components/NotificationsPanel";
+import { OperatorConsole } from "./components/OperatorConsole";
 import { ProfessionalConsole } from "./components/ProfessionalConsole";
 import { MemoryPage } from "./components/MemoryPage";
-import { resolveNavigationTarget, type SafeNotificationView } from "./lib/notifications";
+import { UsageBudgetsPanel } from "./components/UsageBudgetsPanel";
+import {
+  resolveNavigationTarget,
+  type NotificationNavigationTarget,
+  type SafeNotificationView,
+} from "./lib/notifications";
 import { useNotifications } from "./lib/useNotifications";
 import { useConversationWork } from "./lib/useConversationWork";
 import {
@@ -77,6 +83,33 @@ const DEFAULT_GOAL =
 // shows exactly what happened with correct attribution.
 function turnToItem(t: TimelineTurn): TimelineItem {
   return { ...turnContent(t), at: t.created_at ?? null };
+}
+
+export function applyNotificationNavigation(
+  notice: Pick<SafeNotificationView, "objectType" | "objectId" | "matterId" | "taskId">,
+  actions: {
+    openMatter: (matterId: string, tab?: InspectorTab) => void;
+    openPractice: (tab: "inbox" | "referrals" | "billing") => void;
+  },
+): NotificationNavigationTarget {
+  const target = resolveNavigationTarget(notice);
+  if (target.kind === "matter") {
+    const matterTab: InspectorTab | undefined =
+      target.tab ??
+      (notice.objectType === "screening" ||
+      notice.objectType === "disclosure" ||
+      notice.objectType === "exact_consent" ||
+      notice.objectType === "held_request"
+        ? "sharing"
+        : undefined);
+    actions.openMatter(target.matterId, matterTab);
+    return target;
+  }
+  if (target.kind === "practice") {
+    actions.openPractice(target.tab);
+    return target;
+  }
+  return target;
 }
 
 
@@ -245,7 +278,7 @@ export function App() {
     setQuestionInput("");
   }
 
-  async function openMatter(id: string) {
+  async function openMatter(id: string, targetTab?: InspectorTab) {
     const version = ++selectionVersion.current;
     selectedMatter.current = id;
     setLoadingMatter(true);
@@ -253,7 +286,12 @@ export function App() {
     setServerItems([]);
     setError(null);
     setFactNotice(null);
-    if (isNarrowViewport()) setInspectorOpen(false);
+    if (targetTab) {
+      setInspectorTab(targetTab);
+      setInspectorOpen(true);
+    } else if (isNarrowViewport()) {
+      setInspectorOpen(false);
+    }
     setNavOpen(false);
     setView("chat");
     setPresence("thinking");
@@ -627,14 +665,14 @@ export function App() {
   }, [view, pendingRecipient, summary?.inquiry.id, summary?.inquiry.jurisdiction]);
 
   function openNotificationTarget(notice: SafeNotificationView) {
-    const target = resolveNavigationTarget(notice);
-    if (target.kind === "matter") {
-      void openMatter(target.matterId);
-      return;
-    }
-    if (target.kind === "practice") {
-      openPractice(target.tab);
-    }
+    applyNotificationNavigation(notice, {
+      openMatter: (matterId, tab) => {
+        void openMatter(matterId, tab);
+      },
+      openPractice: (tab) => {
+        openPractice(tab);
+      },
+    });
   }
 
   const needsJurisdiction = summary != null && !summary.inquiry.jurisdiction;
@@ -706,6 +744,8 @@ export function App() {
     setHasNewActivity(false);
   }
 
+  const isOperator = account?.is_operator === true;
+
   const sidebar = (
     <AppSidebar
       matters={matters}
@@ -715,10 +755,11 @@ export function App() {
       practiceTab={practiceTab}
       practice={practice}
       unreadNotifications={notifications.unreadCount}
+      isOperator={isOperator}
       open={navOpen}
       onClose={() => setNavOpen(false)}
       onNewChat={newChat}
-      onOpenMatter={openMatter}
+      onOpenMatter={(id) => void openMatter(id)}
       onOpenPractice={openPractice}
       onOpenDirectory={() => {
         setNavOpen(false);
@@ -735,6 +776,17 @@ export function App() {
         setNavOpen(false);
         if (isNarrowViewport()) setInspectorOpen(false);
         setView("memory");
+      }}
+      onOpenBudgets={() => {
+        setNavOpen(false);
+        if (isNarrowViewport()) setInspectorOpen(false);
+        setView("budgets");
+      }}
+      onOpenOperator={() => {
+        if (!isOperator) return;
+        setNavOpen(false);
+        if (isNarrowViewport()) setInspectorOpen(false);
+        setView("operator");
       }}
       onSwitchRole={chooseRole}
       agent={agent && (
@@ -809,6 +861,30 @@ export function App() {
         {sidebar}
         <main className="practice">
           <MemoryPage />
+        </main>
+      </div>
+    );
+  }
+
+  if (view === "budgets") {
+    return (
+      <div className={practiceAppClass}>
+        {mobileBar}
+        {sidebar}
+        <main className="practice">
+          <UsageBudgetsPanel scope="personal" />
+        </main>
+      </div>
+    );
+  }
+
+  if (view === "operator" && isOperator) {
+    return (
+      <div className={practiceAppClass}>
+        {mobileBar}
+        {sidebar}
+        <main className="practice">
+          <OperatorConsole />
         </main>
       </div>
     );

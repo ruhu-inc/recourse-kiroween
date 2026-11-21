@@ -1,23 +1,27 @@
 import { ScreeningInbox } from "./Disclosures";
 import { ConsultationInbox } from "./ConsultationInbox";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ProfessionalBuilder } from "./ProfessionalBuilder";
 import { HumanConversation } from "./HumanConversation";
 import { ConnectionsPanel } from "./ConnectionsPanel";
 import { LegalAgentsPanel } from "./LegalAgentsPanel";
 import { BillingConsolePanel } from "./BillingConsolePanel";
 import { ProfessionalReferralsPanel } from "./ReferralsPanel";
+import { SharedDocReader } from "./SharedDocReader";
+import { UsageBudgetsPanel } from "./UsageBudgetsPanel";
 import { Avatar } from "./Avatar";
 import { EmptyState } from "./EmptyState";
 import { MessageContent } from "./MessageContent";
 import { Tabs } from "./Tabs";
 import { useToast } from "./Toast";
-import { Bot, CheckCircle2, Handshake, Inbox, MessageSquareText, MessagesSquare, Receipt, Scale, Send, Users } from "lucide-react";
+import { Bot, CheckCircle2, FileText, Handshake, Inbox, MessageSquareText, MessagesSquare, Receipt, RefreshCw, Scale, Send, Users } from "lucide-react";
 import {
   api,
+  req,
   REPLY_SCOPES,
   SUBSTANTIVE_UNAVAILABLE,
   type ConversationListItem,
+  type Firm,
   type PrivateDraftItem,
   type Profile,
   type ReviewItem,
@@ -31,6 +35,402 @@ type InboxSelection =
   | { kind: "review"; id: string }
   | { kind: "private"; id: string }
   | { kind: "conversation"; threadId: string };
+
+interface HeldAssessmentCitation {
+  finding_id: string;
+  provider?: string | null;
+  anchor_id?: string | null;
+  source_id?: string | null;
+  version_id?: string | null;
+  quote?: string | null;
+  currentness?: string | null;
+  snapshot_state?: string | null;
+}
+
+interface HeldAssessmentReviewSummary {
+  review_id: string;
+  state: string;
+  matter_id: string;
+  assessment_revision_id: string;
+  assessment_revision: number;
+  assessment_hash: string;
+  exact_reply_hash: string;
+  required_reviewer_scope?: Record<string, unknown>;
+  recipient_agent_id?: string | null;
+  deadline_at?: string | null;
+  invalidation_reason?: string | null;
+  created_at?: string | null;
+}
+
+interface HeldAssessmentReviewDetail extends HeldAssessmentReviewSummary {
+  exact_reply_text: string;
+  citations?: HeldAssessmentCitation[];
+  live_recheck?: {
+    valid: boolean;
+    reasons: string[];
+    evidence_hash?: string;
+    reading_hash?: string;
+    assessment_hash?: string;
+  };
+}
+
+interface HeldAssessmentRecheckResponse {
+  review_id: string;
+  state: string;
+  valid: boolean;
+  reasons: string[];
+  invalidation_reason?: string | null;
+}
+
+function shortHash(hash: string | null | undefined): string {
+  if (!hash) return "—";
+  return hash.length > 12 ? `${hash.slice(0, 12)}…` : hash;
+}
+
+function HeldAssessmentsSection({
+  version,
+  onChanged,
+}: {
+  version: number;
+  onChanged?: () => void;
+}) {
+  const [items, setItems] = useState<HeldAssessmentReviewSummary[]>([]);
+  const [details, setDetails] = useState<Record<string, HeldAssessmentReviewDetail>>({});
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [rejectingId, setRejectingId] = useState<string | null>(null);
+  const [rejectReason, setRejectReason] = useState("");
+  const [notice, setNotice] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const notify = useToast();
+
+  const loadList = useCallback(async () => {
+    if (typeof req !== "function") return;
+    try {
+      const res = await req<{ items?: HeldAssessmentReviewSummary[] }>(
+        "GET",
+        "/v1/reviews/held-assessments",
+      );
+      setItems(Array.isArray(res?.items) ? res.items : []);
+    } catch {
+      // Quietly hide when endpoint returns 404 or is unavailable for this account.
+      setItems([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadList();
+  }, [loadList, version]);
+
+  async function ensureDetail(reviewId: string): Promise<HeldAssessmentReviewDetail | null> {
+    if (details[reviewId]) return details[reviewId];
+    if (typeof req !== "function") return null;
+    const detail = await req<HeldAssessmentReviewDetail>(
+      "GET",
+      `/v1/reviews/held-assessments/${encodeURIComponent(reviewId)}`,
+    );
+    setDetails((prev) => ({ ...prev, [reviewId]: detail }));
+    return detail;
+  }
+
+  async function handleInspect(reviewId: string) {
+    if (expandedId === reviewId) {
+      setExpandedId(null);
+      return;
+    }
+    setActionError(null);
+    setNotice(null);
+    setBusyId(reviewId);
+    try {
+      await ensureDetail(reviewId);
+      setExpandedId(reviewId);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Could not load held assessment detail.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleRecheck(reviewId: string) {
+    if (typeof req !== "function") return;
+    setActionError(null);
+    setNotice(null);
+    setBusyId(reviewId);
+    try {
+      const res = await req<HeldAssessmentRecheckResponse>(
+        "POST",
+        `/v1/reviews/held-assessments/${encodeURIComponent(reviewId)}/recheck`,
+      );
+      setNotice(
+        res.valid
+          ? `Held assessment ${reviewId} passed live citation & deadline recheck.`
+          : `Held assessment ${reviewId} is no longer valid (${res.reasons.join(", ") || res.state}).`,
+      );
+      const refreshed = await req<HeldAssessmentReviewDetail>(
+        "GET",
+        `/v1/reviews/held-assessments/${encodeURIComponent(reviewId)}`,
+      ).catch(() => null);
+      if (refreshed) {
+        setDetails((prev) => ({ ...prev, [reviewId]: refreshed }));
+      }
+      await loadList();
+      onChanged?.();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Could not recheck held assessment.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleApprove(item: HeldAssessmentReviewSummary) {
+    if (typeof req !== "function") return;
+    setActionError(null);
+    setNotice(null);
+    setBusyId(item.review_id);
+    try {
+      const detail = await ensureDetail(item.review_id);
+      if (!detail || !detail.exact_reply_text) {
+        setActionError("Exact held assessment reply text is required before approval.");
+        return;
+      }
+      if (detail.live_recheck && !detail.live_recheck.valid) {
+        setActionError(
+          `Cannot approve: recheck failed (${detail.live_recheck.reasons.join(", ") || "invalidated"}).`,
+        );
+        return;
+      }
+      await req("POST", `/v1/reviews/held-assessments/${encodeURIComponent(item.review_id)}/approve`, {
+        expected_revision: detail.assessment_revision,
+        expected_assessment_hash: detail.assessment_hash,
+        expected_reply_text: detail.exact_reply_text,
+      });
+      notify({ tone: "success", message: "Held assessment approved." });
+      setNotice(`Held assessment ${item.review_id} approved.`);
+      await loadList();
+      onChanged?.();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Could not approve held assessment.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleReject(reviewId: string) {
+    if (typeof req !== "function") return;
+    const reason = rejectReason.trim();
+    if (!reason) {
+      setActionError("Enter a short rejection reason (1–128 chars).");
+      return;
+    }
+    setActionError(null);
+    setNotice(null);
+    setBusyId(reviewId);
+    try {
+      await req("POST", `/v1/reviews/held-assessments/${encodeURIComponent(reviewId)}/reject`, {
+        reason: reason.slice(0, 128),
+      });
+      notify({ tone: "info", message: "Held assessment rejected." });
+      setRejectingId(null);
+      setRejectReason("");
+      setNotice(`Held assessment ${reviewId} rejected.`);
+      await loadList();
+      onChanged?.();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Could not reject held assessment.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  if (items.length === 0) return null;
+
+  return (
+    <section
+      className="console-step"
+      aria-label="Held assessments"
+      data-testid="held-assessments-section"
+    >
+      <div className="ux-inbox-toolbar">
+        <div>
+          <h2>Held assessments ({items.length})</h2>
+          <p className="muted small">
+            Official-corpus legal assessments held for qualified lawyer review. Recheck cited
+            snapshots before approving exact reply text.
+          </p>
+        </div>
+        <button type="button" className="link-btn" onClick={() => void loadList()}>
+          <RefreshCw size={13} aria-hidden="true" /> Refresh
+        </button>
+      </div>
+
+      {notice && (
+        <p className="muted small" role="status">
+          {notice}
+        </p>
+      )}
+      {actionError && (
+        <p className="error" role="alert">
+          {actionError}
+        </p>
+      )}
+
+      <div className="ux-inbox-list">
+        {items.map((item) => {
+          const detail = details[item.review_id];
+          const expanded = expandedId === item.review_id;
+          const busy = busyId === item.review_id;
+          const isPending = item.state === "pending";
+          const liveInvalid = detail?.live_recheck?.valid === false;
+
+          return (
+            <article
+              key={item.review_id}
+              className="review-card"
+              data-testid={`held-assessment-${item.review_id}`}
+            >
+              <div className="ux-inbox-item-top">
+                <span className="ux-inbox-item-title">
+                  Assessment Rev {item.assessment_revision} · {item.review_id}
+                </span>
+                <span
+                  className={
+                    item.state === "pending"
+                      ? "ux-status-badge ux-status-badge--ready"
+                      : "ux-status-badge ux-status-badge--held"
+                  }
+                >
+                  {item.state}
+                </span>
+              </div>
+              <p className="muted small">
+                Matter {item.matter_id} · hash {shortHash(item.assessment_hash)}
+                {item.deadline_at ? ` · deadline ${formatActivityTime(item.deadline_at) ?? item.deadline_at}` : ""}
+              </p>
+              {item.invalidation_reason && (
+                <p className="muted small" role="status">
+                  Reason: {item.invalidation_reason}
+                </p>
+              )}
+
+              {expanded && detail && (
+                <div className="ux-draft-frame">
+                  <div className="ux-draft-frame-label">
+                    <span>Exact held reply</span>
+                    <span className="ux-draft-lock-note">
+                      Hash {shortHash(detail.exact_reply_hash)} · read-only
+                    </span>
+                  </div>
+                  <div className="review-draft">
+                    <MessageContent text={detail.exact_reply_text} />
+                  </div>
+                  {detail.live_recheck && (
+                    <p className="muted small" role="status">
+                      Live recheck:{" "}
+                      {detail.live_recheck.valid
+                        ? "valid (citations & deadline current)"
+                        : `invalid (${detail.live_recheck.reasons.join(", ")})`}
+                    </p>
+                  )}
+                  {detail.citations && detail.citations.length > 0 && (
+                    <ul className="muted small" aria-label="Cited official-corpus snapshots">
+                      {detail.citations.map((cit, idx) => (
+                        <li key={`${cit.finding_id}-${cit.anchor_id ?? idx}`}>
+                          {cit.source_id ?? "source"} · {cit.anchor_id ?? "anchor"} · snapshot:{" "}
+                          <strong>{cit.snapshot_state ?? "unknown"}</strong>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+
+              <div className="review-actions">
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={busy}
+                  onClick={() => void handleInspect(item.review_id)}
+                >
+                  {expanded ? "Hide details" : "Inspect"}
+                </button>
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={busy}
+                  onClick={() => void handleRecheck(item.review_id)}
+                >
+                  Recheck
+                </button>
+                {isPending && (
+                  <>
+                    <button
+                      type="button"
+                      className="primary"
+                      disabled={busy || liveInvalid}
+                      onClick={() => void handleApprove(item)}
+                    >
+                      Approve assessment
+                    </button>
+                    <button
+                      type="button"
+                      className="secondary danger"
+                      disabled={busy}
+                      onClick={() => {
+                        setRejectingId(rejectingId === item.review_id ? null : item.review_id);
+                        setRejectReason("");
+                        setActionError(null);
+                      }}
+                    >
+                      Reject assessment
+                    </button>
+                  </>
+                )}
+              </div>
+
+              {rejectingId === item.review_id && (
+                <div className="ux-approval-panel">
+                  <label className="field-label" htmlFor={`reject-reason-${item.review_id}`}>
+                    Rejection reason
+                  </label>
+                  <input
+                    id={`reject-reason-${item.review_id}`}
+                    type="text"
+                    maxLength={128}
+                    placeholder="Explain why this held assessment is rejected"
+                    value={rejectReason}
+                    onChange={(e) => setRejectReason(e.target.value)}
+                    disabled={busy}
+                  />
+                  <div className="review-actions">
+                    <button
+                      type="button"
+                      className="secondary danger"
+                      disabled={busy || !rejectReason.trim()}
+                      onClick={() => void handleReject(item.review_id)}
+                    >
+                      Confirm rejection
+                    </button>
+                    <button
+                      type="button"
+                      className="secondary"
+                      disabled={busy}
+                      onClick={() => {
+                        setRejectingId(null);
+                        setRejectReason("");
+                      }}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
+            </article>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
 
 function formatActivityTime(iso?: string): string | null {
   if (!iso) return null;
@@ -119,6 +519,8 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
 } = {}) {
   const [inboxVersion, setInboxVersion] = useState(0);
   const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [firms, setFirms] = useState<Firm[]>([]);
+  const [selectedFirmId, setSelectedFirmId] = useState<string>("");
   const [activeProfileId, setActiveProfileId] = useState<string>("");
   const [reviews, setReviews] = useState<ReviewItem[]>([]);
   const [privateDrafts, setPrivateDrafts] = useState<PrivateDraftItem[]>([]);
@@ -128,6 +530,8 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
   const [selectedThread, setSelectedThread] = useState<string | null>(null);
   const [selection, setSelection] = useState<InboxSelection | null>(null);
   const [mobileView, setMobileView] = useState<"list" | "detail">("list");
+  const [showInboxSharedDocs, setShowInboxSharedDocs] = useState(false);
+  const [showConvSharedDocs, setShowConvSharedDocs] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [scopes, setScopes] = useState<Record<string, string>>({});
   const notify = useToast();
@@ -138,19 +542,26 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
 
   async function refreshInbox() {
     try {
-      const [r, held, threads, loadedProfiles] = await Promise.all([
+      const [r, held, threads, loadedProfiles, loadedFirms] = await Promise.all([
         api.reviewInbox(),
         api.humanConversations(),
         api.professionalConversations(),
         typeof api.myProfiles === "function"
           ? api.myProfiles().catch(() => [] as Profile[])
           : Promise.resolve([] as Profile[]),
+        typeof api.firms === "function"
+          ? api.firms().then((res) => res?.firms ?? []).catch(() => [] as Firm[])
+          : Promise.resolve([] as Firm[]),
       ]);
       const nextPrivateDrafts = r.private_drafts ?? [];
       setInboxVersion((value) => value + 1);
       setProfiles(loadedProfiles);
+      setFirms(loadedFirms);
       setActiveProfileId((prev) =>
         loadedProfiles.some((p) => p.id === prev) ? prev : (loadedProfiles[0]?.id ?? ""),
+      );
+      setSelectedFirmId((prev) =>
+        loadedFirms.some((f) => f.id === prev) ? prev : (loadedFirms[0]?.id ?? ""),
       );
       setReviews(r.reviews);
       setPrivateDrafts(nextPrivateDrafts);
@@ -338,10 +749,20 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
     </EmptyState>
   );
 
+  const activeProfile = profiles.find((p) => p.id === activeProfileId) ?? profiles[0] ?? null;
+  const activeFirmId = activeProfile?.organisation_id ?? undefined;
+  const resolvedOrgId = selectedFirmId || activeFirmId || firms[0]?.id || "";
+  const activeFirm = firms.find((f) => f.id === resolvedOrgId) ?? null;
+  const canEditOrgBudget = activeFirm
+    ? activeFirm.permissions.includes("manage_budget")
+    : true;
+  const recipientAgentId = activeProfile?.agent_id ?? "";
+
   const inbox = (
     <div className="ux-console">
       <ScreeningInbox version={inboxVersion} />
       <ConsultationInbox version={inboxVersion} onDecided={() => void refreshInbox()} />
+      <HeldAssessmentsSection version={inboxVersion} onChanged={() => void refreshInbox()} />
       <div className="ux-console-split" data-mobile-view={mobileView}>
         <aside className="ux-inbox-pane" aria-label="Review inbox">
           <div className="ux-inbox-toolbar">
@@ -487,6 +908,23 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
             </button>
           )}
           {inboxDetail}
+          {recipientAgentId && (
+            <div className="ux-detail-shared-docs">
+              <button
+                type="button"
+                className="secondary"
+                aria-expanded={showInboxSharedDocs}
+                data-testid="toggle-inbox-shared-docs"
+                onClick={() => setShowInboxSharedDocs((open) => !open)}
+              >
+                <FileText size={14} aria-hidden="true" />{" "}
+                {showInboxSharedDocs ? "Hide shared document reader" : "Inspect shared client document"}
+              </button>
+              {showInboxSharedDocs && (
+                <SharedDocReader key={recipientAgentId} recipientAgentId={recipientAgentId} />
+              )}
+            </div>
+          )}
         </section>
       </div>
     </div>
@@ -543,12 +981,27 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
             Open a conversation to read it, take over from your agent, or hand it back.
           </EmptyState>
         )}
+        {recipientAgentId && (
+          <div className="ux-detail-shared-docs">
+            <button
+              type="button"
+              className="secondary"
+              aria-expanded={showConvSharedDocs}
+              data-testid="toggle-conversation-shared-docs"
+              onClick={() => setShowConvSharedDocs((open) => !open)}
+            >
+              <FileText size={14} aria-hidden="true" />{" "}
+              {showConvSharedDocs ? "Hide shared document reader" : "Inspect shared client document"}
+            </button>
+            {showConvSharedDocs && (
+              <SharedDocReader key={`conv-${recipientAgentId}`} recipientAgentId={recipientAgentId} />
+            )}
+          </div>
+        )}
       </div>
     </div>
   );
 
-  const activeProfile = profiles.find((p) => p.id === activeProfileId) ?? profiles[0] ?? null;
-  const activeFirmId = activeProfile?.organisation_id ?? undefined;
   const referralsPanel = (
     <div className="ux-console">
       {profiles.length > 1 && (
@@ -648,7 +1101,41 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
             id: "team",
             label: "Team",
             icon: <Users size={16} aria-hidden="true" />,
-            panel: <ProfessionalBuilder show="team" />,
+            panel: (
+              <div className="ux-console">
+                <ProfessionalBuilder show="team" />
+                {resolvedOrgId && (
+                  <section
+                    className="console-step"
+                    aria-label="Organisation usage budgets"
+                    data-testid="org-usage-budgets-section"
+                  >
+                    {firms.length > 1 && (
+                      <label className="field-label" htmlFor="console-budget-firm">
+                        Organisation
+                        <select
+                          id="console-budget-firm"
+                          value={resolvedOrgId}
+                          onChange={(e) => setSelectedFirmId(e.target.value)}
+                        >
+                          {firms.map((f) => (
+                            <option key={f.id} value={f.id}>
+                              {f.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                    <UsageBudgetsPanel
+                      key={resolvedOrgId}
+                      scope="organisation"
+                      organisationId={resolvedOrgId}
+                      canEdit={canEditOrgBudget}
+                    />
+                  </section>
+                )}
+              </div>
+            ),
           },
         ]}
       />

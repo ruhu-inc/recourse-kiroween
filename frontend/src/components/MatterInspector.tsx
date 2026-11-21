@@ -18,6 +18,7 @@ import { messageTime, type TimelineItem } from "./MatterTimeline";
 import { MessageContent } from "./MessageContent";
 import { NotificationsPanel } from "./NotificationsPanel";
 import { ClientReferralsPanel } from "./ReferralsPanel";
+import { SourcedResearchPanel } from "./SourcedResearchPanel";
 import "../styles/ux-inspector.css";
 
 export type InspectorTab =
@@ -32,6 +33,13 @@ export type InspectorTab =
   | "manage";
 export type ActivityFilter = "all" | "security" | "firms";
 export type ActivityCategory = "security" | "firms" | "matter";
+export type ResearchViewFilter = "all" | "sourced" | "grounded";
+
+const RESEARCH_VIEWS: { id: ResearchViewFilter; label: string }[] = [
+  { id: "all", label: "All sources" },
+  { id: "sourced", label: "Official corpus" },
+  { id: "grounded", label: "Public APIs & web" },
+];
 
 export interface ActivityEntry {
   id: string;
@@ -217,6 +225,7 @@ export function MatterInspector({
   manage,
 }: MatterInspectorProps) {
   const [activityFilter, setActivityFilter] = useState<ActivityFilter>("all");
+  const [researchView, setResearchView] = useState<ResearchViewFilter>("all");
   const panelRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
@@ -350,12 +359,58 @@ export function MatterInspector({
               aria-labelledby="inspector-tab-research"
               className="inspector-panel"
             >
-              <GroundedResearchPanel
-                key={matterId}
-                matterId={matterId}
-                defaultJurisdiction={defaultJurisdiction}
-                defaultTopic={defaultTopic}
-              />
+              <div className="inspector-activity-filters" role="group" aria-label="Research source view">
+                {RESEARCH_VIEWS.map((mode) => (
+                  <button
+                    key={mode.id}
+                    type="button"
+                    className="inspector-filter-pill"
+                    aria-pressed={researchView === mode.id}
+                    onClick={() => setResearchView(mode.id)}
+                  >
+                    {mode.label}
+                  </button>
+                ))}
+              </div>
+
+              {(researchView === "all" || researchView === "sourced") && (
+                <section
+                  aria-label="Official Verified Corpus Research and Assessments"
+                  data-testid="inspector-sourced-research-section"
+                >
+                  <p className="inspector-section-note">
+                    <strong>Official Verified Corpus Research &amp; Assessments</strong> — Validated
+                    legal assessments backed strictly by verified official-corpus snapshots and
+                    byte-range citations.
+                  </p>
+                  <SourcedResearchPanel
+                    key={`sourced-${matterId}`}
+                    matterId={matterId}
+                    defaultJurisdiction={defaultJurisdiction}
+                    defaultTopic={defaultTopic}
+                  />
+                </section>
+              )}
+
+              {(researchView === "all" || researchView === "grounded") && (
+                <section
+                  className={researchView === "all" ? "inspector-subsection" : undefined}
+                  aria-label="Non-Binding Public APIs and Web Grounding"
+                  data-testid="inspector-grounded-research-section"
+                >
+                  <p className="inspector-section-note">
+                    <strong>Non-Binding Public APIs &amp; Google Search Grounding</strong> — EU, US,
+                    and UK public statutory APIs and web-grounded pointers for orientation only (not
+                    verified official corpus and not legal advice).
+                  </p>
+                  <GroundedResearchPanel
+                    key={`grounded-${matterId}`}
+                    matterId={matterId}
+                    defaultJurisdiction={defaultJurisdiction}
+                    defaultTopic={defaultTopic}
+                  />
+                </section>
+              )}
             </div>
           )}
 

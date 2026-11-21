@@ -3,6 +3,7 @@
 // Imported only by src/preview/fixtures.ts (preview.html) and never bundled into production.
 import { setTokenProvider } from "../lib/api";
 import type {
+  BillingCapabilitiesSummary,
   BillingNotices,
   BillingSettings,
   InvoiceDocumentPayload,
@@ -10,6 +11,19 @@ import type {
   QuoteView,
 } from "../lib/billingApi";
 import { formatMinorCurrency } from "../lib/billingApi";
+import type {
+  MessageBudgetPolicyVersion,
+  MessageBudgetView,
+  ModelBudgetPolicyVersion,
+  ModelBudgetView,
+} from "../lib/budgetsApi";
+import type {
+  ContractSetView,
+  DelegationPolicyView,
+  DocumentReadingsCandidates,
+  HeldRequestItem,
+  MatterMandateItem,
+} from "../lib/documentsExtendedApi";
 import type {
   GroundedResearchRequest,
   GroundedResearchResponse,
@@ -33,7 +47,28 @@ import type {
   NegotiationPosition,
   WebResearchFinding,
 } from "../lib/legalAgentsPhasesApi";
+import type {
+  AccountingRepairPreview,
+  AccountingRepairRecord,
+  AdviceAdmissionDecisionView,
+  AdvisoryCategoryDetail,
+  CapabilitySuspensionSummary,
+  ModelAllocationInspection,
+  ModelAllocationReconstructionRecord,
+  ModelUsageDetail,
+  ModelUsageObservation,
+  ModelUsageResolutionRecord,
+  OperatorCapabilitiesReport,
+  OperatorProfileRecord,
+  UsageDisputeDecision,
+  UsageDisputeInspection,
+  VerificationDecisionRecord,
+} from "../lib/operatorApi";
 import type { ReferralRecord } from "../lib/referralsApi";
+import type {
+  LegalAssessmentDetail,
+  ResearchPlanView,
+} from "../lib/sourcedResearchApi";
 
 const PREVIEW_NOTICES: BillingNotices = {
   agreement_scope:
@@ -1074,6 +1109,758 @@ function createInitialState() {
     },
   ];
 
+  const billingCapabilities: BillingCapabilitiesSummary = {
+    capabilities: {
+      "billing.quotes": "available",
+      "billing.invoices": "available",
+      "billing.manual_payments": "available",
+      "billing.provider_payments": "disabled",
+      "billing.agent_money_actions": "blocked",
+    },
+    live_charging_enabled: false,
+    agent_money_actions_allowed: false,
+    note: "Preview mode: Manual payment confirmation is available; automated provider charging is disabled and agents cannot move money.",
+  };
+
+  function makeBudgetBundle(scopeKey: string, isOrg: boolean) {
+    const modelCeiling = isOrg
+      ? { max_tokens: 5_000_000, max_cost_usd_nanos: 50_000_000_000, max_model_calls: 2_000 }
+      : { max_tokens: 1_000_000, max_cost_usd_nanos: 15_000_000_000, max_model_calls: 500 };
+    const modelMaxTokens = isOrg ? 2_500_000 : 500_000;
+    const modelMaxCost = isOrg ? 25_000_000_000 : 7_500_000_000;
+    const modelMaxCalls = isOrg ? 1_000 : 250;
+    const initialModelPolicy: ModelBudgetPolicyVersion = {
+      id: `mbp-${isOrg ? "org" : "user"}-1`,
+      schema: "model_budget_policy.v1",
+      scope_key: scopeKey,
+      revision: 1,
+      actor_user_id: "usr_9f2c71",
+      client_operation_id: `op-init-model-${isOrg ? "org" : "user"}`,
+      max_tokens: modelMaxTokens,
+      max_cost_usd_nanos: modelMaxCost,
+      max_model_calls: modelMaxCalls,
+      daily_timezone: "UTC",
+      grants_execution: false,
+      created_at: "2026-11-18T09:00:00Z",
+      policy_hash: HASH_A,
+      authority_hash: HASH_B,
+    };
+    const modelView: ModelBudgetView = {
+      scope_key: scopeKey,
+      revision: 1,
+      policy: initialModelPolicy,
+      platform_ceiling: modelCeiling,
+      today: {
+        period_start: "2026-11-21",
+        resets_at: "2026-11-22T00:00:00Z",
+        max_tokens: modelMaxTokens,
+        max_cost_usd_nanos: modelMaxCost,
+        max_model_calls: modelMaxCalls,
+        model_calls_admitted: isOrg ? 142 : 18,
+        model_calls_available: modelMaxCalls - (isOrg ? 142 : 18),
+        tokens_used: isOrg ? 412_000 : 64_500,
+        tokens_reserved: isOrg ? 25_000 : 8_000,
+        cost_accounted_usd_nanos: isOrg ? 3_420_000_000 : 480_000_000,
+        cost_reserved_usd_nanos: isOrg ? 250_000_000 : 75_000_000,
+        tokens_available: modelMaxTokens - (isOrg ? 437_000 : 72_500),
+        cost_available_usd_nanos: modelMaxCost - (isOrg ? 3_670_000_000 : 555_000_000),
+      },
+      cost_basis: "Approved upper-rate ceiling (non-invoice)",
+      model_call_basis: "Admitted worker model invocations (UTC day)",
+      grants_execution: false,
+    };
+
+    const msgCeiling = isOrg ? 1_000 : 100;
+    const msgMax = isOrg ? 500 : 50;
+    const initialMsgPolicy: MessageBudgetPolicyVersion = {
+      id: `msgbp-${isOrg ? "org" : "user"}-1`,
+      schema: "message_budget_policy.v1",
+      scope_key: scopeKey,
+      revision: 1,
+      actor_user_id: "usr_9f2c71",
+      client_operation_id: `op-init-msg-${isOrg ? "org" : "user"}`,
+      max_messages: msgMax,
+      daily_timezone: "UTC",
+      grants_execution: false,
+      snapshot_hash: HASH_C,
+      created_at: "2026-11-18T09:05:00Z",
+    };
+    const messageView: MessageBudgetView = {
+      scope_key: scopeKey,
+      revision: 1,
+      policy: initialMsgPolicy,
+      platform_ceiling: msgCeiling,
+      today: {
+        period_start: "2026-11-21",
+        max_messages: msgMax,
+        messages_admitted: isOrg ? 37 : 6,
+        messages_available: msgMax - (isOrg ? 37 : 6),
+      },
+      enforcement_started_at: "2026-11-01T00:00:00Z",
+      accounting_state: "current",
+      coverage: "Outbound network agent messages (sender scope)",
+      grants_execution: false,
+    };
+
+    return {
+      model: modelView,
+      modelVersions: [initialModelPolicy],
+      message: messageView,
+      messageVersions: [initialMsgPolicy],
+    };
+  }
+
+  const personalBudget = makeBudgetBundle("user:00000000000000000000000000000001", false);
+  const orgBudgets: Record<string, ReturnType<typeof makeBudgetBundle>> = {
+    f1: makeBudgetBundle("organisation:000000000000000000000000000000f1", true),
+  };
+
+  const sourcedAssessments: LegalAssessmentDetail[] = [
+    {
+      id: "asr-preview-1",
+      plan_id: "rp-preview-1",
+      matter_id: "m-1",
+      assessment_id: "as-preview-1",
+      revision: 2,
+      run_number: 1,
+      outcome: "answer",
+      state: "current",
+      content_hash: HASH_A,
+      released_at: "2026-11-20T14:00:00Z",
+      last_checked_at: "2026-11-21T08:30:00Z",
+      stale: null,
+      reply: {
+        type: "legal_assessment_reply",
+        schema: "legal_assessment_reply.v1",
+        outcome: "answer",
+        plan_id: "rp-preview-1",
+        assessment_id: "asr-preview-1",
+        message:
+          "Verified official-corpus statutory framework for England & Wales assured shorthold tenancy deposit protection.",
+        is_legal_authority: true,
+        attribution: "Official sourced corpus (verified snapshot)",
+        assessed_on: "2026-11-20",
+        evidence_checked_at: "2026-11-21T08:30:00Z",
+        summary: {
+          text: "Under Housing Act 2004 ss.213–214, a landlord receiving a tenancy deposit for an assured shorthold tenancy must protect it in an authorised scheme and give prescribed information within 30 days.",
+          finding_ids: ["fnd-1"],
+          status: "verified",
+        },
+        findings: [
+          {
+            id: "fnd-1",
+            issue_id: "iss-1",
+            claim_kind: "statutory_rule",
+            statement:
+              "A tenancy deposit paid in connection with an assured shorthold tenancy must be protected in an authorised scheme within 30 days of receipt.",
+            conditions: ["Applies to assured shorthold tenancies in England & Wales"],
+            assumptions: ["Deposit payment receipt date is confirmed by bank record"],
+            legal_citations: [
+              {
+                anchor_id: "uk-ha2004-s213-3",
+                source_id: "ukpga/2004/34",
+                version_id: "2026-11-01",
+                quote:
+                  "Where a landlord receives a tenancy deposit in connection with a shorthold tenancy, the initial requirements of an authorised scheme must be complied with by the landlord in relation to the deposit within the period of 30 days beginning with the date on which it is received.",
+                byte_start: 1024,
+                byte_end: 1318,
+                currentness: "verified_current",
+                binds: "direct_rule",
+                checked_at: "2026-11-21T08:30:00Z",
+              },
+            ],
+            document_citations: [
+              {
+                anchor_id: "cl-4.5",
+                locator: "Tenancy agreement.pdf · Clause 4.5",
+                quote: "The landlord must protect the deposit within 30 days.",
+              },
+            ],
+          },
+        ],
+        unanswered: [],
+        questions: [],
+        limits: [
+          "Official corpus assessment covers statutory rules as of 2026-11-20 and does not verify individual bank transaction dates.",
+        ],
+      },
+      assessment: {
+        limits: [
+          "Official corpus assessment covers statutory rules as of 2026-11-20 and does not verify individual bank transaction dates.",
+        ],
+      },
+      bindings: { corpus_snapshot: "2026-11-01" },
+      validation: {
+        removed_finding_ids: [],
+        violation_codes: [],
+        release_decision: { decision: "released" },
+      },
+    },
+    {
+      id: "asr-preview-2",
+      plan_id: "rp-preview-2",
+      matter_id: "m-1",
+      assessment_id: "as-preview-2",
+      revision: 1,
+      run_number: 1,
+      outcome: "lawyer_review",
+      state: "current",
+      content_hash: HASH_B,
+      released_at: null,
+      last_checked_at: "2026-11-21T09:00:00Z",
+      stale: null,
+      reply: {
+        type: "legal_assessment_reply",
+        schema: "legal_assessment_reply.v1",
+        outcome: "lawyer_review",
+        plan_id: "rp-preview-2",
+        assessment_id: "asr-preview-2",
+        message:
+          "Fact-specific penalty multiplier guidance is held for review by a qualified England & Wales housing lawyer.",
+        is_legal_authority: false,
+        findings: [],
+        unanswered: [],
+        questions: [],
+        limits: ["Fact-specific strategic advice requires qualified lawyer sign-off."],
+      },
+      assessment: {
+        limits: ["Fact-specific strategic advice requires qualified lawyer sign-off."],
+      },
+      bindings: { corpus_snapshot: "2026-11-01" },
+      validation: {
+        removed_finding_ids: [],
+        violation_codes: [],
+        release_decision: { decision: "held_for_lawyer_review" },
+      },
+    },
+  ];
+
+  const researchPlans: Record<string, ResearchPlanView> = {
+    "rp-preview-1": {
+      id: "rp-preview-1",
+      matter_id: "m-1",
+      state: "completed",
+      stage: "validated",
+      outcome: "answer",
+      outcome_reason: null,
+      pending_inputs: [],
+      jurisdiction: "England & Wales",
+      as_of: "2026-11-20",
+      as_of_omitted: false,
+      run_number: 1,
+      wait_until: null,
+      wait_code: null,
+      budget: { max_tokens: 40000, max_queries: 6 },
+      usage: { tokens_used: 8420, queries_used: 2 },
+      deadline_at: null,
+      gap_recheck: false,
+      issues: [
+        {
+          id: "iss-1",
+          state: "answered",
+          completion_reason: "cited_official_text",
+          queries_used: 2,
+          reformulations_used: 0,
+          rejected_phrasings: 0,
+        },
+      ],
+      run: {
+        request_id: "req-rp-1",
+        task_id: "task-rp-1",
+        job_id: "job-rp-1",
+        job_state: "done",
+      },
+      assessment_id: "asr-preview-1",
+      reply: sourcedAssessments[0].reply,
+      dispatch_state: "done",
+    },
+  };
+
+  interface PreviewHeldAssessment {
+    review_id: string;
+    state: string;
+    matter_id: string;
+    assessment_revision_id: string;
+    assessment_revision: number;
+    assessment_hash: string;
+    exact_reply_text: string;
+    exact_reply_hash: string;
+    required_reviewer_scope: Record<string, unknown>;
+    recipient_agent_id: string | null;
+    assigned_reviewer_user_id: string | null;
+    recheck_token: string;
+    deadline_at: string | null;
+    decided_by_user_id: string | null;
+    decided_at: string | null;
+    invalidation_reason: string | null;
+    created_at: string;
+    citations: Array<{
+      finding_id: string;
+      provider: string;
+      anchor_id: string;
+      source_id: string;
+      version_id: string;
+      quote: string;
+      currentness: string;
+      binds: string;
+      snapshot_state: string;
+      snapshot_content_hash: string;
+    }>;
+    live_recheck: {
+      valid: boolean;
+      reasons: string[];
+      evidence_hash: string;
+      reading_hash: string;
+      assessment_hash: string;
+    };
+  }
+
+  const heldAssessments: PreviewHeldAssessment[] = [
+    {
+      review_id: "har-preview-1",
+      state: "pending",
+      matter_id: "m-1",
+      assessment_revision_id: "asr-preview-2",
+      assessment_revision: 1,
+      assessment_hash: HASH_B,
+      exact_reply_text:
+        "Based on Housing Act 2004 s.214(4), where a tenancy deposit was not protected within 30 days, the county court must order repayment and a statutory penalty between 1x and 3x the deposit amount. A supervising lawyer must review the correspondence timeline before advising on the likely penalty band.",
+      exact_reply_hash: HASH_C,
+      required_reviewer_scope: {
+        jurisdictions: ["England & Wales"],
+        practice_areas: ["Housing"],
+      },
+      recipient_agent_id: "r1",
+      assigned_reviewer_user_id: "usr_9f2c71",
+      recheck_token: HASH_D,
+      deadline_at: "2026-12-05T17:00:00Z",
+      decided_by_user_id: null,
+      decided_at: null,
+      invalidation_reason: null,
+      created_at: "2026-11-21T09:05:00Z",
+      citations: [
+        {
+          finding_id: "fnd-2",
+          provider: "open_alvary_official",
+          anchor_id: "uk-ha2004-s214-4",
+          source_id: "ukpga/2004/34",
+          version_id: "2026-11-01",
+          quote:
+            "The court must order the landlord to pay to the applicant a sum of money not less than the amount of the deposit and not more than three times the amount of the deposit.",
+          currentness: "verified_current",
+          binds: "direct_rule",
+          snapshot_state: "active",
+          snapshot_content_hash: HASH_A,
+        },
+      ],
+      live_recheck: {
+        valid: true,
+        reasons: [],
+        evidence_hash: HASH_A,
+        reading_hash: HASH_B,
+        assessment_hash: HASH_B,
+      },
+    },
+  ];
+
+  const heldRequestsByMatter: Record<string, HeldRequestItem[]> = {
+    "m-1": [
+      {
+        id: "hr-preview-1",
+        matter_id: "m-1",
+        recipient_agent_id: "r2",
+        recipient_name: "Northgate Tenant Law",
+        purpose: "substantive_advice",
+        state: "held",
+        reason: "Awaiting conflict screening clearance and exact client consent.",
+        revision: 1,
+        created_at: "2026-11-20T15:10:00Z",
+        expires_at: "2026-12-20T15:10:00Z",
+      },
+    ],
+  };
+
+  const mandatesByMatter: Record<string, MatterMandateItem[]> = {
+    "m-1": [
+      {
+        id: "man-preview-1",
+        matter_id: "m-1",
+        goal: "Ask whether they handle unprotected deposit claims and consultation terms",
+        state: "active",
+        allowed_recipient_agent_ids: ["r1"],
+        allowed_message_types: ["service_query"],
+        shareable_fact_keys: ["jurisdiction", "tenancy_type", "deposit_amount"],
+        max_messages: 3,
+        created_at: "2026-11-18T11:00:00Z",
+        expires_at: "2026-12-18T11:00:00Z",
+      },
+    ],
+  };
+
+  const readingsByDoc: Record<string, DocumentReadingsCandidates> = {
+    d1: {
+      document_id: "d1",
+      document_version_id: "v1",
+      ready_for_selection: true,
+      blocked_reason: null,
+      views: [
+        {
+          view: "clean_text",
+          available: true,
+          reason: null,
+          requires_revision_selection: false,
+          selectable_revision_ids: [],
+        },
+      ],
+      revisions: [],
+      extraction_version_id: "ext-v1",
+      document_sha256: HASH_A,
+      extraction_hash: HASH_B,
+      revision_map_hash: HASH_C,
+      detected_features: ["clauses", "page_numbers"],
+      omitted_features: [],
+      unsupported_features: [],
+      warnings: [],
+      readings: [
+        {
+          id: "rd-preview-1",
+          document_id: "d1",
+          document_version_id: "v1",
+          extraction_version_id: "ext-v1",
+          view: "clean_text",
+          state: "confirmed",
+          state_reason: null,
+          revision: 1,
+          document_sha256: HASH_A,
+          extraction_hash: HASH_B,
+          revision_map_hash: HASH_C,
+          reading_hash: HASH_D,
+          selected_revision_ids: [],
+          detected_features: ["clauses"],
+          omitted_features: [],
+          unsupported_features: [],
+          revision_metadata: [],
+          alternative_anchor_ids: [],
+          confirmed: true,
+          confirmed_by_user_id: "usr_client_preview",
+          confirmed_at: "2026-11-18T10:00:00Z",
+          supersedes_id: null,
+        },
+      ],
+      default_view: "clean_text",
+    },
+  };
+
+  const contractSetsByMatter: Record<string, ContractSetView[]> = {
+    "m-1": [
+      {
+        id: "cs-preview-1",
+        matter_id: "m-1",
+        state: "confirmed",
+        state_reason: null,
+        revision: 1,
+        set_hash: HASH_C,
+        members: [
+          {
+            reading_version_id: "rd-preview-1",
+            role: "main",
+            label: "Tenancy agreement.pdf",
+            reading_hash: HASH_D,
+          },
+        ],
+        assertions: [],
+        gaps: [],
+        unresolved_conflicts: [],
+        confirmed: true,
+        confirmed_by_user_id: "usr_client_preview",
+        confirmed_at: "2026-11-18T10:15:00Z",
+        supersedes_id: null,
+        ready_for_advice: true,
+        contract_set_ref: { id: "cs-preview-1", hash: HASH_C },
+      },
+    ],
+  };
+
+  const delegationPolicies: Record<string, DelegationPolicyView> = {
+    c3: {
+      policy_id: "dp-preview-1",
+      workflow_version_id: "wf-v3",
+      config_id: "c3",
+      version: 3,
+      selected: true,
+      configuration_matches: true,
+      policy_hash: HASH_A,
+      workflow_hash: HASH_B,
+      created_by_user_id: "usr_9f2c71",
+      owner_principal: "f1",
+      agent_id: "r1",
+      status: "published",
+      runtime_enforced: true,
+      runtime_hold_reason: null,
+      policy: {
+        default_mode: "human_review",
+        auto_reply_scopes: ["service_information"],
+        escalation_keywords: ["eviction", "injunction", "court date"],
+      },
+      workflow: { steps: ["intake", "conflict_gate", "review_or_reply"] },
+      pending: [],
+      unverified_rule_ids: [],
+    },
+  };
+
+  const operatorCapabilities: OperatorCapabilitiesReport = {
+    environment: "preview",
+    gcp_region: "europe-west2",
+    capabilities: {
+      "auth.clerk": {
+        state: "configured",
+        live_access: "not_verified",
+        mode: "jwks",
+        detail: "Preview mock: Clerk RS256 verification configured (not live-verified).",
+      },
+      models: {
+        provider: "vertex_ai",
+        primary: {
+          state: "configured",
+          provider: "vertex_ai",
+          model_id: "gemini-2.5-pro",
+          region: "europe-west2",
+          live_access: "not_verified",
+        },
+        bulk: {
+          state: "configured",
+          provider: "vertex_ai",
+          model_id: "gemini-2.5-flash",
+          region: "europe-west2",
+          live_access: "not_verified",
+        },
+        fallback: {
+          state: "configured",
+          provider: "vertex_ai",
+          model_id: "gemini-2.5-flash-lite",
+          region: "europe-west2",
+          live_access: "not_verified",
+        },
+        task_budget: {
+          state: "configured",
+          missing_rate_roles: [],
+          counting: "Pre-call token ceiling reservation + post-call settlement",
+          cost_accounting: "Approved upper-rate USD nanos (not an invoice)",
+          live_access: "not_verified",
+        },
+        detail: "Preview configuration snapshot — live provider reachability is not probed here.",
+      },
+      "worker.dispatch": {
+        state: "configured",
+        mode: "cloud_tasks",
+        live_access: "not_verified",
+        detail: "Durable task dispatch configured.",
+      },
+      "worker.oidc": {
+        state: "configured",
+        live_access: "not_verified",
+        detail: "OIDC audience bound for worker endpoints.",
+      },
+      database: {
+        state: "available",
+        live_access: "not_verified",
+        detail: "PostgreSQL pool configured.",
+      },
+      "professional.substantive_responses": {
+        state: "gated",
+        detail: "Requires cleared conflict screening and exact client disclosure consent.",
+        allowed_reply_scopes: ["service_information", "scheduling"],
+        gated_reply_scopes: ["legal_advice", "case_assessment"],
+      },
+      documents: {
+        state: "configured",
+        live_access: "not_verified",
+        detail: "Private document store + malware scan + extraction pipeline.",
+      },
+      "notifications.in_app": {
+        state: "available",
+        live_access: "not_verified",
+        detail: "Content-free in-app notification feed enabled.",
+      },
+      "notifications.email": {
+        state: "not_configured",
+        detail: "Email delivery adapter not configured in preview.",
+      },
+      consultations: {
+        state: "available",
+        live_access: "not_verified",
+        calendar_booking: "deferred",
+        email_notices: "not_configured",
+        detail: "Structured consultation requests available; calendar sync deferred.",
+      },
+    },
+    limits: {
+      step_budget_seconds: 120,
+      worker_request_timeout_seconds: 180,
+      lease_seconds: 90,
+      dispatch_deadline_seconds: 300,
+      model_daily: {
+        period: "utc_day",
+        platform: {
+          max_tokens: 50_000_000,
+          max_model_calls: 25_000,
+          max_cost_usd_nanos: 250_000_000_000,
+        },
+        user: {
+          max_tokens: 1_000_000,
+          max_model_calls: 500,
+          max_cost_usd_nanos: 15_000_000_000,
+        },
+        organisation: {
+          max_tokens: 5_000_000,
+          max_model_calls: 2_000,
+          max_cost_usd_nanos: 50_000_000_000,
+        },
+      },
+      message_daily: {
+        period: "utc_day",
+        platform: 10_000,
+        user: 100,
+        organisation: 1_000,
+      },
+    },
+    note: "Preview capability report reflects configured process state only; configured does not guarantee live third-party availability.",
+  };
+
+  const advisoryCategories: AdvisoryCategoryDetail[] = [
+    {
+      id: "ac-preview-1",
+      category_key: "ew_housing_deposit_info_v1",
+      version: 1,
+      state: "approved_for_pilot",
+      revision: 2,
+      content_hash: HASH_A,
+      created_by_user_id: "usr_operator_1",
+      state_reason: "Pilot entry approved with verified statutory corpus coverage.",
+      title: "England & Wales Tenancy Deposit Statutory Orientation (Preview)",
+      scope: {
+        jurisdictions: ["England & Wales"],
+        topic_families: ["housing", "landlord_and_tenant"],
+        issue_families: ["deposit_protection"],
+        party_roles: ["tenant"],
+      },
+      required_facts: ["jurisdiction", "tenancy_type", "deposit_amount"],
+      required_source_classes: ["open_alvary_official"],
+      source_checks: {
+        currentness_required: true,
+        applicability_required: true,
+      },
+      permitted_claim_kinds: ["statutory_rule", "procedural_step"],
+      permitted_recommendation_types: ["scheme_lookup", "document_preparation"],
+      prohibited_outputs: ["binding_settlement_advice", "litigation_outcome_guarantee"],
+      review_triggers: ["court_date", "eviction_notice", "penalty_multiplier_estimate"],
+      evaluation_evidence: { passed: 24, total: 24 },
+      evaluation_evidence_hash: HASH_B,
+      contract_family: "residential_tenancy",
+      supported_languages: ["en"],
+      qualified_approvers: [{ user_id: "usr_9f2c71", scope: { jurisdictions: ["England & Wales"] } }],
+      generator_version: "gen-1.2.0",
+      validator_version: "val-1.2.0",
+      prompt_version: "prm-1.1.0",
+      producing_pipeline_hash: HASH_C,
+      effective_at: "2026-11-15T00:00:00Z",
+      expires_at: "2027-05-15T00:00:00Z",
+      activation_blockers: ["Needs 2nd qualified activation sign-off"],
+      activated_at: null,
+      suspended_at: null,
+      approvals: [
+        {
+          id: "apr-1",
+          kind: "pilot_entry",
+          approver_user_id: "usr_9f2c71",
+          current: true,
+          content_hash: HASH_A,
+          evaluation_evidence_hash: HASH_B,
+          verified_scope: { jurisdictions: ["England & Wales"] },
+          statement: "Verified against Housing Act 2004 official corpus snapshots.",
+          evidence_refs: ["eval-ew-housing-2026-11"],
+          recorded_at: "2026-11-15T10:00:00Z",
+        },
+      ],
+      transition_receipts: [
+        {
+          id: "rcpt-1",
+          category_version_id: "ac-preview-1",
+          category_key: "ew_housing_deposit_info_v1",
+          category_version: 1,
+          prior_state: "draft",
+          resulting_state: "approved_for_pilot",
+          operator_user_id: "usr_operator_1",
+          roadmap_approval_record_ids: ["rm-2026-11-01"],
+          qualified_approvers: [{ user_id: "usr_9f2c71" }],
+          category_hash: HASH_A,
+          evaluation_hash: HASH_B,
+          producing_pipeline_hash: HASH_C,
+          reason: "Pilot criteria met.",
+          receipt_hash: HASH_D,
+          created_at: "2026-11-15T10:05:00Z",
+        },
+      ],
+    },
+  ];
+
+  const modelUsageDetails: Record<string, ModelUsageDetail> = {
+    "call-preview-1": {
+      id: "call-preview-1",
+      task_id: "task-preview-91",
+      job_id: "job-preview-91",
+      lease_token: 4,
+      model: "gemini-2.5-pro",
+      location: "europe-west2",
+      state: "uncertain",
+      created_at: "2026-11-21T07:45:00Z",
+      updated_at: "2026-11-21T07:46:10Z",
+      count_source: "vertex_count_tokens",
+      counted_input_tokens: 4_200,
+      max_output_tokens: 2_048,
+      reserved_tokens: 6_248,
+      reserved_cost_usd_nanos: 45_000_000,
+      actual_input_tokens: null,
+      actual_output_tokens: null,
+      accounted_tokens: null,
+      accounted_cost_usd_nanos: null,
+      usage_source: null,
+      error_code: "upstream_timeout",
+      input_rate_usd_nanos: 1_250,
+      output_rate_usd_nanos: 10_000,
+      rate_source: "vertex_rate_card_2026_11",
+      rate_expires_at: "2026-12-31T00:00:00Z",
+      allowance_status: "reserved",
+      allowance_scope_hash: HASH_A,
+      snapshot: HASH_D,
+      worker: {
+        state: "released",
+        lease_token: 4,
+        lease_expires_at: null,
+      },
+      resolution: null,
+    },
+  };
+
+  const modelUsageObservations: Record<string, ModelUsageObservation[]> = {
+    "call-preview-1": [
+      {
+        id: "obs-preview-1",
+        call_id: "call-preview-1",
+        created_at: "2026-11-21T07:46:05Z",
+        observation_hash: HASH_B,
+        input_tokens: 4_200,
+        output_tokens: 0,
+        usage_source: "worker_timeout_probe",
+        tokens_added: 0,
+        cost_added_usd_nanos: 0,
+      },
+    ],
+  };
+
+  const accountingRepairs: Record<string, AccountingRepairRecord[]> = {};
+  const usageDisputeHistory: Record<string, UsageDisputeDecision[]> = {};
+
   return {
     catalog,
     referrals,
@@ -1081,6 +1868,7 @@ function createInitialState() {
     workOrders,
     workProducts,
     billingSettingsByAgent,
+    billingCapabilities,
     quotes,
     invoices,
     workPlans,
@@ -1089,6 +1877,22 @@ function createInitialState() {
     negotiationAuthorities,
     negotiationPositions,
     filingPackages,
+    personalBudget,
+    orgBudgets,
+    sourcedAssessments,
+    researchPlans,
+    heldAssessments,
+    heldRequestsByMatter,
+    mandatesByMatter,
+    readingsByDoc,
+    contractSetsByMatter,
+    delegationPolicies,
+    operatorCapabilities,
+    advisoryCategories,
+    modelUsageDetails,
+    modelUsageObservations,
+    accountingRepairs,
+    usageDisputeHistory,
     seq: 10,
   };
 }
@@ -2646,6 +3450,1012 @@ export function createWave2MockHandler() {
       return found
         ? jsonResponse(structuredClone(found))
         : jsonResponse({ message: "Filing package not found" }, 404);
+    }
+
+    // -----------------------------------------------------------------------
+    // Wave 4: Billing Capabilities & Work Order Completion
+    // -----------------------------------------------------------------------
+    if (method === "GET" && path === "/v1/billing/capabilities") {
+      return jsonResponse(structuredClone(state.billingCapabilities));
+    }
+
+    const workOrderCompleteMatch = path.match(/^\/v1\/legal-work-orders\/([^/]+)\/complete$/);
+    if (method === "POST" && workOrderCompleteMatch) {
+      const orderId = decodeURIComponent(workOrderCompleteMatch[1]);
+      const order = state.workOrders.find((o) => o.id === orderId);
+      if (!order) return jsonResponse({ message: "Work order not found" }, 404);
+      order.state = "delivered";
+      order.completed_at = new Date().toISOString();
+      order.revision += 1;
+      return jsonResponse(structuredClone(order));
+    }
+
+    // -----------------------------------------------------------------------
+    // Wave 4: Usage Budgets (/v1/model-budget*, /v1/message-budget*,
+    // /v1/organisations/*/model-budget*, /v1/organisations/*/message-budget*)
+    // -----------------------------------------------------------------------
+    const resolveBudgetBundle = (orgId?: string) => {
+      if (!orgId) return state.personalBudget;
+      if (!state.orgBudgets[orgId]) {
+        const cloned = structuredClone(state.orgBudgets.f1);
+        const scopeKey = `organisation:${orgId}`;
+        cloned.model.scope_key = scopeKey;
+        cloned.message.scope_key = scopeKey;
+        state.orgBudgets[orgId] = cloned;
+      }
+      return state.orgBudgets[orgId];
+    };
+
+    const budgetMatch = path.match(
+      /^(?:\/v1\/organisations\/([^/]+))?\/v1\/(model-budget|message-budget)(\/versions)?$|^\/v1\/(?:organisations\/([^/]+)\/)?(model-budget|message-budget)(\/versions)?$/,
+    );
+    if (budgetMatch) {
+      const orgId = budgetMatch[1]
+        ? decodeURIComponent(budgetMatch[1])
+        : budgetMatch[4]
+          ? decodeURIComponent(budgetMatch[4])
+          : undefined;
+      const kind = (budgetMatch[2] || budgetMatch[5]) as "model-budget" | "message-budget";
+      const isVersions = Boolean(budgetMatch[3] || budgetMatch[6]);
+      const bundle = resolveBudgetBundle(orgId);
+
+      if (kind === "model-budget") {
+        if (method === "GET" && isVersions) {
+          return jsonResponse({
+            versions: structuredClone(bundle.modelVersions),
+            next_after_revision: null,
+          });
+        }
+        if (method === "GET") {
+          return jsonResponse(structuredClone(bundle.model));
+        }
+        if (method === "PUT") {
+          const body = parseBody(init);
+          const expectedRev = Number(body.expected_revision ?? -1);
+          if (expectedRev !== bundle.model.revision) {
+            return jsonResponse(
+              { message: `Budget revision conflict (expected ${bundle.model.revision}).` },
+              409,
+            );
+          }
+          const maxTokens = Number(body.max_tokens ?? bundle.model.today.max_tokens);
+          const maxCost = Number(body.max_cost_usd_nanos ?? bundle.model.today.max_cost_usd_nanos);
+          const maxCalls =
+            body.max_model_calls !== undefined && body.max_model_calls !== null
+              ? Number(body.max_model_calls)
+              : bundle.model.today.max_model_calls;
+          const nextRev = bundle.model.revision + 1;
+          const savedPolicy: ModelBudgetPolicyVersion = {
+            id: `mbp-${++state.seq}`,
+            schema: "model_budget_policy.v1",
+            scope_key: bundle.model.scope_key,
+            revision: nextRev,
+            actor_user_id: "usr_9f2c71",
+            client_operation_id: String(body.client_operation_id ?? `op-${state.seq}`),
+            max_tokens: maxTokens,
+            max_cost_usd_nanos: maxCost,
+            max_model_calls: maxCalls,
+            daily_timezone: "UTC",
+            grants_execution: false,
+            created_at: new Date().toISOString(),
+            policy_hash: HASH_B,
+            authority_hash: HASH_C,
+          };
+          bundle.model.revision = nextRev;
+          bundle.model.policy = savedPolicy;
+          bundle.model.today.max_tokens = maxTokens;
+          bundle.model.today.max_cost_usd_nanos = maxCost;
+          bundle.model.today.max_model_calls = maxCalls;
+          bundle.model.today.tokens_available = Math.max(
+            0,
+            maxTokens - bundle.model.today.tokens_used - bundle.model.today.tokens_reserved,
+          );
+          bundle.model.today.cost_available_usd_nanos = Math.max(
+            0,
+            maxCost -
+              bundle.model.today.cost_accounted_usd_nanos -
+              bundle.model.today.cost_reserved_usd_nanos,
+          );
+          bundle.model.today.model_calls_available = Math.max(
+            0,
+            maxCalls - bundle.model.today.model_calls_admitted,
+          );
+          bundle.modelVersions.unshift(savedPolicy);
+          return jsonResponse({
+            saved_policy: structuredClone(savedPolicy),
+            current: structuredClone(bundle.model),
+          });
+        }
+      }
+
+      if (kind === "message-budget") {
+        if (method === "GET" && isVersions) {
+          return jsonResponse({
+            versions: structuredClone(bundle.messageVersions),
+            next_after_revision: null,
+          });
+        }
+        if (method === "GET") {
+          return jsonResponse(structuredClone(bundle.message));
+        }
+        if (method === "PUT") {
+          const body = parseBody(init);
+          const expectedRev = Number(body.expected_revision ?? -1);
+          if (expectedRev !== bundle.message.revision) {
+            return jsonResponse(
+              { message: `Message budget revision conflict (expected ${bundle.message.revision}).` },
+              409,
+            );
+          }
+          const maxMessages = Number(body.max_messages ?? bundle.message.today.max_messages);
+          const nextRev = bundle.message.revision + 1;
+          const savedPolicy: MessageBudgetPolicyVersion = {
+            id: `msgbp-${++state.seq}`,
+            schema: "message_budget_policy.v1",
+            scope_key: bundle.message.scope_key,
+            revision: nextRev,
+            actor_user_id: "usr_9f2c71",
+            client_operation_id: String(body.client_operation_id ?? `op-${state.seq}`),
+            max_messages: maxMessages,
+            daily_timezone: "UTC",
+            grants_execution: false,
+            snapshot_hash: HASH_D,
+            created_at: new Date().toISOString(),
+          };
+          bundle.message.revision = nextRev;
+          bundle.message.policy = savedPolicy;
+          bundle.message.today.max_messages = maxMessages;
+          bundle.message.today.messages_available = Math.max(
+            0,
+            maxMessages - bundle.message.today.messages_admitted,
+          );
+          bundle.messageVersions.unshift(savedPolicy);
+          return jsonResponse({
+            saved_policy: structuredClone(savedPolicy),
+            current: structuredClone(bundle.message),
+          });
+        }
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // Wave 4: Sourced Official-Corpus Research & Assessments
+    // -----------------------------------------------------------------------
+    const sourcedStartMatch = path.match(/^\/v1\/matters\/([^/]+)\/research$/);
+    if (method === "POST" && sourcedStartMatch) {
+      const matterId = decodeURIComponent(sourcedStartMatch[1]);
+      const body = parseBody(init);
+      const planId = `rp-preview-${++state.seq}`;
+      const baseAssessment = state.sourcedAssessments[0];
+      const createdPlan: ResearchPlanView = {
+        ...structuredClone(state.researchPlans["rp-preview-1"]),
+        id: planId,
+        matter_id: matterId,
+        as_of: (body.as_of as string | null) ?? "2026-11-21",
+        as_of_omitted: Boolean(body.as_of_omitted),
+        assessment_id: baseAssessment.id,
+        created: true,
+        reply: {
+          ...structuredClone(baseAssessment.reply!),
+          plan_id: planId,
+          message: `Official-corpus assessment completed for: ${String(body.question ?? "matter question").slice(0, 140)}`,
+        },
+      };
+      state.researchPlans[planId] = createdPlan;
+      return jsonResponse(structuredClone(createdPlan), 201);
+    }
+
+    const sourcedPlanMatch = path.match(
+      /^\/v1\/matters\/([^/]+)\/research\/([^/]+)(?:\/(recheck))?$/,
+    );
+    if (sourcedPlanMatch) {
+      const planId = decodeURIComponent(sourcedPlanMatch[2]);
+      const action = sourcedPlanMatch[3];
+      const existing = state.researchPlans[planId] ?? state.researchPlans["rp-preview-1"];
+      if (method === "POST" && action === "recheck") {
+        existing.run_number += 1;
+        return jsonResponse(structuredClone(existing));
+      }
+      if (method === "GET" && !action) {
+        return jsonResponse(structuredClone(existing));
+      }
+    }
+
+    const assessmentsListMatch = path.match(/^\/v1\/matters\/([^/]+)\/assessments$/);
+    if (method === "GET" && assessmentsListMatch) {
+      const matterId = decodeURIComponent(assessmentsListMatch[1]);
+      const items = state.sourcedAssessments.filter(
+        (a) => a.matter_id === matterId || matterId === "m-1",
+      );
+      return jsonResponse({ items: structuredClone(items) });
+    }
+
+    const assessmentDetailMatch = path.match(
+      /^\/v1\/matters\/([^/]+)\/assessments\/([^/]+)(?:\/(recheck))?$/,
+    );
+    if (assessmentDetailMatch) {
+      const assessmentId = decodeURIComponent(assessmentDetailMatch[2]);
+      const action = assessmentDetailMatch[3];
+      const found = state.sourcedAssessments.find((a) => a.id === assessmentId);
+      if (!found) return jsonResponse({ message: "Assessment revision not found" }, 404);
+      if (method === "POST" && action === "recheck") {
+        found.last_checked_at = new Date().toISOString();
+        return jsonResponse({
+          outcome: found.outcome,
+          changed: false,
+          wait_until: null,
+          assessment: structuredClone(found),
+        });
+      }
+      if (method === "GET" && !action) {
+        return jsonResponse(structuredClone(found));
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // Wave 4: Held Assessments Review Inbox (/v1/reviews/held-assessments*)
+    // -----------------------------------------------------------------------
+    if (method === "GET" && path === "/v1/reviews/held-assessments") {
+      const stateFilter = url.searchParams.get("state");
+      const items = state.heldAssessments
+        .filter((h) => !stateFilter || stateFilter === "all" || h.state === stateFilter)
+        .map(({ exact_reply_text: _t, citations: _c, live_recheck: _l, ...summary }) => summary);
+      return jsonResponse({ items: structuredClone(items) });
+    }
+
+    const heldAssessmentMatch = path.match(
+      /^\/v1\/reviews\/held-assessments\/([^/]+)(?:\/(recheck|approve|reject))?$/,
+    );
+    if (heldAssessmentMatch) {
+      const reviewId = decodeURIComponent(heldAssessmentMatch[1]);
+      const action = heldAssessmentMatch[2];
+      const found = state.heldAssessments.find((h) => h.review_id === reviewId);
+      if (!found) return jsonResponse({ message: "Held assessment review not found" }, 404);
+
+      if (method === "GET" && !action) {
+        return jsonResponse(structuredClone(found));
+      }
+      if (method === "POST" && action === "recheck") {
+        return jsonResponse({
+          review_id: found.review_id,
+          state: found.state,
+          valid: found.live_recheck.valid && found.state === "pending",
+          reasons: found.live_recheck.reasons,
+          invalidation_reason: found.invalidation_reason,
+          evidence_hash: found.live_recheck.evidence_hash,
+          reading_hash: found.live_recheck.reading_hash,
+          assessment_hash: found.live_recheck.assessment_hash,
+          recheck_token: found.recheck_token,
+        });
+      }
+      if (method === "POST" && action === "approve") {
+        const body = parseBody(init);
+        if (
+          body.expected_revision !== found.assessment_revision ||
+          body.expected_assessment_hash !== found.assessment_hash ||
+          body.expected_reply_text !== found.exact_reply_text
+        ) {
+          return jsonResponse({ message: "Exact revision, hash, and reply text are required." }, 409);
+        }
+        found.state = "approved";
+        found.decided_by_user_id = "usr_9f2c71";
+        found.decided_at = new Date().toISOString();
+        return jsonResponse({
+          review_id: found.review_id,
+          state: found.state,
+          assessment_revision_id: found.assessment_revision_id,
+          assessment_revision: found.assessment_revision,
+          assessment_hash: found.assessment_hash,
+          exact_reply_hash: found.exact_reply_hash,
+          decided_by_user_id: found.decided_by_user_id,
+          decided_at: found.decided_at,
+        });
+      }
+      if (method === "POST" && action === "reject") {
+        const body = parseBody(init);
+        const reason = String(body.reason ?? "").trim();
+        if (!reason) return jsonResponse({ message: "Rejection reason is required." }, 422);
+        found.state = "rejected";
+        found.invalidation_reason = reason.slice(0, 128);
+        found.decided_by_user_id = "usr_9f2c71";
+        found.decided_at = new Date().toISOString();
+        return jsonResponse({
+          review_id: found.review_id,
+          state: found.state,
+          reason: found.invalidation_reason,
+          decided_by_user_id: found.decided_by_user_id,
+          decided_at: found.decided_at,
+        });
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // Wave 4: Held Requests, Mandates, Shared Document Reads, Readings,
+    // Contract Sets, Delegation
+    // -----------------------------------------------------------------------
+    const heldReqListMatch = path.match(/^\/v1\/inquiries\/([^/]+)\/held-requests$/);
+    if (method === "GET" && heldReqListMatch) {
+      const matterId = decodeURIComponent(heldReqListMatch[1]);
+      return jsonResponse({
+        held_requests: structuredClone(state.heldRequestsByMatter[matterId] ?? []),
+      });
+    }
+
+    const heldReqWithdrawMatch = path.match(/^\/v1\/held-requests\/([^/]+)\/withdraw$/);
+    if (method === "POST" && heldReqWithdrawMatch) {
+      const hrId = decodeURIComponent(heldReqWithdrawMatch[1]);
+      for (const list of Object.values(state.heldRequestsByMatter)) {
+        const item = list.find((h) => h.id === hrId);
+        if (item) {
+          item.state = "withdrawn";
+          item.revision = (item.revision ?? 1) + 1;
+          return jsonResponse({ id: item.id, state: item.state, revision: item.revision });
+        }
+      }
+      return jsonResponse({ message: "Held request not found" }, 404);
+    }
+
+    const mandatesListMatch = path.match(/^\/v1\/inquiries\/([^/]+)\/mandates$/);
+    if (method === "GET" && mandatesListMatch) {
+      const matterId = decodeURIComponent(mandatesListMatch[1]);
+      return jsonResponse({
+        mandates: structuredClone(state.mandatesByMatter[matterId] ?? []),
+      });
+    }
+
+    const mandateRevokeMatch = path.match(/^\/v1\/mandates\/([^/]+)\/revoke$/);
+    if (method === "POST" && mandateRevokeMatch) {
+      const manId = decodeURIComponent(mandateRevokeMatch[1]);
+      for (const list of Object.values(state.mandatesByMatter)) {
+        const item = list.find((m) => m.id === manId);
+        if (item) {
+          item.state = "revoked";
+          return jsonResponse(structuredClone(item));
+        }
+      }
+      return jsonResponse({ message: "Mandate not found" }, 404);
+    }
+
+    const sharedDocReadMatch = path.match(/^\/v1\/recipients\/([^/]+)\/shared-documents\/read$/);
+    if (method === "POST" && sharedDocReadMatch) {
+      const body = parseBody(init);
+      if (body.anchor_id) {
+        return jsonResponse({
+          kind: "excerpt",
+          anchor_id: String(body.anchor_id),
+          version_id: "v1",
+          block_kind: "clause",
+          block_ref: "Clause 4.5",
+          page: 3,
+          printed_page_label: "Page 3",
+          quote: "The landlord must protect the deposit in an authorised scheme within 30 days.",
+          quote_hash: HASH_B,
+          screening_id: "scr1",
+          screening_revision: 3,
+          consent_id: "sc-1",
+          consent_revision: 1,
+        });
+      }
+      return jsonResponse({
+        kind: "file",
+        version_id: String(body.version_id ?? "v1"),
+        document_id: "d1",
+        sha256: HASH_A,
+        detected_type: "application/pdf",
+        page_count: 9,
+        status: "ready",
+        text_content:
+          "ASSURED SHORTHOLD TENANCY AGREEMENT (PREVIEW)\nClause 4.2: Deposit is £1,450.\nClause 4.5: The landlord must protect the deposit within 30 days.",
+        warnings: [],
+        screening_id: "scr1",
+        screening_revision: 3,
+        consent_id: "sc-1",
+        consent_revision: 1,
+      });
+    }
+
+    const docReadingsMatch = path.match(
+      /^\/v1\/matters\/([^/]+)\/documents\/([^/]+)\/readings(?:\/([^/]+)\/(confirm))?$/,
+    );
+    if (docReadingsMatch) {
+      const docId = decodeURIComponent(docReadingsMatch[2]);
+      const readingId = docReadingsMatch[3] ? decodeURIComponent(docReadingsMatch[3]) : null;
+      const action = docReadingsMatch[4];
+      const entry = state.readingsByDoc[docId] ?? {
+        document_id: docId,
+        document_version_id: "v1",
+        ready_for_selection: true,
+        blocked_reason: null,
+        views: [{ view: "clean_text", available: true, reason: null, requires_revision_selection: false, selectable_revision_ids: [] }],
+        revisions: [],
+        extraction_version_id: "ext-1",
+        document_sha256: HASH_A,
+        extraction_hash: HASH_B,
+        revision_map_hash: HASH_C,
+        detected_features: [],
+        omitted_features: [],
+        unsupported_features: [],
+        warnings: [],
+        readings: [],
+        default_view: "clean_text",
+      };
+      state.readingsByDoc[docId] = entry;
+      if (method === "GET" && !readingId) return jsonResponse(structuredClone(entry));
+      if (method === "POST" && !readingId) {
+        const body = parseBody(init);
+        const created = {
+          id: `rd-preview-${++state.seq}`,
+          document_id: docId,
+          document_version_id: entry.document_version_id ?? "v1",
+          extraction_version_id: entry.extraction_version_id ?? "ext-1",
+          view: String(body.view ?? "clean_text"),
+          state: "unconfirmed",
+          state_reason: null,
+          revision: 1,
+          document_sha256: HASH_A,
+          extraction_hash: HASH_B,
+          revision_map_hash: HASH_C,
+          reading_hash: HASH_D,
+          selected_revision_ids: [],
+          detected_features: [],
+          omitted_features: [],
+          unsupported_features: [],
+          revision_metadata: [],
+          alternative_anchor_ids: [],
+          confirmed: false,
+          confirmed_by_user_id: null,
+          confirmed_at: null,
+          supersedes_id: null,
+        };
+        entry.readings.unshift(created);
+        return jsonResponse(structuredClone(created), 201);
+      }
+      if (method === "POST" && readingId && action === "confirm") {
+        const rd = entry.readings.find((r) => r.id === readingId);
+        if (!rd) return jsonResponse({ message: "Reading not found" }, 404);
+        rd.confirmed = true;
+        rd.state = "confirmed";
+        rd.revision += 1;
+        rd.confirmed_by_user_id = "usr_client_preview";
+        rd.confirmed_at = new Date().toISOString();
+        return jsonResponse(structuredClone(rd));
+      }
+    }
+
+    const contractSetMatch = path.match(
+      /^\/v1\/matters\/([^/]+)\/contract-sets(?:\/([^/]+)\/(confirm))?$/,
+    );
+    if (contractSetMatch) {
+      const matterId = decodeURIComponent(contractSetMatch[1]);
+      const setId = contractSetMatch[2] ? decodeURIComponent(contractSetMatch[2]) : null;
+      const action = contractSetMatch[3];
+      const list = (state.contractSetsByMatter[matterId] ??= []);
+      if (method === "GET" && !setId) return jsonResponse({ contract_sets: structuredClone(list) });
+      if (method === "POST" && !setId) {
+        const body = parseBody(init);
+        const created: ContractSetView = {
+          id: `cs-preview-${++state.seq}`,
+          matter_id: matterId,
+          state: "draft",
+          state_reason: null,
+          revision: 1,
+          set_hash: HASH_C,
+          members: Array.isArray(body.members)
+            ? (body.members as Array<{ reading_version_id: string; role: string; label?: string | null }>).map((m) => ({
+                reading_version_id: m.reading_version_id,
+                role: m.role,
+                label: m.label ?? null,
+                reading_hash: HASH_D,
+              }))
+            : [],
+          assertions: [],
+          gaps: [],
+          unresolved_conflicts: [],
+          confirmed: false,
+          confirmed_by_user_id: null,
+          confirmed_at: null,
+          supersedes_id: null,
+          ready_for_advice: false,
+        };
+        list.unshift(created);
+        return jsonResponse(structuredClone(created), 201);
+      }
+      if (method === "POST" && setId && action === "confirm") {
+        const cs = list.find((s) => s.id === setId);
+        if (!cs) return jsonResponse({ message: "Contract set not found" }, 404);
+        cs.confirmed = true;
+        cs.state = "confirmed";
+        cs.ready_for_advice = true;
+        cs.revision += 1;
+        cs.confirmed_by_user_id = "usr_client_preview";
+        cs.confirmed_at = new Date().toISOString();
+        return jsonResponse(structuredClone(cs));
+      }
+    }
+
+    const docDeleteMatch = path.match(/^\/v1\/matters\/([^/]+)\/documents\/([^/]+)$/);
+    if (method === "DELETE" && docDeleteMatch) {
+      return new Response(null, { status: 204 });
+    }
+
+    const delegationMatch = path.match(/^\/v1\/agents\/configs\/([^/]+)\/delegation$/);
+    if (delegationMatch) {
+      const configId = decodeURIComponent(delegationMatch[1]);
+      const current =
+        state.delegationPolicies[configId] ??
+        ({ ...structuredClone(state.delegationPolicies.c3), config_id: configId } as DelegationPolicyView);
+      state.delegationPolicies[configId] = current;
+      if (method === "GET") return jsonResponse(structuredClone(current));
+      if (method === "POST") {
+        const body = parseBody(init);
+        current.version += 1;
+        if (body.policy && typeof body.policy === "object") {
+          current.policy = body.policy as Record<string, unknown>;
+        }
+        if (body.workflow && typeof body.workflow === "object") {
+          current.workflow = body.workflow as Record<string, unknown>;
+        }
+        return jsonResponse(structuredClone(current));
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // Wave 4: Operator Console (/v1/operator/*, /v1/capabilities*,
+    // /v1/advisory/*, /v1/model-usage/*, /v1/verifications/*/decide)
+    // -----------------------------------------------------------------------
+    if (method === "GET" && (path === "/v1/operator/capabilities" || path === "/v1/capabilities")) {
+      return jsonResponse(structuredClone(state.operatorCapabilities));
+    }
+
+    const verDecideMatch = path.match(/^\/v1\/verifications\/([^/]+)\/decide$/);
+    if (method === "POST" && verDecideMatch) {
+      const verId = decodeURIComponent(verDecideMatch[1]);
+      const body = parseBody(init);
+      const record: VerificationDecisionRecord = {
+        id: verId,
+        profile_id: "p1",
+        check_type: "regulatory_roll",
+        state: body.approve ? "verified" : "rejected",
+        reviewer: "usr_operator_1",
+        expires_at: body.approve ? ((body.expires_at as string | null) ?? "2027-12-31") : null,
+      };
+      return jsonResponse(record);
+    }
+
+    const opProfileMatch = path.match(/^\/v1\/operator\/profiles\/([^/]+)\/(suspend|lift)$/);
+    if (method === "POST" && opProfileMatch) {
+      const profId = decodeURIComponent(opProfileMatch[1]);
+      const action = opProfileMatch[2];
+      const body = parseBody(init);
+      const record: OperatorProfileRecord = {
+        id: profId,
+        organisation_id: "f1",
+        agent_id: "r1",
+        agent_type: "firm",
+        jurisdictions: ["England & Wales"],
+        practice_areas: ["Housing"],
+        languages: ["en"],
+        publication_state: action === "suspend" ? "suspended" : "published",
+        verified: true,
+        paused_at: null,
+        suspended_at: action === "suspend" ? new Date().toISOString() : null,
+        suspension_reason: action === "suspend" ? String(body.reason ?? "Operator review") : null,
+      };
+      return jsonResponse(record);
+    }
+
+    if (
+      method === "GET" &&
+      (path === "/v1/operator/advisory-categories" || path === "/v1/advisory/categories")
+    ) {
+      const stateFilter = url.searchParams.get("state");
+      const list = state.advisoryCategories
+        .filter((c) => !stateFilter || stateFilter === "all" || c.state === stateFilter)
+        .map(({ approvals: _a, transition_receipts: _r, ...summary }) => summary);
+      return jsonResponse({ categories: structuredClone(list) });
+    }
+
+    if (
+      method === "POST" &&
+      (path === "/v1/operator/advisory-categories" ||
+        path === "/v1/operator/advisory-categories/templates/services_contract_notice_options_v1")
+    ) {
+      const isTemplate = path.endsWith("services_contract_notice_options_v1");
+      const body = parseBody(init);
+      const created: AdvisoryCategoryDetail = {
+        ...structuredClone(state.advisoryCategories[0]),
+        id: `ac-preview-${++state.seq}`,
+        category_key: isTemplate
+          ? "services_contract_notice_options_v1"
+          : String(body.category_key ?? `cat_${state.seq}`),
+        title: isTemplate
+          ? "Services Contract Notice Options (Template Draft)"
+          : String(body.title ?? "New Advisory Category Draft"),
+        state: "draft",
+        revision: 1,
+        approvals: [],
+        transition_receipts: [],
+      };
+      state.advisoryCategories.unshift(created);
+      return jsonResponse(structuredClone(created), 201);
+    }
+
+    const advCatMatch = path.match(
+      /^\/v1\/(?:operator\/advisory-categories|advisory\/categories)\/([^/]+)(?:\/(approvals|transitions|receipts))?$/,
+    );
+    if (advCatMatch) {
+      const catId = decodeURIComponent(advCatMatch[1]);
+      const sub = advCatMatch[2];
+      const cat = state.advisoryCategories.find((c) => c.id === catId);
+      if (!cat) return jsonResponse({ message: "Advisory category not found" }, 404);
+      if (method === "GET" && !sub) return jsonResponse(structuredClone(cat));
+      if (method === "GET" && sub === "receipts") {
+        return jsonResponse({ receipts: structuredClone(cat.transition_receipts) });
+      }
+      if (method === "PATCH" && !sub) {
+        const body = parseBody(init);
+        if (typeof body.title === "string") cat.title = body.title;
+        cat.revision += 1;
+        return jsonResponse(structuredClone(cat));
+      }
+      if (method === "POST" && sub === "approvals") {
+        const body = parseBody(init);
+        const kind = (body.kind === "activation" ? "activation" : "pilot_entry") as
+          | "pilot_entry"
+          | "activation";
+        const approvalId = `apr-${++state.seq}`;
+        cat.approvals.unshift({
+          id: approvalId,
+          kind,
+          approver_user_id: "usr_operator_1",
+          current: true,
+          content_hash: cat.content_hash,
+          evaluation_evidence_hash: cat.evaluation_evidence_hash,
+          verified_scope: { jurisdictions: cat.scope.jurisdictions },
+          statement: String(body.statement ?? "Approved in preview"),
+          evidence_refs: Array.isArray(body.evidence_refs) ? (body.evidence_refs as string[]) : [],
+          recorded_at: new Date().toISOString(),
+        });
+        return jsonResponse({
+          id: approvalId,
+          kind,
+          content_hash: cat.content_hash,
+          evaluation_evidence_hash: cat.evaluation_evidence_hash,
+          verified_scope: { jurisdictions: cat.scope.jurisdictions },
+          state_changed: false,
+        });
+      }
+      if (method === "POST" && sub === "transitions") {
+        const body = parseBody(init);
+        const priorState = cat.state;
+        const target = String(body.target ?? "suspended");
+        cat.state = target;
+        cat.state_reason = typeof body.reason === "string" ? body.reason : null;
+        cat.revision += 1;
+        cat.transition_receipts.unshift({
+          id: `rcpt-${++state.seq}`,
+          category_version_id: cat.id,
+          category_key: cat.category_key,
+          category_version: cat.version,
+          prior_state: priorState,
+          resulting_state: target,
+          operator_user_id: "usr_operator_1",
+          roadmap_approval_record_ids: Array.isArray(body.roadmap_approval_record_ids)
+            ? (body.roadmap_approval_record_ids as string[])
+            : [],
+          qualified_approvers: cat.qualified_approvers,
+          category_hash: cat.content_hash,
+          evaluation_hash: cat.evaluation_evidence_hash,
+          producing_pipeline_hash: cat.producing_pipeline_hash,
+          reason: cat.state_reason,
+          receipt_hash: HASH_D,
+          created_at: new Date().toISOString(),
+        });
+        return jsonResponse(structuredClone(cat));
+      }
+    }
+
+    const advReceiptGetMatch = path.match(/^\/v1\/operator\/advisory-category-receipts\/([^/]+)$/);
+    if (method === "GET" && advReceiptGetMatch) {
+      const receiptId = decodeURIComponent(advReceiptGetMatch[1]);
+      for (const cat of state.advisoryCategories) {
+        const found = cat.transition_receipts.find((r) => r.id === receiptId);
+        if (found) return jsonResponse(structuredClone(found));
+      }
+      return jsonResponse({ message: "Receipt not found" }, 404);
+    }
+
+    const advAdmissionMatch = path.match(
+      /^\/v1\/(?:operator\/advice-admissions|advisory\/admissions)\/([^/]+)$/,
+    );
+    if (method === "GET" && advAdmissionMatch) {
+      const decisionId = decodeURIComponent(advAdmissionMatch[1]);
+      const decision: AdviceAdmissionDecisionView = {
+        id: decisionId,
+        plan_id: "rp-preview-1",
+        run_number: 1,
+        kind: "pilot_admission",
+        decision: "held_for_lawyer_review",
+        category_key: "ew_housing_deposit_info_v1",
+        category_version: 1,
+        category_hash: HASH_A,
+        predicates: { currentness_verified: true, scope_matched: true },
+        boundary: { requires_human_review: true },
+        per_issue: { "iss-1": "verified" },
+        bound_authority: { scope: "legal_orientation" },
+        effective_authority: { scope: "legal_orientation" },
+        autonomous_release_enabled: false,
+        generator_version: "gen-1.2.0",
+        validator_version: "val-1.2.0",
+        prompt_version: "prm-1.1.0",
+        input_hash: HASH_B,
+        output_hash: HASH_C,
+        note: "Preview advice admission record.",
+      };
+      return jsonResponse(decision);
+    }
+
+    if (
+      method === "GET" &&
+      (path === "/v1/operator/model-usage" || path === "/v1/model-usage")
+    ) {
+      const receipts = Object.values(state.modelUsageDetails).map(
+        ({ worker: _w, resolution: _r, ...receipt }) => receipt,
+      );
+      return jsonResponse({ receipts: structuredClone(receipts), next_after_id: null });
+    }
+
+    const modelUsageMatch = path.match(
+      /^\/v1\/(?:operator\/)?model-usage\/([^/]+)(?:\/(resolve|observations|allocation|repair-preview|repair|repairs|dispute|dispute-history))?$/,
+    );
+    if (modelUsageMatch) {
+      const callId = decodeURIComponent(modelUsageMatch[1]);
+      const action = modelUsageMatch[2];
+      const detail = state.modelUsageDetails[callId];
+      if (!detail) return jsonResponse({ message: "Model usage record not found" }, 404);
+
+      if (method === "GET" && !action) {
+        return jsonResponse(structuredClone(detail));
+      }
+      if (method === "GET" && action === "observations") {
+        return jsonResponse({
+          observations: structuredClone(state.modelUsageObservations[callId] ?? []),
+          next_after_id: null,
+        });
+      }
+      if (method === "POST" && action === "resolve") {
+        const body = parseBody(init);
+        const outcome = (body.outcome as ModelUsageResolutionRecord["outcome"]) ?? "retain_ceiling";
+        const tokens =
+          outcome === "no_execution"
+            ? 0
+            : Number(body.input_tokens ?? detail.counted_input_tokens) +
+              Number(body.output_tokens ?? 0);
+        const rec: ModelUsageResolutionRecord = {
+          id: `res-${++state.seq}`,
+          call_id: callId,
+          resolved_by_user_id: "usr_operator_1",
+          created_at: new Date().toISOString(),
+          outcome,
+          receipt_snapshot_hash: detail.snapshot,
+          evidence_reference: String(body.evidence_reference ?? "preview-evidence"),
+          evidence_sha256: String(body.evidence_sha256 ?? HASH_A),
+          reported_input_tokens:
+            body.input_tokens !== undefined ? Number(body.input_tokens) : null,
+          reported_output_tokens:
+            body.output_tokens !== undefined ? Number(body.output_tokens) : null,
+          tokens_accounted: tokens,
+          cost_accounted_usd_nanos: outcome === "no_execution" ? 0 : detail.reserved_cost_usd_nanos,
+        };
+        detail.state = "resolved";
+        detail.accounted_tokens = rec.tokens_accounted;
+        detail.accounted_cost_usd_nanos = rec.cost_accounted_usd_nanos;
+        detail.resolution = rec;
+        return jsonResponse(structuredClone(rec));
+      }
+      if (action === "allocation") {
+        const { snapshot, worker, resolution: _r, ...receipt } = detail;
+        if (method === "GET") {
+          const inspection: ModelAllocationInspection = {
+            receipt,
+            bindings: [["user", "user:00000000000000000000000000000001", "2026-11-21"]],
+            worker: {
+              id: detail.job_id,
+              kind: "conversation_step",
+              state: worker?.state ?? "released",
+              lease_token: worker?.lease_token ?? detail.lease_token,
+              lease_expires_at: worker?.lease_expires_at ?? null,
+            },
+            snapshot,
+            reconstruction: null,
+          };
+          return jsonResponse(structuredClone(inspection));
+        }
+        if (method === "POST") {
+          const body = parseBody(init);
+          const rec: ModelAllocationReconstructionRecord = {
+            id: `alloc-${++state.seq}`,
+            call_id: callId,
+            resolved_by_user_id: "usr_operator_1",
+            created_at: new Date().toISOString(),
+            receipt_snapshot_hash: snapshot,
+            evidence_reference: String(body.evidence_reference ?? "preview-alloc"),
+            evidence_sha256: String(body.evidence_sha256 ?? HASH_A),
+            scope_snapshot: "user:00000000000000000000000000000001",
+            scope_snapshot_hash: HASH_B,
+            tokens_reserved: detail.reserved_tokens,
+            cost_reserved_usd_nanos: detail.reserved_cost_usd_nanos,
+            tokens_accounted: detail.accounted_tokens ?? detail.reserved_tokens,
+            cost_accounted_usd_nanos: detail.accounted_cost_usd_nanos ?? detail.reserved_cost_usd_nanos,
+          };
+          return jsonResponse(rec);
+        }
+      }
+      if (method === "POST" && action === "repair-preview") {
+        const { snapshot, worker, resolution: _r, ...receipt } = detail;
+        const zero = {
+          tokens_reserved: 0,
+          cost_reserved_usd_nanos: 0,
+          tokens_used: detail.reserved_tokens,
+          cost_accounted_usd_nanos: detail.reserved_cost_usd_nanos,
+        };
+        const previewRes: AccountingRepairPreview = {
+          schema: "accounting_repair_preview.v1",
+          source: {
+            receipt,
+            bindings: [["user", "user:00000000000000000000000000000001", "2026-11-21"]],
+            worker: {
+              id: detail.job_id,
+              kind: "conversation_step",
+              state: worker?.state ?? "released",
+              lease_token: worker?.lease_token ?? detail.lease_token,
+              lease_expires_at: worker?.lease_expires_at ?? null,
+            },
+          },
+          original_scope_hash: HASH_A,
+          bindings_after: [["user", "user:00000000000000000000000000000001", "2026-11-21"]],
+          tasks: [],
+          allowances: [
+            {
+              id: "allow-preview-1",
+              scope_key: "user:00000000000000000000000000000001",
+              period_start: "2026-11-21",
+              max_tokens: 500_000,
+              max_cost_usd_nanos: 7_500_000_000,
+              before: zero,
+              ledger_floor: zero,
+              after: zero,
+              ledger_hash: HASH_C,
+              receipt_count: 1,
+            },
+          ],
+          grants_execution: false,
+          snapshot,
+        };
+        return jsonResponse(previewRes);
+      }
+      if (method === "POST" && action === "repair") {
+        const body = parseBody(init);
+        const rec: AccountingRepairRecord = {
+          id: `rep-${++state.seq}`,
+          call_id: callId,
+          client_operation_id: String(body.client_operation_id ?? `op-rep-${state.seq}`),
+          actor_user_id: "usr_operator_1",
+          created_at: new Date().toISOString(),
+          evidence_reference: String(body.evidence_reference ?? "preview-repair"),
+          evidence_sha256: String(body.evidence_sha256 ?? HASH_A),
+          before_snapshot: detail.snapshot,
+          before_hash: HASH_A,
+          result_snapshot: HASH_B,
+          result_hash: HASH_C,
+        };
+        (state.accountingRepairs[callId] ??= []).unshift(rec);
+        return jsonResponse(structuredClone(rec));
+      }
+      if (method === "GET" && action === "repairs") {
+        return jsonResponse({
+          repairs: structuredClone(state.accountingRepairs[callId] ?? []),
+          next_after_id: null,
+        });
+      }
+      if (action === "dispute") {
+        const { snapshot, worker, resolution, ...receipt } = detail;
+        if (method === "GET") {
+          const insp: UsageDisputeInspection = {
+            schema: "usage_dispute_inspection.v1",
+            source: {
+              receipt,
+              bindings: [["user", "user:00000000000000000000000000000001", "2026-11-21"]],
+              worker: {
+                id: detail.job_id,
+                kind: "conversation_step",
+                state: worker?.state ?? "released",
+                lease_token: worker?.lease_token ?? detail.lease_token,
+                lease_expires_at: worker?.lease_expires_at ?? null,
+              },
+            },
+            resolution: resolution ?? {
+              id: "res-init",
+              call_id: callId,
+              resolved_by_user_id: "usr_operator_1",
+              created_at: "2026-11-21T08:00:00Z",
+              outcome: "retain_ceiling",
+              receipt_snapshot_hash: snapshot,
+              evidence_reference: "initial",
+              evidence_sha256: HASH_A,
+              reported_input_tokens: null,
+              reported_output_tokens: null,
+              tokens_accounted: detail.reserved_tokens,
+              cost_accounted_usd_nanos: detail.reserved_cost_usd_nanos,
+            },
+            observations: { count: (state.modelUsageObservations[callId] ?? []).length, hash: HASH_B },
+            previous: null,
+            tasks: [],
+            allowances: [],
+            grants_execution: false,
+            snapshot,
+          };
+          return jsonResponse(insp);
+        }
+        if (method === "POST") {
+          const body = parseBody(init);
+          const history = (state.usageDisputeHistory[callId] ??= []);
+          const decision: UsageDisputeDecision = {
+            id: `disp-${++state.seq}`,
+            call_id: callId,
+            resolution_id: resolution?.id ?? "res-init",
+            revision: history.length + 1,
+            client_operation_id: String(body.client_operation_id ?? `op-disp-${state.seq}`),
+            actor_user_id: "usr_operator_1",
+            created_at: new Date().toISOString(),
+            outcome: (body.outcome as "reported_usage" | "retain_ceiling") ?? "retain_ceiling",
+            reported_input_tokens:
+              body.input_tokens !== undefined ? Number(body.input_tokens) : null,
+            reported_output_tokens:
+              body.output_tokens !== undefined ? Number(body.output_tokens) : null,
+            tokens_covered: detail.reserved_tokens,
+            cost_covered_usd_nanos: detail.reserved_cost_usd_nanos,
+            evidence_reference: String(body.evidence_reference ?? "preview-dispute"),
+            evidence_sha256: String(body.evidence_sha256 ?? HASH_A),
+            before_snapshot: snapshot,
+            before_hash: HASH_A,
+            result_snapshot: HASH_B,
+            result_hash: HASH_C,
+          };
+          history.unshift(decision);
+          return jsonResponse({
+            decision: structuredClone(decision),
+            current_state: "resolved",
+            allocation_state: "reconciled",
+          });
+        }
+      }
+      if (method === "GET" && action === "dispute-history") {
+        return jsonResponse({
+          decisions: structuredClone(state.usageDisputeHistory[callId] ?? []),
+          next_after_revision: null,
+        });
+      }
+    }
+
+    const opCapSuspendMatch = path.match(
+      /^\/v1\/operator\/legal-agents\/capabilities\/([^/]+)\/suspend$/,
+    );
+    if (method === "POST" && opCapSuspendMatch) {
+      const capId = decodeURIComponent(opCapSuspendMatch[1]);
+      const body = parseBody(init);
+      const summary: CapabilitySuspensionSummary = {
+        capability_id: capId,
+        version_key: `${capId}:v1`,
+        task_type: (body.task_type as string | null) ?? null,
+        state: "suspended",
+        suspended_at: new Date().toISOString(),
+        suspended_by_subject: "usr_operator_1",
+        reason: String(body.reason ?? "Operator suspension"),
+        affected_instance_count: 1,
+        paused_work_order_count: 1,
+      };
+      return jsonResponse(summary);
     }
 
     return null;

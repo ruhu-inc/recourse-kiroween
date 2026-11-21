@@ -193,7 +193,7 @@ export interface RegistryAgent {
 
 // How the person uses Recourse, recorded on their account. It shapes the app
 // and grants nothing; `has_practice` is true once they own a professional profile.
-export interface AccountView { account_role: "personal" | "professional" | null; has_practice: boolean }
+export interface AccountView { account_role: "personal" | "professional" | null; has_practice: boolean; is_operator?: boolean }
 
 // A suggested lawyer or firm agent, with the plain reasons it was suggested.
 export interface LawyerMatch extends RegistryAgent { reasons: string[] }
