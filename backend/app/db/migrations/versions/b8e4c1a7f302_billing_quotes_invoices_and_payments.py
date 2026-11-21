@@ -1,7 +1,7 @@
 """billing quotes, approvals, acceptances, invoices, payments, refunds and disputes
 
 Revision ID: b8e4c1a7f302
-Revises: d4f1a8c3b209
+Revises: e8a2c4f1b703
 Create Date: 2026-11-21 04:52:00.000000
 
 """
@@ -12,7 +12,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "b8e4c1a7f302"
-down_revision: str | Sequence[str] | None = "d4f1a8c3b209"
+down_revision: str | Sequence[str] | None = "e8a2c4f1b703"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

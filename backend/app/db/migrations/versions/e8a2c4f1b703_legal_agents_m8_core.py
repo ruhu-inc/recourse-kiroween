@@ -1,7 +1,7 @@
 """legal agents m8 core tables and draft task-type catalogue seed
 
 Revision ID: e8a2c4f1b703
-Revises: d4f1a8c3b209
+Revises: a9c4e7f2b801
 Create Date: 2026-11-21 04:50:00.000000
 
 """
@@ -14,7 +14,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "e8a2c4f1b703"
-down_revision: str | Sequence[str] | None = "d4f1a8c3b209"
+down_revision: str | Sequence[str] | None = "a9c4e7f2b801"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

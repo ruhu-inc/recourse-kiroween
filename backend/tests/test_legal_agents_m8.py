@@ -1537,7 +1537,7 @@ async def test_unverified_profile_refused_and_parent_task_cancel_propagates(
         assert reloaded.state_revision == initial_rev
 
 
-def test_alembic_migration_branches_cleanly_from_d4f1a8c3b209() -> None:
+def test_alembic_migration_chains_cleanly_from_a9c4e7f2b801() -> None:
     import importlib.util
     from pathlib import Path
 
@@ -1554,6 +1554,6 @@ def test_alembic_migration_branches_cleanly_from_d4f1a8c3b209() -> None:
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     assert mod.revision == "e8a2c4f1b703"
-    assert mod.down_revision == "d4f1a8c3b209"
+    assert mod.down_revision == "a9c4e7f2b801"
     assert callable(mod.upgrade)
     assert callable(mod.downgrade)
