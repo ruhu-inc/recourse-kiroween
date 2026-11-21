@@ -1,0 +1,26 @@
+backend/app/api/legal_agents.py
+  h_137cc690990511 1-501
+backend/app/db/migrations/versions/e8a2c4f1b703_legal_agents_m8_core.py
+  h_137cc690990511 1-659
+backend/app/main.py
+  h_137cc690990511 22,91
+backend/app/models/__init__.py
+  h_137cc690990511 72-79,186-187
+backend/app/models/legal_agents.py
+  h_137cc690990511 1-472
+backend/app/services/legal_agents.py
+  h_137cc690990511 1-2895
+backend/tests/test_legal_agents_m8.py
+  h_137cc690990511 1-1504
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "adf163e7176151b38d6aa8bc04d8d83227ae5098",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
