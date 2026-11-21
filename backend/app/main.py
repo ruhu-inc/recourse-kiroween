@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 
 from app.api import (
     advisory,
+    billing,
     builder,
     capabilities,
     connections,
@@ -91,6 +92,7 @@ def create_app() -> FastAPI:
     app.include_router(screening.router)
     app.include_router(consultations.router)
     app.include_router(advisory.router)
+    app.include_router(billing.router)
     app.include_router(notifications.router)
     app.include_router(legal_agents.router)
     log_capabilities(settings, component="api")

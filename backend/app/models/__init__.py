@@ -6,6 +6,21 @@ from app.models.advisory import (
                                 AdvisoryCategoryVersion,
 )
 from app.models.base import Base
+from app.models.billing import (
+                                BillingDispute,
+                                BillingOperationKey,
+                                BillingSettings,
+                                BillingTimelineEvent,
+                                Invoice,
+                                InvoiceEvent,
+                                PayeeInvoiceCounter,
+                                PaymentRecord,
+                                Quote,
+                                QuoteAcceptance,
+                                QuoteApproval,
+                                QuoteRevision,
+                                RefundRecord,
+)
 from app.models.builder import (
                                 AgentBuilderDraft,
                                 BuilderCommand,
@@ -154,6 +169,9 @@ __all__ = [
     "DirectChatPreview", "DirectChatGrant", "DirectChatHeldMessage",
     "HeldAssessmentReviewRequest",
     "Base", "AgentBuilderDraft", "BuilderCommand", "BuilderGeneration", "BuilderRequirement",
+    "BillingSettings", "PayeeInvoiceCounter", "Quote", "QuoteRevision", "QuoteApproval",
+    "QuoteAcceptance", "Invoice", "InvoiceEvent", "PaymentRecord", "RefundRecord",
+    "BillingDispute", "BillingTimelineEvent", "BillingOperationKey",
     "ProfessionalConnection", "ConnectionCommand",
     "MatterReferral", "ReferralEvent",
     "User", "Organisation", "Membership", "AgentIdentity",
