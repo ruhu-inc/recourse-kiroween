@@ -13,6 +13,7 @@ import os
 TEST_AUTH_SECRET = "test-only-signing-secret-not-for-deployment-0001"
 os.environ.setdefault("TEST_AUTH_SECRET", TEST_AUTH_SECRET)
 os.environ.setdefault("ENVIRONMENT", "development")
+os.environ.setdefault("RECOURSE_DISABLE_ENV_FILE", "1")
 
 import pytest
 import pytest_asyncio

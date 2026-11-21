@@ -213,6 +213,7 @@ def test_settings_load_env_local_in_non_production_and_ignore_in_production(
         encoding="utf-8",
     )
     monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("RECOURSE_DISABLE_ENV_FILE", raising=False)
     monkeypatch.delenv("LOG_LEVEL", raising=False)
     monkeypatch.delenv("PUBLIC_APP_URL", raising=False)
     monkeypatch.delenv("DOCUMENTS_MAX_PAGES_PER_FILE", raising=False)

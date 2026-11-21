@@ -38,7 +38,10 @@ class Settings(BaseSettings):
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         if "_env_file" not in kwargs:
             env = kwargs.get("environment") or os.environ.get("ENVIRONMENT", "")
-            if str(env).strip().lower() == "production":
+            if (
+                str(env).strip().lower() == "production"
+                or os.environ.get("RECOURSE_DISABLE_ENV_FILE") == "1"
+            ):
                 kwargs["_env_file"] = None
         super().__init__(*args, **kwargs)
 

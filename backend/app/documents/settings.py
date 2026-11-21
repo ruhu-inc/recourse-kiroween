@@ -25,7 +25,10 @@ class DocumentSettings(BaseSettings):
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         if "_env_file" not in kwargs:
-            if os.environ.get("ENVIRONMENT", "").strip().lower() == "production":
+            if (
+                os.environ.get("ENVIRONMENT", "").strip().lower() == "production"
+                or os.environ.get("RECOURSE_DISABLE_ENV_FILE") == "1"
+            ):
                 kwargs["_env_file"] = None
         super().__init__(*args, **kwargs)
 
