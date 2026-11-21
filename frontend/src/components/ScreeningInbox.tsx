@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   api,
   type ScreenerInboxItem,
@@ -18,6 +18,7 @@ export interface ScreeningInboxApi {
 
 export interface ScreeningInboxProps {
   initialItems?: ScreenerInboxItem[];
+  version?: number;
   client?: ScreeningInboxApi;
   onDecided?: (response: ScreeningDecisionResponse) => void;
 }
@@ -39,11 +40,13 @@ const REASON_OPTIONS: Record<ScreeningDecisionRequest["decision"], string[]> = {
 };
 
 export function ScreeningInbox({
-  initialItems = [],
+  initialItems,
+  version,
   client = api as unknown as ScreeningInboxApi,
   onDecided,
 }: ScreeningInboxProps) {
-  const [items, setItems] = useState<ScreenerInboxItem[]>(initialItems);
+  const hasSeedItems = initialItems !== undefined && initialItems.length > 0;
+  const [items, setItems] = useState<ScreenerInboxItem[]>(initialItems ?? []);
   const [selected, setSelected] = useState<ScreenerScreeningDetail | null>(null);
   const [decision, setDecision] = useState<ScreeningDecisionRequest["decision"]>("clear");
   const [reasonCode, setReasonCode] = useState<string>("no_conflict_found");
@@ -52,6 +55,27 @@ export function ScreeningInbox({
   const [filesAllowed, setFilesAllowed] = useState<boolean>(false);
   const [busy, setBusy] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (hasSeedItems && version === undefined) return;
+    let active = true;
+    setError(null);
+    setBusy(true);
+    client
+      .listConflictScreeningInbox(50)
+      .then((res) => {
+        if (active) setItems(res.screenings);
+      })
+      .catch(() => {
+        if (active) setError("Could not load conflict screening inbox.");
+      })
+      .finally(() => {
+        if (active) setBusy(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [client, version, hasSeedItems]);
 
   async function refreshInbox() {
     setError(null);

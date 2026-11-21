@@ -12,8 +12,10 @@ import {
 import {
   ApiError,
   billingApi,
+  formatBillingCapabilitiesBanner,
   formatMinorCurrency,
   sanitizeClientQuoteView,
+  type BillingCapabilitiesSummary,
   type BillingClient,
   type ClientQuoteView,
   type DownloadedBillingDocument,
@@ -152,6 +154,7 @@ export function ClientBillingPanel({
 }: ClientBillingPanelProps) {
   const [quotes, setQuotes] = useState<ClientQuoteView[]>([]);
   const [invoices, setInvoices] = useState<InvoiceView[]>([]);
+  const [capabilities, setCapabilities] = useState<BillingCapabilitiesSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -189,6 +192,22 @@ export function ClientBillingPanel({
   useEffect(() => {
     void loadBilling();
   }, [loadBilling]);
+
+  useEffect(() => {
+    if (!client.getBillingCapabilities) return;
+    let active = true;
+    void client
+      .getBillingCapabilities()
+      .then((res) => {
+        if (active) setCapabilities(res);
+      })
+      .catch(() => {
+        // Keep conservative default capability banner if endpoint is unavailable.
+      });
+    return () => {
+      active = false;
+    };
+  }, [client]);
 
   async function handleAcceptQuote(quote: ClientQuoteView) {
     setBusyId(`accept:${quote.id}`);
@@ -343,6 +362,17 @@ export function ClientBillingPanel({
           Price &amp; scope agreement only
         </span>
         <p>{QUOTE_ACCEPTANCE_SCOPE_BANNER}</p>
+      </div>
+
+      <div
+        className="bill-banner bill-banner--info"
+        role="note"
+        data-testid="billing-capabilities-banner"
+      >
+        <span className="bill-banner-title">
+          {formatBillingCapabilitiesBanner(capabilities)}
+        </span>
+        {capabilities?.note && <p>{capabilities.note}</p>}
       </div>
 
       {error && (

@@ -16,6 +16,7 @@ import {
 import {
   answerClarification,
   cancelWorkOrder,
+  completeWorkOrder,
   createWorkOrder,
   downloadWorkProductDocx,
   formatBudgetSummary,
@@ -41,6 +42,7 @@ import {
   type LegalWorkProduct,
   type StatusBadgeTone,
   type WorkProductRedlineChange,
+  type WorkProductStatus,
 } from "../lib/legalAgentsApi";
 import { LegalAgentsPhasesPanel } from "./LegalAgentsPhasesPanel";
 import "../styles/ux-legal-agents.css";
@@ -258,6 +260,11 @@ export function LegalAgentsPanel({
   const [submittingOrder, setSubmittingOrder] = useState(false);
 
   const [clarificationDrafts, setClarificationDrafts] = useState<Record<string, string>>({});
+  const [completingOrderId, setCompletingOrderId] = useState<string | null>(null);
+  const [completionStatus, setCompletionStatus] = useState<WorkProductStatus>("complete");
+  const [completionSummary, setCompletionSummary] = useState("");
+  const [completionLimits, setCompletionLimits] = useState("");
+  const [completionUnresolved, setCompletionUnresolved] = useState("");
   const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
 
   // Section 3 — Work product viewer
@@ -527,6 +534,69 @@ export function LegalAgentsPanel({
       if (!mountedRef.current) return;
       setWorkOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
       setNotice(`Work order ${updated.id} cancelled and budget reservation released.`);
+      onChanged?.();
+    } catch (err) {
+      if (!mountedRef.current) return;
+      setError(errorMessage(err));
+    } finally {
+      if (mountedRef.current) setBusyOrderId(null);
+    }
+  };
+
+  const openCompleteForm = (order: LegalWorkOrder) => {
+    setCompletingOrderId((prev) => (prev === order.id ? null : order.id));
+    setCompletionStatus("complete");
+    setCompletionSummary("");
+    setCompletionLimits("");
+    setCompletionUnresolved("");
+    setError(null);
+  };
+
+  const handleCompleteOrder = async (order: LegalWorkOrder, event: React.FormEvent) => {
+    event.preventDefault();
+    const summary = completionSummary.trim();
+    if (!summary) {
+      setError("Enter a firm-private work product summary before completing the work order.");
+      return;
+    }
+    const limits = completionLimits
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+    const unresolvedIssues = completionUnresolved
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+
+    setBusyOrderId(order.id);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await completeWorkOrder(order.id, {
+        status: completionStatus,
+        body: { summary },
+        limits,
+        unresolved_issues: unresolvedIssues,
+      });
+      if (!mountedRef.current) return;
+      const mergedOrder: LegalWorkOrder = {
+        ...res.work_order,
+        work_product_id: res.work_product.id,
+      };
+      setWorkOrders((prev) => prev.map((o) => (o.id === mergedOrder.id ? mergedOrder : o)));
+      setSelectedOrderId(mergedOrder.id);
+      setWorkProduct(res.work_product);
+      setProductIdInput(res.work_product.id);
+      setProductError(null);
+      setCompletingOrderId(null);
+      setCompletionSummary("");
+      setCompletionLimits("");
+      setCompletionUnresolved("");
+      setNotice(
+        res.archived_inert
+          ? `Late result for work order ${mergedOrder.id} was archived inertly (product ${res.work_product.id}).`
+          : `Work order ${mergedOrder.id} completed. Firm-private work product ${res.work_product.id} recorded (never released directly to clients).`,
+      );
       onChanged?.();
     } catch (err) {
       if (!mountedRef.current) return;
@@ -1189,6 +1259,81 @@ export function LegalAgentsPanel({
                     </div>
                   )}
 
+                  {completingOrderId === order.id && !isTerminal && (
+                    <form
+                      className="ux-legal-form"
+                      data-testid={`complete-work-order-form-${order.id}`}
+                      onSubmit={(e) => void handleCompleteOrder(order, e)}
+                    >
+                      <h5 className="ux-legal-form-title">
+                        Record firm-private work product completion
+                      </h5>
+                      <div className="ux-legal-form-grid">
+                        <label className="ux-legal-field">
+                          <span>Completion status</span>
+                          <select
+                            aria-label="Completion status"
+                            value={completionStatus}
+                            onChange={(e) =>
+                              setCompletionStatus(e.target.value as WorkProductStatus)
+                            }
+                          >
+                            <option value="complete">Complete</option>
+                            <option value="partial">Partial</option>
+                            <option value="no_supported_result">No supported result</option>
+                          </select>
+                        </label>
+                        <label className="ux-legal-field ux-legal-field--full">
+                          <span>Work product summary (firm-private)</span>
+                          <textarea
+                            aria-label="Work product summary"
+                            rows={3}
+                            value={completionSummary}
+                            onChange={(e) => setCompletionSummary(e.target.value)}
+                            placeholder="Summarize the AI-prepared findings for internal lawyer review."
+                            required
+                          />
+                        </label>
+                        <label className="ux-legal-field">
+                          <span>Limitations (one per line, optional)</span>
+                          <textarea
+                            aria-label="Completion limitations"
+                            rows={2}
+                            value={completionLimits}
+                            onChange={(e) => setCompletionLimits(e.target.value)}
+                          />
+                        </label>
+                        <label className="ux-legal-field">
+                          <span>Unresolved issues (one per line, optional)</span>
+                          <textarea
+                            aria-label="Completion unresolved issues"
+                            rows={2}
+                            value={completionUnresolved}
+                            onChange={(e) => setCompletionUnresolved(e.target.value)}
+                          />
+                        </label>
+                      </div>
+                      <div className="ux-legal-form-actions">
+                        <button
+                          type="button"
+                          className="secondary"
+                          onClick={() => setCompletingOrderId(null)}
+                          disabled={busy}
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="submit"
+                          className="primary"
+                          disabled={busy || !completionSummary.trim()}
+                        >
+                          <CheckCircle2 size={14} aria-hidden="true" />
+                          {busy ? "Recording…" : "Complete work order"}
+                        </button>
+                      </div>
+                    </form>
+                  )}
+
                   <div className="ux-legal-order-actions">
                     <div className="ux-legal-product-actions">
                       {(order.state === "delivered" || linkedProductId) && (
@@ -1200,6 +1345,17 @@ export function LegalAgentsPanel({
                           {selectedOrderId === order.id
                             ? "Selected in viewer"
                             : "Inspect firm-private work product"}
+                        </button>
+                      )}
+                      {!isTerminal && (
+                        <button
+                          type="button"
+                          className="secondary"
+                          onClick={() => openCompleteForm(order)}
+                          disabled={busy}
+                        >
+                          <CheckCircle2 size={14} aria-hidden="true" />
+                          {completingOrderId === order.id ? "Close completion" : "Record completion"}
                         </button>
                       )}
                     </div>

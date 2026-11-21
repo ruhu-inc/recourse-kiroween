@@ -19,9 +19,11 @@ import {
   ApiError,
   billingApi,
   computePaymentDelta,
+  formatBillingCapabilitiesBanner,
   formatMinorCurrency,
   formatMinorForInput,
   parseMajorToMinor,
+  type BillingCapabilitiesSummary,
   type BillingClient,
   type BillingSettings,
   type CreateQuoteBody,
@@ -285,9 +287,26 @@ export function BillingConsolePanel({
   const [disputeNotes, setDisputeNotes] = useState<Record<string, string>>({});
 
   // Shared status feedback
+  const [capabilities, setCapabilities] = useState<BillingCapabilitiesSummary | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!client.getBillingCapabilities) return;
+    let active = true;
+    void client
+      .getBillingCapabilities()
+      .then((res) => {
+        if (active) setCapabilities(res);
+      })
+      .catch(() => {
+        // Keep conservative default capability banner if endpoint is unavailable.
+      });
+    return () => {
+      active = false;
+    };
+  }, [client]);
 
   // Sync profiles prop or load from backend
   useEffect(() => {
@@ -1071,6 +1090,18 @@ export function BillingConsolePanel({
             )}
           </button>
         </div>
+      </div>
+
+      <div
+        className="bill-banner bill-banner--info"
+        role="note"
+        data-testid="billing-capabilities-banner"
+      >
+        <span className="bill-banner-title">
+          <Lock size={14} aria-hidden="true" />
+          {formatBillingCapabilitiesBanner(capabilities)}
+        </span>
+        {capabilities?.note && <p>{capabilities.note}</p>}
       </div>
 
       {error && (

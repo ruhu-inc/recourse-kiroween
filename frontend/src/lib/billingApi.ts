@@ -6,6 +6,38 @@ import { ApiError, req, reqRaw } from "./api";
 export { ApiError };
 
 export type PaymentStep = "manual" | "provider";
+export type BillingCapabilityState = "not_built" | "disabled" | "blocked" | "available";
+
+export interface BillingCapabilitiesSummary {
+  capabilities: Record<string, BillingCapabilityState>;
+  live_charging_enabled: boolean;
+  agent_money_actions_allowed: boolean;
+  note: string;
+}
+
+export const DEFAULT_BILLING_CAPABILITIES_BANNER =
+  "Manual payment confirmation available · Automated provider charging disabled · Agents cannot move money";
+
+export function formatBillingCapabilitiesBanner(
+  summary: BillingCapabilitiesSummary | null | undefined,
+): string {
+  if (!summary) return DEFAULT_BILLING_CAPABILITIES_BANNER;
+  const manualState = summary.capabilities["billing.manual_payments"];
+  const providerState = summary.capabilities["billing.provider_payments"];
+  const manualLabel =
+    manualState === "available"
+      ? "Manual payment confirmation available"
+      : `Manual payment confirmation ${manualState ?? "unavailable"}`;
+  const providerLabel = summary.live_charging_enabled
+    ? "Automated provider charging enabled"
+    : providerState === "blocked"
+      ? "Automated provider charging blocked"
+      : "Automated provider charging disabled";
+  const agentLabel = summary.agent_money_actions_allowed
+    ? "Agent money actions restricted"
+    : "Agents cannot move money";
+  return `${manualLabel} · ${providerLabel} · ${agentLabel}`;
+}
 
 export type QuoteStatus =
   | "draft"
@@ -624,6 +656,10 @@ function formatExtension(format: DocumentFormat): string {
 // Billing API endpoints (matching backend/app/api/billing.py)
 // ---------------------------------------------------------------------------
 
+export function getBillingCapabilities(): Promise<BillingCapabilitiesSummary> {
+  return req<BillingCapabilitiesSummary>("GET", "/v1/billing/capabilities");
+}
+
 export function getBillingSettings(agentId: string): Promise<BillingSettings> {
   return req<BillingSettings>("GET", `/v1/billing/settings/${encodeURIComponent(agentId)}`);
 }
@@ -861,6 +897,7 @@ export function resolveDispute(
 }
 
 export interface BillingClient {
+  getBillingCapabilities?: typeof getBillingCapabilities;
   getBillingSettings: typeof getBillingSettings;
   updateBillingSettings: typeof updateBillingSettings;
   listQuotes: typeof listQuotes;
@@ -885,6 +922,7 @@ export interface BillingClient {
 }
 
 export const billingApi: BillingClient = {
+  getBillingCapabilities,
   getBillingSettings,
   updateBillingSettings,
   listQuotes,

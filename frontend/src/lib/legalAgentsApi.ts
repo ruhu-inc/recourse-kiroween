@@ -167,6 +167,24 @@ export interface ClarificationRequest {
   text: string;
 }
 
+export interface CompleteWorkOrderRequest {
+  status?: WorkProductStatus;
+  body: Record<string, unknown>;
+  evidence?: Array<Record<string, unknown>>;
+  validation_results?: Record<string, unknown>;
+  limits?: string[];
+  unresolved_issues?: string[];
+  used_tokens?: number;
+  used_cost_usd_nanos?: number;
+  docx_diff_payload?: Record<string, unknown> | null;
+}
+
+export interface CompleteWorkOrderResponse {
+  work_order: LegalWorkOrder;
+  work_product: LegalWorkProduct;
+  archived_inert: boolean;
+}
+
 export interface WorkProductRedlineChange {
   kind?: "ins" | "del" | "equal" | string;
   text?: string;
@@ -658,6 +676,27 @@ export async function answerClarification(
     {
       direction: body.direction ?? "answer",
       text: body.text,
+    },
+  );
+}
+
+export async function completeWorkOrder(
+  orderId: string,
+  body: CompleteWorkOrderRequest,
+): Promise<CompleteWorkOrderResponse> {
+  return req<CompleteWorkOrderResponse>(
+    "POST",
+    `/v1/legal-work-orders/${encodeURIComponent(orderId)}/complete`,
+    {
+      status: body.status ?? "complete",
+      body: body.body,
+      evidence: body.evidence ?? [],
+      validation_results: body.validation_results ?? {},
+      limits: body.limits ?? [],
+      unresolved_issues: body.unresolved_issues ?? [],
+      used_tokens: body.used_tokens ?? 0,
+      used_cost_usd_nanos: body.used_cost_usd_nanos ?? 0,
+      docx_diff_payload: body.docx_diff_payload ?? null,
     },
   );
 }

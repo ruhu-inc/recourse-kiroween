@@ -21,6 +21,8 @@ export const SAFE_NOTIFICATION_TYPES: Readonly<Record<string, string>> = Object.
   request_held: "Held request",
   review_needed: "Human review",
   consultation_update: "Consultation update",
+  referral_update: "Referral update",
+  billing_update: "Billing update",
 });
 
 export const SAFE_NOTIFICATION_STATUS: Readonly<Record<string, string>> = Object.freeze({
@@ -33,12 +35,30 @@ export const SAFE_NOTIFICATION_STATUS: Readonly<Record<string, string>> = Object
   screening_needs_information: "Conflict screening needs more information",
   screening_withdrawn: "Conflict screening withdrawn",
   screening_expired: "Conflict screening expired",
+  screening_decided: "Conflict screening decided",
   consent_required: "Exact disclosure consent required",
+  consent_needed: "Exact disclosure consent required",
   request_held: "Request held pending screening or consent",
+  held_request_waiting: "Request held pending screening or consent",
+  held_request_released: "Held request released",
+  held_request_expired: "Held request expired",
   review_pending: "Draft awaiting human review",
   review_approved: "Draft review completed",
   review_rejected: "Draft review rejected",
   consultation_updated: "Consultation state updated",
+  consultation_delivered: "Consultation request delivered",
+  consultation_decided: "Consultation decision recorded",
+  referral_pending_client: "Referral awaiting client approval",
+  referral_awaiting_lawyer: "Referral awaiting lawyer response",
+  referral_accepted: "Referral accepted",
+  referral_declined: "Referral declined",
+  referral_withdrawn: "Referral withdrawn",
+  quote_sent: "Quote sent for review",
+  quote_accepted: "Quote accepted",
+  quote_declined: "Quote declined",
+  invoice_issued: "Invoice issued",
+  invoice_paid: "Invoice paid",
+  invoice_disputed: "Invoice disputed",
   task_waiting: "Task waiting for your decision",
   task_updated: "Task state updated",
 });
@@ -60,8 +80,13 @@ export interface SafeNotificationView {
 }
 
 export type NotificationNavigationTarget =
-  | { readonly kind: "matter"; readonly matterId: string; readonly taskId: string | null }
-  | { readonly kind: "practice"; readonly tab: "inbox" }
+  | {
+      readonly kind: "matter";
+      readonly matterId: string;
+      readonly taskId: string | null;
+      readonly tab?: "billing";
+    }
+  | { readonly kind: "practice"; readonly tab: "inbox" | "referrals" | "billing" }
   | { readonly kind: "none" };
 
 function compareNewestFirst(a: InAppNotification, b: InAppNotification): number {
@@ -174,14 +199,32 @@ export function removeOmittedNotification(
 export function resolveNavigationTarget(
   notice: Pick<SafeNotificationView, "objectType" | "objectId" | "matterId" | "taskId">,
 ): NotificationNavigationTarget {
+  const isBillingObject =
+    notice.objectType === "billing" ||
+    notice.objectType === "quote" ||
+    notice.objectType === "invoice";
+
   if (notice.matterId) {
+    if (isBillingObject) {
+      return { kind: "matter", matterId: notice.matterId, taskId: notice.taskId, tab: "billing" };
+    }
     return { kind: "matter", matterId: notice.matterId, taskId: notice.taskId };
   }
   if (notice.objectType === "matter" && notice.objectId) {
     return { kind: "matter", matterId: notice.objectId, taskId: notice.taskId };
   }
-  if (notice.objectType === "review" || notice.objectType === "screening") {
+  if (
+    notice.objectType === "review" ||
+    notice.objectType === "screening" ||
+    notice.objectType === "consultation"
+  ) {
     return { kind: "practice", tab: "inbox" };
+  }
+  if (notice.objectType === "referral") {
+    return { kind: "practice", tab: "referrals" };
+  }
+  if (isBillingObject) {
+    return { kind: "practice", tab: "billing" };
   }
   return { kind: "none" };
 }

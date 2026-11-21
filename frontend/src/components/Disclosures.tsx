@@ -1,8 +1,33 @@
 import { useEffect, useState } from "react";
-import { api, type HeldDisclosure } from "../lib/api";
+import { ApiError, api, type HeldDisclosure } from "../lib/api";
+import {
+  documentsExtendedApi,
+  type DocumentsExtendedClient,
+  type HeldRequestItem,
+  type MatterMandateItem,
+} from "../lib/documentsExtendedApi";
+
+export { ScreeningInbox, type ScreeningInboxApi, type ScreeningInboxProps } from "./ScreeningInbox";
 
 type Preview = Awaited<ReturnType<typeof api.previewScreening>>;
-type Screening = Awaited<ReturnType<typeof api.screeningDetail>>;
+
+const TERMINAL_HELD_STATES = new Set(["withdrawn", "expired", "released", "cancelled"]);
+
+function isMissingEndpointError(err: unknown): boolean {
+  if (err instanceof ApiError) {
+    return err.status === 404 || err.status === 405 || err.status === 501;
+  }
+  if (err && typeof err === "object" && "status" in err) {
+    const status = (err as { status?: unknown }).status;
+    return status === 404 || status === 405 || status === 501;
+  }
+  return false;
+}
+
+function errorText(err: unknown): string {
+  if (err instanceof Error && err.message) return err.message;
+  return String(err);
+}
 
 function PrivateRequest({ matter, row, refresh }: {
   matter: string; row: HeldDisclosure; refresh: () => Promise<void>;
@@ -19,7 +44,7 @@ function PrivateRequest({ matter, row, refresh }: {
     catch (e) { setError(String(e)); }
     finally { setBusy(false); }
   }
-  const parties = [{ role: "client", name: client }, ...(other.trim() ? [{role: "counterparty", name: other}] : [])];
+  const parties = [{ role: "client", name: client }, ...(other.trim() ? [{ role: "counterparty", name: other }] : [])];
   if (row.sent) return <section className="disclosure" aria-label="Disclosure permission">
     <p>You shared this request with {row.recipient_name}.</p>
     <button disabled={busy} onClick={() => act(() => api.revokeDisclosure(row.id))}>
@@ -58,63 +83,219 @@ function PrivateRequest({ matter, row, refresh }: {
   </section>;
 }
 
-export function ClientDisclosures({ matter, version, onSent }: {
-  matter: string; version: number; onSent: () => Promise<void>;
+export type DisclosuresExtendedClient = Pick<
+  DocumentsExtendedClient,
+  "listHeldRequests" | "withdrawHeldRequest" | "listMandates" | "revokeMandate"
+>;
+
+export function ClientDisclosures({
+  matter,
+  version,
+  onSent,
+  extendedClient = documentsExtendedApi,
+}: {
+  matter: string;
+  version: number;
+  onSent: () => Promise<void>;
+  extendedClient?: DisclosuresExtendedClient;
 }) {
   const [rows, setRows] = useState<HeldDisclosure[]>([]);
+  const [heldRequests, setHeldRequests] = useState<HeldRequestItem[]>([]);
+  const [mandates, setMandates] = useState<MatterMandateItem[]>([]);
   const [error, setError] = useState("");
+  const [heldError, setHeldError] = useState("");
+  const [mandateError, setMandateError] = useState("");
+  const [busyId, setBusyId] = useState<string | null>(null);
+
   useEffect(() => {
     let active = true;
-    api.disclosures(matter).then(result => { if (active) { setRows(result.disclosures); setError(""); } })
-      .catch(e => { if (active) setError(String(e)); });
-    return () => { active = false; };
-  }, [matter, version]);
-  async function refresh() { setRows((await api.disclosures(matter)).disclosures); await onSent(); }
+    api.disclosures(matter)
+      .then((result) => {
+        if (active) {
+          setRows(result.disclosures);
+          setError("");
+        }
+      })
+      .catch((e) => {
+        if (active) setError(errorText(e));
+      });
+
+    extendedClient
+      .listHeldRequests(matter)
+      .then((result) => {
+        if (active) {
+          setHeldRequests(result.held_requests ?? []);
+          setHeldError("");
+        }
+      })
+      .catch((e) => {
+        if (!active) return;
+        if (isMissingEndpointError(e)) {
+          setHeldRequests([]);
+          setHeldError("");
+        } else {
+          setHeldError(errorText(e));
+        }
+      });
+
+    extendedClient
+      .listMandates(matter)
+      .then((result) => {
+        if (active) {
+          setMandates(result.mandates ?? []);
+          setMandateError("");
+        }
+      })
+      .catch((e) => {
+        if (!active) return;
+        if (isMissingEndpointError(e)) {
+          setMandates([]);
+          setMandateError("");
+        } else {
+          setMandateError(errorText(e));
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [matter, version, extendedClient]);
+
+  async function refresh() {
+    setRows((await api.disclosures(matter)).disclosures);
+    try {
+      const heldRes = await extendedClient.listHeldRequests(matter);
+      setHeldRequests(heldRes.held_requests ?? []);
+      setHeldError("");
+    } catch (e) {
+      if (!isMissingEndpointError(e)) setHeldError(errorText(e));
+    }
+    try {
+      const mandateRes = await extendedClient.listMandates(matter);
+      setMandates(mandateRes.mandates ?? []);
+      setMandateError("");
+    } catch (e) {
+      if (!isMissingEndpointError(e)) setMandateError(errorText(e));
+    }
+    await onSent();
+  }
+
+  async function handleWithdrawHeldRequest(item: HeldRequestItem) {
+    setBusyId(`held:${item.id}`);
+    setHeldError("");
+    try {
+      const updated = await extendedClient.withdrawHeldRequest(item.id);
+      setHeldRequests((prev) =>
+        prev.map((row) =>
+          row.id === updated.id
+            ? { ...row, state: updated.state, revision: updated.revision }
+            : row,
+        ),
+      );
+      await onSent();
+    } catch (e) {
+      setHeldError(errorText(e));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleRevokeMandate(mandate: MatterMandateItem) {
+    setBusyId(`mandate:${mandate.id}`);
+    setMandateError("");
+    try {
+      const updated = await extendedClient.revokeMandate(mandate.id);
+      setMandates((prev) =>
+        prev.map((row) => (row.id === updated.id ? { ...row, ...updated } : row)),
+      );
+      await onSent();
+    } catch (e) {
+      setMandateError(errorText(e));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  const hasNothing =
+    !error && rows.length === 0 && heldRequests.length === 0 && mandates.length === 0;
+
   return <>
     {error && <p role="alert">{error}</p>}
-    {!error && rows.length === 0 && (
+    {hasNothing && (
       <p className="inspector-empty">No active disclosures or pending private requests on this matter yet.</p>
     )}
     {rows.map(row => <PrivateRequest key={row.id} matter={matter} row={row} refresh={refresh} />)}
-  </>;
-}
 
-export function ScreeningInbox({ version }: { version: number }) {
-  const [entries, setEntries] = useState<Awaited<ReturnType<typeof api.screeningInbox>>["screenings"]>([]);
-  const [detail, setDetail] = useState<Screening | null>(null);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  async function refresh() { setEntries((await api.screeningInbox()).screenings); }
-  useEffect(() => {
-    let active = true;
-    api.screeningInbox().then(result => { if (active) { setEntries(result.screenings); setError(""); } })
-      .catch(e => { if (active) setError(String(e)); });
-    return () => { active = false; };
-  }, [version]);
-  async function act(action: () => Promise<void>) {
-    setBusy(true); setError("");
-    try { await action(); } catch (e) { setError(String(e)); } finally { setBusy(false); }
-  }
-  async function decide(decision: string, reason?: string) {
-    if (!detail) return;
-    await api.decideScreening(detail, decision, reason);
-    setDetail(decision === "start_review" ? await api.screeningDetail(detail.id) : null);
-    await refresh();
-  }
-  if (!entries.length && !detail && !error) return null;
-  return <section className="console-step">
-    <h2>Conflict checks</h2>
-    <button className="link-btn" disabled={busy} onClick={() => act(refresh)}>Refresh conflict checks</button>
-    {entries.map(row => <button key={row.id} disabled={busy} onClick={() => act(async () =>
-      setDetail(await api.screeningDetail(row.id)))}>Open conflict check · {row.state.replaceAll("_", " ")}</button>)}
-    {detail && <div className="review-card"><p>{detail.package.purpose}</p>
-      <ul>{detail.package.parties.map(([role, name]) => <li key={role + name}>{role} · {name}</li>)}</ul>
-      {detail.state === "requested" && <button disabled={busy} onClick={() => act(() => decide("start_review"))}>Start conflict review</button>}
-      {detail.state === "in_review" && <>
-        <button disabled={busy} onClick={() => act(() => decide("clear", "no_conflict_found"))}>Clear for 30 days</button>
-        <button disabled={busy} onClick={() => act(() => decide("conflict", "cannot_act"))}>Unable to act</button>
-      </>}
-    </div>}
-    {error && <p role="alert">{error}</p>}
-  </section>;
+    {(heldRequests.length > 0 || heldError) && (
+      <section className="disclosure" aria-label="Held requests" data-testid="held-requests-section">
+        <h3>Held requests</h3>
+        {heldError && <p className="error" role="alert">{heldError}</p>}
+        <ul>
+          {heldRequests.map((item) => {
+            const isTerminal = TERMINAL_HELD_STATES.has(item.state);
+            const isBusy = busyId === `held:${item.id}`;
+            return (
+              <li key={item.id} data-testid={`held-request-${item.id}`}>
+                <div>
+                  <strong>{item.recipient_name ?? item.recipient_agent_id ?? item.id}</strong>
+                  {" · "}
+                  <span>{item.state.replaceAll("_", " ")}</span>
+                  {item.purpose ? ` · ${item.purpose}` : ""}
+                  {item.reason ? ` (${item.reason.replaceAll("_", " ")})` : ""}
+                </div>
+                {!isTerminal && (
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={isBusy}
+                    onClick={() => void handleWithdrawHeldRequest(item)}
+                  >
+                    {isBusy ? "Withdrawing…" : "Withdraw"}
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+    )}
+
+    {(mandates.length > 0 || mandateError) && (
+      <section className="disclosure" aria-label="Active mandates" data-testid="active-mandates-section">
+        <h3>Active mandates</h3>
+        {mandateError && <p className="error" role="alert">{mandateError}</p>}
+        <ul>
+          {mandates.map((mandate) => {
+            const isRevoked = mandate.state === "revoked";
+            const isBusy = busyId === `mandate:${mandate.id}`;
+            return (
+              <li key={mandate.id} data-testid={`mandate-${mandate.id}`}>
+                <div>
+                  <strong>{mandate.goal}</strong>
+                  {" · "}
+                  <span>{mandate.state.replaceAll("_", " ")}</span>
+                  {" · "}
+                  <span className="muted small">
+                    {mandate.allowed_recipient_agent_ids.length} recipient
+                    {mandate.allowed_recipient_agent_ids.length === 1 ? "" : "s"} · max{" "}
+                    {mandate.max_messages} messages
+                  </span>
+                </div>
+                {!isRevoked && (
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={isBusy}
+                    onClick={() => void handleRevokeMandate(mandate)}
+                  >
+                    {isBusy ? "Revoking…" : "Revoke mandate"}
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+    )}
+  </>;
 }
