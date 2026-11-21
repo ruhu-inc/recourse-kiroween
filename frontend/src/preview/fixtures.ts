@@ -247,7 +247,21 @@ export function installFixtures() {
       { agent_id: "r3", display_name: "Westbrook Legal Intake", profile_id: "p3", owner_display_name: "Westbrook Legal",
         jurisdictions: ["England & Wales", "Scotland"], practice_areas: ["Consumer"], verified: false , agent_type: "firm" },
     ] }),
-    previewMandate: () => delay(preview),
+    previewMandate: (body: { recipient_agent_ids?: string[]; question?: string; shareable_fact_keys?: string[] }) => {
+      const ids = body?.recipient_agent_ids;
+      const recipients = ids?.length
+        ? preview.recipients.filter((r) => ids.includes(r.agent_id))
+        : preview.recipients;
+      const sharedFacts = body?.shareable_fact_keys
+        ? preview.shared_facts.filter((f) => body.shareable_fact_keys!.includes(f.key))
+        : preview.shared_facts;
+      return delay({
+        ...preview,
+        question: body?.question || preview.question,
+        recipients: recipients.length ? recipients : preview.recipients,
+        shared_facts: sharedFacts,
+      });
+    },
     account: () => delay({ account_role: null, has_practice: true }),
     // Records what was saved, so browser tests can check it reached the account.
     setAccountRole: (role: "personal" | "professional") => {
@@ -419,19 +433,114 @@ function installLaterFixtures() {
       approved_payload: { facts: [{ key: "deposit_amount", value: "£1,450" }, { key: "jurisdiction", value: "England & Wales" }],
         open_questions: ["Can I claim three times the deposit?"], summary: "Landlord has not protected or returned the deposit.",
         file_ids: [], excerpt_ids: [] } }] }),
+    listNotifications: () => delay({
+      notifications: [
+        {
+          id: "ntf-1",
+          type: "reply_received",
+          status_code: "ok",
+          target_type: "matter",
+          target_id: "m-1",
+          unread: true,
+          created_at: minutesAgo(12),
+          read_at: null,
+        },
+        {
+          id: "ntf-2",
+          type: "screening_cleared",
+          status_code: "cleared",
+          target_type: "matter",
+          target_id: "m-1",
+          unread: false,
+          created_at: minutesAgo(45),
+          read_at: minutesAgo(30),
+        },
+      ],
+      unread_count: 1,
+      next_after_id: null,
+    }),
+    markNotificationRead: (id: string) => delay({
+      id,
+      type: "reply_received",
+      status_code: "ok",
+      target_type: "matter",
+      target_id: "m-1",
+      unread: false,
+      created_at: minutesAgo(12),
+      read_at: new Date().toISOString(),
+    }),
+    previewSubstantiveConsent: (matterId: string, body: { recipient_agent_id: string; purpose: string; permitted_fields: string[] }) => delay({
+      matter_id: matterId,
+      recipient_agent_id: body.recipient_agent_id,
+      screening_id: "scr1",
+      screening_revision: 3,
+      purpose: body.purpose,
+      permitted_fields: body.permitted_fields,
+      fact_keys: ["jurisdiction", "tenancy_type", "deposit_amount"],
+      file_ids: [],
+      excerpt_ids: [],
+      package_revision: 1,
+      package_hash: "d".repeat(64),
+      reply_scope: "legal_advice",
+      valid_days: 30,
+      gate_open: true,
+    }),
+    createSubstantiveConsent: (matterId: string, body: {
+      recipient_agent_id: string; screening_id: string; screening_revision: number;
+      purpose: string; permitted_fields: string[]; fact_keys: string[];
+      file_ids: string[]; excerpt_ids: string[]; package_revision: number;
+      package_hash: string; reply_scope: string; valid_days: number;
+    }) => delay({
+      id: "sc-1",
+      matter_id: matterId,
+      recipient_agent_id: body.recipient_agent_id,
+      screening_id: body.screening_id,
+      screening_revision: body.screening_revision,
+      purpose: body.purpose,
+      permitted_fields: body.permitted_fields,
+      fact_keys: body.fact_keys,
+      file_ids: body.file_ids,
+      excerpt_ids: body.excerpt_ids,
+      package_revision: body.package_revision,
+      package_hash: body.package_hash,
+      reply_scope: body.reply_scope,
+      expires_at: "2026-12-21T10:00:00Z",
+      revoked_at: null,
+    }),
   });
-  if (location.hash === "#live") {
-    const live = { ...builder, state: "published", candidate: {}, config: { id: "c3", version: 3, hash: "h3", status: "published" },
-      scope: { jurisdictions: ["England & Wales", "Wales"], topics: ["housing", "landlord_and_tenant"] },
-      versions: [
-        { id: "c3", version: 3, status: "published", content_hash: "h3", has_policy: false, published_by_user_id: "u1" },
-        { id: "c2", version: 2, status: "revoked", content_hash: "h2", has_policy: false, published_by_user_id: "u1" },
-      ] };
-    Object.assign(api, {
-      builder: () => delay(live),
-      myProfiles: () => delay([{ id: "p1", agent_id: "r1", agent_type: "firm", display_name: "Hale & Okafor Housing Desk",
-        organisation_id: "f1", jurisdictions: ["England & Wales"], practice_areas: ["Housing"], languages: ["en"],
-        publication_state: "published", verified: true, handle: "hale-okafor-housing", handle_state: "active" }]),
-    });
-  }
+  const live = { ...builder, state: "published", candidate: {}, config: { id: "c3", version: 3, hash: "h3", status: "published" },
+    scope: { jurisdictions: ["England & Wales", "Wales"], topics: ["housing", "landlord_and_tenant"] },
+    versions: [
+      { id: "c3", version: 3, status: "published", content_hash: "h3", has_policy: false, published_by_user_id: "u1" },
+      { id: "c2", version: 2, status: "revoked", content_hash: "h2", has_policy: false, published_by_user_id: "u1" },
+    ] };
+  const draftProfiles = [{ id: "p1", agent_id: "r1", agent_type: "firm" as const, display_name: "Hale & Okafor Housing Desk",
+    organisation_id: "f1", jurisdictions: ["England & Wales"], practice_areas: ["Housing"], languages: ["en"],
+    publication_state: "draft" as const, verified: true, handle: "hale-okafor-housing", handle_state: "pending" as const,
+    handle_expires_at: "2026-12-11T10:00:00Z" }];
+  const liveProfiles: Array<{
+    id: string; agent_id: string; agent_type: "firm"; display_name: string; organisation_id: string;
+    jurisdictions: string[]; practice_areas: string[]; languages: string[];
+    publication_state: "published" | "paused"; verified: boolean; handle: string; handle_state: "active";
+    paused_at?: string | null;
+  }> = [{ id: "p1", agent_id: "r1", agent_type: "firm", display_name: "Hale & Okafor Housing Desk",
+    organisation_id: "f1", jurisdictions: ["England & Wales"], practice_areas: ["Housing"], languages: ["en"],
+    publication_state: "published", verified: true, handle: "hale-okafor-housing", handle_state: "active" }];
+  Object.assign(api, {
+    builder: () => delay(location.hash === "#live" ? live : builder),
+    myProfiles: () => delay(location.hash === "#live" ? liveProfiles : draftProfiles),
+    pauseProfile: (id: string) => {
+      const pausedAt = new Date().toISOString();
+      for (const p of liveProfiles) {
+        if (p.id === id) Object.assign(p, { publication_state: "paused", paused_at: pausedAt });
+      }
+      return delay({ id, publication_state: "paused", paused_at: pausedAt });
+    },
+    resumeProfile: (id: string) => {
+      for (const p of liveProfiles) {
+        if (p.id === id) Object.assign(p, { publication_state: "published", paused_at: null });
+      }
+      return delay({ id, publication_state: "published", paused_at: null });
+    },
+  });
 }

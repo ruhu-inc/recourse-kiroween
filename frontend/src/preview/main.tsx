@@ -51,7 +51,9 @@ function Preview() {
         <a className="link-btn" href="#client">&larr; Back to my agent</a>
         <ThemeToggle />
       </div>
-      <ProfessionalConsole />
+      <main>
+        <ProfessionalConsole key={screen} />
+      </main>
     </div>}
   </>;
 }

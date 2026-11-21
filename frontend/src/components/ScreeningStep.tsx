@@ -216,7 +216,7 @@ export function ScreeningStep({
         legal engagement, retainer, or consultation booking.
       </p>
 
-      {!gateOpen && (
+      {!gateOpen && error !== "Access needs fresh screening or consent." && (
         <p className="muted" role="status">
           Access needs fresh screening or consent.
         </p>
@@ -291,7 +291,7 @@ export function ScreeningStep({
               <p>
                 <strong>Exact screening package</strong> (purpose: {preview.purpose})
               </p>
-              <p className="muted">Package hash: {preview.package_hash}</p>
+              <p className="muted plain-message">Package hash: <code>{preview.package_hash}</code></p>
               <ul>
                 {preview.package.parties.map((p, i) => (
                   <li key={i}>
@@ -354,7 +354,7 @@ export function ScreeningStep({
 
               {consentPreview && (
                 <div className="consent-preview">
-                  <p className="muted">Consent hash: {consentPreview.package_hash}</p>
+                  <p className="muted plain-message">Consent hash: <code>{consentPreview.package_hash}</code></p>
                   <button type="button" disabled={busy} onClick={handleApproveConsent}>
                     Approve substantive consent
                   </button>

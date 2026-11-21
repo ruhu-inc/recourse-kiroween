@@ -13,6 +13,7 @@ import { LawyerWork } from "./LawyerWork";
 import { MatterManage } from "./MatterManage";
 import { MatterDocuments, type PendingUpload } from "./MatterDocuments";
 import { messageTime, type TimelineItem } from "./MatterTimeline";
+import { MessageContent } from "./MessageContent";
 import { NotificationsPanel } from "./NotificationsPanel";
 import "../styles/ux-inspector.css";
 
@@ -435,7 +436,9 @@ export function MatterInspector({
                           {time && <time dateTime={entry.at ?? undefined}>{time}</time>}
                         </div>
                         <span className="inspector-activity-title">{entry.title}</span>
-                        <p className="inspector-activity-detail">{entry.detail}</p>
+                        <div className="inspector-activity-detail">
+                          <MessageContent text={entry.detail} />
+                        </div>
                       </li>
                     );
                   })}

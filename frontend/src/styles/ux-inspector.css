@@ -104,18 +104,13 @@
 /* Tab strip */
 .inspector-tabs {
   display: flex;
-  align-items: stretch;
-  gap: var(--space-0-5);
-  padding: var(--space-1-5) var(--space-2) 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-2);
   border-bottom: var(--border-width) solid var(--color-divider);
   background: var(--color-surface-sunken);
-  overflow-x: auto;
-  scrollbar-width: none;
   flex-shrink: 0;
-}
-
-.inspector-tabs::-webkit-scrollbar {
-  display: none;
 }
 
 .inspector-tab {
@@ -124,12 +119,11 @@
   align-items: center;
   justify-content: center;
   gap: var(--space-1);
-  flex: 1 0 auto;
-  min-height: var(--control-sm);
-  padding: var(--space-1-5) var(--space-2);
-  border: 0;
-  border-bottom: var(--border-width-strong) solid transparent;
-  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  flex: 0 1 auto;
+  min-height: 1.75rem;
+  padding: var(--space-1) var(--space-2);
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--color-text-muted);
   font-family: var(--font-sans);
@@ -156,7 +150,8 @@
 .inspector-tab[aria-selected="true"] {
   color: var(--color-primary-text);
   background: var(--color-surface);
-  border-bottom-color: var(--color-primary);
+  border-color: var(--color-primary-subtle-border);
+  box-shadow: var(--shadow-xs);
   font-weight: var(--weight-semibold);
 }
 
@@ -356,6 +351,14 @@
   line-height: var(--leading-normal);
   color: var(--color-text-muted);
   overflow-wrap: anywhere;
+}
+
+.inspector-activity-detail p {
+  margin: 0;
+}
+
+.inspector-activity-detail p + p {
+  margin-top: var(--space-1);
 }
 
 .inspector-empty {

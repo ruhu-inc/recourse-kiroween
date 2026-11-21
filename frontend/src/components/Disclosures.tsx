@@ -70,8 +70,13 @@ export function ClientDisclosures({ matter, version, onSent }: {
     return () => { active = false; };
   }, [matter, version]);
   async function refresh() { setRows((await api.disclosures(matter)).disclosures); await onSent(); }
-  return <>{error && <p role="alert">{error}</p>}{rows.map(row =>
-    <PrivateRequest key={row.id} matter={matter} row={row} refresh={refresh} />)}</>;
+  return <>
+    {error && <p role="alert">{error}</p>}
+    {!error && rows.length === 0 && (
+      <p className="inspector-empty">No active disclosures or pending private requests on this matter yet.</p>
+    )}
+    {rows.map(row => <PrivateRequest key={row.id} matter={matter} row={row} refresh={refresh} />)}
+  </>;
 }
 
 export function ScreeningInbox({ version }: { version: number }) {

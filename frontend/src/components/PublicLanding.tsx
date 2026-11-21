@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { ArrowLeft, Briefcase, MessageSquareText, ShieldCheck, UserSearch } from "lucide-react";
 import { BrandMark } from "./BrandMark";
+import { ThemeToggle } from "./ThemeToggle";
 import { publicCoverage, type Coverage } from "../lib/api";
 import { saveRole } from "../lib/accountRole";
 import { type EntryPath } from "../lib/entry";
@@ -107,7 +108,10 @@ export function PublicLanding({
     <main className="landing">
       <header className="landing-bar">
         <BrandMark />
-        <button type="button" className="secondary" onClick={() => choose("chat")}>Sign in</button>
+        <div className="landing-bar-actions">
+          <ThemeToggle />
+          <button type="button" className="secondary" onClick={() => choose("chat")}>Sign in</button>
+        </div>
       </header>
 
       <section className="landing-hero" aria-labelledby="landing-title">
