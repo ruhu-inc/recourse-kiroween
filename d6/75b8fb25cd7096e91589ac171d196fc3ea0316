@@ -1,0 +1,16 @@
+backend/app/services/legal_agents_phases.py
+  h_137cc690990511 470-485,540-543
+backend/tests/test_legal_agents_m9_m10.py
+  h_137cc690990511 58,1510-1639
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d675b8fb25cd7096e91589ac171d196fc3ea0316",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
