@@ -55,6 +55,7 @@ from app.core.config import Settings, get_settings
 from app.db import session as db_session
 from app.main import create_app
 from app.models.documents import PrivateDocument, PrivateDocumentVersion
+from app.models.durable import DurableTask
 from app.models.identity import AgentIdentity, User
 from app.models.inquiry import Fact, Inquiry
 from app.models.legal_agents import LegalTaskTypeVersion, LegalWorkOrder
@@ -1506,3 +1507,133 @@ async def test_phase_task_types_seeded_as_draft_and_alembic_chains_cleanly(
     assert mod.down_revision == "b8e4c1a7f302"
     assert callable(mod.upgrade)
     assert callable(mod.downgrade)
+
+
+@pytest.mark.asyncio
+async def test_phase_work_plan_step_parent_task_isolation_and_state_transition(
+    session: Any, client: AsyncClient
+) -> None:
+    """Cross-firm/cross-matter parent_task_id on Phase 2/3 work plan steps MUST return 404
+    and leave the foreign DurableTask untouched; stopped same-firm parent returns 409;
+    executable same-firm/same-matter parent transitions to waiting_for_agent.
+    """
+    lawyer_a, agent_a, profile_a = await _setup_firm_with_enabled_tasks(
+        session, task_types=("web_research",)
+    )
+    lawyer_b, agent_b, _ = await _setup_firm_with_enabled_tasks(
+        session, task_types=("web_research",)
+    )
+    client_user, matter_1, _ = await _create_client_matter(session)
+    _, matter_2, _ = await _create_client_matter(session)
+    await _grant_screening_and_consent(
+        session, matter=matter_1, client_user=client_user, recipient_agent=agent_a
+    )
+
+    plan_res = await client.post(
+        "/v1/legal-work-plans",
+        headers=auth_headers(lawyer_a.auth_subject),
+        json={
+            "profile_id": profile_a.id,
+            "matter_id": matter_1.id,
+            "title": "Phase 2 Parent Task Isolation Plan",
+            "jurisdiction": "uk",
+            "represented_party": "Client Jordan",
+            "steps": [
+                {
+                    "task_type": "web_research",
+                    "instruction": "Locate public regulatory guidance.",
+                    "desired_output": "web_findings",
+                    "input_scope_refs": {"fact_keys": ["jurisdiction"]},
+                }
+            ],
+        },
+    )
+    assert plan_res.status_code == 201, plan_res.text
+    plan = plan_res.json()
+    step_id = plan["steps"][0]["id"]
+
+    foreign_running = DurableTask(
+        owner_user_id=lawyer_b.id,
+        agent_id=agent_b.id,
+        matter_id=matter_1.id,
+        goal="Firm B running task",
+        state="running",
+    )
+    foreign_stopped = DurableTask(
+        owner_user_id=lawyer_b.id,
+        agent_id=agent_b.id,
+        matter_id=matter_1.id,
+        goal="Firm B cancelled task",
+        state="cancelled",
+    )
+    other_matter_task = DurableTask(
+        owner_user_id=lawyer_a.id,
+        agent_id=agent_a.id,
+        matter_id=matter_2.id,
+        goal="Firm A other matter task",
+        state="running",
+    )
+    own_stopped = DurableTask(
+        owner_user_id=lawyer_a.id,
+        agent_id=agent_a.id,
+        matter_id=matter_1.id,
+        goal="Firm A cancelled parent task",
+        state="cancelled",
+    )
+    own_running = DurableTask(
+        owner_user_id=lawyer_a.id,
+        agent_id=agent_a.id,
+        matter_id=matter_1.id,
+        goal="Firm A active parent task",
+        state="running",
+    )
+    session.add_all(
+        [foreign_running, foreign_stopped, other_matter_task, own_stopped, own_running]
+    )
+    await session.commit()
+
+    # Cross-firm and cross-matter parent tasks -> 404 without mutating state or state_revision.
+    for idx, bad_parent in enumerate((foreign_running, foreign_stopped, other_matter_task)):
+        init_state = bad_parent.state
+        init_rev = bad_parent.state_revision
+        r404 = await client.post(
+            f"/v1/legal-work-plans/{plan['id']}/steps/{step_id}/start",
+            headers=auth_headers(lawyer_a.auth_subject),
+            json={
+                "idempotency_key": f"phase-bad-parent-{idx}",
+                "parent_task_id": bad_parent.id,
+            },
+        )
+        assert r404.status_code == 404
+        reloaded = await session.get(DurableTask, bad_parent.id, populate_existing=True)
+        assert reloaded is not None
+        assert reloaded.state == init_state
+        assert reloaded.state_revision == init_rev
+
+    # Stopped same-firm/same-matter parent task -> 409 parent_task_stopped.
+    r_stopped = await client.post(
+        f"/v1/legal-work-plans/{plan['id']}/steps/{step_id}/start",
+        headers=auth_headers(lawyer_a.auth_subject),
+        json={
+            "idempotency_key": "phase-stopped-parent",
+            "parent_task_id": own_stopped.id,
+        },
+    )
+    assert r_stopped.status_code == 409
+    assert r_stopped.json()["code"] == "parent_task_stopped"
+
+    # Executable same-firm/same-matter parent task -> succeeds & transitions to waiting_for_agent.
+    init_own_rev = own_running.state_revision
+    r_ok = await client.post(
+        f"/v1/legal-work-plans/{plan['id']}/steps/{step_id}/start",
+        headers=auth_headers(lawyer_a.auth_subject),
+        json={
+            "idempotency_key": "phase-valid-parent",
+            "parent_task_id": own_running.id,
+        },
+    )
+    assert r_ok.status_code == 200, r_ok.text
+    reloaded_own = await session.get(DurableTask, own_running.id, populate_existing=True)
+    assert reloaded_own is not None
+    assert reloaded_own.state == "waiting_for_agent"
+    assert reloaded_own.state_revision == init_own_rev + 1
