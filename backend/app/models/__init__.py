@@ -115,6 +115,7 @@ from app.models.professional import (
                                 LawyerProfile,
                                 Verification,
 )
+from app.models.referrals import MatterReferral, ReferralEvent
 from app.models.research import (
                                 ChangeFeedCursor,
                                 EvidenceSnapshot,
@@ -146,6 +147,7 @@ __all__ = [
     "HeldAssessmentReviewRequest",
     "Base", "AgentBuilderDraft", "BuilderCommand", "BuilderGeneration", "BuilderRequirement",
     "ProfessionalConnection", "ConnectionCommand",
+    "MatterReferral", "ReferralEvent",
     "User", "Organisation", "Membership", "AgentIdentity",
     "Inquiry", "Fact",
     "MatterExportPackage", "MatterDeletionRequest", "MatterDeletionIntent",

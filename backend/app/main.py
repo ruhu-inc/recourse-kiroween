@@ -28,6 +28,7 @@ from app.api import (
     professional,
     public_pages,
     readings,
+    referrals,
     research,
     reviews,
     screening,
@@ -76,6 +77,7 @@ def create_app() -> FastAPI:
     app.include_router(reviews.router)
     app.include_router(capabilities.router)
     app.include_router(connections.router)
+    app.include_router(referrals.router)
     app.include_router(model_usage.router)
     app.include_router(model_budget.router)
     app.include_router(message_budget.router)
