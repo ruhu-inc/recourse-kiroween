@@ -157,8 +157,12 @@ export function PublicLanding({
         </p>}
         {coverage.status === "ready" && <>
           <dl className="landing-coverage-list">
-            <div><dt>Jurisdictions</dt>
-              <dd>{coverage.coverage.jurisdictions.length ? coverage.coverage.jurisdictions.join(", ") : "No reviewed jurisdiction yet"}</dd></div>
+            <div><dt>Catalogued corpus jurisdictions</dt>
+              <dd>{coverage.coverage.jurisdictions.length ? coverage.coverage.jurisdictions.map(jurisdictionName).join(", ") : "No reviewed jurisdiction yet"}</dd></div>
+            {((coverage.coverage.public_api_jurisdictions?.length ?? 0) > 0 || (coverage.coverage.grounded_jurisdictions?.length ?? 0) > 0) && (
+              <div><dt>Non-binding research adapters</dt>
+                <dd>{Array.from(new Set([...(coverage.coverage.public_api_jurisdictions ?? []), ...(coverage.coverage.grounded_jurisdictions ?? [])])).map(jurisdictionName).join(", ")}</dd></div>
+            )}
             <div><dt>Languages</dt>
               <dd>{coverage.coverage.languages.length ? coverage.coverage.languages.map(languageName).join(", ") : "English"}</dd></div>
           </dl>
@@ -170,6 +174,20 @@ export function PublicLanding({
       </section>
     </main>
   );
+}
+
+function jurisdictionName(code: string): string {
+  const trimmed = code.trim();
+  const upper = trimmed.toUpperCase();
+  const labels: Record<string, string> = {
+    NG: "Nigeria (NG)",
+    EU: "European Union (EU)",
+    UK: "United Kingdom (UK)",
+    "US-FED": "US Federal (US-FED)",
+    "US-CA": "California (US-CA)",
+    "US-NY": "New York (US-NY)",
+  };
+  return labels[upper] ?? trimmed;
 }
 
 function languageName(code: string): string {

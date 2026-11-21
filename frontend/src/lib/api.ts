@@ -79,6 +79,8 @@ export interface Coverage {
   topics: string[];
   languages: string[];
   note: string;
+  public_api_jurisdictions?: string[];
+  grounded_jurisdictions?: string[];
 }
 export interface Mandate {
   id: string;

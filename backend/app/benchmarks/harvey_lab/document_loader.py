@@ -12,6 +12,8 @@ Recourse can emit valid OOXML `.docx` deliverables without external dependencies
 from __future__ import annotations
 
 import csv
+import email
+import email.policy
 import hashlib
 import io
 import json
@@ -36,8 +38,8 @@ _MAX_EXPANSION_RATIO = 100.0
 
 _XML_INVALID_CHARS_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x84\x86-\x9f]")
 
-SUPPORTED_TEXT_EXTENSIONS = frozenset({".txt", ".md", ".markdown", ".json", ".csv"})
-SUPPORTED_EXTENSIONS = SUPPORTED_TEXT_EXTENSIONS | frozenset({".docx", ".pdf"})
+SUPPORTED_TEXT_EXTENSIONS = frozenset({".txt", ".md", ".markdown", ".json", ".csv", ".eml"})
+SUPPORTED_EXTENSIONS = SUPPORTED_TEXT_EXTENSIONS | frozenset({".docx", ".xlsx", ".pdf"})
 
 
 class LabDocumentError(ValueError):
@@ -87,7 +89,12 @@ def _parse_xml_safe(data: bytes) -> ET.Element:
         raise LabDocumentError(f"docx_xml_unreadable: {exc}") from exc
 
 
-def _check_docx_container(zf: zipfile.ZipFile, compressed_size: int) -> None:
+def _check_docx_container(
+    zf: zipfile.ZipFile,
+    compressed_size: int,
+    *,
+    required_entry: str = "word/document.xml",
+) -> None:
     infos = zf.infolist()
     if len(infos) > _MAX_ZIP_ENTRIES:
         raise LabDocumentError("docx_too_many_entries")
@@ -110,8 +117,8 @@ def _check_docx_container(zf: zipfile.ZipFile, compressed_size: int) -> None:
         raise LabDocumentError("docx_expansion_too_large")
     if compressed_size > 0 and total / compressed_size > _MAX_EXPANSION_RATIO:
         raise LabDocumentError("docx_expansion_ratio")
-    if "[content_types].xml" not in names_lower or "word/document.xml" not in names_lower:
-        raise LabDocumentError("docx_not_wordprocessingml")
+    if "[content_types].xml" not in names_lower or required_entry not in names_lower:
+        raise LabDocumentError("ooxml_missing_required_entry")
 
 
 def _read_zip_entry(zf: zipfile.ZipFile, member: str) -> bytes:
@@ -452,6 +459,96 @@ def _read_json_text(path: Path) -> str:
         return raw.strip()
 
 
+def _read_eml_text(path: Path) -> str:
+    """Parse an RFC-822 `.eml` thread safely using stdlib `email`."""
+    raw = path.read_bytes()
+    msg = email.message_from_bytes(raw, policy=email.policy.default)
+    headers: list[str] = []
+    for key in ("From", "To", "Cc", "Date", "Subject"):
+        val = msg.get(key)
+        if val:
+            headers.append(f"{key}: {str(val).strip()}")
+    parts: list[str] = []
+    if msg.is_multipart():
+        for part in msg.walk():
+            if part.get_content_disposition() == "attachment":
+                continue
+            ctype = part.get_content_type()
+            if ctype == "text/plain":
+                text = part.get_content()
+                if isinstance(text, str) and text.strip():
+                    parts.append(text.strip())
+    else:
+        body = msg.get_content()
+        if isinstance(body, str) and body.strip():
+            parts.append(body.strip())
+    if not parts:
+        return raw.decode("utf-8", errors="replace").strip()
+    return ("\n".join(headers) + "\n\n" + "\n\n".join(parts)).strip()
+
+
+def _read_xlsx_text(path: Path) -> str:
+    """Extract sheet tables from an `.xlsx` workbook safely using stdlib OOXML parsing."""
+    raw = path.read_bytes()
+    if len(raw) > _MAX_TOTAL_BYTES:
+        raise LabDocumentError("xlsx_too_large")
+    try:
+        zf = zipfile.ZipFile(io.BytesIO(raw))
+    except zipfile.BadZipFile as exc:
+        raise LabDocumentError("xlsx_invalid_zip") from exc
+
+    ss_ns = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+    with zf:
+        _check_docx_container(zf, len(raw), required_entry="xl/workbook.xml")
+        shared_strings: list[str] = []
+        if "xl/sharedStrings.xml" in zf.namelist():
+            sst_root = _parse_xml_safe(_read_zip_entry(zf, "xl/sharedStrings.xml"))
+            for si in sst_root.findall(f"{ss_ns}si"):
+                pieces = [t.text or "" for t in si.iter(f"{ss_ns}t")]
+                shared_strings.append("".join(pieces))
+
+        sheet_names: list[str] = []
+        if "xl/workbook.xml" in zf.namelist():
+            wb_root = _parse_xml_safe(_read_zip_entry(zf, "xl/workbook.xml"))
+            for sheet in wb_root.iter(f"{ss_ns}sheet"):
+                sheet_names.append(sheet.attrib.get("name", ""))
+
+        worksheet_entries = sorted(
+            n for n in zf.namelist() if n.startswith("xl/worksheets/sheet") and n.endswith(".xml")
+        )
+        sections: list[str] = []
+        for idx, entry in enumerate(worksheet_entries):
+            ws_root = _parse_xml_safe(_read_zip_entry(zf, entry))
+            title = (
+                sheet_names[idx]
+                if idx < len(sheet_names) and sheet_names[idx]
+                else Path(entry).stem
+            )
+            rows_out: list[str] = [f"### Sheet: {title}"]
+            for row in ws_root.iter(f"{ss_ns}row"):
+                cells: list[str] = []
+                for cell in row.findall(f"{ss_ns}c"):
+                    ctype = cell.attrib.get("t", "")
+                    val_el = cell.find(f"{ss_ns}v")
+                    inline_el = cell.find(f"{ss_ns}is")
+                    text_val = ""
+                    if ctype == "s" and val_el is not None and val_el.text:
+                        try:
+                            text_val = shared_strings[int(val_el.text)]
+                        except (ValueError, IndexError):
+                            text_val = val_el.text
+                    elif ctype == "inlineStr" and inline_el is not None:
+                        text_val = "".join(t.text or "" for t in inline_el.iter(f"{ss_ns}t"))
+                    elif val_el is not None and val_el.text is not None:
+                        text_val = val_el.text
+                    cells.append(text_val.strip())
+                if any(cells):
+                    rows_out.append(" | ".join(cells))
+            if len(rows_out) > 1:
+                sections.append("\n".join(rows_out))
+    return "\n\n".join(sections).strip()
+
+
 def read_deliverable_text(path: Path) -> str:
     """Read a deliverable or source file as plain text (preserving `.docx` redlines/comments)."""
     if not path.is_file():
@@ -459,6 +556,10 @@ def read_deliverable_text(path: Path) -> str:
     suffix = path.suffix.lower()
     if suffix == ".docx":
         return read_docx_with_markup(path)
+    if suffix == ".xlsx":
+        return _read_xlsx_text(path)
+    if suffix == ".eml":
+        return _read_eml_text(path)
     if suffix == ".pdf":
         return _read_pdf_text(path)
     if suffix == ".csv":
