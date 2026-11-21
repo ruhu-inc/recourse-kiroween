@@ -8,8 +8,8 @@ from __future__ import annotations
 from dataclasses import asdict
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel, ConfigDict, Field, StrictInt
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -25,6 +25,8 @@ from app.core.problem import Problem, not_found
 from app.db.session import get_session
 from app.models.identity import AgentIdentity
 from app.models.network import AgentMessage, HumanReview, NetworkThread, ProfessionalThreadControl
+from app.models.research import LegalAssessmentRevision
+from app.research import held_review
 from app.services import reply_scope, thread_control
 from app.services import review_service as rv
 from app.services import task_service as task_svc
@@ -41,6 +43,20 @@ class ConversationControlRequest(BaseModel):
     originating_message_id: str = Field(min_length=1, max_length=32)
     text: str = Field(default="", max_length=12000)
     reply_scope: str | None = Field(default=None, max_length=32)
+
+
+class ApproveHeldAssessmentRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    expected_revision: StrictInt = Field(ge=1)
+    expected_assessment_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
+    expected_reply_text: str = Field(min_length=1, max_length=32000)
+
+
+class RejectHeldAssessmentRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str = Field(min_length=1, max_length=128)
 
 
 def _scope_problem(exc: reply_scope.ReplyScopeRequired | reply_scope.ScreeningRequired) -> Problem:
@@ -166,6 +182,135 @@ async def control_conversation(
         raise not_found() from exc
     except (rv.ReviewStateError, thread_control.ControlConflict, task_svc.TaskStateError) as exc:
         raise Problem(409, "conversation_control", str(exc)) from exc
+
+
+@router.get("/reviews/held-assessments")
+async def list_held_assessments(
+    state: Literal["pending", "approved", "rejected", "invalidated", "expired", "all"] = "all",
+    limit: int = Query(default=100, ge=1, le=200),
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    items = await held_review.list_held_assessment_reviews(
+        session,
+        reviewer_user_id=principal.user_id,
+        state=None if state == "all" else state,
+        limit=limit,
+    )
+    return {"items": items}
+
+
+@router.get("/reviews/held-assessments/{review_id}")
+async def get_held_assessment(
+    review_id: str,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    try:
+        return await held_review.get_held_assessment_review_detail(
+            session,
+            review_id=review_id,
+            reviewer_user_id=principal.user_id,
+        )
+    except held_review.HeldReviewAuthorityError as exc:
+        raise not_found() from exc
+    except held_review.HeldReviewError as exc:
+        raise Problem(409, "held_assessment_conflict", str(exc)) from exc
+
+
+@router.post("/reviews/held-assessments/{review_id}/recheck")
+async def recheck_held_assessment(
+    review_id: str,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    try:
+        review_req, result = await held_review.recheck_held_assessment_review_for_reviewer(
+            session,
+            review_id=review_id,
+            reviewer_user_id=principal.user_id,
+        )
+    except held_review.HeldReviewAuthorityError as exc:
+        raise not_found() from exc
+    except held_review.HeldReviewError as exc:
+        raise Problem(409, "held_assessment_conflict", str(exc)) from exc
+    return {
+        "review_id": review_req.id,
+        "state": review_req.state,
+        "valid": result.valid,
+        "reasons": list(result.reasons),
+        "invalidation_reason": review_req.invalidation_reason,
+        "evidence_hash": result.evidence_hash,
+        "reading_hash": result.reading_hash,
+        "assessment_hash": result.assessment_hash,
+        "recheck_token": review_req.recheck_token,
+    }
+
+
+@router.post("/reviews/held-assessments/{review_id}/approve")
+async def approve_held_assessment(
+    review_id: str,
+    body: ApproveHeldAssessmentRequest,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    try:
+        approved = await held_review.approve_held_assessment_review(
+            session,
+            review_id=review_id,
+            reviewer_user_id=principal.user_id,
+            expected_reply_text=body.expected_reply_text,
+            expected_assessment_hash=body.expected_assessment_hash,
+            expected_revision=body.expected_revision,
+        )
+    except held_review.HeldReviewAuthorityError as exc:
+        raise not_found() from exc
+    except held_review.HeldReviewInvalidatedError as exc:
+        raise Problem(409, "held_assessment_invalidated", str(exc)) from exc
+    except held_review.HeldReviewError as exc:
+        raise Problem(409, "held_assessment_conflict", str(exc)) from exc
+    assessment_row = await session.get(
+        LegalAssessmentRevision, approved.assessment_revision_id, populate_existing=True,
+    )
+    return {
+        "review_id": approved.id,
+        "state": approved.state,
+        "assessment_revision_id": approved.assessment_revision_id,
+        "assessment_revision": (
+            assessment_row.revision if assessment_row else body.expected_revision
+        ),
+        "assessment_hash": approved.assessment_hash,
+        "exact_reply_hash": approved.exact_reply_hash,
+        "decided_by_user_id": approved.decided_by_user_id,
+        "decided_at": approved.decided_at.isoformat() if approved.decided_at else None,
+    }
+
+
+@router.post("/reviews/held-assessments/{review_id}/reject")
+async def reject_held_assessment(
+    review_id: str,
+    body: RejectHeldAssessmentRequest,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    try:
+        rejected = await held_review.reject_held_assessment_review(
+            session,
+            review_id=review_id,
+            reviewer_user_id=principal.user_id,
+            reason=body.reason,
+        )
+    except held_review.HeldReviewAuthorityError as exc:
+        raise not_found() from exc
+    except held_review.HeldReviewError as exc:
+        raise Problem(409, "held_assessment_conflict", str(exc)) from exc
+    return {
+        "review_id": rejected.id,
+        "state": rejected.state,
+        "reason": rejected.invalidation_reason,
+        "decided_by_user_id": rejected.decided_by_user_id,
+        "decided_at": rejected.decided_at.isoformat() if rejected.decided_at else None,
+    }
 
 
 @router.get("/reviews/inbox", response_model=ReviewInboxResponse)

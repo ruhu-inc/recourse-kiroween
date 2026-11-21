@@ -22,16 +22,25 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import get_settings
+from app.legal.assessment import Assessment
 from app.llm.base import ChatMessage, ModelProvider, ModelResult, ModelRole
 from app.models.inquiry import Inquiry
 from app.models.network import AgentMessage, HumanReview, NetworkThread
 from app.models.professional import AgentConfiguration
+from app.models.research import LegalAssessmentRevision
+from app.research.assessing import load_assessment
+from app.research.professional_admission import (
+    OwnerPolicyBinding,
+    ProfessionalAdmissionResult,
+    evaluate_professional_admission,
+)
 from app.services import inbox as inbox_svc
 from app.services import professional_service as prof_svc
 from app.services import release_gate as gate
@@ -242,7 +251,9 @@ async def preparation_hash(
 def evaluate(
     config: AgentConfiguration, inbound: AgentMessage, draft: str,
     jurisdiction: str | None, category: str | None,
-    *, boundary: BoundaryResult | None = None,
+    *,
+    boundary: BoundaryResult | None = None,
+    admission: ProfessionalAdmissionResult | None = None,
 ) -> gate.GateDecision:
     ctx = gate.ReleaseContext(
         request_type=inbound.message_type, jurisdiction=jurisdiction,
@@ -255,6 +266,7 @@ def evaluate(
         ctx,
         autonomous_release_enabled=get_settings().autonomous_release_enabled,
         boundary=boundary,
+        admission=admission,
     )
 
 
@@ -386,7 +398,9 @@ async def apply_prepared(
     if prepared.configuration_id:
         from app.services.delegation_followup import schedule_review
         await schedule_review(session, inbound, review)
-    return ProfessionalReply(None, review.id, "review_opened", None)
+    return ProfessionalReply(
+        None, review.id, "review_opened", None, failed_checks=decision.failed_checks,
+    )
 
 
 async def handle_request(
@@ -459,6 +473,46 @@ async def delegation_binding(
     }
 
 
+async def _owner_policy_binding(
+    session: AsyncSession,
+    config: AgentConfiguration,
+) -> OwnerPolicyBinding | None:
+    """Build an immutable OwnerPolicyBinding from the published delegation policy."""
+    if not config.policy_revision:
+        return None
+    from app.services import delegation_runtime
+
+    try:
+        snap = await delegation_runtime.snapshot(session, config)
+    except delegation_runtime.DelegationDenied:
+        return OwnerPolicyBinding(
+            policy_id=config.id,
+            policy_revision=config.policy_revision,
+            policy_hash=config.policy_hash or "",
+            owner_kind="firm",
+            jurisdictions=frozenset(),
+            topic_families=frozenset(),
+            claim_kinds=frozenset(),
+            recommendation_types=frozenset(),
+            valid=False,
+        )
+    owner_kind: Literal["individual", "firm"] = (
+        "firm" if snap.record.owner_principal_key.startswith("organisation:") else "individual"
+    )
+    return OwnerPolicyBinding(
+        policy_id=snap.record.id,
+        policy_revision=snap.record.version,
+        policy_hash=snap.record.content_hash,
+        owner_kind=owner_kind,
+        jurisdictions=frozenset(snap.policy.jurisdictions),
+        topic_families=frozenset(snap.policy.topics),
+        claim_kinds=frozenset(),
+        recommendation_types=frozenset(),
+        valid=True,
+        expires_at=min(snap.policy.expires_at, snap.policy.review_at),
+    )
+
+
 async def evaluate_current(
     session: AsyncSession,
     config: AgentConfiguration,
@@ -483,4 +537,54 @@ async def evaluate_current(
     mode = gate.resolve_mode(effective, inbound.message_type)
     if mode == gate.PROHIBITED:
         return gate.GateDecision(gate.DECLINE, mode, ("prohibited",), boundary=boundary)
-    return evaluate(effective, inbound, draft, jurisdiction, category, boundary=boundary)
+
+    admission_result: ProfessionalAdmissionResult | None = None
+    if mode == gate.AUTOMATIC and not boundary.conclusive_service_info:
+        thread = await session.get(NetworkThread, inbound.thread_id)
+        matter_id = thread.matter_id if thread and thread.matter_id else ""
+        assessment_row: LegalAssessmentRevision | None = None
+        assessment: Assessment | None = None
+        if matter_id:
+            assessment_row = (await session.execute(
+                select(LegalAssessmentRevision)
+                .where(
+                    LegalAssessmentRevision.matter_id == matter_id,
+                    LegalAssessmentRevision.state == "current",
+                )
+                .order_by(
+                    LegalAssessmentRevision.created_at.desc(),
+                    LegalAssessmentRevision.id.desc(),
+                )
+                .limit(1)
+            )).scalar_one_or_none()
+            if assessment_row is not None:
+                try:
+                    assessment = load_assessment(assessment_row.payload)
+                except (ValidationError, ValueError, TypeError):
+                    assessment = None
+        owner_policy = await _owner_policy_binding(session, config)
+        admission_result = await evaluate_professional_admission(
+            session,
+            matter_id=matter_id,
+            category_key=category.strip() if category and category.strip() else None,
+            assessment=assessment,
+            assessment_row=assessment_row,
+            owner_policy=owner_policy,
+            request_text=_request_text(inbound),
+            output_text=draft,
+            settings=get_settings(),
+            request_type=inbound.message_type,
+            boundary=boundary,
+            now=await task_service.database_time(session),
+            persist_decision=False,
+        )
+
+    return evaluate(
+        effective,
+        inbound,
+        draft,
+        jurisdiction,
+        category,
+        boundary=boundary,
+        admission=admission_result,
+    )

@@ -24,13 +24,24 @@ from app.llm.base import ModelBudgetBusy, ModelProvider
 from app.llm.task_provider import TaskModelProvider
 from app.models.conversation import ConversationRequest
 from app.models.durable import ModelCall, ProcessingJob
-from app.models.inquiry import Fact
+from app.models.inquiry import Fact, Inquiry
 from app.models.research import (
+    LegalAssessmentRevision,
     ResearchIssue,
     ResearchPlan,
     ResearchQueryRecord,
 )
-from app.research import adapter, assessing, inputs, ledger, planning, reply, retrieval, service
+from app.research import (
+    adapter,
+    assessing,
+    held_review,
+    inputs,
+    ledger,
+    planning,
+    reply,
+    retrieval,
+    service,
+)
 from app.research.retrieval import AccessBlocked, WaitRequired
 from app.services import inquiry_service, model_admission, model_budget, task_service
 from app.services.durable_step import (
@@ -445,10 +456,37 @@ async def _finish(
         if final.fingerprint is not None:
             current_plan.coverage_fingerprint = final.fingerprint
         current_plan.revision += 1
+        held_review_id: str | None = None
+        if final.release_outcome == "lawyer_review" and final.assessment_row_id is not None:
+            assessment_row = await session.get(
+                LegalAssessmentRevision, final.assessment_row_id, populate_existing=True,
+            )
+            if assessment_row is not None:
+                matter = await session.get(Inquiry, matter_id, populate_existing=True)
+                scope: dict[str, Any] = {}
+                if current_plan.jurisdiction:
+                    scope["jurisdictions"] = [current_plan.jurisdiction]
+                if matter is not None and matter.topic and matter.topic.strip():
+                    scope["practice_areas"] = [matter.topic.strip()]
+                exact_reply = held_review.build_exact_reply_text(
+                    assessment_row,
+                    fallback_message=str(final.reply_payload.get("message", "")),
+                )
+                req = await held_review.emit_held_assessment_review(
+                    session,
+                    assessment_row=assessment_row,
+                    exact_reply_text=exact_reply,
+                    required_reviewer_scope=scope,
+                    now=await task_service.database_time(session),
+                    commit=False,
+                    idempotent=True,
+                )
+                held_review_id = req.id
         outcome: dict[str, str | None] = {
             "outcome": "researched", "release_outcome": final.release_outcome,
             "reply_turn_id": reply_turn_id, "model": "research", "plan_id": plan_id,
             "assessment_id": final.assessment_row_id, "step_commit_id": commit_id,
+            "held_review_id": held_review_id,
         }
         await processor.stage_completion(
             session, claim, state="done", outcome=outcome, error=None)
