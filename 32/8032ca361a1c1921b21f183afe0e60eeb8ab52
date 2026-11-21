@@ -1,0 +1,28 @@
+frontend/src/App.tsx
+  h_137cc690990511 31,34-39,88-114,281,289-294,668-675,747-748,758,762,780-790,866-889
+frontend/src/components/AppSidebar.tsx
+  h_137cc690990511 6,13,26-27,36,47-48,155-172
+frontend/src/components/MatterInspector.tsx
+  h_137cc690990511 21,36-42,228,362-413
+frontend/src/components/ProfessionalConsole.tsx
+  h_137cc690990511 3,10-11,17,20,24,39-434,522-523,533-534,545,552-554,559,563-565,752-760,765,911-927,984-1000,1104-1138
+frontend/src/lib/api.ts
+  h_137cc690990511 196
+frontend/src/preview/fixtures.ts
+  h_137cc690990511 266,270,350,355,442-448,454-472,477,480-492
+frontend/src/preview/wave2MockRouter.ts
+  h_137cc690990511 6,14-26,50-66,68-71,1112-1863,1871,1880-1895,3455-4460
+frontend/tests/wave4Wiring.test.mjs
+  h_137cc690990511 1-709
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "328032ca361a1c1921b21f183afe0e60eeb8ab52",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
