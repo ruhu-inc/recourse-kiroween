@@ -92,6 +92,17 @@ from app.models.legal_agents import (
     LegalWorkOrderRevision,
     LegalWorkProduct,
 )
+from app.models.legal_agents_phases import (
+    BulkReviewDocumentCoverage,
+    BulkReviewSet,
+    FilingPackage,
+    FilingSubmission,
+    LegalWorkPlan,
+    LegalWorkPlanStep,
+    NegotiationAuthority,
+    NegotiationPosition,
+    WebResearchFinding,
+)
 from app.models.matter_lifecycle import (
                                 MatterDeletionIntent,
                                 MatterDeletionRequest,
@@ -205,4 +216,9 @@ __all__ = [
     "DocumentReadingVersion", "ContractSetVersion", "ContractSetMember",
     "LegalAgentCapabilityVersion", "LegalTaskTypeVersion", "LegalAgentInstance",
     "LegalWorkOrder", "LegalWorkOrderRevision", "LegalWorkProduct",
+    "LegalWorkPlan", "LegalWorkPlanStep",
+    "BulkReviewSet", "BulkReviewDocumentCoverage",
+    "WebResearchFinding",
+    "NegotiationAuthority", "NegotiationPosition",
+    "FilingPackage", "FilingSubmission",
 ]

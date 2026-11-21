@@ -22,6 +22,7 @@ from app.api import (
     health,
     inquiries,
     legal_agents,
+    legal_agents_phases,
     memories,
     message_budget,
     model_budget,
@@ -95,6 +96,7 @@ def create_app() -> FastAPI:
     app.include_router(billing.router)
     app.include_router(notifications.router)
     app.include_router(legal_agents.router)
+    app.include_router(legal_agents_phases.router)
     log_capabilities(settings, component="api")
     return app
 
