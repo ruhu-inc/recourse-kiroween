@@ -42,6 +42,7 @@ import {
   type StatusBadgeTone,
   type WorkProductRedlineChange,
 } from "../lib/legalAgentsApi";
+import { LegalAgentsPhasesPanel } from "./LegalAgentsPhasesPanel";
 import "../styles/ux-legal-agents.css";
 
 export interface LegalAgentsPanelProps {
@@ -227,6 +228,7 @@ export function LegalAgentsPanel({
   matterId,
   onChanged,
 }: LegalAgentsPanelProps = {}) {
+  const [activeView, setActiveView] = useState<"agents" | "phases">("agents");
   const [agents, setAgents] = useState<LegalAgentCard[]>([]);
   const [workOrders, setWorkOrders] = useState<LegalWorkOrder[]>([]);
   const [loading, setLoading] = useState(true);
@@ -613,32 +615,69 @@ export function LegalAgentsPanel({
           </p>
         </div>
         <div className="ux-legal-header-actions">
-          <button
-            type="button"
-            className="secondary"
-            onClick={() => void loadAll()}
-            disabled={loading}
-          >
-            <RefreshCw size={14} aria-hidden="true" />
-            {loading ? "Refreshing…" : "Refresh"}
-          </button>
+          {activeView === "agents" && (
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => void loadAll()}
+              disabled={loading}
+            >
+              <RefreshCw size={14} aria-hidden="true" />
+              {loading ? "Refreshing…" : "Refresh"}
+            </button>
+          )}
         </div>
       </header>
 
-      {error && (
-        <div className="error" role="alert">
-          {error}
-        </div>
-      )}
-      {notice && (
-        <div className="fact-notice" role="status">
-          {notice}
-        </div>
-      )}
+      <div
+        className="ux-legal-filter-bar"
+        role="group"
+        aria-label="Firm legal agent workspace views"
+        data-testid="legal-agents-view-toggle"
+      >
+        <button
+          type="button"
+          className="ux-legal-filter-btn"
+          aria-pressed={activeView === "agents"}
+          data-testid="legal-view-toggle-agents"
+          onClick={() => setActiveView("agents")}
+        >
+          Agents &amp; Work Orders
+        </button>
+        <button
+          type="button"
+          className="ux-legal-filter-btn"
+          aria-pressed={activeView === "phases"}
+          data-testid="legal-view-toggle-phases"
+          onClick={() => setActiveView("phases")}
+        >
+          Work Plans &amp; Phases (M9/M10)
+        </button>
+      </div>
 
-      {/* ===================================================================
-          Section 1 — Firm Legal Agents
-          =================================================================== */}
+      {activeView === "phases" ? (
+        <LegalAgentsPhasesPanel
+          firmId={firmId}
+          profileId={profileId}
+          matterId={matterId}
+          onChanged={onChanged}
+        />
+      ) : (
+        <>
+          {error && (
+            <div className="error" role="alert">
+              {error}
+            </div>
+          )}
+          {notice && (
+            <div className="fact-notice" role="status">
+              {notice}
+            </div>
+          )}
+
+          {/* ===================================================================
+              Section 1 — Firm Legal Agents
+              =================================================================== */}
       <section className="ux-legal-section" aria-labelledby="legal-agents-heading">
         <div className="ux-legal-section-head">
           <div>
@@ -1473,6 +1512,8 @@ export function LegalAgentsPanel({
           </div>
         )}
       </section>
+        </>
+      )}
     </div>
   );
 }

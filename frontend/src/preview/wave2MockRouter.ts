@@ -20,6 +20,19 @@ import type {
   LegalWorkOrder,
   LegalWorkProduct,
 } from "../lib/legalAgentsApi";
+import type {
+  BulkCoverageStatus,
+  BulkReviewDocumentCoverage,
+  BulkReviewSet,
+  FilingPackage,
+  FilingSubmission,
+  FilingSubmissionChannel,
+  LegalWorkPlan,
+  LegalWorkPlanStep,
+  NegotiationAuthority,
+  NegotiationPosition,
+  WebResearchFinding,
+} from "../lib/legalAgentsPhasesApi";
 import type { ReferralRecord } from "../lib/referralsApi";
 
 const PREVIEW_NOTICES: BillingNotices = {
@@ -743,6 +756,324 @@ function createInitialState() {
     },
   ];
 
+  const workPlans: LegalWorkPlan[] = [
+    {
+      id: "wpn-preview-1",
+      revision: 2,
+      owner_principal_id: "f1",
+      profile_id: "p1",
+      professional_agent_id: "r1",
+      matter_id: "m-1",
+      title: "Deposit Penalty Claim — Multi-Step Review & Pre-Action Plan (Preview)",
+      jurisdiction: "England & Wales",
+      represented_party: "Tenant (Preview Client)",
+      status: "active",
+      cost_label: "firm_internal_cost",
+      currency: "GBP",
+      estimated_cost_minor: 365,
+      estimated_duration_seconds: 690,
+      is_client_price: false,
+      grants_authority: false,
+      readable_by_legal_agents: false,
+      requires_payment_before_start: true,
+      quote_id: "q-preview-2",
+      invoice_id: "inv-preview-2",
+      quoted_step_count: 3,
+      paused_at: null,
+      cancelled_at: null,
+      state_reason: null,
+      steps: [
+        {
+          id: "wps-preview-1",
+          work_plan_id: "wpn-preview-1",
+          step_order: 1,
+          task_type: "bulk_review",
+          instruction: "Review tenancy agreement, renewal addendum, and agency email bundle.",
+          desired_output: "coverage_ledger_report",
+          source_scope: "matter_documents",
+          relevant_dates: { tenancy_end_date: "2026-08-31" },
+          input_scope_refs: { bulk_review_set_id: "br-preview-1" },
+          depends_on_step_ids: [],
+          cost_label: "firm_internal_cost",
+          estimated_cost_minor: 165,
+          estimated_duration_seconds: 390,
+          requires_payment_before_start: true,
+          quote_id: "q-preview-2",
+          invoice_id: "inv-preview-2",
+          work_order_id: "wo-preview-1",
+          work_product_id: "wp-preview-1",
+          status: "completed",
+          blocked_reason: null,
+        },
+        {
+          id: "wps-preview-2",
+          work_plan_id: "wpn-preview-1",
+          step_order: 2,
+          task_type: "negotiation_support",
+          instruction: "Draft bounded pre-action settlement counter-proposal for lawyer approval.",
+          desired_output: "negotiation_position_draft",
+          source_scope: "official",
+          relevant_dates: {},
+          input_scope_refs: {
+            negotiation_authority_id: "neg-auth-preview-1",
+            negotiation_position_id: "neg-pos-preview-1",
+          },
+          depends_on_step_ids: ["wps-preview-1"],
+          cost_label: "firm_internal_cost",
+          estimated_cost_minor: 110,
+          estimated_duration_seconds: 120,
+          requires_payment_before_start: true,
+          quote_id: "q-preview-2",
+          invoice_id: "inv-preview-2",
+          work_order_id: null,
+          work_product_id: null,
+          status: "pending",
+          blocked_reason: null,
+        },
+        {
+          id: "wps-preview-3",
+          work_plan_id: "wpn-preview-1",
+          step_order: 3,
+          task_type: "filing_preparation",
+          instruction: "Prepare Part 8 Claim Form N208 bundle and checklist for lawyer verification.",
+          desired_output: "filing_package_bundle",
+          source_scope: "official",
+          relevant_dates: {},
+          input_scope_refs: { filing_package_id: "fp-preview-1" },
+          depends_on_step_ids: ["wps-preview-2"],
+          cost_label: "firm_internal_cost",
+          estimated_cost_minor: 90,
+          estimated_duration_seconds: 180,
+          requires_payment_before_start: true,
+          quote_id: "q-preview-2",
+          invoice_id: "inv-preview-2",
+          work_order_id: null,
+          work_product_id: null,
+          status: "blocked_dependency",
+          blocked_reason: "dependency_step_2_pending",
+        },
+      ],
+    },
+  ];
+
+  const bulkReviews: BulkReviewSet[] = [
+    {
+      id: "br-preview-1",
+      revision: 2,
+      owner_principal_id: "f1",
+      profile_id: "p1",
+      matter_id: "m-1",
+      work_order_id: "wo-preview-1",
+      title: "Tenancy Agreement & Letting Correspondence Bundle (Preview)",
+      set_version: 1,
+      set_hash: HASH_A,
+      screening_id: "scr1",
+      substantive_consent_id: "sc-1",
+      total_documents: 3,
+      total_stages: 2,
+      approved_stages: 1,
+      current_stage: 1,
+      stage_budget_minor: 250,
+      estimated_cost_minor: 165,
+      estimated_duration_seconds: 390,
+      cost_label: "firm_internal_cost",
+      is_sampled: false,
+      sampling_label: null,
+      conclusion_allowed: false,
+      set_conclusion: null,
+      status: "in_progress",
+      max_delegation_depth: 0,
+      coverage_counts: { read: 1, partial: 1, failed: 0, unread: 1 },
+      documents: [
+        {
+          id: "brc-preview-1",
+          bulk_review_set_id: "br-preview-1",
+          document_id: "doc-tenancy-agreement",
+          document_version_id: "dv-1",
+          document_sha256: HASH_B,
+          stage_number: 1,
+          coverage_status: "read",
+          is_sampled: false,
+          findings_summary: { clause_4: "Deposit protection clause silent on scheme name." },
+          failure_reason: null,
+        },
+        {
+          id: "brc-preview-2",
+          bulk_review_set_id: "br-preview-1",
+          document_id: "doc-checkout-inventory",
+          document_version_id: "dv-2",
+          document_sha256: HASH_C,
+          stage_number: 1,
+          coverage_status: "partial",
+          is_sampled: false,
+          findings_summary: {},
+          failure_reason: "Scanned appendix pages 6-8 unreadable; awaiting rescan.",
+        },
+        {
+          id: "brc-preview-3",
+          bulk_review_set_id: "br-preview-1",
+          document_id: "doc-agency-emails",
+          document_version_id: "dv-3",
+          document_sha256: HASH_D,
+          stage_number: 2,
+          coverage_status: "unread",
+          is_sampled: false,
+          findings_summary: {},
+          failure_reason: null,
+        },
+      ],
+    },
+  ];
+
+  const webFindings: WebResearchFinding[] = [
+    {
+      id: "wf-preview-1",
+      revision: 1,
+      owner_principal_id: "f1",
+      matter_id: "m-1",
+      work_order_id: "wo-preview-1",
+      minimized_query: "Housing Act 2004 section 213 tenancy deposit protection 30 day deadline",
+      redactions: ["currency_amount", "party_name"],
+      jurisdiction: "UK",
+      title: "GOV.UK — Tenancy deposit protection overview (Preview Open-Web Finding)",
+      snippet:
+        "Landlords must protect assured shorthold tenancy deposits in a government-approved scheme within 30 days of receiving the deposit and provide prescribed information.",
+      url: "https://www.gov.uk/tenancy-deposit-protection",
+      url_source: "search_adapter",
+      source_api: "google_search_grounding",
+      retrieved_at: "2026-11-20T09:40:00Z",
+      content_sha256: HASH_A,
+      rights_note: "public_web_unverified_rights",
+      provenance_class: "untrusted_web_finding",
+      is_official_authority: false,
+      corpus_identifier: null,
+      requires_exact_human_review: true,
+      verified_by_professional_id: null,
+      verified_at: null,
+      verification_notes: null,
+    },
+  ];
+
+  const negotiationAuthorities: NegotiationAuthority[] = [
+    {
+      id: "neg-auth-preview-1",
+      revision: 2,
+      owner_principal_id: "f1",
+      profile_id: "p1",
+      professional_agent_id: "r1",
+      matter_id: "m-1",
+      client_user_id: "usr_client_preview",
+      engagement_reference: "ENG-2026-HOUSING-01",
+      counterparty_name: "Marlowe Lettings Ltd",
+      approved_channel: "firm_email_gateway",
+      objectives: [
+        "Full return of £1,450 unprotected deposit",
+        "Statutory penalty settlement between 1x and 2x deposit",
+      ],
+      limits: { minimum_settlement_minor: 220000, currency: "GBP" },
+      allowed_concessions: ["14-day instalment window for statutory penalty portion"],
+      excluded_terms: ["Confidentiality clause preventing reporting to local council"],
+      expires_at: "2026-12-31T17:00:00Z",
+      authority_hash: HASH_B,
+      client_approved_hash: HASH_B,
+      client_approved_at: "2026-11-19T16:10:00Z",
+      status: "active",
+      revoked_at: null,
+    },
+  ];
+
+  const negotiationPositions: NegotiationPosition[] = [
+    {
+      id: "neg-pos-preview-1",
+      revision: 2,
+      negotiation_authority_id: "neg-auth-preview-1",
+      owner_principal_id: "f1",
+      matter_id: "m-1",
+      work_order_id: "wo-preview-1",
+      position_kind: "settlement_offer",
+      summary: "Pre-action settlement offer: £1,450 deposit return + £1,450 statutory penalty",
+      terms_body: {
+        deposit_return_minor: 145000,
+        penalty_minor: 145000,
+        currency: "GBP",
+        payment_window_days: 14,
+      },
+      terms_hash: HASH_C,
+      action_mode: "human_required",
+      is_binding_or_settlement: true,
+      client_exact_approval_hash: null,
+      client_approved_by_user_id: null,
+      client_approved_at: null,
+      professional_exact_approval_id: "usr_lawyer_preview",
+      professional_approved_hash: HASH_C,
+      professional_approved_at: "2026-11-20T11:20:00Z",
+      channel: "firm_email_gateway",
+      channel_approved: true,
+      external_contact_blocked: true,
+      drafted_by_agent_type: "legal",
+      dispatched_by_actor_type: null,
+      dispatched_by_user_id: null,
+      dispatched_at: null,
+      outbox_receipt_reference: null,
+      client_visible_receipt: true,
+      status: "awaiting_approvals",
+    },
+  ];
+
+  const filingPackages: FilingPackage[] = [
+    {
+      id: "fp-preview-1",
+      revision: 1,
+      owner_principal_id: "f1",
+      profile_id: "p1",
+      professional_agent_id: "r1",
+      matter_id: "m-1",
+      client_user_id: "usr_client_preview",
+      work_order_id: "wo-preview-1",
+      engagement_reference: "ENG-2026-HOUSING-01",
+      forum: "County Court Money Claims Centre (England & Wales)",
+      jurisdiction: "England & Wales",
+      title: "Part 8 Claim Form (Form N208) — Unprotected Deposit Penalty (Preview)",
+      forms_and_bundles: [{ form: "N208", pages: 6 }, { bundle: "Tenancy Exhibits", pages: 18 }],
+      checklist: [
+        { item: "Verify scheme non-protection certificates", done: true },
+        { item: "Confirm court issue fee and limitation date", done: false },
+      ],
+      package_hash: HASH_D,
+      computed_deadline_at: "2026-12-15T16:00:00Z",
+      deadline_status: "unconfirmed_candidate",
+      filing_fee_minor: 33200,
+      filing_fee_currency: "GBP",
+      fee_authority_reference: "FEE-AUTH-PREVIEW-01",
+      client_authorized_hash: HASH_D,
+      client_authorized_at: "2026-11-20T12:00:00Z",
+      professional_approved_hash: null,
+      professional_approved_by_user_id: null,
+      professional_approved_at: null,
+      professional_confirmed_forum_deadline_fees: false,
+      status: "client_authorized",
+      submissions: [
+        {
+          id: "fsub-preview-1",
+          revision: 1,
+          filing_package_id: "fp-preview-1",
+          owner_principal_id: "f1",
+          matter_id: "m-1",
+          action_mode: "human_required",
+          action_identity: "filing-sub-preview-uncertain-1",
+          package_hash: HASH_D,
+          submission_channel: "verified_forum_adapter",
+          submitted_by_user_id: "usr_lawyer_preview",
+          receipt_reference: null,
+          status: "uncertain",
+          submitted_at: "2026-11-20T13:15:00Z",
+          reconciled_at: null,
+          reconciliation_notes: null,
+        },
+      ],
+    },
+  ];
+
   return {
     catalog,
     referrals,
@@ -752,6 +1083,12 @@ function createInitialState() {
     billingSettingsByAgent,
     quotes,
     invoices,
+    workPlans,
+    bulkReviews,
+    webFindings,
+    negotiationAuthorities,
+    negotiationPositions,
+    filingPackages,
     seq: 10,
   };
 }
@@ -1549,6 +1886,766 @@ export function createWave2MockHandler() {
       return found
         ? jsonResponse(structuredClone(found))
         : jsonResponse({ message: "Invoice not found" }, 404);
+    }
+
+    // -----------------------------------------------------------------------
+    // Work Plans & Internal Cost Estimates (/v1/legal-work-plans*)
+    // -----------------------------------------------------------------------
+    if (method === "GET" && path === "/v1/legal-work-plans") {
+      const matterId = url.searchParams.get("matter_id");
+      const list = matterId
+        ? state.workPlans.filter((p) => p.matter_id === matterId)
+        : state.workPlans;
+      return jsonResponse(structuredClone(list));
+    }
+
+    if (method === "POST" && path === "/v1/legal-work-plans") {
+      const body = parseBody(init);
+      const id = `wpn-preview-${++state.seq}`;
+      const rawSteps = Array.isArray(body.steps) ? (body.steps as Array<Record<string, unknown>>) : [];
+      const steps: LegalWorkPlanStep[] = rawSteps.map((s, idx) => ({
+        id: `wps-preview-${++state.seq}`,
+        work_plan_id: id,
+        step_order: idx + 1,
+        task_type: String(s.task_type ?? "legal_research"),
+        instruction: String(s.instruction ?? ""),
+        desired_output: String(s.desired_output ?? "legal_memo"),
+        source_scope: String(s.source_scope ?? "official"),
+        relevant_dates: (s.relevant_dates as Record<string, unknown>) ?? {},
+        input_scope_refs: (s.input_scope_refs as Record<string, unknown>) ?? {},
+        depends_on_step_ids: [],
+        cost_label: "firm_internal_cost",
+        estimated_cost_minor: 65,
+        estimated_duration_seconds: 120,
+        requires_payment_before_start: Boolean(
+          s.requires_payment_before_start ?? body.requires_payment_before_start ?? false,
+        ),
+        quote_id: (s.quote_id as string | null) ?? (body.quote_id as string | null) ?? null,
+        invoice_id: (s.invoice_id as string | null) ?? (body.invoice_id as string | null) ?? null,
+        work_order_id: null,
+        work_product_id: null,
+        status: "pending",
+        blocked_reason: null,
+      }));
+      const plan: LegalWorkPlan = {
+        id,
+        revision: 1,
+        owner_principal_id: "f1",
+        profile_id: String(body.profile_id ?? "p1"),
+        professional_agent_id: "r1",
+        matter_id: String(body.matter_id ?? "m-1"),
+        title: String(body.title ?? "Preview Work Plan"),
+        jurisdiction: String(body.jurisdiction ?? "England & Wales"),
+        represented_party: String(body.represented_party ?? "Client"),
+        status: "draft",
+        cost_label: "firm_internal_cost",
+        currency: String(body.currency ?? "USD").toUpperCase(),
+        estimated_cost_minor: steps.reduce((acc, s) => acc + s.estimated_cost_minor, 0),
+        estimated_duration_seconds: steps.reduce((acc, s) => acc + s.estimated_duration_seconds, 0),
+        is_client_price: false,
+        grants_authority: false,
+        readable_by_legal_agents: false,
+        requires_payment_before_start: Boolean(body.requires_payment_before_start),
+        quote_id: (body.quote_id as string | null) ?? null,
+        invoice_id: (body.invoice_id as string | null) ?? null,
+        quoted_step_count:
+          typeof body.quoted_step_count === "number" ? body.quoted_step_count : null,
+        paused_at: null,
+        cancelled_at: null,
+        state_reason: null,
+        steps,
+      };
+      state.workPlans.unshift(plan);
+      return jsonResponse(structuredClone(plan), 201);
+    }
+
+    const planBillingMatch = path.match(/^\/v1\/legal-work-plans\/([^/]+)\/billing-estimate$/);
+    if (method === "GET" && planBillingMatch) {
+      const planId = decodeURIComponent(planBillingMatch[1]);
+      const plan = state.workPlans.find((p) => p.id === planId);
+      if (!plan) return jsonResponse({ message: "Work plan not found" }, 404);
+      return jsonResponse({
+        work_plan_id: plan.id,
+        work_plan_revision: plan.revision,
+        matter_id: plan.matter_id,
+        cost_label: "firm_internal_cost",
+        is_client_price: false,
+        creates_or_sends_quote: false,
+        currency: plan.currency,
+        estimated_cost_minor: plan.estimated_cost_minor,
+        estimated_duration_seconds: plan.estimated_duration_seconds,
+        step_estimates: plan.steps.map((s) => ({
+          step_id: s.id,
+          step_order: s.step_order,
+          task_type: s.task_type,
+          cost_label: "firm_internal_cost",
+          estimated_cost_minor: s.estimated_cost_minor,
+          estimated_duration_seconds: s.estimated_duration_seconds,
+        })),
+      });
+    }
+
+    const planStepStartMatch = path.match(
+      /^\/v1\/legal-work-plans\/([^/]+)\/steps\/([^/]+)\/start$/,
+    );
+    if (method === "POST" && planStepStartMatch) {
+      const planId = decodeURIComponent(planStepStartMatch[1]);
+      const stepId = decodeURIComponent(planStepStartMatch[2]);
+      const body = parseBody(init);
+      if (body.caller_is_legal_agent) {
+        return jsonResponse({ message: "Legal agents may never start work plan steps." }, 403);
+      }
+      const plan = state.workPlans.find((p) => p.id === planId);
+      const step = plan?.steps.find((s) => s.id === stepId);
+      if (!plan || !step) return jsonResponse({ message: "Work plan step not found" }, 404);
+      if (plan.status === "paused" || plan.status === "cancelled") {
+        return jsonResponse({ message: `Cannot start step while work plan is '${plan.status}'.` }, 409);
+      }
+      const woId = `wo-step-${++state.seq}`;
+      const dtId = `dt-step-${state.seq}`;
+      step.status = "running";
+      step.work_order_id = woId;
+      step.blocked_reason = null;
+      if (plan.status === "draft") plan.status = "active";
+      plan.revision += 1;
+      return jsonResponse({
+        work_plan_id: plan.id,
+        work_plan_status: plan.status,
+        step: structuredClone(step),
+        work_order_id: woId,
+        durable_task_id: dtId,
+      });
+    }
+
+    const planStateMatch = path.match(/^\/v1\/legal-work-plans\/([^/]+)\/(pause|cancel)$/);
+    if (method === "POST" && planStateMatch) {
+      const planId = decodeURIComponent(planStateMatch[1]);
+      const action = planStateMatch[2];
+      const body = parseBody(init);
+      const plan = state.workPlans.find((p) => p.id === planId);
+      if (!plan) return jsonResponse({ message: "Work plan not found" }, 404);
+      const nowIso = new Date().toISOString();
+      plan.revision += 1;
+      plan.state_reason = String(body.reason ?? "requested_by_firm");
+      if (action === "pause") {
+        plan.status = "paused";
+        plan.paused_at = nowIso;
+      } else {
+        plan.status = "cancelled";
+        plan.cancelled_at = nowIso;
+        for (const s of plan.steps) {
+          if (s.status !== "completed") s.status = "cancelled";
+        }
+      }
+      return jsonResponse(structuredClone(plan));
+    }
+
+    const planGetMatch = path.match(/^\/v1\/legal-work-plans\/([^/]+)$/);
+    if (method === "GET" && planGetMatch) {
+      const planId = decodeURIComponent(planGetMatch[1]);
+      const plan = state.workPlans.find((p) => p.id === planId);
+      return plan
+        ? jsonResponse(structuredClone(plan))
+        : jsonResponse({ message: "Work plan not found" }, 404);
+    }
+
+    // -----------------------------------------------------------------------
+    // M9 Bulk Review (/v1/legal-bulk-reviews*)
+    // -----------------------------------------------------------------------
+    if (method === "POST" && path === "/v1/legal-bulk-reviews") {
+      const body = parseBody(init);
+      const id = `br-preview-${++state.seq}`;
+      const docIds = Array.isArray(body.document_ids)
+        ? (body.document_ids as string[]).map(String)
+        : ["doc-1"];
+      const totalStages = Number(body.total_stages ?? 1);
+      const docs: BulkReviewDocumentCoverage[] = docIds.map((docId, idx) => ({
+        id: `brc-${++state.seq}`,
+        bulk_review_set_id: id,
+        document_id: docId,
+        document_version_id: `dv-${idx + 1}`,
+        document_sha256: HASH_B,
+        stage_number: Math.min(totalStages, Math.floor((idx * totalStages) / docIds.length) + 1),
+        coverage_status: "unread",
+        is_sampled: Boolean(body.is_sampled),
+        findings_summary: {},
+        failure_reason: null,
+      }));
+      const created: BulkReviewSet = {
+        id,
+        revision: 1,
+        owner_principal_id: "f1",
+        profile_id: String(body.profile_id ?? "p1"),
+        matter_id: String(body.matter_id ?? "m-1"),
+        work_order_id: (body.work_order_id as string | null) ?? null,
+        title: String(body.title ?? "Preview Bulk Review Set"),
+        set_version: 1,
+        set_hash: HASH_A,
+        screening_id: "scr1",
+        substantive_consent_id: "sc-1",
+        total_documents: docs.length,
+        total_stages: totalStages,
+        approved_stages: 0,
+        current_stage: 0,
+        stage_budget_minor: Number(body.stage_budget_minor ?? 0),
+        estimated_cost_minor: 120 + docs.length * 15,
+        estimated_duration_seconds: 300 + docs.length * 30,
+        cost_label: "firm_internal_cost",
+        is_sampled: Boolean(body.is_sampled),
+        sampling_label: (body.sampling_label as string | null) ?? null,
+        conclusion_allowed: false,
+        set_conclusion: null,
+        status: "draft",
+        max_delegation_depth: 0,
+        documents: docs,
+        coverage_counts: { read: 0, partial: 0, failed: 0, unread: docs.length },
+      };
+      state.bulkReviews.unshift(created);
+      return jsonResponse(structuredClone(created), 201);
+    }
+
+    const bulkStageMatch = path.match(/^\/v1\/legal-bulk-reviews\/([^/]+)\/approve-stage$/);
+    if (method === "POST" && bulkStageMatch) {
+      const setId = decodeURIComponent(bulkStageMatch[1]);
+      const body = parseBody(init);
+      const found = state.bulkReviews.find((b) => b.id === setId);
+      if (!found) return jsonResponse({ message: "Bulk review set not found" }, 404);
+      const inc = Number(body.stages_to_approve ?? 1);
+      found.approved_stages = Math.min(found.total_stages, found.approved_stages + inc);
+      found.current_stage = Math.max(found.current_stage, 1);
+      found.status = "in_progress";
+      found.revision += 1;
+      return jsonResponse(structuredClone(found));
+    }
+
+    const bulkCovMatch = path.match(
+      /^\/v1\/legal-bulk-reviews\/([^/]+)\/documents\/([^/]+)\/coverage$/,
+    );
+    if (method === "POST" && bulkCovMatch) {
+      const setId = decodeURIComponent(bulkCovMatch[1]);
+      const docId = decodeURIComponent(bulkCovMatch[2]);
+      const body = parseBody(init);
+      const found = state.bulkReviews.find((b) => b.id === setId);
+      const doc = found?.documents?.find((d) => d.document_id === docId);
+      if (!found || !doc) return jsonResponse({ message: "Bulk review document not found" }, 404);
+      doc.coverage_status = String(body.coverage_status ?? "read") as BulkCoverageStatus;
+      doc.failure_reason = (body.failure_reason as string | null) ?? null;
+      if (body.findings_summary && typeof body.findings_summary === "object") {
+        doc.findings_summary = body.findings_summary as Record<string, unknown>;
+      }
+      const counts = { unread: 0, read: 0, partial: 0, failed: 0 };
+      for (const d of found.documents ?? []) counts[d.coverage_status] += 1;
+      found.coverage_counts = counts;
+      found.conclusion_allowed = !found.is_sampled && counts.read === found.total_documents;
+      found.revision += 1;
+      return jsonResponse({
+        bulk_review_set: structuredClone({
+          ...found,
+          documents: undefined,
+          coverage_counts: undefined,
+        }),
+        document_coverage: structuredClone(doc),
+      });
+    }
+
+    const bulkConcludeMatch = path.match(/^\/v1\/legal-bulk-reviews\/([^/]+)\/conclude$/);
+    if (method === "POST" && bulkConcludeMatch) {
+      const setId = decodeURIComponent(bulkConcludeMatch[1]);
+      const body = parseBody(init);
+      const found = state.bulkReviews.find((b) => b.id === setId);
+      if (!found) return jsonResponse({ message: "Bulk review set not found" }, 404);
+      if (found.is_sampled || !found.conclusion_allowed) {
+        return jsonResponse(
+          {
+            message:
+              "Set-level conclusion is blocked until 100% of documents are read on an unsampled set.",
+          },
+          409,
+        );
+      }
+      found.set_conclusion = String(body.conclusion ?? "");
+      found.status = "completed";
+      found.revision += 1;
+      return jsonResponse(structuredClone(found));
+    }
+
+    const bulkGetMatch = path.match(/^\/v1\/legal-bulk-reviews\/([^/]+)$/);
+    if (method === "GET" && bulkGetMatch) {
+      const setId = decodeURIComponent(bulkGetMatch[1]);
+      const found = state.bulkReviews.find((b) => b.id === setId);
+      return found
+        ? jsonResponse(structuredClone(found))
+        : jsonResponse({ message: "Bulk review set not found" }, 404);
+    }
+
+    // -----------------------------------------------------------------------
+    // M9 Governed Open-Web Research (/v1/legal-web-research*)
+    // -----------------------------------------------------------------------
+    if (method === "POST" && path === "/v1/legal-web-research/execute") {
+      const body = parseBody(init);
+      const workOrderId = String(body.work_order_id ?? "wo-preview-1");
+      const rawQuery = String(body.query ?? "").trim();
+      const privateTerms = Array.isArray(body.private_terms)
+        ? (body.private_terms as string[])
+        : [];
+      let minimized = rawQuery;
+      const redactions: string[] = [];
+      for (const term of privateTerms) {
+        if (term && minimized.toLowerCase().includes(term.toLowerCase())) {
+          minimized = minimized.replace(new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), "[redacted]");
+          redactions.push("private_term");
+        }
+      }
+      const jurisdictions = Array.isArray(body.jurisdictions) && body.jurisdictions.length > 0
+        ? (body.jurisdictions as string[])
+        : ["UK"];
+      const nowIso = new Date().toISOString();
+      const created: WebResearchFinding = {
+        id: `wf-preview-${++state.seq}`,
+        revision: 1,
+        owner_principal_id: "f1",
+        matter_id: "m-1",
+        work_order_id: workOrderId,
+        minimized_query: minimized,
+        redactions,
+        jurisdiction: jurisdictions[0] ?? "UK",
+        title: `Open-Web Pointer for "${minimized.slice(0, 60)}" (Preview)`,
+        snippet:
+          "Preview open-web research snippet. Untrusted web finding — requires professional verification; never official legal authority.",
+        url: "https://www.legislation.gov.uk/ukpga/2004/34/section/214",
+        url_source: "search_adapter",
+        source_api: body.include_web_grounding ? "google_search_grounding" : "legislation.gov.uk",
+        retrieved_at: nowIso,
+        content_sha256: HASH_C,
+        rights_note: "public_web_unverified_rights",
+        provenance_class: "untrusted_web_finding",
+        is_official_authority: false,
+        corpus_identifier: null,
+        requires_exact_human_review: true,
+        verified_by_professional_id: null,
+        verified_at: null,
+        verification_notes: null,
+      };
+      state.webFindings.unshift(created);
+      return jsonResponse(
+        {
+          work_order_id: workOrderId,
+          minimized_query: minimized,
+          redactions,
+          adapter_statuses: { [jurisdictions[0] ?? "UK"]: "ok" },
+          findings: [structuredClone(created)],
+        },
+        201,
+      );
+    }
+
+    if (method === "GET" && path === "/v1/legal-web-research/findings") {
+      const woId = url.searchParams.get("work_order_id");
+      const list = woId
+        ? state.webFindings.filter((f) => f.work_order_id === woId)
+        : state.webFindings;
+      return jsonResponse(structuredClone(list));
+    }
+
+    const webVerifyMatch = path.match(/^\/v1\/legal-web-research\/findings\/([^/]+)\/verify$/);
+    if (method === "POST" && webVerifyMatch) {
+      const findingId = decodeURIComponent(webVerifyMatch[1]);
+      const body = parseBody(init);
+      const found = state.webFindings.find((f) => f.id === findingId);
+      if (!found) return jsonResponse({ message: "Web research finding not found" }, 404);
+      found.verified_by_professional_id = "usr_lawyer_preview";
+      found.verified_at = new Date().toISOString();
+      found.verification_notes = String(body.verification_notes ?? "");
+      found.revision += 1;
+      return jsonResponse(structuredClone(found));
+    }
+
+    const webGetMatch = path.match(/^\/v1\/legal-web-research\/findings\/([^/]+)$/);
+    if (method === "GET" && webGetMatch) {
+      const findingId = decodeURIComponent(webGetMatch[1]);
+      const found = state.webFindings.find((f) => f.id === findingId);
+      return found
+        ? jsonResponse(structuredClone(found))
+        : jsonResponse({ message: "Web research finding not found" }, 404);
+    }
+
+    // -----------------------------------------------------------------------
+    // M10 Negotiations (/v1/negotiations*)
+    // -----------------------------------------------------------------------
+    if (method === "POST" && path === "/v1/negotiations/authorities") {
+      const body = parseBody(init);
+      const id = `neg-auth-preview-${++state.seq}`;
+      const created: NegotiationAuthority = {
+        id,
+        revision: 1,
+        owner_principal_id: "f1",
+        profile_id: String(body.profile_id ?? "p1"),
+        professional_agent_id: "r1",
+        matter_id: String(body.matter_id ?? "m-1"),
+        client_user_id: "usr_client_preview",
+        engagement_reference: String(body.engagement_reference ?? "ENG-PREVIEW"),
+        counterparty_name: String(body.counterparty_name ?? "Counterparty"),
+        approved_channel: (body.approved_channel as string | null) ?? null,
+        objectives: Array.isArray(body.objectives) ? (body.objectives as string[]) : [],
+        limits: (body.limits as Record<string, unknown>) ?? {},
+        allowed_concessions: Array.isArray(body.allowed_concessions)
+          ? (body.allowed_concessions as string[])
+          : [],
+        excluded_terms: Array.isArray(body.excluded_terms) ? (body.excluded_terms as string[]) : [],
+        expires_at: String(body.expires_at ?? "2026-12-31T17:00:00Z"),
+        authority_hash: HASH_B,
+        client_approved_hash: null,
+        client_approved_at: null,
+        status: "draft",
+        revoked_at: null,
+      };
+      state.negotiationAuthorities.unshift(created);
+      return jsonResponse(structuredClone(created), 201);
+    }
+
+    const negAuthActionMatch = path.match(
+      /^\/v1\/negotiations\/authorities\/([^/]+)\/(client-approve|revoke|positions)$/,
+    );
+    if (method === "POST" && negAuthActionMatch) {
+      const authId = decodeURIComponent(negAuthActionMatch[1]);
+      const action = negAuthActionMatch[2];
+      const body = parseBody(init);
+      const auth = state.negotiationAuthorities.find((a) => a.id === authId);
+      if (!auth) return jsonResponse({ message: "Negotiation authority not found" }, 404);
+      const nowIso = new Date().toISOString();
+
+      if (action === "client-approve") {
+        if (body.expected_authority_hash !== auth.authority_hash) {
+          return jsonResponse({ message: "Authority hash mismatch." }, 409);
+        }
+        auth.client_approved_hash = auth.authority_hash;
+        auth.client_approved_at = nowIso;
+        auth.status = "active";
+        auth.revision += 1;
+        return jsonResponse(structuredClone(auth));
+      }
+      if (action === "revoke") {
+        auth.status = "revoked";
+        auth.revoked_at = nowIso;
+        auth.revision += 1;
+        return jsonResponse(structuredClone(auth));
+      }
+      if (action === "positions") {
+        const isBinding = Boolean(body.is_binding_or_settlement);
+        const created: NegotiationPosition = {
+          id: `neg-pos-preview-${++state.seq}`,
+          revision: 1,
+          negotiation_authority_id: auth.id,
+          owner_principal_id: "f1",
+          matter_id: auth.matter_id,
+          work_order_id: (body.work_order_id as string | null) ?? null,
+          position_kind: String(body.position_kind ?? "counter_proposal"),
+          summary: String(body.summary ?? ""),
+          terms_body: (body.terms_body as Record<string, unknown>) ?? {},
+          terms_hash: HASH_C,
+          action_mode: isBinding ? "human_required" : (String(body.action_mode ?? "human_required") as "human_required" | "automatic"),
+          is_binding_or_settlement: isBinding,
+          client_exact_approval_hash: null,
+          client_approved_by_user_id: null,
+          client_approved_at: null,
+          professional_exact_approval_id: null,
+          professional_approved_hash: null,
+          professional_approved_at: null,
+          channel: (body.channel as string | null) ?? auth.approved_channel,
+          channel_approved: Boolean(
+            ((body.channel as string | null) ?? auth.approved_channel) &&
+              auth.approved_channel &&
+              ((body.channel as string | null) ?? auth.approved_channel) === auth.approved_channel,
+          ),
+          external_contact_blocked: true,
+          drafted_by_agent_type: String(body.drafted_by_agent_type ?? "legal"),
+          dispatched_by_actor_type: null,
+          dispatched_by_user_id: null,
+          dispatched_at: null,
+          outbox_receipt_reference: null,
+          client_visible_receipt: true,
+          status: "awaiting_approvals",
+        };
+        state.negotiationPositions.unshift(created);
+        return jsonResponse(structuredClone(created), 201);
+      }
+    }
+
+    const negAuthGetMatch = path.match(/^\/v1\/negotiations\/authorities\/([^/]+)$/);
+    if (method === "GET" && negAuthGetMatch) {
+      const authId = decodeURIComponent(negAuthGetMatch[1]);
+      const found = state.negotiationAuthorities.find((a) => a.id === authId);
+      return found
+        ? jsonResponse(structuredClone(found))
+        : jsonResponse({ message: "Negotiation authority not found" }, 404);
+    }
+
+    const negPosActionMatch = path.match(
+      /^\/v1\/negotiations\/positions\/([^/]+)\/(client-approve|professional-approve|dispatch)$/,
+    );
+    if (method === "POST" && negPosActionMatch) {
+      const posId = decodeURIComponent(negPosActionMatch[1]);
+      const action = negPosActionMatch[2];
+      const body = parseBody(init);
+      const pos = state.negotiationPositions.find((p) => p.id === posId);
+      if (!pos) return jsonResponse({ message: "Negotiation position not found" }, 404);
+      const nowIso = new Date().toISOString();
+
+      if (action === "client-approve") {
+        if (body.expected_terms_hash !== pos.terms_hash) {
+          return jsonResponse({ message: "Terms hash mismatch." }, 409);
+        }
+        pos.client_exact_approval_hash = pos.terms_hash;
+        pos.client_approved_by_user_id = "usr_client_preview";
+        pos.client_approved_at = nowIso;
+        pos.revision += 1;
+        if (pos.professional_approved_hash === pos.terms_hash && pos.channel_approved) {
+          pos.status = "approved";
+        }
+        return jsonResponse(structuredClone(pos));
+      }
+      if (action === "professional-approve") {
+        if (body.expected_terms_hash !== pos.terms_hash) {
+          return jsonResponse({ message: "Terms hash mismatch." }, 409);
+        }
+        pos.professional_exact_approval_id = "usr_lawyer_preview";
+        pos.professional_approved_hash = pos.terms_hash;
+        pos.professional_approved_at = nowIso;
+        if (typeof body.approved_channel === "string" && body.approved_channel.trim()) {
+          pos.channel = body.approved_channel.trim();
+          pos.channel_approved = true;
+        }
+        pos.revision += 1;
+        if (!pos.is_binding_or_settlement || pos.client_exact_approval_hash === pos.terms_hash) {
+          if (pos.channel_approved) pos.status = "approved";
+        }
+        return jsonResponse(structuredClone(pos));
+      }
+      if (action === "dispatch") {
+        if (body.actor_type === "legal_agent") {
+          return jsonResponse(
+            { message: "Legal agents never communicate directly with counterparties." },
+            403,
+          );
+        }
+        if (
+          pos.is_binding_or_settlement &&
+          (pos.client_exact_approval_hash !== pos.terms_hash ||
+            pos.professional_approved_hash !== pos.terms_hash)
+        ) {
+          return jsonResponse(
+            { message: "Binding/settlement positions require dual client and professional exact approval." },
+            403,
+          );
+        }
+        pos.dispatched_by_actor_type = String(body.actor_type ?? "professional_human");
+        pos.dispatched_by_user_id = "usr_lawyer_preview";
+        pos.dispatched_at = nowIso;
+        if (typeof body.channel === "string" && body.channel.trim()) {
+          pos.channel = body.channel.trim();
+        }
+        pos.outbox_receipt_reference =
+          (body.outbox_receipt_reference as string | null) ?? `OUTBOX-PREVIEW-${++state.seq}`;
+        pos.status = "dispatched";
+        pos.revision += 1;
+        return jsonResponse(structuredClone(pos));
+      }
+    }
+
+    const negPosGetMatch = path.match(/^\/v1\/negotiations\/positions\/([^/]+)$/);
+    if (method === "GET" && negPosGetMatch) {
+      const posId = decodeURIComponent(negPosGetMatch[1]);
+      const found = state.negotiationPositions.find((p) => p.id === posId);
+      return found
+        ? jsonResponse(structuredClone(found))
+        : jsonResponse({ message: "Negotiation position not found" }, 404);
+    }
+
+    // -----------------------------------------------------------------------
+    // M10 Filings (/v1/filings*)
+    // -----------------------------------------------------------------------
+    if (method === "POST" && path === "/v1/filings/packages") {
+      const body = parseBody(init);
+      const id = `fp-preview-${++state.seq}`;
+      const created: FilingPackage = {
+        id,
+        revision: 1,
+        owner_principal_id: "f1",
+        profile_id: String(body.profile_id ?? "p1"),
+        professional_agent_id: "r1",
+        matter_id: String(body.matter_id ?? "m-1"),
+        client_user_id: "usr_client_preview",
+        work_order_id: (body.work_order_id as string | null) ?? null,
+        engagement_reference: String(body.engagement_reference ?? "ENG-PREVIEW"),
+        forum: String(body.forum ?? "County Court"),
+        jurisdiction: String(body.jurisdiction ?? "England & Wales"),
+        title: String(body.title ?? "Preview Filing Package"),
+        forms_and_bundles: Array.isArray(body.forms_and_bundles)
+          ? (body.forms_and_bundles as Array<Record<string, unknown>>)
+          : [],
+        checklist: Array.isArray(body.checklist)
+          ? (body.checklist as Array<Record<string, unknown>>)
+          : [],
+        package_hash: HASH_D,
+        computed_deadline_at: (body.computed_deadline_at as string | null) ?? null,
+        deadline_status: "unconfirmed_candidate",
+        filing_fee_minor: Number(body.filing_fee_minor ?? 0),
+        filing_fee_currency: String(body.filing_fee_currency ?? "USD").toUpperCase(),
+        fee_authority_reference: (body.fee_authority_reference as string | null) ?? null,
+        client_authorized_hash: null,
+        client_authorized_at: null,
+        professional_approved_hash: null,
+        professional_approved_by_user_id: null,
+        professional_approved_at: null,
+        professional_confirmed_forum_deadline_fees: false,
+        status: "draft",
+        submissions: [],
+      };
+      state.filingPackages.unshift(created);
+      return jsonResponse(structuredClone(created), 201);
+    }
+
+    const filingActionMatch = path.match(
+      /^\/v1\/filings\/packages\/([^/]+)\/(client-authorize|professional-approve|submissions)$/,
+    );
+    if (method === "POST" && filingActionMatch) {
+      const pkgId = decodeURIComponent(filingActionMatch[1]);
+      const action = filingActionMatch[2];
+      const body = parseBody(init);
+      const pkg = state.filingPackages.find((p) => p.id === pkgId);
+      if (!pkg) return jsonResponse({ message: "Filing package not found" }, 404);
+      const nowIso = new Date().toISOString();
+
+      if (action === "client-authorize") {
+        if (body.expected_package_hash !== pkg.package_hash) {
+          return jsonResponse({ message: "Package hash mismatch." }, 409);
+        }
+        pkg.client_authorized_hash = pkg.package_hash;
+        pkg.client_authorized_at = nowIso;
+        if (typeof body.fee_authority_reference === "string" && body.fee_authority_reference.trim()) {
+          pkg.fee_authority_reference = body.fee_authority_reference.trim();
+        }
+        pkg.status =
+          pkg.professional_approved_hash === pkg.package_hash &&
+          pkg.professional_confirmed_forum_deadline_fees
+            ? "ready_to_submit"
+            : "client_authorized";
+        pkg.revision += 1;
+        return jsonResponse(structuredClone(pkg));
+      }
+
+      if (action === "professional-approve") {
+        if (body.expected_package_hash !== pkg.package_hash) {
+          return jsonResponse({ message: "Package hash mismatch." }, 409);
+        }
+        pkg.professional_approved_hash = pkg.package_hash;
+        pkg.professional_approved_by_user_id = "usr_lawyer_preview";
+        pkg.professional_approved_at = nowIso;
+        if (body.confirm_forum_deadline_fees) {
+          pkg.professional_confirmed_forum_deadline_fees = true;
+          pkg.deadline_status = "confirmed";
+        }
+        if (typeof body.fee_authority_reference === "string" && body.fee_authority_reference.trim()) {
+          pkg.fee_authority_reference = body.fee_authority_reference.trim();
+        }
+        if (
+          pkg.client_authorized_hash === pkg.package_hash &&
+          pkg.professional_confirmed_forum_deadline_fees
+        ) {
+          pkg.status = "ready_to_submit";
+        }
+        pkg.revision += 1;
+        return jsonResponse(structuredClone(pkg));
+      }
+
+      if (action === "submissions") {
+        if (body.action_mode && body.action_mode !== "human_required") {
+          return jsonResponse(
+            { message: "Filing submissions are always human_required — timeout never files." },
+            403,
+          );
+        }
+        if (body.caller_is_legal_agent) {
+          return jsonResponse({ message: "Legal agents may never submit filings." }, 403);
+        }
+        const actionIdentity = String(body.action_identity ?? "");
+        const existing = (pkg.submissions ?? []).find((s) => s.action_identity === actionIdentity);
+        if (existing) {
+          return jsonResponse({ ...structuredClone(existing), replayed: true }, 201);
+        }
+        if (
+          pkg.client_authorized_hash !== pkg.package_hash ||
+          pkg.professional_approved_hash !== pkg.package_hash ||
+          !pkg.professional_confirmed_forum_deadline_fees
+        ) {
+          return jsonResponse(
+            {
+              message:
+                "Filing submission requires exact client authorization, professional approval, and confirmation of forum, deadline, and fees.",
+            },
+            403,
+          );
+        }
+        const subStatus = String(body.initial_status ?? "submitted") as
+          | "submitted"
+          | "uncertain"
+          | "confirmed";
+        const createdSub: FilingSubmission = {
+          id: `fsub-preview-${++state.seq}`,
+          revision: 1,
+          filing_package_id: pkg.id,
+          owner_principal_id: "f1",
+          matter_id: pkg.matter_id,
+          action_mode: "human_required",
+          action_identity: actionIdentity,
+          package_hash: pkg.package_hash,
+          submission_channel: String(
+            body.submission_channel ?? "manual_with_receipt",
+          ) as FilingSubmissionChannel,
+          submitted_by_user_id: "usr_lawyer_preview",
+          receipt_reference: (body.receipt_reference as string | null) ?? null,
+          status: subStatus,
+          submitted_at: nowIso,
+          reconciled_at: null,
+          reconciliation_notes: null,
+          replayed: false,
+        };
+        pkg.submissions = [createdSub, ...(pkg.submissions ?? [])];
+        pkg.status = subStatus === "confirmed" ? "confirmed" : "submitted";
+        pkg.revision += 1;
+        return jsonResponse(structuredClone(createdSub), 201);
+      }
+    }
+
+    const filingReconcileMatch = path.match(/^\/v1\/filings\/submissions\/([^/]+)\/reconcile$/);
+    if (method === "POST" && filingReconcileMatch) {
+      const subId = decodeURIComponent(filingReconcileMatch[1]);
+      const body = parseBody(init);
+      for (const pkg of state.filingPackages) {
+        const sub = (pkg.submissions ?? []).find((s) => s.id === subId);
+        if (sub) {
+          sub.status = String(body.reconciled_status ?? "confirmed") as "confirmed" | "failed";
+          if (typeof body.receipt_reference === "string" && body.receipt_reference.trim()) {
+            sub.receipt_reference = body.receipt_reference.trim();
+          }
+          sub.reconciliation_notes = (body.reconciliation_notes as string | null) ?? null;
+          sub.reconciled_at = new Date().toISOString();
+          sub.revision += 1;
+          pkg.status = sub.status === "confirmed" ? "confirmed" : "failed";
+          pkg.revision += 1;
+          return jsonResponse(structuredClone(sub));
+        }
+      }
+      return jsonResponse({ message: "Filing submission not found" }, 404);
+    }
+
+    const filingGetMatch = path.match(/^\/v1\/filings\/packages\/([^/]+)$/);
+    if (method === "GET" && filingGetMatch) {
+      const pkgId = decodeURIComponent(filingGetMatch[1]);
+      const found = state.filingPackages.find((p) => p.id === pkgId);
+      return found
+        ? jsonResponse(structuredClone(found))
+        : jsonResponse({ message: "Filing package not found" }, 404);
     }
 
     return null;
