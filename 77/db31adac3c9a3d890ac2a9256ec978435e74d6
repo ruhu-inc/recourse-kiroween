@@ -1,0 +1,18 @@
+backend/app/core/config.py
+  h_137cc690990511 148
+backend/app/research/jurisdictions/google_grounding.py
+  h_137cc690990511 81,162-165
+frontend/src/styles.css
+  h_137cc690990511 343-345
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "77db31adac3c9a3d890ac2a9256ec978435e74d6",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
