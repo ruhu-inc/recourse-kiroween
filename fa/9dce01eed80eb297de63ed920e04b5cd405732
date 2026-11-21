@@ -1,0 +1,30 @@
+frontend/src/components/OperatorConsole.tsx
+  h_137cc690990511 1-2577
+frontend/src/components/SourcedResearchPanel.tsx
+  h_137cc690990511 1-851
+frontend/src/components/UsageBudgetsPanel.tsx
+  h_137cc690990511 1-844
+frontend/src/lib/budgetsApi.ts
+  h_137cc690990511 1-572
+frontend/src/lib/operatorApi.ts
+  h_137cc690990511 1-1040
+frontend/src/lib/sourcedResearchApi.ts
+  h_137cc690990511 1-398
+frontend/src/styles/ux-budgets.css
+  h_137cc690990511 1-387
+frontend/src/styles/ux-operator.css
+  h_137cc690990511 1-377
+frontend/tests/budgetsOperatorResearch.test.mjs
+  h_137cc690990511 1-1211
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fa9dce01eed80eb297de63ed920e04b5cd405732",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
