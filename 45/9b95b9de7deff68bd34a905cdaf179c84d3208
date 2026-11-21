@@ -1,0 +1,20 @@
+frontend/src/components/LegalAgentsPanel.tsx
+  h_137cc690990511 1-1478
+frontend/src/lib/legalAgentsApi.ts
+  h_137cc690990511 1-697
+frontend/src/styles/ux-legal-agents.css
+  h_137cc690990511 1-631
+frontend/tests/legalAgentsPanel.test.mjs
+  h_137cc690990511 1-731
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "459b95b9de7deff68bd34a905cdaf179c84d3208",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
