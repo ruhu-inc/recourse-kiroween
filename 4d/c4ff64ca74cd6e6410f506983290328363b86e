@@ -1,0 +1,14 @@
+backend/app/benchmarks/harvey_lab/runner.py
+  h_137cc690990511 77,241
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4dc4ff64ca74cd6e6410f506983290328363b86e",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
