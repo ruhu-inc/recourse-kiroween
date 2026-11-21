@@ -134,6 +134,19 @@ class Settings(BaseSettings):
     alvary_handoff_enabled: bool = False
     live_legal_corpus_enabled: bool = False
     autonomous_release_enabled: bool = False
+    # Multi-jurisdiction public-API legal adapters (EUR-Lex, eCFR, CourtListener,
+    # legislation.gov.uk) and Vertex/Gemini Google Search Grounding.
+    # Both default False (fail-closed) unless explicitly enabled via config.
+    eu_us_legal_adapters_enabled: bool = False
+    web_grounding_enabled: bool = False
+    web_grounding_model: str = ""
+    web_grounding_timeout_seconds: float = Field(default=15.0, gt=0, le=60)
+    legal_adapter_timeout_seconds: float = Field(default=6.0, gt=0, le=60)
+    gemini_api_key: SecretStr = Field(
+        default=SecretStr(""),
+        validation_alias=AliasChoices("GEMINI_API_KEY", "GOOGLE_API_KEY"),
+    )
+    courtlistener_api_token: SecretStr = Field(default=SecretStr(""))
     # Open Alvary REST adapter. The key is server-side only (Authorization
     # header) and never logged; an empty key means the adapter is not configured.
     open_alvary_base_url: str = "https://api.open.alvary.ai/api/v1"
@@ -233,6 +246,15 @@ class Settings(BaseSettings):
     @property
     def effective_vertex_project(self) -> str:
         return self.vertex_project or self.gcp_project_id
+
+    @property
+    def effective_web_grounding_model(self) -> str:
+        if self.web_grounding_model.strip():
+            return self.web_grounding_model.strip()
+        model = self.primary_model.strip()
+        if "/" in model:
+            return model.split("/", 1)[1]
+        return model or "gemini-2.5-flash"
 
     @property
     def effective_worker_audience(self) -> str:

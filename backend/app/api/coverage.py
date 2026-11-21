@@ -10,24 +10,40 @@ from app.api.schemas import CoverageResponse
 from app.core.config import Settings, get_settings
 from app.legal.open_alvary import build_adapter
 from app.legal.open_alvary.errors import OpenAlvaryError, RetryLater
+from app.research.jurisdictions import PUBLIC_API_JURISDICTIONS, SUPPORTED_GROUNDED_JURISDICTIONS
 
 router = APIRouter(prefix="/v1", tags=["coverage"])
 
 
+def _external_jurisdiction_metadata(
+    settings: Settings,
+) -> tuple[list[str] | None, list[str] | None]:
+    public_api = sorted(PUBLIC_API_JURISDICTIONS) if settings.eu_us_legal_adapters_enabled else None
+    grounded = (
+        sorted(SUPPORTED_GROUNDED_JURISDICTIONS) if settings.web_grounding_enabled else None
+    )
+    return public_api, grounded
+
+
 @router.get("/coverage", response_model=CoverageResponse, response_model_exclude_none=True)
 async def coverage(settings: Settings = Depends(get_settings)) -> CoverageResponse:
+    public_api_jurs, grounded_jurs = _external_jurisdiction_metadata(settings)
     if not settings.live_legal_corpus_enabled:
         return CoverageResponse(
             jurisdictions=[], topics=[], languages=["en"],
             note=("No legal jurisdiction or topic is activated yet. You can prepare "
                   "your facts or browse professionals; legal answers are not available "
                   "until a reviewed corpus is approved."),
+            public_api_jurisdictions=public_api_jurs,
+            grounded_jurisdictions=grounded_jurs,
         )
     handle = build_adapter(settings)
     if handle.client is None:
         return CoverageResponse(
             jurisdictions=[], topics=[], languages=[], status="blocked", code=handle.state,
             note="The legal corpus adapter is not configured; legal answers are unavailable.",
+            public_api_jurisdictions=public_api_jurs,
+            grounded_jurisdictions=grounded_jurs,
         )
     try:
         async with handle.client as client:
@@ -53,4 +69,6 @@ async def coverage(settings: Settings = Depends(get_settings)) -> CoverageRespon
         jurisdiction_document_counts=jurisdictions,
         note=(result.notice
               or "Coverage as reported by Open Alvary; topic coverage is not reported."),
+        public_api_jurisdictions=public_api_jurs,
+        grounded_jurisdictions=grounded_jurs,
     )

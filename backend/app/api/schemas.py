@@ -20,6 +20,10 @@ class CoverageResponse(BaseModel):
     code: str | None = None
     counts: dict[str, int | None] | None = None
     jurisdiction_document_counts: dict[str, int] | None = None
+    # Present only when public-API legal adapters or web grounding are explicitly enabled.
+    # Strictly separated from `jurisdictions` (verified `open_alvary_official` corpus).
+    public_api_jurisdictions: list[str] | None = None
+    grounded_jurisdictions: list[str] | None = None
 
 
 class CreateInquiryRequest(BaseModel):
