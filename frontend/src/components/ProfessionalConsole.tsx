@@ -1,4 +1,5 @@
 import { ScreeningInbox } from "./Disclosures";
+import { PageHeader } from "./PageHeader";
 import { ConsultationInbox } from "./ConsultationInbox";
 import { useCallback, useEffect, useState } from "react";
 import { ProfessionalBuilder } from "./ProfessionalBuilder";
@@ -14,7 +15,7 @@ import { EmptyState } from "./EmptyState";
 import { MessageContent } from "./MessageContent";
 import { Tabs } from "./Tabs";
 import { useToast } from "./Toast";
-import { Bot, CheckCircle2, FileText, Handshake, Inbox, MessageSquareText, MessagesSquare, Receipt, RefreshCw, Scale, Send, Users } from "lucide-react";
+import { Bot, CheckCircle2, Clock, FileText, Handshake, Inbox, MessageSquareText, MessagesSquare, Receipt, RefreshCw, Scale, Send, Users } from "lucide-react";
 import {
   api,
   req,
@@ -82,9 +83,24 @@ interface HeldAssessmentRecheckResponse {
   invalidation_reason?: string | null;
 }
 
-function shortHash(hash: string | null | undefined): string {
-  if (!hash) return "—";
-  return hash.length > 12 ? `${hash.slice(0, 12)}…` : hash;
+// Held assessment states in plain words, with the pill tone for their meaning.
+function heldStateView(state: string): { label: string; tone: "success" | "warning" | "danger" | "info" | "neutral" } {
+  switch (state) {
+    case "pending":
+      return { label: "Awaiting your review", tone: "warning" };
+    case "approved":
+      return { label: "Approved", tone: "success" };
+    case "rejected":
+      return { label: "Rejected", tone: "danger" };
+    case "invalidated":
+      return { label: "No longer valid", tone: "danger" };
+    case "expired":
+      return { label: "Expired", tone: "neutral" };
+    default: {
+      const text = state.replaceAll("_", " ");
+      return { label: text.charAt(0).toUpperCase() + text.slice(1), tone: "neutral" };
+    }
+  }
 }
 
 function HeldAssessmentsSection({
@@ -145,7 +161,7 @@ function HeldAssessmentsSection({
       await ensureDetail(reviewId);
       setExpandedId(reviewId);
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : "Could not load held assessment detail.");
+      setActionError(err instanceof Error ? err.message : "Could not load this assessment.");
     } finally {
       setBusyId(null);
     }
@@ -163,8 +179,8 @@ function HeldAssessmentsSection({
       );
       setNotice(
         res.valid
-          ? `Held assessment ${reviewId} passed live citation & deadline recheck.`
-          : `Held assessment ${reviewId} is no longer valid (${res.reasons.join(", ") || res.state}).`,
+          ? "Recheck passed: the cited sources and the deadline are still current."
+          : `Recheck failed: this assessment is no longer valid (${(res.reasons.join(", ") || res.state).replaceAll("_", " ")}).`,
       );
       const refreshed = await req<HeldAssessmentReviewDetail>(
         "GET",
@@ -190,12 +206,12 @@ function HeldAssessmentsSection({
     try {
       const detail = await ensureDetail(item.review_id);
       if (!detail || !detail.exact_reply_text) {
-        setActionError("Exact held assessment reply text is required before approval.");
+        setActionError("The exact reply is not available yet, so it cannot be approved.");
         return;
       }
       if (detail.live_recheck && !detail.live_recheck.valid) {
         setActionError(
-          `Cannot approve: recheck failed (${detail.live_recheck.reasons.join(", ") || "invalidated"}).`,
+          `You can't approve this: the recheck failed (${(detail.live_recheck.reasons.join(", ") || "no longer valid").replaceAll("_", " ")}).`,
         );
         return;
       }
@@ -204,8 +220,8 @@ function HeldAssessmentsSection({
         expected_assessment_hash: detail.assessment_hash,
         expected_reply_text: detail.exact_reply_text,
       });
-      notify({ tone: "success", message: "Held assessment approved." });
-      setNotice(`Held assessment ${item.review_id} approved.`);
+      notify({ tone: "success", message: "Assessment approved." });
+      setNotice("Assessment approved.");
       await loadList();
       onChanged?.();
     } catch (err) {
@@ -219,7 +235,7 @@ function HeldAssessmentsSection({
     if (typeof req !== "function") return;
     const reason = rejectReason.trim();
     if (!reason) {
-      setActionError("Enter a short rejection reason (1–128 chars).");
+      setActionError("Give a short reason for rejecting it (up to 128 characters).");
       return;
     }
     setActionError(null);
@@ -229,10 +245,10 @@ function HeldAssessmentsSection({
       await req("POST", `/v1/reviews/held-assessments/${encodeURIComponent(reviewId)}/reject`, {
         reason: reason.slice(0, 128),
       });
-      notify({ tone: "info", message: "Held assessment rejected." });
+      notify({ tone: "info", message: "Assessment rejected. Nothing was sent." });
       setRejectingId(null);
       setRejectReason("");
-      setNotice(`Held assessment ${reviewId} rejected.`);
+      setNotice("Assessment rejected. Nothing was sent.");
       await loadList();
       onChanged?.();
     } catch (err) {
@@ -246,25 +262,30 @@ function HeldAssessmentsSection({
 
   return (
     <section
-      className="console-step"
+      className="console-step ux-inbox-section"
       aria-label="Held assessments"
       data-testid="held-assessments-section"
     >
-      <div className="ux-inbox-toolbar">
-        <div>
-          <h2>Held assessments ({items.length})</h2>
-          <p className="muted small">
-            Official-corpus legal assessments held for qualified lawyer review. Recheck cited
-            snapshots before approving exact reply text.
-          </p>
-        </div>
-        <button type="button" className="link-btn" onClick={() => void loadList()}>
-          <RefreshCw size={13} aria-hidden="true" /> Refresh
+      <div className="console-step-head">
+        <h2>
+          Held assessments <span className="num">({items.length})</span>
+        </h2>
+        <button
+          type="button"
+          className="link-btn ux-refresh"
+          aria-label="Refresh held assessments"
+          onClick={() => void loadList()}
+        >
+          <RefreshCw size={14} aria-hidden="true" /> Refresh
         </button>
       </div>
+      <p className="muted ux-section-lede">
+        Legal assessments drawn from official sources wait here until a qualified lawyer approves
+        them. Recheck the cited sources, then approve the exact reply or reject it.
+      </p>
 
       {notice && (
-        <p className="muted small" role="status">
+        <p className="ux-notice" role="status">
           {notice}
         </p>
       )}
@@ -274,93 +295,91 @@ function HeldAssessmentsSection({
         </p>
       )}
 
-      <div className="ux-inbox-list">
+      <ul className="ux-row-list">
         {items.map((item) => {
           const detail = details[item.review_id];
           const expanded = expandedId === item.review_id;
           const busy = busyId === item.review_id;
           const isPending = item.state === "pending";
           const liveInvalid = detail?.live_recheck?.valid === false;
+          const state = heldStateView(item.state);
+          const deadline = formatActivityTime(item.deadline_at ?? undefined);
+          const created = formatActivityTime(item.created_at ?? undefined);
 
           return (
-            <article
+            <li
               key={item.review_id}
-              className="review-card"
+              className="ux-row"
+              data-open={expanded || undefined}
               data-testid={`held-assessment-${item.review_id}`}
             >
-              <div className="ux-inbox-item-top">
-                <span className="ux-inbox-item-title">
-                  Assessment Rev {item.assessment_revision} · {item.review_id}
-                </span>
-                <span
-                  className={
-                    item.state === "pending"
-                      ? "ux-status-badge ux-status-badge--ready"
-                      : "ux-status-badge ux-status-badge--held"
-                  }
-                >
-                  {item.state}
+              <div className="ux-row-head">
+                <span className="ux-row-title">Legal assessment, version {item.assessment_revision}</span>
+                <span className={state.tone === "neutral" ? "pill" : `pill pill--${state.tone}`}>
+                  {state.label}
                 </span>
               </div>
-              <p className="muted small">
-                Matter {item.matter_id} · hash {shortHash(item.assessment_hash)}
-                {item.deadline_at ? ` · deadline ${formatActivityTime(item.deadline_at) ?? item.deadline_at}` : ""}
+              <p className="ux-row-meta">
+                {deadline ? (
+                  <strong className="ux-row-due">
+                    <Clock size={14} aria-hidden="true" /> Decide by {deadline}
+                  </strong>
+                ) : (
+                  "No deadline set"
+                )}
+                {created && ` · Held ${created}`}
               </p>
               {item.invalidation_reason && (
-                <p className="muted small" role="status">
-                  Reason: {item.invalidation_reason}
+                <p className="ux-row-warning" role="status">
+                  No longer valid: {item.invalidation_reason.replaceAll("_", " ")}
                 </p>
               )}
 
               {expanded && detail && (
                 <div className="ux-draft-frame">
                   <div className="ux-draft-frame-label">
-                    <span>Exact held reply</span>
-                    <span className="ux-draft-lock-note">
-                      Hash {shortHash(detail.exact_reply_hash)} · read-only
-                    </span>
+                    <span>Exact reply</span>
+                    <span className="ux-draft-lock-note">Read-only · sent exactly as shown</span>
                   </div>
                   <div className="review-draft">
                     <MessageContent text={detail.exact_reply_text} />
                   </div>
                   {detail.live_recheck && (
-                    <p className="muted small" role="status">
-                      Live recheck:{" "}
+                    <p className="ux-recheck" role="status">
+                      <span className={detail.live_recheck.valid ? "pill pill--success" : "pill pill--danger"}>
+                        {detail.live_recheck.valid ? "Recheck passed" : "Recheck failed"}
+                      </span>{" "}
                       {detail.live_recheck.valid
-                        ? "valid (citations & deadline current)"
-                        : `invalid (${detail.live_recheck.reasons.join(", ")})`}
+                        ? "The cited sources and the deadline are still current."
+                        : `Do not approve: ${detail.live_recheck.reasons.join(", ").replaceAll("_", " ") || "it is no longer valid"}.`}
                     </p>
                   )}
                   {detail.citations && detail.citations.length > 0 && (
-                    <ul className="muted small" aria-label="Cited official-corpus snapshots">
-                      {detail.citations.map((cit, idx) => (
-                        <li key={`${cit.finding_id}-${cit.anchor_id ?? idx}`}>
-                          {cit.source_id ?? "source"} · {cit.anchor_id ?? "anchor"} · snapshot:{" "}
-                          <strong>{cit.snapshot_state ?? "unknown"}</strong>
-                        </li>
-                      ))}
-                    </ul>
+                    <>
+                      <h3 className="ux-subhead">Sources cited</h3>
+                      <ul className="ux-citation-list" aria-label="Cited official-corpus snapshots">
+                        {detail.citations.map((cit, idx) => (
+                          <li key={`${cit.finding_id}-${cit.anchor_id ?? idx}`}>
+                            <span className="ux-citation-ref">
+                              {cit.source_id ?? "Source"}
+                              {cit.anchor_id && <span className="muted"> · {cit.anchor_id}</span>}
+                            </span>
+                            <span className={cit.snapshot_state === "active" ? "pill pill--success" : "pill pill--warning"}>
+                              {cit.snapshot_state === "active"
+                                ? "Current"
+                                : cit.snapshot_state
+                                  ? cit.snapshot_state.replaceAll("_", " ")
+                                  : "Not checked"}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </>
                   )}
                 </div>
               )}
 
-              <div className="review-actions">
-                <button
-                  type="button"
-                  className="secondary"
-                  disabled={busy}
-                  onClick={() => void handleInspect(item.review_id)}
-                >
-                  {expanded ? "Hide details" : "Inspect"}
-                </button>
-                <button
-                  type="button"
-                  className="secondary"
-                  disabled={busy}
-                  onClick={() => void handleRecheck(item.review_id)}
-                >
-                  Recheck
-                </button>
+              <div className="review-actions ux-held-actions">
                 {isPending && (
                   <>
                     <button
@@ -375,6 +394,7 @@ function HeldAssessmentsSection({
                       type="button"
                       className="secondary danger"
                       disabled={busy}
+                      aria-expanded={rejectingId === item.review_id}
                       onClick={() => {
                         setRejectingId(rejectingId === item.review_id ? null : item.review_id);
                         setRejectReason("");
@@ -385,18 +405,37 @@ function HeldAssessmentsSection({
                     </button>
                   </>
                 )}
+                <span className="ux-quiet-actions">
+                  <button
+                    type="button"
+                    className="link-btn"
+                    disabled={busy}
+                    aria-expanded={expanded}
+                    onClick={() => void handleInspect(item.review_id)}
+                  >
+                    {expanded ? "Hide details" : "Inspect"}
+                  </button>
+                  <button
+                    type="button"
+                    className="link-btn"
+                    disabled={busy}
+                    onClick={() => void handleRecheck(item.review_id)}
+                  >
+                    Recheck
+                  </button>
+                </span>
               </div>
 
               {rejectingId === item.review_id && (
                 <div className="ux-approval-panel">
                   <label className="field-label" htmlFor={`reject-reason-${item.review_id}`}>
-                    Rejection reason
+                    Why are you rejecting it?
                   </label>
                   <input
                     id={`reject-reason-${item.review_id}`}
                     type="text"
                     maxLength={128}
-                    placeholder="Explain why this held assessment is rejected"
+                    placeholder="A short reason, up to 128 characters"
                     value={rejectReason}
                     onChange={(e) => setRejectReason(e.target.value)}
                     disabled={busy}
@@ -424,10 +463,42 @@ function HeldAssessmentsSection({
                   </div>
                 </div>
               )}
-            </article>
+
+              <details className="tech-details">
+                <summary>Technical details</summary>
+                <dl>
+                  <dt>Review ID</dt>
+                  <dd>{item.review_id}</dd>
+                  <dt>Matter</dt>
+                  <dd>{item.matter_id}</dd>
+                  <dt>Assessment revision</dt>
+                  <dd>
+                    {item.assessment_revision} ({item.assessment_revision_id})
+                  </dd>
+                  <dt>Assessment hash</dt>
+                  <dd>{item.assessment_hash}</dd>
+                  <dt>Reply hash</dt>
+                  <dd>{item.exact_reply_hash}</dd>
+                  <dt>State</dt>
+                  <dd>{item.state}</dd>
+                  {item.deadline_at && (
+                    <>
+                      <dt>Deadline</dt>
+                      <dd>{item.deadline_at}</dd>
+                    </>
+                  )}
+                  {item.recipient_agent_id && (
+                    <>
+                      <dt>Recipient agent</dt>
+                      <dd>{item.recipient_agent_id}</dd>
+                    </>
+                  )}
+                </dl>
+              </details>
+            </li>
           );
         })}
-      </div>
+      </ul>
     </section>
   );
 }
@@ -639,20 +710,20 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
         <div className="ux-detail-heading">
           <h3>Review draft</h3>
           <p className="ux-detail-subtitle">
-            Review the formatted response below exactly as it will be delivered to the client.
+            This is exactly what the person who asked will receive if you approve it.
           </p>
         </div>
         {selectedReview.content_available ? (
-          <span className="ux-status-badge ux-status-badge--ready">Ready to review</span>
+          <span className="pill pill--warning">Ready to review</span>
         ) : (
-          <span className="ux-status-badge ux-status-badge--held">Access held</span>
+          <span className="pill pill--danger">Access held</span>
         )}
       </div>
 
       <div className="ux-draft-frame">
         <div className="ux-draft-frame-label">
           <span>Prepared response</span>
-          <span className="ux-draft-lock-note">Hash-locked · read-only</span>
+          <span className="ux-draft-lock-note">Read-only · sent exactly as shown</span>
         </div>
         {selectedReview.content_available && selectedReview.draft_content !== null ? (
           <div className="review-draft">
@@ -674,7 +745,7 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
           value={scopes[selectedReview.review_id] ?? ""}
           onChange={(e) => setScopes({ ...scopes, [selectedReview.review_id]: e.target.value })}
         >
-          <option value="">Choose a scope…</option>
+          <option value="">Choose what this reply is…</option>
           {selectedReview.approved_reply_scope && (
             <option value={selectedReview.approved_reply_scope}>
               {selectedReview.approved_reply_scope.replaceAll("_", " ")}
@@ -729,12 +800,12 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
             Prepared under your prepare-only policy. These are never sent to the person who asked and cannot be approved.
           </p>
         </div>
-        <span className="ux-status-badge ux-status-badge--private">Private draft</span>
+        <span className="pill">Private draft</span>
       </div>
       <div className="ux-draft-frame">
         <div className="ux-draft-frame-label">
           <span>Prepare-only notes</span>
-          <span className="ux-draft-lock-note">Not sent to client</span>
+          <span className="ux-draft-lock-note">Never sent</span>
         </div>
         <div className="review-draft">
           <MessageContent text={selectedPrivateDraft.draft_content} />
@@ -760,17 +831,23 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
 
   const inbox = (
     <div className="ux-console">
-      <ScreeningInbox version={inboxVersion} />
-      <ConsultationInbox version={inboxVersion} onDecided={() => void refreshInbox()} />
+      {/* Most urgent first: deadline-bound assessments, then reply drafts,
+          then requests that wait on a conflict or consultation decision. */}
       <HeldAssessmentsSection version={inboxVersion} onChanged={() => void refreshInbox()} />
       <div className="ux-console-split" data-mobile-view={mobileView}>
         <aside className="ux-inbox-pane" aria-label="Review inbox">
           <div className="ux-inbox-toolbar">
             <h2>Review inbox</h2>
-            <button type="button" className="link-btn" onClick={refreshInbox}>
-              Refresh
+            <button
+              type="button"
+              className="link-btn ux-refresh"
+              aria-label="Refresh review inbox"
+              onClick={refreshInbox}
+            >
+              <RefreshCw size={14} aria-hidden="true" /> Refresh
             </button>
           </div>
+          <p className="ux-inbox-lede">Replies your agents prepared, waiting for your approval.</p>
 
           <section className="ux-inbox-group" aria-label="Needs your review">
             <div className="ux-inbox-group-head">
@@ -793,9 +870,9 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
                       <span className="ux-inbox-item-top">
                         <span className="ux-inbox-item-title">{`Draft response ${index + 1}`}</span>
                         {r.content_available ? (
-                          <span className="ux-status-badge ux-status-badge--ready">Ready to review</span>
+                          <span className="pill pill--warning">Ready to review</span>
                         ) : (
-                          <span className="ux-status-badge ux-status-badge--held">Access held</span>
+                          <span className="pill pill--danger">Access held</span>
                         )}
                       </span>
                       <span className="ux-inbox-item-preview">
@@ -835,7 +912,7 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
                     >
                       <span className="ux-inbox-item-top">
                         <span className="ux-inbox-item-title">{`Private draft ${index + 1}`}</span>
-                        <span className="ux-status-badge ux-status-badge--private">Private draft</span>
+                        <span className="pill">Private draft</span>
                       </span>
                       <span className="ux-inbox-item-preview">{d.draft_content}</span>
                     </button>
@@ -867,7 +944,7 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
                     >
                       <span className="ux-inbox-item-top">
                         <span className="ux-inbox-item-title">{name}</span>
-                        <span className="ux-status-badge ux-status-badge--human">Human control</span>
+                        <span className="pill pill--info">Human control</span>
                       </span>
                       {when && <span className="ux-inbox-item-preview">Last activity {when}</span>}
                     </button>
@@ -912,7 +989,7 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
             <div className="ux-detail-shared-docs">
               <button
                 type="button"
-                className="secondary"
+                className="link-btn"
                 aria-expanded={showInboxSharedDocs}
                 data-testid="toggle-inbox-shared-docs"
                 onClick={() => setShowInboxSharedDocs((open) => !open)}
@@ -927,6 +1004,8 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
           )}
         </section>
       </div>
+      <ScreeningInbox version={inboxVersion} />
+      <ConsultationInbox version={inboxVersion} onDecided={() => void refreshInbox()} />
     </div>
   );
 
@@ -981,7 +1060,7 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
             Open a conversation to read it, take over from your agent, or hand it back.
           </EmptyState>
         )}
-        {recipientAgentId && (
+        {selectedDetail && recipientAgentId && (
           <div className="ux-detail-shared-docs">
             <button
               type="button"
@@ -1028,13 +1107,10 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
 
   return (
     <div className="console">
-      <header className="console-header">
-        <h1>Your practice</h1>
-        <p className="muted">
-          Create agents that act for you or your firm by talking them through your work,
-          review what they prepare, manage referrals and billing, and organize your team.
-        </p>
-      </header>
+      <PageHeader title="Your practice">
+        Your agents, the work they prepare for your review, and the referrals,
+        billing and team around them.
+      </PageHeader>
       <Tabs
         label="Your practice"
         selected={tab}
@@ -1056,7 +1132,7 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
           },
           {
             id: "legal_agents",
-            label: "Legal Agents",
+            label: "Legal agents",
             icon: <Scale size={16} aria-hidden="true" />,
             panel: (
               <LegalAgentsPanel
@@ -1107,7 +1183,7 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
                 {resolvedOrgId && (
                   <section
                     className="console-step"
-                    aria-label="Organisation usage budgets"
+                    aria-label="Organisation usage and budgets"
                     data-testid="org-usage-budgets-section"
                   >
                     {firms.length > 1 && (

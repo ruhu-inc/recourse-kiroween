@@ -4,11 +4,14 @@ import {
   CheckCircle2,
   Download,
   FileText,
+  Lock,
   Receipt,
   RefreshCw,
   ShieldAlert,
   XCircle,
 } from "lucide-react";
+import { EmptyState } from "./EmptyState";
+import { Skeleton } from "./Skeleton";
 import {
   ApiError,
   billingApi,
@@ -18,11 +21,13 @@ import {
   type BillingCapabilitiesSummary,
   type BillingClient,
   type ClientQuoteView,
+  type DisputeStatus,
   type DownloadedBillingDocument,
   type InvoiceDocumentPayload,
   type InvoiceStatus,
   type InvoiceView,
   type QuoteStatus,
+  type WorkHoldState,
 } from "../lib/billingApi";
 import "../styles/ux-billing.css";
 
@@ -89,10 +94,65 @@ function quoteStatusLabel(status: QuoteStatus): string {
   }
 }
 
+// Status pills: the tone carries meaning (docs/design-system.md, "Status pill").
+type PillTone = "success" | "warning" | "danger" | "info" | "neutral";
+
+function pillClass(tone: PillTone): string {
+  return tone === "neutral" ? "pill" : `pill pill--${tone}`;
+}
+
+function quoteStatusTone(status: QuoteStatus): PillTone {
+  switch (status) {
+    case "accepted":
+    case "approved":
+      return "success";
+    case "draft":
+    case "awaiting_approval":
+      return "warning";
+    case "sent":
+      return "info";
+    case "declined":
+    case "rejected":
+      return "danger";
+    default:
+      return "neutral";
+  }
+}
+
+// Clients read "sent" as "waiting for you", so the label says so.
+function clientQuoteLabel(quote: ClientQuoteView): { label: string; tone: PillTone } {
+  if (quote.status === "sent" && quote.open_for_acceptance) {
+    return { label: "Awaiting your answer", tone: "warning" };
+  }
+  return { label: quoteStatusLabel(quote.status), tone: quoteStatusTone(quote.status) };
+}
+
+function invoiceStatusMeta(invoice: InvoiceView): { label: string; tone: PillTone } {
+  const status: InvoiceStatus = invoice.status;
+  switch (status) {
+    case "issued": {
+      const due = new Date(invoice.due_at).getTime();
+      return Number.isFinite(due) && due < Date.now()
+        ? { label: "Overdue", tone: "danger" }
+        : { label: "Awaiting payment", tone: "warning" };
+    }
+    case "paid":
+      return { label: "Paid", tone: "success" };
+    case "void":
+      return { label: "Voided", tone: "danger" };
+    case "partly_refunded":
+      return { label: "Partly refunded", tone: "info" };
+    case "refunded":
+      return { label: "Refunded", tone: "neutral" };
+    default:
+      return { label: String(status), tone: "neutral" };
+  }
+}
+
 function invoiceStatusLabel(status: InvoiceStatus): string {
   switch (status) {
     case "issued":
-      return "Issued";
+      return "Awaiting payment";
     case "paid":
       return "Paid";
     case "void":
@@ -101,7 +161,40 @@ function invoiceStatusLabel(status: InvoiceStatus): string {
       return "Partly refunded";
     case "refunded":
       return "Refunded";
+    default:
+      return String(status);
   }
+}
+
+function workHoldMeta(state: WorkHoldState): { label: string; tone: PillTone } | null {
+  switch (state) {
+    case "stopped":
+      return { label: "Work stopped", tone: "danger" };
+    case "expired":
+      return { label: "Hold expired", tone: "neutral" };
+    default:
+      return null;
+  }
+}
+
+function disputeMeta(status: DisputeStatus): { label: string; tone: PillTone } {
+  switch (status) {
+    case "open":
+      return { label: "Open", tone: "danger" };
+    case "acknowledged":
+      return { label: "Acknowledged", tone: "warning" };
+    case "resolved":
+      return { label: "Resolved", tone: "success" };
+    default:
+      return { label: "Closed", tone: "neutral" };
+  }
+}
+
+function formatDate(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return iso;
+  return parsed.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
 }
 
 function hasOpenDispute(invoice: InvoiceView): boolean {
@@ -338,41 +431,35 @@ export function ClientBillingPanel({
     }
   }
 
+
+  const busy = busyId !== null;
+
   return (
     <section className="bill-client" aria-label="Matter billing">
-      <div className="bill-header">
-        <h3>
-          <Receipt size={16} aria-hidden="true" />
-          Quotes &amp; Invoices
-        </h3>
+      <div className="bill-client-head">
+        <h3>Quotes and invoices</h3>
         <button
           type="button"
-          className="secondary"
+          className="icon-btn"
+          aria-label="Refresh quotes and invoices"
+          title="Refresh quotes and invoices"
           onClick={() => void loadBilling()}
           disabled={loading}
         >
-          <RefreshCw size={14} aria-hidden="true" />
-          Refresh
+          <RefreshCw size={16} aria-hidden="true" />
         </button>
       </div>
 
-      <div className="bill-banner bill-banner--info" role="note">
-        <span className="bill-banner-title">
+      <div className="bill-note bill-note--info bill-note--stack" role="note">
+        <span className="bill-note-title">
           <ShieldAlert size={14} aria-hidden="true" />
-          Price &amp; scope agreement only
+          Price and scope only
         </span>
         <p>{QUOTE_ACCEPTANCE_SCOPE_BANNER}</p>
-      </div>
-
-      <div
-        className="bill-banner bill-banner--info"
-        role="note"
-        data-testid="billing-capabilities-banner"
-      >
-        <span className="bill-banner-title">
-          {formatBillingCapabilitiesBanner(capabilities)}
-        </span>
-        {capabilities?.note && <p>{capabilities.note}</p>}
+        <p className="bill-note-meta" data-testid="billing-capabilities-banner">
+          <Lock size={12} aria-hidden="true" />
+          <span>{formatBillingCapabilitiesBanner(capabilities)}</span>
+        </p>
       </div>
 
       {error && (
@@ -381,63 +468,76 @@ export function ClientBillingPanel({
         </div>
       )}
       {notice && (
-        <div className="bill-banner bill-banner--success" role="status">
-          {notice}
+        <div className="bill-note bill-note--success" role="status">
+          <CheckCircle2 size={16} aria-hidden="true" />
+          <span>{notice}</span>
         </div>
       )}
 
       {loading ? (
-        <p className="muted">Loading quotes and invoices…</p>
+        <Skeleton label="Loading quotes and invoices" variant="cards" count={2} />
+      ) : quotes.length === 0 && invoices.length === 0 ? (
+        <EmptyState icon={<Receipt size={22} />} title="No quotes or invoices yet">
+          When a lawyer sends you a fixed-price quote for this matter, it appears here for you to
+          accept or decline.
+        </EmptyState>
       ) : (
         <>
-          {/* Quotes section */}
-          <div className="bill-section">
-            <h4 className="bill-section-title">Quotes ({quotes.length})</h4>
-            {quotes.length === 0 ? (
-              <p className="bill-empty">No quotes have been sent for this matter yet.</p>
-            ) : (
+          {quotes.length > 0 && (
+            <div className="bill-client-section">
+              <h4 className="bill-client-section-title">
+                Quotes <span className="bill-count num">{quotes.length}</span>
+              </h4>
               <ul className="bill-list">
                 {quotes.map((quote) => {
                   const rev = quote.revision;
                   const isDeclining = decliningQuoteId === quote.id;
-                  const busy = busyId !== null;
+                  const status = clientQuoteLabel(quote);
                   return (
                     <li key={quote.id} className="bill-card">
                       <div className="bill-card-head">
-                        <div>
-                          <h4 className="bill-card-title">{rev.quoted_work_title}</h4>
-                          <div className="bill-meta-row">
-                            <span>
-                              {quote.payee_display_name}
-                              {quote.payee_handle ? ` (@${quote.payee_handle})` : ""}
-                            </span>
-                            <span>Rev {rev.revision}</span>
-                          </div>
+                        <div className="bill-card-heading">
+                          <h5 className="bill-card-title">{rev.quoted_work_title}</h5>
+                          <p className="bill-card-sub">
+                            From {quote.payee_display_name}
+                            {quote.payee_handle ? ` (@${quote.payee_handle})` : ""}
+                          </p>
                         </div>
-                        <div className="bill-meta-row">
-                          <span className="bill-amount bill-amount--lg">
-                            {formatMinorCurrency(rev.total_minor, rev.currency)}
-                          </span>
-                          <span className={`bill-status bill-status--${quote.status}`}>
-                            {quoteStatusLabel(quote.status)}
-                          </span>
-                        </div>
+                        <span className={pillClass(status.tone)}>{status.label}</span>
                       </div>
 
-                      <p className="plain-message">{rev.quoted_work_description}</p>
+                      <p className="bill-card-amount">
+                        <span className="bill-amount bill-amount--lg num">
+                          {formatMinorCurrency(rev.total_minor, rev.currency)}
+                        </span>
+                        <span className="bill-card-amount-note">fixed price</span>
+                      </p>
+
+                      <dl className="bill-facts bill-facts--compact">
+                        <div>
+                          <dt>Expires</dt>
+                          <dd>{formatDateTime(rev.expires_at)}</dd>
+                        </div>
+                        <div>
+                          <dt>Payment due</dt>
+                          <dd>{rev.payment_due_days} days after invoice</dd>
+                        </div>
+                      </dl>
+
+                      <p className="bill-prose plain-message">{rev.quoted_work_description}</p>
 
                       {rev.uses_legal_agents && (
-                        <div className="bill-banner bill-banner--info">
-                          <p>
+                        <div className="bill-note bill-note--info">
+                          <span>
                             {rev.legal_agent_disclosure ??
                               "The named professional uses AI legal agents to assist with part of this quoted work and reviews what you receive."}
-                          </p>
+                          </span>
                         </div>
                       )}
 
                       {rev.inclusions.length > 0 && (
-                        <div>
-                          <div className="bill-section-title">Included</div>
+                        <div className="bill-block">
+                          <h6 className="bill-label">Included</h6>
                           <ul className="bill-bullets">
                             {rev.inclusions.map((item, idx) => (
                               <li key={idx}>{item}</li>
@@ -447,9 +547,9 @@ export function ClientBillingPanel({
                       )}
 
                       {rev.exclusions.length > 0 && (
-                        <div>
-                          <div className="bill-section-title">Excluded</div>
-                          <ul className="bill-bullets">
+                        <div className="bill-block">
+                          <h6 className="bill-label">Not included</h6>
+                          <ul className="bill-bullets bill-bullets--muted">
                             {rev.exclusions.map((item, idx) => (
                               <li key={idx}>{item}</li>
                             ))}
@@ -458,68 +558,63 @@ export function ClientBillingPanel({
                       )}
 
                       {rev.tax_lines.length > 0 && (
-                        <div>
-                          <div className="bill-section-title">Tax breakdown</div>
-                          <table className="bill-tax-table">
-                            <thead>
-                              <tr>
-                                <th>Tax</th>
-                                <th>Rate</th>
-                                <th>Amount</th>
+                        <table className="bill-money">
+                          <caption className="sr-only">Price breakdown</caption>
+                          <thead>
+                            <tr>
+                              <th scope="col">Item</th>
+                              <th scope="col">Amount</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {rev.tax_lines.map((line, idx) => (
+                              <tr key={idx}>
+                                <td>
+                                  {line.label}
+                                  {line.rate_bps != null && (
+                                    <span className="bill-money-rate">
+                                      {" "}
+                                      {formatRateBps(line.rate_bps)}
+                                    </span>
+                                  )}
+                                </td>
+                                <td className="num">
+                                  {formatMinorCurrency(line.amount_minor, rev.currency)}
+                                </td>
                               </tr>
-                            </thead>
-                            <tbody>
-                              {rev.tax_lines.map((line, idx) => (
-                                <tr key={idx}>
-                                  <td>{line.label}</td>
-                                  <td>
-                                    {line.rate_bps != null ? formatRateBps(line.rate_bps) : "—"}
-                                  </td>
-                                  <td>{formatMinorCurrency(line.amount_minor, rev.currency)}</td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
+                            ))}
+                          </tbody>
+                          <tfoot>
+                            <tr>
+                              <th scope="row">Total ({rev.currency})</th>
+                              <td className="num">
+                                {formatMinorCurrency(rev.total_minor, rev.currency)}
+                              </td>
+                            </tr>
+                          </tfoot>
+                        </table>
                       )}
 
-                      <dl className="bill-dl">
-                        <div>
-                          <dt>Total</dt>
-                          <dd className="bill-amount">
-                            {formatMinorCurrency(rev.total_minor, rev.currency)} ({rev.currency})
-                          </dd>
-                        </div>
-                        <div>
-                          <dt>Expires</dt>
-                          <dd>{formatDateTime(rev.expires_at)}</dd>
-                        </div>
-                        <div>
-                          <dt>Payment due</dt>
-                          <dd>{rev.payment_due_days} days from invoice</dd>
-                        </div>
-                        <div>
-                          <dt>Quote hash</dt>
-                          <dd>
-                            <code className="bill-hash">{rev.quote_hash}</code>
-                          </dd>
-                        </div>
-                      </dl>
-
-                      <div>
-                        <div className="bill-section-title">Terms</div>
-                        <p className="plain-message small">{rev.terms}</p>
+                      <div className="bill-block">
+                        <h6 className="bill-label">Terms</h6>
+                        <p className="bill-prose bill-prose--sm plain-message">{rev.terms}</p>
                       </div>
 
                       {rev.cancellation_terms && (
-                        <div>
-                          <div className="bill-section-title">Cancellation terms</div>
-                          <p className="plain-message small">{rev.cancellation_terms}</p>
+                        <div className="bill-block">
+                          <h6 className="bill-label">Cancellation terms</h6>
+                          <p className="bill-prose bill-prose--sm plain-message">
+                            {rev.cancellation_terms}
+                          </p>
                         </div>
                       )}
 
                       {quote.open_for_acceptance && (
                         <div className="bill-section">
+                          <p className="muted small">
+                            Accepting agrees to this exact version: the price, scope and terms
+                            shown here. If the lawyer changes anything, you will be asked again.
+                          </p>
                           <div className="bill-actions">
                             <button
                               type="button"
@@ -527,7 +622,7 @@ export function ClientBillingPanel({
                               disabled={busy}
                               onClick={() => void handleAcceptQuote(quote)}
                             >
-                              <CheckCircle2 size={15} aria-hidden="true" />
+                              <CheckCircle2 size={16} aria-hidden="true" />
                               {busyId === `accept:${quote.id}`
                                 ? "Accepting…"
                                 : "Accept exact quote"}
@@ -536,22 +631,23 @@ export function ClientBillingPanel({
                               type="button"
                               className="secondary danger"
                               disabled={busy}
+                              aria-expanded={isDeclining}
                               onClick={() => {
                                 setDecliningQuoteId(isDeclining ? null : quote.id);
                                 setDeclineReason("");
                               }}
                             >
-                              <XCircle size={15} aria-hidden="true" />
+                              <XCircle size={16} aria-hidden="true" />
                               Decline
                             </button>
                           </div>
 
                           {isDeclining && (
                             <form
-                              className="bill-form"
+                              className="bill-form bill-inline-form"
                               onSubmit={(e) => void handleDeclineQuote(e, quote)}
                             >
-                              <label className="bill-field">
+                              <label className="field-label bill-field">
                                 Reason for declining (optional)
                                 <textarea
                                   rows={2}
@@ -560,6 +656,7 @@ export function ClientBillingPanel({
                                   placeholder="Optional note for the professional"
                                 />
                               </label>
+                              <p className="bill-field-hint">Declining costs nothing.</p>
                               <div className="bill-actions">
                                 <button
                                   type="submit"
@@ -568,7 +665,7 @@ export function ClientBillingPanel({
                                 >
                                   {busyId === `decline:${quote.id}`
                                     ? "Declining…"
-                                    : "Confirm decline"}
+                                    : "Decline quote"}
                                 </button>
                                 <button
                                   type="button"
@@ -582,161 +679,170 @@ export function ClientBillingPanel({
                           )}
                         </div>
                       )}
+
+                      <details className="tech-details">
+                        <summary>Technical details</summary>
+                        <dl>
+                          <dt>Revision</dt>
+                          <dd>{rev.revision}</dd>
+                          <dt>Quote hash</dt>
+                          <dd>{rev.quote_hash}</dd>
+                        </dl>
+                      </details>
                     </li>
                   );
                 })}
               </ul>
-            )}
-          </div>
+            </div>
+          )}
 
-          {/* Invoices section */}
-          <div className="bill-section">
-            <h4 className="bill-section-title">Invoices ({invoices.length})</h4>
-            {invoices.length === 0 ? (
-              <p className="bill-empty">No invoices have been issued for this matter.</p>
-            ) : (
+          {invoices.length > 0 && (
+            <div className="bill-client-section">
+              <h4 className="bill-client-section-title">
+                Invoices <span className="bill-count num">{invoices.length}</span>
+              </h4>
               <ul className="bill-list">
                 {invoices.map((invoice) => {
                   const disputed = hasOpenDispute(invoice);
                   const isHeld = invoice.work_hold_state === "held" || invoice.status === "issued";
                   const receiptReady = canDownloadReceipt(invoice);
                   const isDisputing = disputingInvoiceId === invoice.id;
-                  const busy = busyId !== null;
+                  const status = invoiceStatusMeta(invoice);
+                  const hold = workHoldMeta(invoice.work_hold_state);
+                  const preview = docPreview?.invoice_id === invoice.id ? docPreview : null;
 
                   return (
                     <li key={invoice.id} className="bill-card">
                       <div className="bill-card-head">
-                        <div>
-                          <h4 className="bill-card-title">
-                            {invoice.invoice_number} — {invoice.quoted_work_title}
-                          </h4>
-                          <div className="bill-meta-row">
-                            <span>
-                              {invoice.payee_display_name}
-                              {invoice.payee_handle ? ` (@${invoice.payee_handle})` : ""}
-                            </span>
-                            <span>Quote rev {invoice.quote_revision}</span>
-                          </div>
+                        <div className="bill-card-heading">
+                          <h5 className="bill-card-title">{invoice.invoice_number}</h5>
+                          <p className="bill-card-sub">
+                            {invoice.quoted_work_title} · {invoice.payee_display_name}
+                          </p>
                         </div>
-                        <div className="bill-meta-row">
-                          <span className="bill-amount bill-amount--lg">
-                            {formatMinorCurrency(invoice.total_minor, invoice.currency)}
-                          </span>
-                          <span className={`bill-status bill-status--${invoice.status}`}>
-                            {invoiceStatusLabel(invoice.status)}
-                          </span>
-                          {disputed && (
-                            <span className="bill-status bill-status--disputed">Disputed</span>
-                          )}
-                        </div>
+                        <span className="bill-pills">
+                          <span className={pillClass(status.tone)}>{status.label}</span>
+                          {disputed && <span className="pill pill--danger">Disputed</span>}
+                          {hold && <span className={pillClass(hold.tone)}>{hold.label}</span>}
+                        </span>
                       </div>
 
+                      <p className="bill-card-amount">
+                        <span className="bill-amount bill-amount--lg num">
+                          {formatMinorCurrency(invoice.total_minor, invoice.currency)}
+                        </span>
+                      </p>
+
                       {isHeld && (
-                        <div className="bill-banner bill-banner--warning" role="note">
-                          <span className="bill-banner-title">
+                        <div className="bill-note bill-note--warning bill-note--stack" role="note">
+                          <span className="bill-note-title">
                             <AlertTriangle size={14} aria-hidden="true" />
                             Work held until payment confirmed
                           </span>
                           <p>
-                            Quoted work has not started and will remain on hold until{" "}
-                            {invoice.payee_display_name} confirms receipt of payment.
+                            The quoted work starts once {invoice.payee_display_name} confirms
+                            they have received your payment.
                           </p>
                         </div>
                       )}
 
                       {invoice.work_hold_state === "released" && (
-                        <div className="bill-banner bill-banner--success">
-                          <p>Payment confirmed. Billing hold released for quoted work.</p>
+                        <div className="bill-note bill-note--success">
+                          <CheckCircle2 size={16} aria-hidden="true" />
+                          <span>Payment confirmed. The quoted work can go ahead.</span>
                         </div>
                       )}
 
-                      <dl className="bill-dl">
+                      <dl className="bill-facts bill-facts--compact">
                         <div>
                           <dt>Issued</dt>
-                          <dd>{formatDateTime(invoice.issued_at)}</dd>
+                          <dd>{formatDate(invoice.issued_at)}</dd>
                         </div>
                         <div>
                           <dt>Due</dt>
-                          <dd>{formatDateTime(invoice.due_at)}</dd>
+                          <dd>{formatDate(invoice.due_at)}</dd>
                         </div>
                         {invoice.paid_at && (
                           <div>
                             <dt>Paid</dt>
-                            <dd>{formatDateTime(invoice.paid_at)}</dd>
+                            <dd>{formatDate(invoice.paid_at)}</dd>
                           </div>
                         )}
                         {invoice.refunded_total_minor > 0 && (
                           <div>
                             <dt>Refunded</dt>
-                            <dd className="bill-amount">
+                            <dd className="num">
                               {formatMinorCurrency(invoice.refunded_total_minor, invoice.currency)}
                             </dd>
                           </div>
                         )}
                       </dl>
 
-                      {invoice.payment_instructions && (
-                        <div className="bill-banner">
-                          <span className="bill-banner-title">Payment instructions</span>
-                          <p className="plain-message">{invoice.payment_instructions}</p>
+                      {invoice.payment_instructions && isHeld && (
+                        <div className="bill-block bill-instructions">
+                          <h6 className="bill-label">How to pay</h6>
+                          <p className="bill-prose plain-message">{invoice.payment_instructions}</p>
                           <p className="muted small">{invoice.notices.payment_handling}</p>
                         </div>
                       )}
 
                       {invoice.payment && (
-                        <div className="bill-banner bill-banner--success">
-                          <span className="bill-banner-title">Payment confirmed</span>
-                          <p>
+                        <p className="muted small">
+                          Payment of{" "}
+                          <span className="num">
                             {formatMinorCurrency(
                               invoice.payment.amount_minor,
                               invoice.payment.currency,
-                            )}{" "}
-                            · Ref: <code>{invoice.payment.payment_reference}</code> · Recorded by{" "}
-                            {invoice.payment.recorded_by_display_name}
-                          </p>
-                        </div>
+                            )}
+                          </span>{" "}
+                          recorded by {invoice.payment.recorded_by_display_name}, reference{" "}
+                          {invoice.payment.payment_reference}.
+                        </p>
                       )}
 
                       {invoice.refunds.length > 0 && (
-                        <div>
-                          <div className="bill-section-title">Refunds</div>
-                          <div className="bill-list">
+                        <div className="bill-block">
+                          <h6 className="bill-label">Refunds</h6>
+                          <ul className="bill-records">
                             {invoice.refunds.map((refund) => (
-                              <div key={refund.id} className="bill-refund-item">
-                                <strong>
-                                  {formatMinorCurrency(refund.amount_minor, refund.currency)} (
-                                  {refund.refund_reference})
+                              <li key={refund.id}>
+                                <strong className="num">
+                                  {formatMinorCurrency(refund.amount_minor, refund.currency)}
                                 </strong>
                                 <span>{refund.reason}</span>
-                              </div>
+                                <span className="bill-records-when">
+                                  Reference {refund.refund_reference}
+                                </span>
+                              </li>
                             ))}
-                          </div>
+                          </ul>
                         </div>
                       )}
 
                       {invoice.disputes.length > 0 && (
-                        <div>
-                          <div className="bill-section-title">Disputes</div>
-                          <div className="bill-list">
-                            {invoice.disputes.map((dispute) => (
-                              <div key={dispute.id} className="bill-dispute-item">
-                                <div className="bill-card-head">
-                                  <span className={`bill-status bill-status--${dispute.status}`}>
-                                    {dispute.status}
+                        <div className="bill-block">
+                          <h6 className="bill-label">Disputes</h6>
+                          <ul className="bill-records">
+                            {invoice.disputes.map((dispute) => {
+                              const meta = disputeMeta(dispute.status);
+                              return (
+                                <li key={dispute.id}>
+                                  <span className="bill-row">
+                                    <span className={pillClass(meta.tone)}>{meta.label}</span>
+                                    <span className="bill-records-when">
+                                      {formatDate(dispute.created_at)}
+                                    </span>
                                   </span>
-                                  <span className="muted small">
-                                    {formatDateTime(dispute.created_at)}
-                                  </span>
-                                </div>
-                                <p className="plain-message">{dispute.reason}</p>
-                                {dispute.resolution_note && (
-                                  <p className="muted small">
-                                    Resolution: {dispute.resolution_note}
-                                  </p>
-                                )}
-                              </div>
-                            ))}
-                          </div>
+                                  <p className="bill-prose plain-message">{dispute.reason}</p>
+                                  {dispute.resolution_note && (
+                                    <p className="muted small">
+                                      Resolution: {dispute.resolution_note}
+                                    </p>
+                                  )}
+                                </li>
+                              );
+                            })}
+                          </ul>
                         </div>
                       )}
 
@@ -747,7 +853,7 @@ export function ClientBillingPanel({
                           disabled={busy}
                           onClick={() => void handleViewInvoiceDocument(invoice)}
                         >
-                          <FileText size={14} aria-hidden="true" />
+                          <FileText size={16} aria-hidden="true" />
                           View invoice
                         </button>
                         {receiptReady && (
@@ -757,7 +863,7 @@ export function ClientBillingPanel({
                             disabled={busy}
                             onClick={() => void handleDownloadReceipt(invoice)}
                           >
-                            <Download size={14} aria-hidden="true" />
+                            <Download size={16} aria-hidden="true" />
                             {busyId === `receipt:${invoice.id}`
                               ? "Preparing receipt…"
                               : "Download receipt"}
@@ -765,25 +871,70 @@ export function ClientBillingPanel({
                         )}
                         <button
                           type="button"
-                          className="secondary"
+                          className="link-btn"
                           disabled={busy}
+                          aria-expanded={isDisputing}
                           onClick={() => {
                             setDisputingInvoiceId(isDisputing ? null : invoice.id);
                             setDisputeReason("");
                           }}
                         >
-                          <AlertTriangle size={14} aria-hidden="true" />
                           Open dispute
                         </button>
                       </div>
 
+                      {preview && (
+                        <div
+                          className="bill-doc-preview"
+                          role="region"
+                          aria-label={`Invoice ${preview.invoice_number} as issued`}
+                        >
+                          <div className="bill-doc-head">
+                            <strong>
+                              Invoice {preview.invoice_number} as issued ·{" "}
+                              <span className="num">{preview.formatted_total}</span>
+                            </strong>
+                            <button
+                              type="button"
+                              className="secondary"
+                              onClick={() => setDocPreview(null)}
+                            >
+                              Close
+                            </button>
+                          </div>
+                          <dl className="bill-facts bill-facts--compact">
+                            <div>
+                              <dt>From</dt>
+                              <dd>{preview.payee_display_name}</dd>
+                            </div>
+                            <div>
+                              <dt>To</dt>
+                              <dd>{preview.payer_display_name}</dd>
+                            </div>
+                            <div>
+                              <dt>Status</dt>
+                              <dd>{invoiceStatusLabel(preview.status)}</dd>
+                            </div>
+                          </dl>
+                          <p className="bill-prose plain-message">{preview.quoted_work_summary}</p>
+                          <p className="muted small">This record cannot be changed after it is issued.</p>
+                          <details className="tech-details">
+                            <summary>Technical details</summary>
+                            <dl>
+                              <dt>Quote hash</dt>
+                              <dd>{preview.quote_hash}</dd>
+                            </dl>
+                          </details>
+                        </div>
+                      )}
+
                       {isDisputing && (
                         <form
-                          className="bill-form"
+                          className="bill-form bill-inline-form"
                           onSubmit={(e) => void handleOpenDispute(e, invoice)}
                         >
-                          <label className="bill-field">
-                            Dispute reason
+                          <label className="field-label bill-field">
+                            What is wrong with this invoice?
                             <textarea
                               rows={3}
                               required
@@ -793,8 +944,8 @@ export function ClientBillingPanel({
                             />
                           </label>
                           <p className="bill-field-hint">
-                            Recourse records your dispute and delivers it to the named professional;
-                            Recourse does not adjudicate billing disputes.
+                            Recourse records your dispute and sends it to the named professional.
+                            Recourse does not decide billing disputes.
                           </p>
                           <div className="bill-actions">
                             <button type="submit" className="primary" disabled={busy}>
@@ -812,48 +963,22 @@ export function ClientBillingPanel({
                           </div>
                         </form>
                       )}
+
+                      <details className="tech-details">
+                        <summary>Technical details</summary>
+                        <dl>
+                          <dt>Invoice</dt>
+                          <dd>{invoice.id}</dd>
+                          <dt>Quote revision</dt>
+                          <dd>{invoice.quote_revision}</dd>
+                          <dt>Quote hash</dt>
+                          <dd>{invoice.quote_hash}</dd>
+                        </dl>
+                      </details>
                     </li>
                   );
                 })}
               </ul>
-            )}
-          </div>
-
-          {docPreview && (
-            <div className="bill-doc-preview" role="region" aria-label="Immutable invoice document">
-              <div className="bill-card-head">
-                <strong>
-                  Immutable invoice document: {docPreview.invoice_number} ({docPreview.formatted_total})
-                </strong>
-                <button
-                  type="button"
-                  className="secondary"
-                  onClick={() => setDocPreview(null)}
-                >
-                  Close
-                </button>
-              </div>
-              <dl className="bill-dl">
-                <div>
-                  <dt>Payee</dt>
-                  <dd>{docPreview.payee_display_name}</dd>
-                </div>
-                <div>
-                  <dt>Payer</dt>
-                  <dd>{docPreview.payer_display_name}</dd>
-                </div>
-                <div>
-                  <dt>Status</dt>
-                  <dd>{docPreview.status}</dd>
-                </div>
-                <div>
-                  <dt>Quote hash</dt>
-                  <dd>
-                    <code className="bill-hash">{docPreview.quote_hash}</code>
-                  </dd>
-                </div>
-              </dl>
-              <p className="plain-message">{docPreview.quoted_work_summary}</p>
             </div>
           )}
         </>

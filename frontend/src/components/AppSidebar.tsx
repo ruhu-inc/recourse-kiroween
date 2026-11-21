@@ -14,7 +14,7 @@ export type AppView = "chat" | "practice" | "directory" | "notifications" | "mem
 const PRACTICE_NAV = [
   { id: "inbox", label: "Inbox", icon: Inbox },
   { id: "agent", label: "Agents", icon: Bot },
-  { id: "legal_agents", label: "Legal Agents", icon: Scale },
+  { id: "legal_agents", label: "Legal agents", icon: Scale },
   { id: "conversations", label: "Conversations", icon: MessagesSquare },
   { id: "connections", label: "Connections", icon: Handshake },
   { id: "referrals", label: "Referrals", icon: Send },
@@ -125,12 +125,13 @@ export function AppSidebar({
             </li>
           ))}
         </ul>}
-      </nav>
-      <nav className="sidebar-section" aria-label="Find a lawyer">
         <button className="nav-item" aria-current={view === "directory" ? "page" : undefined} onClick={onOpenDirectory}>
           <UserSearch size={15} aria-hidden="true" />
           <span className="nav-label">Find a lawyer</span>
         </button>
+      </nav>
+      <nav className="sidebar-section" aria-label="Account">
+        <h2 className="sidebar-heading">Account</h2>
         {onOpenNotifications && (
           <button
             className="nav-item"

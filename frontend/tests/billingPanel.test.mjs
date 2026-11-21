@@ -632,7 +632,7 @@ test("BillingConsolePanel: settings off by default, integer-only quote creation/
 
   // 3) Invoices & Payments tab: live underpaid/overpaid/exact delta warnings & strict body keys
   await act(async () => {
-    findButton(r.root, "Invoices & Payments").props.onClick();
+    findButton(r.root, "Invoices & payments").props.onClick();
   });
   const invoiceInputs = r.root.findAllByType("input");
   const receivedInput = invoiceInputs.find((i) => i.props.placeholder === "19.99");

@@ -796,13 +796,13 @@ test("P1.6: ClientDisclosures lists held requests & mandates, withdraws held req
       await findButton(renderer.root, "Withdraw").props.onClick();
     });
     assert.deepEqual(actions[0], ["withdraw", "hr-42"]);
-    assert.match(textOf(renderer.toJSON()), /withdrawn/);
+    assert.match(textOf(renderer.toJSON()), /withdrawn/i);
 
     await act(async () => {
       await findButton(renderer.root, "Revoke mandate").props.onClick();
     });
     assert.deepEqual(actions[1], ["revoke", "man-7"]);
-    assert.match(textOf(renderer.toJSON()), /revoked/);
+    assert.match(textOf(renderer.toJSON()), /revoked/i);
     assert.equal(sentCallbacks, 2);
   } finally {
     await act(async () => renderer.unmount());

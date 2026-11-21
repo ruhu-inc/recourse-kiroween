@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import {
   Activity,
   AlertTriangle,
@@ -6,9 +14,13 @@ import {
   FileCheck2,
   RefreshCw,
   Shield,
+  ShieldCheck,
   ShieldOff,
 } from "lucide-react";
 import { Tabs, type TabSpec } from "./Tabs";
+import { PageHeader } from "./PageHeader";
+import { EmptyState } from "./EmptyState";
+import { Skeleton } from "./Skeleton";
 import "../styles/ux-operator.css";
 import {
   formatCallCount,
@@ -81,6 +93,29 @@ function splitCsv(raw: string): string[] {
     .filter(Boolean);
 }
 
+type PillTone = "success" | "warning" | "danger" | "info" | "neutral";
+
+// Status pills are chosen by what an operator needs to notice: failures are red,
+// anything gated or missing is amber, configured-but-unverified is quiet
+// (the banner already says configured is not live), verified live is green.
+function capabilityTone(state: string | null | undefined, liveAccess?: string | null): PillTone {
+  const info = classifyCapabilityState(state, liveAccess);
+  if (info.tone === "danger") return "danger";
+  if (info.tone === "warn") return "warning";
+  if (info.tone === "info") {
+    return liveAccess && liveAccess !== "not_verified" ? "success" : "neutral";
+  }
+  return "neutral";
+}
+
+const TONE_RANK: Record<PillTone, number> = {
+  danger: 0,
+  warning: 1,
+  info: 2,
+  neutral: 3,
+  success: 4,
+};
+
 function CapabilityBadge({
   state,
   liveAccess,
@@ -89,7 +124,43 @@ function CapabilityBadge({
   liveAccess?: string | null;
 }) {
   const info = classifyCapabilityState(state, liveAccess);
-  return <span className={`op-pill op-pill--${info.tone}`}>{info.label}</span>;
+  return <span className={`pill pill--${capabilityTone(state, liveAccess)}`}>{info.label}</span>;
+}
+
+// "approved_for_pilot" -> "Approved for pilot". Raw values stay in technical details.
+function humanize(value: string | null | undefined): string {
+  if (!value) return "—";
+  const text = value.replace(/[_.-]+/g, " ").trim();
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+function advisoryStateTone(state: string): PillTone {
+  if (state === "active") return "success";
+  if (state === "suspended") return "danger";
+  if (state === "approved_for_pilot") return "info";
+  return "neutral";
+}
+
+function StatePill({ tone, children }: { tone: PillTone; children: ReactNode }) {
+  return <span className={`pill pill--${tone}`}>{children}</span>;
+}
+
+function SectionHead({
+  title,
+  actions,
+  level = 2,
+}: {
+  title: string;
+  actions?: ReactNode;
+  level?: 2 | 3;
+}) {
+  const Heading = level === 2 ? "h2" : "h3";
+  return (
+    <div className="console-step-head op-section-head">
+      <Heading>{title}</Heading>
+      {actions && <div className="op-actions">{actions}</div>}
+    </div>
+  );
 }
 
 /* ============================================================================
@@ -135,176 +206,246 @@ function CapabilitiesTab() {
 
   if (unavailable) {
     return (
-      <div className="op-card" role="status">
-        <h3 className="op-card-title">Operator workspace unavailable</h3>
-        <p className="muted">
+      <section className="console-step" role="status">
+        <EmptyState icon={<ShieldOff size={22} />} title="Operator workspace unavailable">
           This account does not have operator access to platform capability diagnostics.
-        </p>
-      </div>
+        </EmptyState>
+      </section>
     );
   }
 
+  const capabilityCards = report
+    ? (
+        [
+          ["auth.clerk", "Sign-in (Clerk)", report.capabilities["auth.clerk"]],
+          ["database", "Database", report.capabilities.database],
+          ["worker.dispatch", "Worker dispatch", report.capabilities["worker.dispatch"]],
+          ["worker.oidc", "Worker authentication (OIDC)", report.capabilities["worker.oidc"]],
+          [
+            "professional.substantive_responses",
+            "Substantive responses",
+            report.capabilities["professional.substantive_responses"],
+          ],
+          ["documents", "Private documents", report.capabilities.documents],
+          [
+            "notifications.in_app",
+            "In-app notifications",
+            report.capabilities["notifications.in_app"],
+          ],
+          [
+            "notifications.email",
+            "Email notifications",
+            report.capabilities["notifications.email"],
+          ],
+          ["consultations", "Consultations", report.capabilities.consultations],
+        ] as const
+      )
+        .map(([key, label, cap], index) => ({
+          key,
+          label,
+          cap,
+          index,
+          tone: capabilityTone(cap?.state, cap?.live_access),
+        }))
+        // Problems first, so a blocked or missing capability is the first thing seen.
+        .sort((x, y) => TONE_RANK[x.tone] - TONE_RANK[y.tone] || x.index - y.index)
+    : [];
+
+  const models = report?.capabilities.models;
+  const modelsTone = models
+    ? capabilityTone(models.task_budget.state, models.task_budget.live_access)
+    : "neutral";
+  const counts = capabilityCards.reduce(
+    (acc, card) => {
+      acc[card.tone] += 1;
+      return acc;
+    },
+    { danger: 0, warning: 0, info: 0, neutral: 0, success: 0 } as Record<PillTone, number>,
+  );
+  if (models) counts[modelsTone] += 1;
+
   return (
-    <div className="op-section">
-      <div className="op-card-head">
-        <div>
-          <h3 className="op-card-title">Platform Configuration Capabilities</h3>
-          <p className="muted small">
-            Reports configured vs. unbuilt/blocked process state. Secret values are never returned.
-          </p>
-        </div>
-        <button
-          type="button"
-          className="secondary"
-          disabled={loading}
-          onClick={() => void load()}
-        >
-          <RefreshCw size={14} aria-hidden="true" />
-          <span>Refresh report</span>
-        </button>
-      </div>
-
-      {error && (
-        <div className="error" role="alert">
-          {error}
-        </div>
-      )}
-      {loading && (
-        <p className="muted" role="status">
-          Loading capability report…
+    <>
+      <section className="console-step" aria-label="Platform capabilities">
+        <SectionHead
+          title="Platform capabilities"
+          actions={
+            <button
+              type="button"
+              className="secondary"
+              disabled={loading}
+              onClick={() => void load()}
+            >
+              <RefreshCw size={14} aria-hidden="true" />
+              <span>Refresh</span>
+            </button>
+          }
+        />
+        <p className="muted op-lede">
+          What each part of the platform is set up to do. Secret values are never shown.
         </p>
-      )}
 
-      {!loading && report && (
-        <>
-          <div className="op-banner" role="note">
-            <strong>Configured is not live</strong>
-            <p>{report.note}</p>
+        {error && (
+          <div className="error" role="alert">
+            {error}
           </div>
+        )}
+        {loading && <Skeleton label="Loading capability report…" variant="cards" count={3} />}
 
-          <dl className="op-kv-list">
-            <div className="op-kv">
-              <dt>Environment</dt>
-              <dd>{report.environment}</dd>
-            </div>
-            <div className="op-kv">
-              <dt>GCP Region</dt>
-              <dd>{report.gcp_region}</dd>
-            </div>
-            <div className="op-kv">
-              <dt>Step Budget</dt>
-              <dd>{formatInteger(report.limits.step_budget_seconds)}s</dd>
-            </div>
-            <div className="op-kv">
-              <dt>Worker Lease</dt>
-              <dd>{formatInteger(report.limits.lease_seconds)}s</dd>
-            </div>
-          </dl>
-
-          <div className="op-grid">
-            {(
-              [
-                ["auth.clerk", "Clerk Auth", report.capabilities["auth.clerk"]],
-                ["worker.dispatch", "Worker Dispatch", report.capabilities["worker.dispatch"]],
-                ["worker.oidc", "Worker OIDC Auth", report.capabilities["worker.oidc"]],
-                ["database", "Database", report.capabilities.database],
-                [
-                  "professional.substantive_responses",
-                  "Substantive Responses",
-                  report.capabilities["professional.substantive_responses"],
-                ],
-                ["documents", "Private Documents", report.capabilities.documents],
-                [
-                  "notifications.in_app",
-                  "In-App Notifications",
-                  report.capabilities["notifications.in_app"],
-                ],
-                [
-                  "notifications.email",
-                  "Email Notifications",
-                  report.capabilities["notifications.email"],
-                ],
-                ["consultations", "Consultations", report.capabilities.consultations],
-              ] as const
-            ).map(([key, label, cap]) => (
-              <article key={key} className="op-card">
-                <div className="op-card-head">
-                  <h4 className="op-card-title">{label}</h4>
-                  <CapabilityBadge state={cap?.state} liveAccess={cap?.live_access} />
-                </div>
-                {cap?.mode && <p className="op-mono">mode: {cap.mode}</p>}
-                {cap?.detail && <p className="muted small">{String(cap.detail)}</p>}
-                {Array.isArray(cap?.missing) && cap.missing.length > 0 && (
-                  <p className="op-mono">Missing env: {cap.missing.join(", ")}</p>
-                )}
-              </article>
-            ))}
-
-            <article className="op-card">
-              <div className="op-card-head">
-                <h4 className="op-card-title">Models ({report.capabilities.models.provider})</h4>
-                <CapabilityBadge
-                  state={report.capabilities.models.task_budget.state}
-                  liveAccess={report.capabilities.models.task_budget.live_access}
-                />
+        {!loading && report && models && (
+          <div className="op-stack">
+            <div className="op-banner" role="note">
+              <AlertTriangle size={16} aria-hidden="true" />
+              <div>
+                <strong>Configured is not live</strong>
+                <p>{report.note}</p>
               </div>
-              {report.capabilities.models.detail && (
-                <p className="muted small">{report.capabilities.models.detail}</p>
-              )}
-              <ul className="op-list">
-                {(["primary", "bulk", "fallback"] as const).map((role) => {
-                  const m = report.capabilities.models[role];
-                  return (
-                    <li key={role} className="op-list-row">
-                      <span className="op-mono">
-                        {role}: {m.model_id || "none"}
-                      </span>
-                      <CapabilityBadge state={m.state} liveAccess={m.live_access} />
-                    </li>
-                  );
-                })}
-              </ul>
-              <p className="muted small">
-                {report.capabilities.models.task_budget.counting}.{" "}
-                {report.capabilities.models.task_budget.cost_accounting}.
-              </p>
-            </article>
-          </div>
+            </div>
 
-          <div className="op-card">
-            <h4 className="op-card-title">Configured Platform Daily Ceilings</h4>
-            <div className="op-table-wrap">
-              <table className="op-table">
-                <thead>
-                  <tr>
-                    <th>Scope</th>
-                    <th>Max Tokens</th>
-                    <th>Max Cost Ceiling</th>
-                    <th>Max Model Calls</th>
-                    <th>Max Messages</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(["platform", "user", "organisation"] as const).map((scopeName) => {
-                    const m = report.limits.model_daily[scopeName];
-                    const msgMax = report.limits.message_daily[scopeName];
+            <div className="op-summary-row">
+              <dl className="op-facts">
+                <div>
+                  <dt>Environment</dt>
+                  <dd>{report.environment}</dd>
+                </div>
+                <div>
+                  <dt>Region</dt>
+                  <dd>{report.gcp_region}</dd>
+                </div>
+                <div>
+                  <dt>Step budget</dt>
+                  <dd className="num">{formatInteger(report.limits.step_budget_seconds)} s</dd>
+                </div>
+                <div>
+                  <dt>Worker lease</dt>
+                  <dd className="num">{formatInteger(report.limits.lease_seconds)} s</dd>
+                </div>
+              </dl>
+              <p className="op-counts" aria-label="Capability summary">
+                {counts.danger > 0 && (
+                  <StatePill tone="danger">{counts.danger} failing</StatePill>
+                )}
+                {counts.warning > 0 && (
+                  <StatePill tone="warning">{counts.warning} need attention</StatePill>
+                )}
+                {counts.neutral > 0 && (
+                  <StatePill tone="neutral">{counts.neutral} not verified live</StatePill>
+                )}
+                {counts.success > 0 && (
+                  <StatePill tone="success">{counts.success} verified live</StatePill>
+                )}
+              </p>
+            </div>
+
+            <div className="op-cap-grid">
+              {capabilityCards.map(({ key, label, cap, tone }) => (
+                <article key={key} className={`op-cap op-cap--${tone}`}>
+                  <div className="op-cap-head">
+                    <h3 className="op-cap-title">{label}</h3>
+                    <CapabilityBadge state={cap?.state} liveAccess={cap?.live_access} />
+                  </div>
+                  {cap?.detail && <p className="op-cap-detail">{String(cap.detail)}</p>}
+                  {Array.isArray(cap?.missing) && cap.missing.length > 0 && (
+                    <p className="op-cap-missing">Missing settings: {cap.missing.join(", ")}</p>
+                  )}
+                  <dl className="op-cap-meta">
+                    {cap?.mode && (
+                      <div>
+                        <dt>Mode</dt>
+                        <dd>{cap.mode}</dd>
+                      </div>
+                    )}
+                    <div>
+                      <dt>Key</dt>
+                      <dd>{key}</dd>
+                    </div>
+                  </dl>
+                </article>
+              ))}
+
+              <article className={`op-cap op-cap--${modelsTone} op-cap--wide`}>
+                <div className="op-cap-head">
+                  <h3 className="op-cap-title">AI models</h3>
+                  <CapabilityBadge
+                    state={models.task_budget.state}
+                    liveAccess={models.task_budget.live_access}
+                  />
+                </div>
+                {models.detail && <p className="op-cap-detail">{models.detail}</p>}
+                <ul className="op-model-list">
+                  {(["primary", "bulk", "fallback"] as const).map((role) => {
+                    const m = models[role];
                     return (
-                      <tr key={scopeName}>
-                        <td>{scopeName}</td>
-                        <td>{formatTokenCount(m.max_tokens)}</td>
-                        <td>{formatUsdNanos(m.max_cost_usd_nanos)}</td>
-                        <td>{formatCallCount(m.max_model_calls)}</td>
-                        <td>{formatMessageCount(msgMax)}</td>
-                      </tr>
+                      <li key={role} className="op-model-row">
+                        <span className="op-model-role">{humanize(role)}</span>
+                        <code className="op-model-id">{m.model_id || "None"}</code>
+                        <CapabilityBadge state={m.state} liveAccess={m.live_access} />
+                      </li>
                     );
                   })}
-                </tbody>
-              </table>
+                </ul>
+                <p className="op-cap-detail">
+                  {models.task_budget.counting}. {models.task_budget.cost_accounting}.
+                </p>
+                <dl className="op-cap-meta">
+                  <div>
+                    <dt>Provider</dt>
+                    <dd>{models.provider}</dd>
+                  </div>
+                  <div>
+                    <dt>Key</dt>
+                    <dd>models</dd>
+                  </div>
+                </dl>
+              </article>
             </div>
           </div>
-        </>
+        )}
+      </section>
+
+      {!loading && report && (
+        <section className="console-step" aria-label="Daily limits">
+          <SectionHead title="Daily limits" />
+          <p className="muted op-lede">
+            The most each scope can use in a UTC day. Owners can set lower limits, never higher.
+          </p>
+          <div className="op-table-wrap">
+            <table className="op-table">
+              <thead>
+                <tr>
+                  <th scope="col">Scope</th>
+                  <th scope="col" className="op-num-col">Tokens</th>
+                  <th scope="col" className="op-num-col">Cost</th>
+                  <th scope="col" className="op-num-col">Model calls</th>
+                  <th scope="col" className="op-num-col">Messages</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(
+                  [
+                    ["platform", "Whole platform"],
+                    ["user", "Each person"],
+                    ["organisation", "Each organisation"],
+                  ] as const
+                ).map(([scopeName, scopeLabel]) => {
+                  const m = report.limits.model_daily[scopeName];
+                  const msgMax = report.limits.message_daily[scopeName];
+                  return (
+                    <tr key={scopeName}>
+                      <th scope="row">{scopeLabel}</th>
+                      <td className="op-num-col num">{formatTokenCount(m.max_tokens)}</td>
+                      <td className="op-num-col num">{formatUsdNanos(m.max_cost_usd_nanos)}</td>
+                      <td className="op-num-col num">{formatCallCount(m.max_model_calls)}</td>
+                      <td className="op-num-col num">{formatMessageCount(msgMax)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
       )}
-    </div>
+    </>
   );
 }
 
@@ -423,23 +564,22 @@ function VerificationsSuspensionsTab() {
   }
 
   return (
-    <div className="op-section">
-      <div className="op-banner op-banner--info" role="note">
-        <strong>Opaque identifier moderation (zero raw PII)</strong>
-        <p>
-          Operator verification decisions and profile suspensions operate strictly on opaque record
-          IDs and structured states. Client content and raw personal contact details are not
-          displayed here.
-        </p>
-      </div>
+    <>
+      <p className="op-note" role="note">
+        <ShieldCheck size={16} aria-hidden="true" />
+        <span>
+          These tools work on record IDs only. No client content or personal contact details are
+          shown here.
+        </span>
+      </p>
 
-      <div className="op-grid">
-        {/* Verification decision card */}
-        <article className="op-card">
-          <div className="op-card-head">
-            <h3 className="op-card-title">Decide Professional Verification</h3>
-            <span className="op-pill op-pill--info">Operator-only</span>
-          </div>
+        {/* Verification decision */}
+        <section className="console-step" aria-label="Decide a professional verification">
+          <SectionHead title="Decide a professional verification" />
+          <p className="muted op-lede">
+            Approve or reject a pending check. Rejecting blocks publication until new evidence is
+            verified.
+          </p>
 
           <form className="op-form" onSubmit={handleVerificationFormSubmit}>
             <div className="op-field">
@@ -475,7 +615,7 @@ function VerificationsSuspensionsTab() {
               </div>
 
               <div className="op-field">
-                <label htmlFor={verExpiryInput}>Expiry date (optional YYYY-MM-DD)</label>
+                <label htmlFor={verExpiryInput}>Expiry date (optional, YYYY-MM-DD)</label>
                 <input
                   id={verExpiryInput}
                   type="text"
@@ -539,7 +679,8 @@ function VerificationsSuspensionsTab() {
           </form>
 
           {verResult && (
-            <div className="op-success-box" role="status">
+            <div className="op-result" role="status">
+              <p className="op-result-title">Decision recorded</p>
               <dl className="op-kv-list">
                 <div className="op-kv">
                   <dt>Verification ID</dt>
@@ -550,28 +691,29 @@ function VerificationsSuspensionsTab() {
                   <dd>{verResult.profile_id}</dd>
                 </div>
                 <div className="op-kv">
-                  <dt>Check Type</dt>
-                  <dd>{verResult.check_type}</dd>
+                  <dt>Check type</dt>
+                  <dd>{humanize(verResult.check_type)}</dd>
                 </div>
                 <div className="op-kv">
                   <dt>State</dt>
-                  <dd>{verResult.state}</dd>
+                  <dd>{humanize(verResult.state)}</dd>
                 </div>
                 <div className="op-kv">
-                  <dt>Expires At</dt>
-                  <dd>{verResult.expires_at ?? "None"}</dd>
+                  <dt>Expires</dt>
+                  <dd>{verResult.expires_at ?? "Never"}</dd>
                 </div>
               </dl>
             </div>
           )}
-        </article>
+        </section>
 
-        {/* Profile suspension / lift card */}
-        <article className="op-card">
-          <div className="op-card-head">
-            <h3 className="op-card-title">Suspend / Lift Professional Profile</h3>
-            <span className="op-pill op-pill--danger">Destructive</span>
-          </div>
+        {/* Profile suspension / lift */}
+        <section className="console-step" aria-label="Suspend or lift a professional profile">
+          <SectionHead title="Suspend or lift a professional profile" />
+          <p className="muted op-lede">
+            Suspending removes a profile from routing at once, and its owner cannot resume it until
+            an operator lifts the suspension.
+          </p>
 
           <form className="op-form" onSubmit={handleProfileFormSubmit}>
             <div className="op-field-row">
@@ -601,8 +743,8 @@ function VerificationsSuspensionsTab() {
                   }}
                   disabled={profBusy}
                 >
-                  <option value="suspend">Suspend profile (blocks owner resume)</option>
-                  <option value="lift">Lift suspension (restores prior state)</option>
+                  <option value="suspend">Suspend profile</option>
+                  <option value="lift">Lift suspension</option>
                 </select>
               </div>
             </div>
@@ -675,7 +817,12 @@ function VerificationsSuspensionsTab() {
           </form>
 
           {profResult && (
-            <div className="op-success-box" role="status">
+            <div className="op-result" role="status">
+              <p className="op-result-title">
+                {profResult.publication_state === "suspended"
+                  ? "Profile suspended"
+                  : "Profile updated"}
+              </p>
               <dl className="op-kv-list">
                 <div className="op-kv">
                   <dt>Profile ID</dt>
@@ -686,23 +833,22 @@ function VerificationsSuspensionsTab() {
                   <dd>{profResult.agent_id}</dd>
                 </div>
                 <div className="op-kv">
-                  <dt>Publication State</dt>
+                  <dt>Publication state</dt>
                   <dd>{profResult.publication_state}</dd>
                 </div>
                 <div className="op-kv">
                   <dt>Verified</dt>
                   <dd>{profResult.verified ? "yes" : "no"}</dd>
                 </div>
-                <div className="op-kv">
-                  <dt>Suspension Reason</dt>
+                <div className="op-kv op-kv--wide">
+                  <dt>Suspension reason</dt>
                   <dd>{redactPotentialPii(profResult.suspension_reason) || "None"}</dd>
                 </div>
               </dl>
             </div>
           )}
-        </article>
-      </div>
-    </div>
+        </section>
+    </>
   );
 }
 
@@ -938,38 +1084,39 @@ function AdvisoryCategoriesTab() {
   }
 
   return (
-    <div className="op-section">
-      <div className="op-card-head">
-        <div>
-          <h3 className="op-card-title">Advisory Categories & Governance Receipts</h3>
-          <p className="muted small">
-            Categories never ship active or auto-advance. Approvals require distinct verified
-            professionals and never change state without an explicit transition receipt.
-          </p>
-        </div>
-        <div className="op-actions">
-          <select
-            aria-label="Filter categories by state"
-            value={stateFilter}
-            onChange={(e) => setStateFilter(e.target.value)}
-          >
-            <option value="all">All states</option>
-            {ADVISORY_STATES.map((st) => (
-              <option key={st} value={st}>
-                {st}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            className="secondary"
-            disabled={creating}
-            onClick={() => void handleLoadTemplate()}
-          >
-            Load notice-options draft template
-          </button>
-        </div>
-      </div>
+    <section className="console-step" aria-label="Advisory categories">
+      <SectionHead
+        title="Advisory categories"
+        actions={
+          <>
+            <select
+              className="op-filter"
+              aria-label="Filter categories by state"
+              value={stateFilter}
+              onChange={(e) => setStateFilter(e.target.value)}
+            >
+              <option value="all">All states</option>
+              {ADVISORY_STATES.map((st) => (
+                <option key={st} value={st}>
+                  {humanize(st)}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              className="secondary"
+              disabled={creating}
+              onClick={() => void handleLoadTemplate()}
+            >
+              Load notice-options template
+            </button>
+          </>
+        }
+      />
+      <p className="muted op-lede">
+        Categories never start active or move on by themselves. Approvals need distinct verified
+        professionals, and every state change writes a receipt.
+      </p>
 
       {error && (
         <div className="error" role="alert">
@@ -985,9 +1132,11 @@ function AdvisoryCategoriesTab() {
       <div className="op-split">
         <div className="op-section">
           <div className="op-card">
-            <h4 className="op-card-title">Category Versions ({categories.length})</h4>
+            <h3 className="op-card-title">
+              Category versions <span className="op-count num">{categories.length}</span>
+            </h3>
             {loading ? (
-              <p className="muted small">Loading categories…</p>
+              <Skeleton label="Loading categories…" variant="lines" count={3} />
             ) : categories.length === 0 ? (
               <p className="op-empty">No advisory categories found for this filter.</p>
             ) : (
@@ -1001,26 +1150,22 @@ function AdvisoryCategoriesTab() {
                       onClick={() => void selectCategory(cat.id)}
                     >
                       <div className="op-list-row">
-                        <strong className="op-mono">
-                          {cat.category_key} v{cat.version}
-                        </strong>
-                        <span
-                          className={`op-pill op-pill--${
-                            cat.state === "active"
-                              ? "ok"
-                              : cat.state === "suspended"
-                                ? "danger"
-                                : cat.state === "approved_for_pilot"
-                                  ? "info"
-                                  : "neutral"
-                          }`}
-                        >
-                          {cat.state}
-                        </span>
+                        <strong className="op-list-title">{cat.title}</strong>
+                        <StatePill tone={advisoryStateTone(cat.state)}>
+                          {humanize(cat.state)}
+                        </StatePill>
                       </div>
-                      <span className="muted small">{cat.title}</span>
-                      <span className="op-mono muted">
-                        rev {cat.revision} · {cat.activation_blockers.length} blocker(s)
+                      <span className="op-list-meta">
+                        <code>
+                          {cat.category_key} v{cat.version}
+                        </code>
+                        <span className={cat.activation_blockers.length > 0 ? "op-warn-text" : ""}>
+                          {cat.activation_blockers.length === 0
+                            ? "No blockers"
+                            : `${cat.activation_blockers.length} blocker${
+                                cat.activation_blockers.length === 1 ? "" : "s"
+                              }`}
+                        </span>
                       </span>
                     </button>
                   </li>
@@ -1030,7 +1175,7 @@ function AdvisoryCategoriesTab() {
           </div>
 
           <form className="op-card op-form" onSubmit={handleCreateDraft}>
-            <h4 className="op-card-title">New Draft Category</h4>
+            <h3 className="op-card-title">New draft category</h3>
             <div className="op-field">
               <label htmlFor="op-cat-key">Category key</label>
               <input
@@ -1075,91 +1220,100 @@ function AdvisoryCategoriesTab() {
                 disabled={creating}
               />
             </div>
-            <button type="submit" className="primary" disabled={creating}>
-              {creating ? "Creating…" : "Create draft"}
-            </button>
+            <div className="op-actions">
+              <button type="submit" className="secondary" disabled={creating}>
+                {creating ? "Creating…" : "Create draft"}
+              </button>
+            </div>
           </form>
         </div>
 
         <div className="op-section">
-          {detailLoading && <p className="muted">Loading category detail…</p>}
+          {detailLoading && <Skeleton label="Loading category detail…" variant="cards" count={2} />}
           {!detailLoading && !detail && (
-            <p className="op-empty">
-              Select an advisory category version to inspect blockers, approvals, and transition
-              receipts.
-            </p>
+            <div className="op-empty">
+              <EmptyState icon={<FileCheck2 size={22} />} title="No category selected">
+                Choose a category version to see its blockers, approvals and receipts.
+              </EmptyState>
+            </div>
           )}
           {!detailLoading && detail && (
             <article className="op-card">
               <div className="op-card-head">
                 <div>
-                  <h4 className="op-card-title">
-                    {detail.category_key} v{detail.version}
-                  </h4>
-                  <p className="muted small">{detail.title}</p>
+                  <h3 className="op-card-title">{detail.title}</h3>
+                  <p className="op-list-meta">
+                    <code>
+                      {detail.category_key} v{detail.version}
+                    </code>
+                  </p>
                 </div>
-                <div className="op-badge-row">
-                  <span className="op-pill op-pill--info">{detail.state}</span>
-                  <span className="op-pill">rev {detail.revision}</span>
-                </div>
+                <StatePill tone={advisoryStateTone(detail.state)}>{humanize(detail.state)}</StatePill>
               </div>
 
               <dl className="op-kv-list">
-                <div className="op-kv">
-                  <dt>Content Hash</dt>
-                  <dd>{shortHash(detail.content_hash)}</dd>
-                </div>
-                <div className="op-kv">
-                  <dt>Evaluation Hash</dt>
-                  <dd>{shortHash(detail.evaluation_evidence_hash)}</dd>
-                </div>
                 <div className="op-kv">
                   <dt>Jurisdictions</dt>
                   <dd>{detail.scope.jurisdictions.join(", ") || "None"}</dd>
                 </div>
                 <div className="op-kv">
-                  <dt>Topic Families</dt>
+                  <dt>Topic families</dt>
                   <dd>{detail.scope.topic_families.join(", ") || "None"}</dd>
                 </div>
               </dl>
 
-              <div>
-                <p className="op-overline">
-                  Activation Blockers ({detail.activation_blockers.length})
-                </p>
+              <details className="tech-details">
+                <summary>Technical details</summary>
+                <dl>
+                  <dt>Revision</dt>
+                  <dd>{detail.revision}</dd>
+                  <dt>Content hash</dt>
+                  <dd>{shortHash(detail.content_hash)}</dd>
+                  <dt>Evaluation hash</dt>
+                  <dd>{shortHash(detail.evaluation_evidence_hash)}</dd>
+                  <dt>State</dt>
+                  <dd>{detail.state}</dd>
+                </dl>
+              </details>
+
+              <div className="op-block">
+                <h4 className="op-block-title">
+                  Activation blockers{" "}
+                  <span className="op-count num">{detail.activation_blockers.length}</span>
+                </h4>
                 {detail.activation_blockers.length === 0 ? (
-                  <p className="muted small">No structural activation blockers.</p>
+                  <p className="op-quiet">No activation blockers.</p>
                 ) : (
-                  <ul className="op-list">
+                  <ul className="op-bullets">
                     {detail.activation_blockers.map((blocker) => (
-                      <li key={blocker} className="muted small">
-                        • {blocker}
-                      </li>
+                      <li key={blocker}>{blocker}</li>
                     ))}
                   </ul>
                 )}
               </div>
 
-              <div>
-                <p className="op-overline">Qualified Approvals ({detail.approvals.length})</p>
+              <div className="op-block">
+                <h4 className="op-block-title">
+                  Qualified approvals{" "}
+                  <span className="op-count num">{detail.approvals.length}</span>
+                </h4>
                 {detail.approvals.length === 0 ? (
-                  <p className="muted small">No qualified approvals recorded yet.</p>
+                  <p className="op-quiet">No qualified approvals recorded yet.</p>
                 ) : (
                   <ul className="op-list">
                     {detail.approvals.map((app) => (
-                      <li key={app.id} className="op-card op-card--sunken">
+                      <li key={app.id} className="op-row-card">
                         <div className="op-list-row">
-                          <span className="op-mono">
-                            {app.kind} · approver {app.approver_user_id}
+                          <span>
+                            {humanize(app.kind)} ·{" "}
+                            <code className="op-inline-id">{app.approver_user_id}</code>
                           </span>
-                          <span
-                            className={`op-pill op-pill--${app.current ? "ok" : "warn"}`}
-                          >
-                            {app.current ? "Current hash" : "Stale hash"}
-                          </span>
+                          <StatePill tone={app.current ? "success" : "warning"}>
+                            {app.current ? "Current" : "Stale: content changed"}
+                          </StatePill>
                         </div>
                         {app.statement && (
-                          <span className="muted small">{redactPotentialPii(app.statement)}</span>
+                          <span className="op-quiet">{redactPotentialPii(app.statement)}</span>
                         )}
                       </li>
                     ))}
@@ -1168,7 +1322,10 @@ function AdvisoryCategoriesTab() {
               </div>
 
               <form className="op-card op-card--sunken op-form" onSubmit={handleRecordApproval}>
-                <h5 className="op-card-title">Record Qualified Approval (never changes state)</h5>
+                <div>
+                  <h4 className="op-card-title">Record a qualified approval</h4>
+                  <p className="op-quiet">Recording an approval never changes the state.</p>
+                </div>
                 <div className="op-field-row">
                   <div className="op-field">
                     <label htmlFor="op-app-kind">Approval kind</label>
@@ -1179,12 +1336,12 @@ function AdvisoryCategoriesTab() {
                         setApprovalKind(e.target.value as "pilot_entry" | "activation")
                       }
                     >
-                      <option value="pilot_entry">pilot_entry</option>
-                      <option value="activation">activation</option>
+                      <option value="pilot_entry">Pilot entry</option>
+                      <option value="activation">Activation</option>
                     </select>
                   </div>
                   <div className="op-field">
-                    <label htmlFor="op-app-refs">Evidence refs (comma-separated)</label>
+                    <label htmlFor="op-app-refs">Evidence references (comma-separated)</label>
                     <input
                       id="op-app-refs"
                       type="text"
@@ -1202,13 +1359,15 @@ function AdvisoryCategoriesTab() {
                     onChange={(e) => setApprovalStatement(e.target.value)}
                   />
                 </div>
-                <button type="submit" className="secondary" disabled={approving}>
-                  {approving ? "Recording…" : "Record approval"}
-                </button>
+                <div className="op-actions">
+                  <button type="submit" className="secondary" disabled={approving}>
+                    {approving ? "Recording…" : "Record approval"}
+                  </button>
+                </div>
               </form>
 
               <form className="op-card op-card--sunken op-form" onSubmit={handleTransitionSubmit}>
-                <h5 className="op-card-title">Operational State Transition</h5>
+                <h4 className="op-card-title">Change state</h4>
                 <div className="op-field-row">
                   <div className="op-field">
                     <label htmlFor="op-trans-target">Target state</label>
@@ -1226,10 +1385,10 @@ function AdvisoryCategoriesTab() {
                         setConfirmTransition(false);
                       }}
                     >
-                      <option value="approved_for_pilot">approved_for_pilot</option>
-                      <option value="active">active</option>
-                      <option value="suspended">suspended</option>
-                      <option value="retired">retired</option>
+                      <option value="approved_for_pilot">Approved for pilot</option>
+                      <option value="active">Active</option>
+                      <option value="suspended">Suspended</option>
+                      <option value="retired">Retired (permanent)</option>
                     </select>
                   </div>
                   <div className="op-field">
@@ -1256,7 +1415,7 @@ function AdvisoryCategoriesTab() {
 
                 {confirmTransition && (
                   <div className="op-confirm-box" role="alert">
-                    <strong>Confirm category transition to {targetState}</strong>
+                    <strong>Confirm change to “{humanize(targetState)}”</strong>
                     <p>
                       This writes an immutable transition receipt for{" "}
                       <code>{detail.category_key}</code>. Suspending halts activation immediately;
@@ -1269,7 +1428,7 @@ function AdvisoryCategoriesTab() {
                         disabled={transitioning}
                         onClick={() => void executeTransition()}
                       >
-                        {transitioning ? "Transitioning…" : `Confirm ${targetState}`}
+                        {transitioning ? "Changing…" : `Confirm ${humanize(targetState).toLowerCase()}`}
                       </button>
                       <button
                         type="button"
@@ -1284,38 +1443,47 @@ function AdvisoryCategoriesTab() {
                 )}
 
                 {!confirmTransition && (
-                  <button
-                    type="submit"
-                    className={
-                      targetState === "suspended" || targetState === "retired"
-                        ? "secondary danger"
-                        : "primary"
-                    }
-                    disabled={transitioning}
-                  >
-                    {transitioning ? "Transitioning…" : `Transition to ${targetState}`}
-                  </button>
+                  <div className="op-actions">
+                    <button
+                      type="submit"
+                      className={
+                        targetState === "suspended" || targetState === "retired"
+                          ? "secondary danger"
+                          : "primary"
+                      }
+                      disabled={transitioning}
+                    >
+                      {transitioning
+                        ? "Changing…"
+                        : `Change to ${humanize(targetState).toLowerCase()}${
+                            targetState === "suspended" || targetState === "retired" ? "…" : ""
+                          }`}
+                    </button>
+                  </div>
                 )}
               </form>
 
-              <div>
-                <p className="op-overline">
-                  Immutable Transition Receipts ({detail.transition_receipts.length})
-                </p>
+              <div className="op-block">
+                <h4 className="op-block-title">
+                  State changes{" "}
+                  <span className="op-count num">{detail.transition_receipts.length}</span>
+                </h4>
                 {detail.transition_receipts.length === 0 ? (
-                  <p className="muted small">No transitions recorded yet.</p>
+                  <p className="op-quiet">No state changes recorded yet.</p>
                 ) : (
                   <ul className="op-list">
                     {detail.transition_receipts.map((rcpt) => (
-                      <li key={rcpt.id} className="op-card op-card--sunken">
+                      <li key={rcpt.id} className="op-row-card">
                         <div className="op-list-row">
-                          <span className="op-mono">
-                            {rcpt.prior_state} → {rcpt.resulting_state}
+                          <span>
+                            {humanize(rcpt.prior_state)} → {humanize(rcpt.resulting_state)}
                           </span>
-                          <span className="op-mono muted">{shortHash(rcpt.receipt_hash)}</span>
+                          <code className="op-inline-id" title="Receipt hash">
+                            {shortHash(rcpt.receipt_hash)}
+                          </code>
                         </div>
                         {rcpt.reason && (
-                          <span className="muted small">{redactPotentialPii(rcpt.reason)}</span>
+                          <span className="op-quiet">{redactPotentialPii(rcpt.reason)}</span>
                         )}
                       </li>
                     ))}
@@ -1326,7 +1494,7 @@ function AdvisoryCategoriesTab() {
           )}
 
           <form className="op-card op-form" onSubmit={handleLookupAdmission}>
-            <h4 className="op-card-title">Inspect Advice Admission Decision</h4>
+            <h3 className="op-card-title">Look up an advice admission decision</h3>
             <div className="op-field-row">
               <div className="op-field">
                 <label htmlFor="op-adm-id">Admission decision ID</label>
@@ -1339,9 +1507,11 @@ function AdvisoryCategoriesTab() {
                 />
               </div>
             </div>
-            <button type="submit" className="secondary" disabled={admissionBusy}>
-              {admissionBusy ? "Looking up…" : "Inspect admission decision"}
-            </button>
+            <div className="op-actions">
+              <button type="submit" className="secondary" disabled={admissionBusy}>
+                {admissionBusy ? "Looking up…" : "Look up decision"}
+              </button>
+            </div>
             {admission && (
               <dl className="op-kv-list">
                 <div className="op-kv">
@@ -1361,7 +1531,7 @@ function AdvisoryCategoriesTab() {
                   </dd>
                 </div>
                 <div className="op-kv">
-                  <dt>Autonomous Release</dt>
+                  <dt>Autonomous release</dt>
                   <dd>{admission.autonomous_release_enabled ? "enabled" : "disabled"}</dd>
                 </div>
               </dl>
@@ -1369,7 +1539,7 @@ function AdvisoryCategoriesTab() {
           </form>
         </div>
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -1709,15 +1879,19 @@ function ModelUsageTab() {
   }
 
   return (
-    <div className="op-section">
-      <div className="op-banner op-banner--info" role="note">
-        <strong>Restricted accounting metadata only (zero client content)</strong>
-        <p>
-          Model usage reconciliation, allocation reconstruction, accounting repairs, and dispute
-          reviews display only numeric accounting metadata and cryptographic hashes. Prompts,
-          documents, and cached model answers are excluded and never released here.
-        </p>
-      </div>
+    <section className="console-step" aria-label="Model usage and repairs">
+      <SectionHead title="Model usage and repairs" />
+      <p className="muted op-lede">
+        Settle model calls whose usage is unknown, rebuild missing allowances, repair the ledger
+        and review disputes.
+      </p>
+      <p className="op-note" role="note">
+        <ShieldCheck size={16} aria-hidden="true" />
+        <span>
+          Only numbers and hashes are shown. Prompts, documents and cached model answers are never
+          shown or released here.
+        </span>
+      </p>
 
       {error && (
         <div className="error" role="alert">
@@ -1733,7 +1907,7 @@ function ModelUsageTab() {
       <div className="op-split">
         <div className="op-section">
           <form className="op-card op-form" onSubmit={handleLookupSubmit}>
-            <h4 className="op-card-title">Inspect Call by ID</h4>
+            <h3 className="op-card-title">Look up a call</h3>
             <div className="op-field">
               <label htmlFor="op-usage-call-id">Model call ID</label>
               <input
@@ -1744,25 +1918,30 @@ function ModelUsageTab() {
                 onChange={(e) => setLookupCallId(e.target.value)}
               />
             </div>
-            <button type="submit" className="secondary" disabled={detailLoading}>
-              Inspect call
-            </button>
+            <div className="op-actions">
+              <button type="submit" className="secondary" disabled={detailLoading}>
+                Inspect call
+              </button>
+            </div>
           </form>
 
           <div className="op-card">
             <div className="op-card-head">
-              <h4 className="op-card-title">Pending / Unbound Receipts ({receipts.length})</h4>
+              <h3 className="op-card-title">
+                Needs settling <span className="op-count num">{receipts.length}</span>
+              </h3>
               <button
                 type="button"
-                className="secondary"
+                className="link-btn"
                 disabled={loading}
                 onClick={() => void loadPending()}
               >
+                <RefreshCw size={13} aria-hidden="true" />
                 Refresh
               </button>
             </div>
             {loading && receipts.length === 0 ? (
-              <p className="muted small">Loading pending usage receipts…</p>
+              <Skeleton label="Loading pending usage receipts…" variant="lines" count={3} />
             ) : receipts.length === 0 ? (
               <p className="op-empty">No unresolved or unbound model usage receipts.</p>
             ) : (
@@ -1776,21 +1955,18 @@ function ModelUsageTab() {
                       onClick={() => void inspectCall(row.id)}
                     >
                       <div className="op-list-row">
-                        <strong className="op-mono">{row.id}</strong>
-                        <span
-                          className={`op-pill op-pill--${
-                            row.state === "usage_disputed" ? "danger" : "warn"
-                          }`}
-                        >
-                          {row.state}
-                        </span>
+                        <code className="op-list-title">{row.id}</code>
+                        <StatePill tone={row.state === "usage_disputed" ? "danger" : "warning"}>
+                          {humanize(row.state)}
+                        </StatePill>
                       </div>
-                      <span className="op-mono muted">
-                        {row.model} · alloc={row.allowance_status}
+                      <span className="op-list-meta">
+                        <span>{row.model}</span>
+                        <span>Allowance: {humanize(row.allowance_status).toLowerCase()}</span>
                       </span>
-                      <span className="op-mono muted">
-                        reserved {formatTokenCount(row.reserved_tokens)} (
-                        {formatUsdNanos(row.reserved_cost_usd_nanos)})
+                      <span className="op-list-meta num">
+                        Reserved {formatTokenCount(row.reserved_tokens)} ·{" "}
+                        {formatUsdNanos(row.reserved_cost_usd_nanos)}
                       </span>
                     </button>
                   </li>
@@ -1800,57 +1976,59 @@ function ModelUsageTab() {
             {nextAfterId && (
               <button
                 type="button"
-                className="secondary"
+                className="link-btn"
                 disabled={loading}
                 onClick={() => void loadPending(nextAfterId)}
               >
-                Load more receipts
+                Load more
               </button>
             )}
           </div>
         </div>
 
         <div className="op-section">
-          {detailLoading && <p className="muted">Loading model call accounting metadata…</p>}
+          {detailLoading && (
+            <Skeleton label="Loading model call accounting metadata…" variant="cards" count={2} />
+          )}
           {!detailLoading && !selectedCall && (
-            <p className="op-empty">
-              Select a pending model usage receipt or look up a call ID to reconcile usage,
-              reconstruct allocation, preview repairs, or review disputes.
-            </p>
+            <div className="op-empty">
+              <EmptyState icon={<Cpu size={22} />} title="No call selected">
+                Choose a call that needs settling, or look one up by ID, to reconcile usage, rebuild
+                its allowance, repair the ledger or review a dispute.
+              </EmptyState>
+            </div>
           )}
           {!detailLoading && selectedCall && (
             <div className="op-section">
               <article className="op-card">
                 <div className="op-card-head">
                   <div>
-                    <h4 className="op-card-title">Call {selectedCall.id}</h4>
-                    <p className="op-mono muted">
+                    <h3 className="op-card-title">
+                      Call <code>{selectedCall.id}</code>
+                    </h3>
+                    <p className="op-list-meta">
                       {selectedCall.model} · {selectedCall.location}
                     </p>
                   </div>
                   <div className="op-badge-row">
-                    <span className="op-pill op-pill--warn">{selectedCall.state}</span>
-                    <span className="op-pill op-pill--info">
-                      alloc: {selectedCall.allowance_status}
-                    </span>
+                    <StatePill tone="warning">{humanize(selectedCall.state)}</StatePill>
+                    <StatePill tone="neutral">
+                      Allowance: {humanize(selectedCall.allowance_status).toLowerCase()}
+                    </StatePill>
                   </div>
                 </div>
 
                 <dl className="op-kv-list">
                   <div className="op-kv">
-                    <dt>Snapshot SHA-256</dt>
-                    <dd>{shortHash(selectedCall.snapshot)}</dd>
-                  </div>
-                  <div className="op-kv">
-                    <dt>Reserved Tokens</dt>
+                    <dt>Reserved tokens</dt>
                     <dd>{formatTokenCount(selectedCall.reserved_tokens)}</dd>
                   </div>
                   <div className="op-kv">
-                    <dt>Reserved Cost</dt>
+                    <dt>Reserved cost</dt>
                     <dd>{formatUsdNanos(selectedCall.reserved_cost_usd_nanos)}</dd>
                   </div>
                   <div className="op-kv">
-                    <dt>Accounted Tokens</dt>
+                    <dt>Settled tokens</dt>
                     <dd>
                       {selectedCall.accounted_tokens !== null
                         ? formatTokenCount(selectedCall.accounted_tokens)
@@ -1858,7 +2036,7 @@ function ModelUsageTab() {
                     </dd>
                   </div>
                   <div className="op-kv">
-                    <dt>Accounted Cost</dt>
+                    <dt>Settled cost</dt>
                     <dd>
                       {selectedCall.accounted_cost_usd_nanos !== null
                         ? formatUsdNanos(selectedCall.accounted_cost_usd_nanos)
@@ -1866,14 +2044,32 @@ function ModelUsageTab() {
                     </dd>
                   </div>
                   <div className="op-kv">
-                    <dt>Worker State</dt>
-                    <dd>{selectedCall.worker?.state ?? "none"}</dd>
+                    <dt>Worker state</dt>
+                    <dd>{humanize(selectedCall.worker?.state ?? "none")}</dd>
                   </div>
                 </dl>
 
+                <details className="tech-details">
+                  <summary>Technical details</summary>
+                  <dl>
+                    <dt>Snapshot SHA-256</dt>
+                    <dd>{selectedCall.snapshot}</dd>
+                    <dt>State</dt>
+                    <dd>{selectedCall.state}</dd>
+                    <dt>Allowance status</dt>
+                    <dd>{selectedCall.allowance_status}</dd>
+                  </dl>
+                </details>
+
                 {/* Reconcile usage */}
                 <div className="op-card op-card--sunken op-form">
-                  <h5 className="op-card-title">Reconcile Unresolved Usage (POST /resolve)</h5>
+                  <div>
+                    <h4 className="op-card-title">Settle unknown usage</h4>
+                    <p className="op-quiet">
+                      Records a permanent outcome for this call. Cached model output is never
+                      released.
+                    </p>
+                  </div>
                   <div className="op-field-row">
                     <div className="op-field">
                       <label htmlFor="op-res-outcome">Outcome</label>
@@ -1890,9 +2086,9 @@ function ModelUsageTab() {
                           setConfirmResolve(false);
                         }}
                       >
-                        <option value="retain_ceiling">retain_ceiling</option>
-                        <option value="reported_usage">reported_usage</option>
-                        <option value="no_execution">no_execution</option>
+                        <option value="retain_ceiling">Keep the reserved ceiling</option>
+                        <option value="reported_usage">Use reported usage</option>
+                        <option value="no_execution">Model did not run</option>
                       </select>
                     </div>
                     <div className="op-field">
@@ -1942,7 +2138,7 @@ function ModelUsageTab() {
                     <div className="op-confirm-box" role="alert">
                       <strong>Confirm immutable usage resolution</strong>
                       <p>
-                        This permanently records outcome <code>{resolveOutcome}</code> for call{" "}
+                        This permanently records “{humanize(resolveOutcome).toLowerCase()}” for call{" "}
                         <code>{selectedCall.id}</code> and never releases cached model output.
                       </p>
                       <div className="op-actions">
@@ -1964,19 +2160,22 @@ function ModelUsageTab() {
                       </div>
                     </div>
                   ) : (
-                    <button
-                      type="button"
-                      className="secondary danger"
-                      disabled={actionBusy}
-                      onClick={() => setConfirmResolve(true)}
-                    >
-                      Reconcile usage…
-                    </button>
+                    <div className="op-actions">
+                      <button
+                        type="button"
+                        className="secondary danger"
+                        disabled={actionBusy}
+                        onClick={() => setConfirmResolve(true)}
+                      >
+                        Settle usage…
+                      </button>
+                    </div>
                   )}
                   {lastResolution && (
-                    <p className="op-mono">
-                      Last resolution: {lastResolution.id} · {lastResolution.outcome} ·{" "}
-                      {formatTokenCount(lastResolution.tokens_accounted)}
+                    <p className="op-quiet num">
+                      Last settled: {humanize(lastResolution.outcome)} ·{" "}
+                      {formatTokenCount(lastResolution.tokens_accounted)} ·{" "}
+                      <code className="op-inline-id">{lastResolution.id}</code>
                     </p>
                   )}
                 </div>
@@ -1984,7 +2183,7 @@ function ModelUsageTab() {
                 {/* Allocation reconstruction */}
                 <div className="op-card op-card--sunken op-form">
                   <div className="op-card-head">
-                    <h5 className="op-card-title">Allocation Inspection & Reconstruction</h5>
+                    <h4 className="op-card-title">Allowance bindings</h4>
                     <button
                       type="button"
                       className="secondary"
@@ -1996,9 +2195,12 @@ function ModelUsageTab() {
                   </div>
                   {allocationInfo && (
                     <>
-                      <p className="op-mono">
-                        snapshot: {shortHash(allocationInfo.snapshot)} · bindings:{" "}
-                        {allocationInfo.bindings.length}
+                      <p className="op-quiet num">
+                        {allocationInfo.bindings.length} binding
+                        {allocationInfo.bindings.length === 1 ? "" : "s"} ·{" "}
+                        <code className="op-inline-id" title="Snapshot">
+                          {shortHash(allocationInfo.snapshot)}
+                        </code>
                       </p>
                       <div className="op-field-row">
                         <div className="op-field">
@@ -2034,7 +2236,7 @@ function ModelUsageTab() {
                       </div>
                       {confirmAlloc ? (
                         <div className="op-confirm-box" role="alert">
-                          <strong>Confirm historical allocation reconstruction</strong>
+                          <strong>Confirm rebuilding the allowance bindings</strong>
                           <p>
                             Adds missing quota bindings for call <code>{selectedCall.id}</code> and
                             fences any active job without releasing output.
@@ -2058,17 +2260,21 @@ function ModelUsageTab() {
                           </div>
                         </div>
                       ) : (
-                        <button
-                          type="button"
-                          className="secondary danger"
-                          disabled={actionBusy}
-                          onClick={() => setConfirmAlloc(true)}
-                        >
-                          Reconstruct allocation…
-                        </button>
+                        <div className="op-actions">
+                          <button
+                            type="button"
+                            className="secondary danger"
+                            disabled={actionBusy}
+                            onClick={() => setConfirmAlloc(true)}
+                          >
+                            Rebuild bindings…
+                          </button>
+                        </div>
                       )}
                       {lastAlloc && (
-                        <p className="op-mono">Reconstructed: {lastAlloc.id}</p>
+                        <p className="op-quiet">
+                          Rebuilt: <code className="op-inline-id">{lastAlloc.id}</code>
+                        </p>
                       )}
                     </>
                   )}
@@ -2076,7 +2282,7 @@ function ModelUsageTab() {
 
                 {/* Accounting repair preview & apply */}
                 <div className="op-card op-card--sunken op-form">
-                  <h5 className="op-card-title">Accounting Repair Preview & Apply</h5>
+                  <h4 className="op-card-title">Ledger repair</h4>
                   <form className="op-form" onSubmit={handlePreviewRepair}>
                     <div className="op-field">
                       <label htmlFor="op-repair-scopes">
@@ -2090,15 +2296,22 @@ function ModelUsageTab() {
                         onChange={(e) => setRepairScopesInput(e.target.value)}
                       />
                     </div>
-                    <button type="submit" className="secondary" disabled={actionBusy}>
-                      Preview repair
-                    </button>
+                    <div className="op-actions">
+                      <button type="submit" className="secondary" disabled={actionBusy}>
+                        Preview repair
+                      </button>
+                    </div>
                   </form>
                   {repairPreview && (
                     <div className="op-form">
-                      <p className="op-mono">
-                        Preview snapshot: {shortHash(repairPreview.snapshot)} · tasks:{" "}
-                        {repairPreview.tasks.length} · allowances: {repairPreview.allowances.length}
+                      <p className="op-quiet num">
+                        Preview: {repairPreview.tasks.length} task
+                        {repairPreview.tasks.length === 1 ? "" : "s"},{" "}
+                        {repairPreview.allowances.length} allowance
+                        {repairPreview.allowances.length === 1 ? "" : "s"} ·{" "}
+                        <code className="op-inline-id" title="Snapshot">
+                          {shortHash(repairPreview.snapshot)}
+                        </code>
                       </p>
                       <div className="op-field-row">
                         <div className="op-field">
@@ -2147,26 +2360,28 @@ function ModelUsageTab() {
                           </div>
                         </div>
                       ) : (
-                        <button
-                          type="button"
-                          className="secondary danger"
-                          disabled={actionBusy}
-                          onClick={() => setConfirmRepair(true)}
-                        >
-                          Apply repair…
-                        </button>
+                        <div className="op-actions">
+                          <button
+                            type="button"
+                            className="secondary danger"
+                            disabled={actionBusy}
+                            onClick={() => setConfirmRepair(true)}
+                          >
+                            Apply repair…
+                          </button>
+                        </div>
                       )}
                     </div>
                   )}
-                  <p className="muted small">
-                    Recorded repairs: {repairs.length} · Late observations: {observations.length}
+                  <p className="op-quiet num">
+                    Repairs recorded: {repairs.length} · Late usage reports: {observations.length}
                   </p>
                 </div>
 
                 {/* Usage dispute inspect & review */}
                 <div className="op-card op-card--sunken op-form">
                   <div className="op-card-head">
-                    <h5 className="op-card-title">Late-Usage Dispute Review</h5>
+                    <h4 className="op-card-title">Late-usage dispute</h4>
                     <button
                       type="button"
                       className="secondary"
@@ -2178,9 +2393,12 @@ function ModelUsageTab() {
                   </div>
                   {disputeInfo && (
                     <>
-                      <p className="op-mono">
-                        snapshot: {shortHash(disputeInfo.snapshot)} · observations:{" "}
-                        {disputeInfo.observations.count}
+                      <p className="op-quiet num">
+                        {disputeInfo.observations.count} late usage report
+                        {disputeInfo.observations.count === 1 ? "" : "s"} ·{" "}
+                        <code className="op-inline-id" title="Snapshot">
+                          {shortHash(disputeInfo.snapshot)}
+                        </code>
                       </p>
                       <div className="op-field-row">
                         <div className="op-field">
@@ -2194,8 +2412,8 @@ function ModelUsageTab() {
                               )
                             }
                           >
-                            <option value="retain_ceiling">retain_ceiling</option>
-                            <option value="reported_usage">reported_usage</option>
+                            <option value="retain_ceiling">Keep the reserved ceiling</option>
+                            <option value="reported_usage">Use reported usage</option>
                           </select>
                         </div>
                         <div className="op-field">
@@ -2267,31 +2485,33 @@ function ModelUsageTab() {
                           </div>
                         </div>
                       ) : (
-                        <button
-                          type="button"
-                          className="secondary danger"
-                          disabled={actionBusy}
-                          onClick={() => setConfirmDispute(true)}
-                        >
-                          Submit dispute review…
-                        </button>
+                        <div className="op-actions">
+                          <button
+                            type="button"
+                            className="secondary danger"
+                            disabled={actionBusy}
+                            onClick={() => setConfirmDispute(true)}
+                          >
+                            Submit dispute review…
+                          </button>
+                        </div>
                       )}
                       {lastDisputeRes && (
-                        <p className="op-mono">
-                          Closed state: {lastDisputeRes.current_state} · allocation:{" "}
-                          {lastDisputeRes.allocation_state}
+                        <p className="op-quiet">
+                          Now: {humanize(lastDisputeRes.current_state)} · allowance{" "}
+                          {humanize(lastDisputeRes.allocation_state).toLowerCase()}
                         </p>
                       )}
                     </>
                   )}
-                  <p className="muted small">Dispute history entries: {disputeHistory.length}</p>
+                  <p className="op-quiet num">Earlier dispute decisions: {disputeHistory.length}</p>
                 </div>
               </article>
             </div>
           )}
         </div>
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -2354,21 +2574,12 @@ function LegalAgentCapabilitiesTab() {
   }
 
   return (
-    <div className="op-section">
-      <div className="op-banner" role="note">
-        <strong>Cross-firm emergency capability suspension</strong>
-        <p>
-          Suspending a legal-agent capability version or specific task type pauses in-flight work
-          orders and blocks new admissions across all firms without accessing firm or client
-          content.
-        </p>
-      </div>
-
-      <article className="op-card">
-        <div className="op-card-head">
-          <h3 className="op-card-title">Suspend Legal Agent Capability Version</h3>
-          <span className="op-pill op-pill--danger">Global suspension</span>
-        </div>
+    <section className="console-step" aria-label="Suspend a legal agent capability">
+      <SectionHead title="Suspend a legal agent capability" />
+      <p className="muted op-lede">
+        An emergency stop for every firm. It pauses work in progress and blocks new work for a
+        capability version, or for one task type in it, without opening firm or client content.
+      </p>
 
         <form className="op-form" onSubmit={handleSubmit}>
           <div className="op-field-row">
@@ -2398,10 +2609,10 @@ function LegalAgentCapabilitiesTab() {
                 }}
                 disabled={busy}
               >
-                <option value="">All task types in capability version</option>
+                <option value="">All task types in this version</option>
                 {LEGAL_AGENT_TASK_TYPES.map((tt) => (
                   <option key={tt} value={tt}>
-                    {tt}
+                    {humanize(tt)}
                   </option>
                 ))}
               </select>
@@ -2439,12 +2650,13 @@ function LegalAgentCapabilitiesTab() {
                 {taskType ? (
                   <>
                     {" "}
-                    for task type <code>{taskType}</code>
+                    for <strong>{humanize(taskType).toLowerCase()}</strong>
                   </>
                 ) : (
                   " across all task types"
                 )}{" "}
-                immediately pauses in-flight work orders and refuses firm resume until restored.
+                pauses work in progress for every firm at once. Firms cannot resume it until an
+                operator restores it.
               </p>
               <div className="op-actions">
                 <button
@@ -2470,6 +2682,7 @@ function LegalAgentCapabilitiesTab() {
           {!confirming && (
             <div className="op-actions">
               <button type="submit" className="secondary danger" disabled={busy}>
+                <ShieldOff size={15} aria-hidden="true" />
                 Suspend capability…
               </button>
             </div>
@@ -2477,37 +2690,37 @@ function LegalAgentCapabilitiesTab() {
         </form>
 
         {summary && (
-          <div className="op-success-box" role="status">
+          <div className="op-result" role="status">
+            <p className="op-result-title">Capability suspended</p>
             <dl className="op-kv-list">
               <div className="op-kv">
                 <dt>Capability ID</dt>
                 <dd>{summary.capability_id}</dd>
               </div>
               <div className="op-kv">
-                <dt>Version Key</dt>
+                <dt>Version key</dt>
                 <dd>{summary.version_key}</dd>
               </div>
               <div className="op-kv">
-                <dt>Task Type</dt>
-                <dd>{summary.task_type ?? "all"}</dd>
+                <dt>Task type</dt>
+                <dd>{summary.task_type ? humanize(summary.task_type) : "All"}</dd>
               </div>
               <div className="op-kv">
                 <dt>State</dt>
                 <dd>{summary.state}</dd>
               </div>
               <div className="op-kv">
-                <dt>Affected Instances</dt>
-                <dd>{formatInteger(summary.affected_instance_count)}</dd>
+                <dt>Affected instances</dt>
+                <dd className="num">{formatInteger(summary.affected_instance_count)}</dd>
               </div>
               <div className="op-kv">
-                <dt>Paused Work Orders</dt>
-                <dd>{formatInteger(summary.paused_work_order_count)}</dd>
+                <dt>Paused work orders</dt>
+                <dd className="num">{formatInteger(summary.paused_work_order_count)}</dd>
               </div>
             </dl>
           </div>
         )}
-      </article>
-    </div>
+    </section>
   );
 }
 
@@ -2527,50 +2740,42 @@ export function OperatorConsole({ initialTab = "capabilities" }: OperatorConsole
     },
     {
       id: "verifications",
-      label: "Verifications & Suspensions",
+      label: "Verifications",
       icon: <Shield size={15} aria-hidden="true" />,
       panel: <VerificationsSuspensionsTab />,
     },
     {
       id: "advisory",
-      label: "Advisory Categories",
+      label: "Advisory categories",
       icon: <FileCheck2 size={15} aria-hidden="true" />,
       panel: <AdvisoryCategoriesTab />,
     },
     {
       id: "model-usage",
-      label: "Model Usage & Repairs",
+      label: "Model usage",
       icon: <Cpu size={15} aria-hidden="true" />,
       panel: <ModelUsageTab />,
     },
     {
       id: "legal-agents",
-      label: "Legal Agent Capabilities",
+      label: "Legal agent capabilities",
       icon: <ShieldOff size={15} aria-hidden="true" />,
       panel: <LegalAgentCapabilitiesTab />,
     },
   ];
 
   return (
-    <section className="op-console" aria-label="Operator Console">
-      <div className="op-header">
-        <div className="op-title-group">
-          <h1 className="op-title">
-            <Shield size={22} aria-hidden="true" />
-            <span>Operator Console</span>
-          </h1>
-          <p className="op-subtitle">
-            Platform configuration status, verification moderation, advisory governance, accounting
-            repairs, and emergency capability controls.
-          </p>
-        </div>
-      </div>
+    <section className="op-console" aria-label="Operator console">
+      <PageHeader title="Operator console">
+        Platform status, professional verification, advisory governance, usage repairs and
+        emergency stops.
+      </PageHeader>
 
       <Tabs
         tabs={tabs}
         selected={selectedTab}
         onSelect={setSelectedTab}
-        label="Operator Console sections"
+        label="Operator console sections"
       />
     </section>
   );

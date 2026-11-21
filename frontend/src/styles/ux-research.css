@@ -1,7 +1,8 @@
 /* =============================================================================
-   Grounded Legal Research Panel — EU & US multi-jurisdiction retrieval UI
-   Uses only Recourse semantic tokens from src/design/tokens.css so light/dark
-   themes and WCAG AA contrast work automatically.
+   Research panels — official-source research (SourcedResearchPanel) and public
+   legal sources (GroundedResearchPanel), shown in the matter inspector's
+   Research tab (a ~368px column). Single-column, compact, sentence case.
+   Semantic tokens only, so both themes work.
    ========================================================================== */
 
 .gr-panel {
@@ -13,10 +14,8 @@
 
 .gr-header {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
+  flex-direction: column;
   gap: var(--space-2);
-  flex-wrap: wrap;
 }
 
 .gr-title-wrap {
@@ -30,15 +29,22 @@
   margin: 0;
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1-5);
-  font-size: var(--text-md);
+  gap: var(--space-2);
+  font-family: var(--font-serif);
+  font-size: var(--text-lg);
   font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-tight);
   color: var(--color-text);
+}
+
+.gr-title svg {
+  flex: none;
+  color: var(--color-text-subtle);
 }
 
 .gr-subtitle {
   margin: 0;
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   line-height: var(--leading-normal);
   color: var(--color-text-muted);
 }
@@ -51,10 +57,9 @@
   padding: var(--space-3);
   border-radius: var(--radius-md);
   border: var(--border-width) solid var(--color-warning-border);
-  border-left: 3px solid var(--color-warning-text);
   background: var(--color-warning-bg);
   color: var(--color-warning-text);
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   line-height: var(--leading-normal);
 }
 
@@ -86,8 +91,16 @@
   padding: var(--space-3);
   border-radius: var(--radius-lg);
   border: var(--border-width) solid var(--color-border);
-  background: var(--color-surface-raised);
-  box-shadow: var(--shadow-xs);
+  background: var(--color-surface);
+}
+
+.gr-form textarea,
+.gr-form select {
+  margin-bottom: 0;
+}
+
+.gr-form .gr-form-actions .primary {
+  flex: 1 1 auto;
 }
 
 .gr-field {
@@ -99,17 +112,17 @@
 
 .gr-field-label {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
-  gap: var(--space-2);
+  gap: var(--space-1) var(--space-2);
   flex-wrap: wrap;
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
   color: var(--color-text);
 }
 
 .gr-field-hint {
-  font-size: var(--text-2xs);
+  font-size: var(--text-xs);
   font-weight: var(--weight-regular);
   color: var(--color-text-subtle);
 }
@@ -181,7 +194,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   font-weight: var(--weight-medium);
   color: var(--color-text);
   cursor: pointer;
@@ -201,18 +214,21 @@
 }
 
 /* Pill / status / provenance badges */
+/* Same shape as the shared .pill; extra tones for provenance (official corpus,
+   public API, web) that only research uses. Wraps in the narrow column. */
 .gr-pill {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  padding: var(--space-0-5) var(--space-2);
+  padding: 0 var(--space-2);
   border-radius: var(--radius-full);
   border: var(--border-width) solid var(--color-border);
   background: var(--color-surface-sunken);
   color: var(--color-text-muted);
   font-size: var(--text-2xs);
   font-weight: var(--weight-semibold);
-  line-height: var(--leading-snug);
+  line-height: 1.6;
+  letter-spacing: 0.01em;
   max-width: 100%;
   white-space: normal;
   overflow-wrap: anywhere;
@@ -268,11 +284,11 @@
 .gr-card {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-3);
   padding: var(--space-3);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   border: var(--border-width) solid var(--color-border);
-  background: var(--color-surface-raised);
+  background: var(--color-surface);
   min-width: 0;
 }
 
@@ -293,11 +309,27 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-1-5);
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
-  text-transform: uppercase;
-  letter-spacing: var(--tracking-overline);
+  color: var(--color-text);
+}
+
+.gr-section-title svg {
+  flex: none;
   color: var(--color-text-subtle);
+}
+
+.gr-count {
+  min-width: var(--space-5);
+  padding: 0 var(--space-1-5);
+  border-radius: var(--radius-full);
+  border: var(--border-width) solid var(--color-border);
+  background: var(--color-surface-sunken);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-semibold);
+  line-height: 1.6;
+  text-align: center;
+  color: var(--color-text-muted);
 }
 
 /* Minimization / redactions display */
@@ -334,7 +366,7 @@
   padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-sm);
   border: var(--border-width) solid var(--color-border);
-  background: var(--color-surface);
+  background: var(--color-surface-sunken);
   font-size: var(--text-xs);
   color: var(--color-text);
 }
@@ -357,16 +389,16 @@
   padding: var(--space-3);
   border-radius: var(--radius-md);
   border: var(--border-width) solid var(--color-border);
-  border-left: 3px solid var(--color-warning-text);
-  background: var(--color-surface-raised);
+  box-shadow: inset var(--border-width-strong) 0 0 var(--color-warning-text);
+  background: var(--color-surface-sunken);
 }
 
 .gr-deadline-card--high {
-  border-left-color: var(--color-danger-text);
+  box-shadow: inset var(--border-width-strong) 0 0 var(--color-danger-text);
 }
 
 .gr-deadline-card--info {
-  border-left-color: var(--color-info-text);
+  box-shadow: inset var(--border-width-strong) 0 0 var(--color-info-text);
 }
 
 .gr-deadline-title {
@@ -377,15 +409,15 @@
 }
 
 .gr-deadline-days {
-  font-family: var(--font-mono);
   font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
   font-weight: var(--weight-semibold);
   color: var(--color-text);
 }
 
 .gr-deadline-summary {
   margin: 0;
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   line-height: var(--leading-normal);
   color: var(--color-text-muted);
 }
@@ -398,9 +430,34 @@
   padding: var(--space-3);
   border-radius: var(--radius-md);
   border: var(--border-width) solid var(--color-border);
-  background: var(--color-surface-raised);
-  box-shadow: var(--shadow-xs);
+  background: var(--color-surface-sunken);
   min-width: 0;
+}
+
+/* An assessment in the list is a button that opens it. */
+.gr-select-card {
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard);
+}
+
+.gr-select-card:hover {
+  background: var(--color-surface-hover);
+  border-color: var(--color-border-strong);
+}
+
+.gr-select-card:focus-visible {
+  outline: none;
+  box-shadow: var(--shadow-focus);
+}
+
+.gr-select-card[aria-current="true"] {
+  background: var(--color-surface-selected);
+  border-color: var(--color-primary);
 }
 
 .gr-hit-title {
@@ -418,7 +475,7 @@
   gap: var(--space-1);
   color: var(--color-primary-text);
   text-decoration: underline;
-  text-underline-offset: 2px;
+  text-underline-offset: var(--border-width-strong);
 }
 
 .gr-hit-link:hover {
@@ -427,7 +484,7 @@
 
 .gr-hit-link svg {
   flex: none;
-  transform: translateY(1px);
+  transform: translateY(var(--border-width));
 }
 
 .gr-hit-citation {
@@ -439,7 +496,7 @@
 
 .gr-hit-snippet {
   margin: 0;
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   line-height: var(--leading-normal);
   color: var(--color-text-muted);
   overflow-wrap: anywhere;
@@ -449,9 +506,9 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-2);
+  gap: var(--space-1) var(--space-2);
   flex-wrap: wrap;
-  font-size: var(--text-2xs);
+  font-size: var(--text-xs);
   color: var(--color-text-subtle);
 }
 
@@ -462,9 +519,204 @@
   border: var(--border-width) dashed var(--color-border-strong);
   background: var(--color-surface-sunken);
   color: var(--color-text-muted);
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   line-height: var(--leading-normal);
   text-align: center;
+}
+
+/* -- Official-source research: plan, assessment detail, citations -------- */
+.gr-more {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.gr-more > summary {
+  width: fit-content;
+  padding: var(--space-0-5) 0;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--color-text-muted);
+}
+
+.gr-more > summary:hover {
+  background: none;
+  color: var(--color-text);
+}
+
+.gr-more > :not(summary) {
+  margin: var(--space-3) 0 0;
+}
+
+.gr-more > :last-child {
+  margin-bottom: 0;
+}
+
+.gr-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2) var(--space-3);
+  margin: 0;
+}
+
+.gr-facts dt {
+  font-size: var(--text-xs);
+  color: var(--color-text-subtle);
+}
+
+.gr-facts dd {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.gr-inline-note {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.gr-inline-note--warn {
+  color: var(--color-warning-text);
+}
+
+.gr-issue-list,
+.gr-cite-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.gr-issue {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+}
+
+.gr-issue-title {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--color-text);
+}
+
+.gr-detail-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-tight);
+  color: var(--color-text);
+}
+
+.gr-summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+}
+
+.gr-summary p {
+  margin: 0;
+  font-size: var(--text-base);
+  line-height: var(--leading-relaxed);
+  color: var(--color-text);
+}
+
+.gr-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+}
+
+.gr-block-title {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text);
+}
+
+.gr-bullets {
+  margin: 0;
+  padding-left: var(--space-5);
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+  color: var(--color-text-muted);
+}
+
+.gr-bullets li {
+  margin: var(--space-1) 0;
+}
+
+.gr-bullets strong {
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+}
+
+/* A citation: the quoted passage first, then where it comes from. */
+.gr-cite {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  border: var(--border-width) solid var(--color-success-border);
+  background: var(--color-surface);
+}
+
+.gr-cite--doc {
+  border-color: var(--color-border);
+}
+
+.gr-quote {
+  margin: 0;
+  padding-left: var(--space-3);
+  border-left: var(--border-width-strong) solid var(--color-success-text);
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: var(--text-md);
+  line-height: var(--leading-normal);
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.gr-cite--doc .gr-quote {
+  border-left-color: var(--color-border-strong);
+}
+
+.gr-cite-source {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-0-5) var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+.gr-cite-id {
+  font-weight: var(--weight-semibold);
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.gr-form-actions--stack {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.gr-panel .tech-details {
+  margin-top: 0;
 }
 
 @media (max-width: 640px) {

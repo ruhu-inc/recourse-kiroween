@@ -104,6 +104,15 @@ export function consultationErrorText(e: unknown): string {
   return `Nothing was sent. ${String(e).replace(/^Error: /, "")}`;
 }
 
+// Pill tone by meaning for the person who asked: done, needs them, in flight, or closed.
+function statePillClass(state: string): string {
+  if (state === "accepted_request") return "pill pill--success";
+  if (state === "declined_request" || state === "invalidated") return "pill pill--danger";
+  if (state === "draft" || state === "info_requested") return "pill pill--warning";
+  if (state === "approved" || state === "delivered") return "pill pill--info";
+  return "pill";
+}
+
 const isTerminal = (c: ConsultationPackageSummary) => c.is_terminal ?? TERMINAL.has(c.state);
 
 // Asking a lawyer's agent whether they can offer a consultation, on one matter.
@@ -220,9 +229,7 @@ export function ConsultationPanel({ matterId, recipient, confirmedFacts, client 
         {items.map((item) => (
           <li key={item.id} className="cx-item">
             <div className="cx-item-head">
-              <span className={item.state === "accepted_request" ? "badge verified"
-                : item.state === "declined_request" || item.state === "invalidated" ? "badge badge-danger" : "badge neutral"}>
-                {consultationStateLabel(item.state)}</span>
+              <span className={statePillClass(item.state)}>{consultationStateLabel(item.state)}</span>
               <span className="muted small">
                 {item.included_fact_keys.length} {item.included_fact_keys.length === 1 ? "fact" : "facts"}
                 {item.included_file_ids.length > 0 && ` · ${item.included_file_ids.length} files`}

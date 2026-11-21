@@ -48,9 +48,11 @@ for (const theme of ["light", "dark"] as Theme[]) {
       await expect(page).toHaveScreenshot(`client-sharing-${theme}.png`);
     });
 
-    test("console inbox", async ({ page }) => {
+    test("console inbox", async ({ page }, info) => {
       await open(page, "console", theme);
-      await expect(page.getByRole("button", { name: "Open conversation" }).first()).toBeVisible();
+      // Desktop shows the list beside the open draft; phones show the list first.
+      if (info.project.name === "phone") await expect(page.getByRole("button", { name: /Draft response 1/ })).toBeVisible();
+      else await expect(page.getByRole("button", { name: "Open conversation" }).first()).toBeVisible();
       await expect(page).toHaveScreenshot(`console-inbox-${theme}.png`);
     });
 
@@ -66,8 +68,10 @@ for (const theme of ["light", "dark"] as Theme[]) {
       test.skip(info.project.name !== "phone", "A sheet only on narrow screens");
       await open(page, "client", theme);
       await openMatter(page);
-      await page.getByRole("button", { name: /Matter facts/ }).click();
-      await expect(page.getByRole("dialog", { name: "Matter facts" })).toBeVisible();
+      // Facts are the inspector's first tab; on phones the inspector is a sheet.
+      await page.getByRole("button", { name: /^Inspector/ }).click();
+      await expect(page.getByRole("dialog", { name: "Matter inspector" })).toBeVisible();
+      await expect(page.getByRole("tab", { name: /^Facts/ })).toHaveAttribute("aria-selected", "true");
       await expect(page).toHaveScreenshot(`facts-sheet-${theme}.png`);
     });
   });

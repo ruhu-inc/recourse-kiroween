@@ -2,14 +2,15 @@ import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 
 import {
   ArrowRight,
   CheckCircle2,
-  FileKey2,
+  Inbox,
   RefreshCw,
   Send,
-  ShieldAlert,
   ShieldCheck,
   XCircle,
 } from "lucide-react";
 import "../styles/ux-referrals.css";
+import { EmptyState } from "./EmptyState";
+import { Skeleton } from "./Skeleton";
 import { api, ApiError, type ProfessionalConnection } from "../lib/api";
 import { factLabel } from "../lib/factLabels";
 import {
@@ -37,33 +38,57 @@ function formatTimestamp(iso: string | null): string | null {
   if (!iso) return null;
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleString("en-US", {
+  return date.toLocaleString(undefined, {
     dateStyle: "medium",
     timeStyle: "short",
   });
 }
 
-function PackageHashBlock({ referral }: { referral: ReferralRecord }) {
-  const [expanded, setExpanded] = useState(false);
+function formatDay(iso: string | null): string | null {
+  if (!iso) return null;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleDateString(undefined, { dateStyle: "medium" });
+}
 
+function statusPillClass(tone: string): string {
+  return tone === "neutral" ? "pill" : `pill pill--${tone}`;
+}
+
+// Hashes, revisions and raw IDs stay available for audit, folded away so the
+// card itself reads in plain words.
+function ReferralTechDetails({ referral }: { referral: ReferralRecord }) {
   return (
-    <div className="rf-hash-box">
-      <div className="rf-hash-row">
-        <span className="rf-hash-label">
-          <FileKey2 size={12} aria-hidden="true" />
-          <span>Exact package hash (rev {referral.revision})</span>
-        </span>
-        <button
-          type="button"
-          className="link-btn"
-          onClick={() => setExpanded((prev) => !prev)}
-        >
-          {expanded ? "Hide full hash" : "Show full SHA-256"}
-        </button>
+    <details className="tech-details">
+      <summary>Technical details</summary>
+      <dl>
+        <dt>Package</dt>
+        <dd title={referral.package_hash}>{shortHash(referral.package_hash)}</dd>
+        <dt>Package hash</dt>
+        <dd>{referral.package_hash}</dd>
+        <dt>Revision</dt>
+        <dd>{referral.revision}</dd>
+        <dt>Matter</dt>
+        <dd>{referral.matter_id}</dd>
+        <dt>Referral</dt>
+        <dd>{referral.id}</dd>
+      </dl>
+    </details>
+  );
+}
+
+function ReferralPackage({ referral }: { referral: ReferralRecord }) {
+  return (
+    <div className="rf-package">
+      <div className="rf-body-block">
+        <span className="rf-block-label">Reason</span>
+        <p className="rf-summary-text">{referral.approved_payload.reason}</p>
       </div>
-      <code className="rf-hash-code" title={referral.package_hash}>
-        {expanded ? referral.package_hash : shortHash(referral.package_hash)}
-      </code>
+      <div className="rf-body-block">
+        <span className="rf-block-label">Summary</span>
+        <p className="rf-summary-text">{referral.approved_payload.summary}</p>
+      </div>
+      <DisclosedFactsBlock referral={referral} />
     </div>
   );
 }
@@ -74,7 +99,7 @@ function DisclosedFactsBlock({ referral }: { referral: ReferralRecord }) {
 
   return (
     <div className="rf-body-block">
-      <span className="rf-block-label">Disclosed confirmed facts</span>
+      <span className="rf-block-label">Facts shared</span>
       {facts.length > 0 ? (
         <dl className="rf-facts-dl">
           {facts.map((fact) => (
@@ -85,15 +110,15 @@ function DisclosedFactsBlock({ referral }: { referral: ReferralRecord }) {
           ))}
         </dl>
       ) : keys.length > 0 ? (
-        <div className="rf-key-chips">
+        <ul className="rf-key-chips">
           {keys.map((key) => (
-            <span className="rf-key-chip" key={key}>
-              {factLabel(key)} ({key})
-            </span>
+            <li className="rf-key-chip" key={key}>
+              {factLabel(key)}
+            </li>
           ))}
-        </div>
+        </ul>
       ) : (
-        <p className="rf-subtitle">No confirmed facts attached to this package.</p>
+        <p className="rf-muted">No facts are shared in this referral.</p>
       )}
     </div>
   );
@@ -233,35 +258,33 @@ export function ClientReferralsPanel({ matterId }: ClientReferralsPanelProps) {
   }
 
   return (
-    <section className="rf-panel" aria-label="Matter referrals">
+    <section className="rf-panel rf-panel--client" aria-label="Matter referrals">
       <div className="rf-header">
         <div className="rf-title-wrap">
-          <h3 className="rf-title">
-            <ShieldCheck size={16} aria-hidden="true" />
-            <span>Matter Referrals</span>
-          </h3>
+          <h3 className="rf-title">Referrals</h3>
           <p className="rf-subtitle">
-            Review lawyer-to-lawyer referral proposals before any facts are
-            delivered.
+            Your lawyer can suggest passing this matter to another lawyer. Nothing is shared
+            until you approve it.
           </p>
         </div>
         <button
           type="button"
-          className="link-btn"
+          className="icon-btn"
+          aria-label="Refresh referrals"
+          title="Refresh referrals"
           disabled={loading || busyId !== null}
           onClick={() => void load()}
         >
-          <RefreshCw size={13} aria-hidden="true" />
-          <span>Refresh</span>
+          <RefreshCw size={16} aria-hidden="true" />
         </button>
       </div>
 
       <div className="rf-guard" role="note">
-        <ShieldAlert size={14} aria-hidden="true" />
+        <ShieldCheck size={16} aria-hidden="true" />
         <p>
-          Approving a referral binds your consent to the exact SHA-256 package
-          hash shown below. Referral approval never creates an automatic legal
-          engagement.
+          Approving shares exactly what the card shows: the reason, summary and facts, and
+          nothing else. If any of it changes, you will be asked again. Approving does not create
+          a legal engagement with either lawyer.
         </p>
       </div>
 
@@ -272,13 +295,11 @@ export function ClientReferralsPanel({ matterId }: ClientReferralsPanelProps) {
       )}
 
       {loading && referrals.length === 0 ? (
-        <p className="rf-subtitle" role="status">
-          Loading referrals…
-        </p>
+        <Skeleton label="Loading referrals" variant="cards" count={1} />
       ) : referrals.length === 0 ? (
-        <p className="rf-empty">
-          No lawyer-to-lawyer referrals have been proposed for this matter yet.
-        </p>
+        <EmptyState icon={<Send size={22} />} title="No referrals for this matter">
+          If a lawyer suggests another lawyer, you will review it here first.
+        </EmptyState>
       ) : (
         <ul className="rf-list">
           {referrals.map((referral) => {
@@ -294,53 +315,27 @@ export function ClientReferralsPanel({ matterId }: ClientReferralsPanelProps) {
                 <div className="rf-card-head">
                   <div className="rf-route">
                     <span>{referral.referring_display_name}</span>
-                    <ArrowRight
-                      size={14}
-                      className="rf-route-arrow"
-                      aria-hidden="true"
-                    />
+                    <ArrowRight size={14} className="rf-route-arrow" aria-hidden="true" />
+                    <span className="sr-only">to</span>
                     <span>{referral.receiving_display_name}</span>
                   </div>
-                  <span className={`rf-status rf-status--${status.tone}`}>
-                    {status.label}
-                  </span>
+                  <span className={statusPillClass(status.tone)}>{referral.state === "awaiting_client_approval"
+                      ? "Awaiting your approval"
+                      : status.label}</span>
                 </div>
 
-                <PackageHashBlock referral={referral} />
-
-                <div className="rf-body-block">
-                  <span className="rf-block-label">Referral reason</span>
-                  <p className="rf-summary-text">
-                    {referral.approved_payload.reason}
-                  </p>
-                </div>
-
-                <div className="rf-body-block">
-                  <span className="rf-block-label">Referral summary</span>
-                  <p className="rf-summary-text">
-                    {referral.approved_payload.summary}
-                  </p>
-                </div>
-
-                <DisclosedFactsBlock referral={referral} />
+                <ReferralPackage referral={referral} />
 
                 <div className="rf-meta-row">
-                  <span>
-                    Created: {formatTimestamp(referral.created_at) ?? "—"}
-                  </span>
+                  <span>Proposed {formatDay(referral.created_at) ?? "—"}</span>
                   {referral.client_approved_at && (
-                    <span>
-                      Approved: {formatTimestamp(referral.client_approved_at)}
-                    </span>
+                    <span>You approved {formatTimestamp(referral.client_approved_at)}</span>
                   )}
                   {referral.expires_at && !status.isTerminal && (
-                    <span>Expires: {formatTimestamp(referral.expires_at)}</span>
+                    <span>Expires {formatTimestamp(referral.expires_at)}</span>
                   )}
                   {referral.decision_reason_code && (
-                    <span>
-                      Outcome reason:{" "}
-                      {formatReasonCode(referral.decision_reason_code)}
-                    </span>
+                    <span>Outcome: {formatReasonCode(referral.decision_reason_code)}</span>
                   )}
                 </div>
 
@@ -353,44 +348,39 @@ export function ClientReferralsPanel({ matterId }: ClientReferralsPanelProps) {
                         disabled={isBusy}
                         onClick={() => void handleApprove(referral)}
                       >
-                        <CheckCircle2 size={15} aria-hidden="true" />
-                        <span>
-                          {isBusy ? "Approving…" : "Approve exact package"}
-                        </span>
+                        <CheckCircle2 size={16} aria-hidden="true" />
+                        <span>{isBusy ? "Approving…" : "Approve exact package"}</span>
                       </button>
                     </div>
 
-                    <div className="rf-reason-control">
-                      <label htmlFor={reasonSelectId}>
-                        Decline reason (optional)
-                      </label>
-                      <select
-                        id={reasonSelectId}
-                        value={declineReasons[referral.id] ?? "client_declined"}
-                        disabled={isBusy}
-                        onChange={(e) =>
-                          setDeclineReasons((prev) => ({
-                            ...prev,
-                            [referral.id]: e.target.value,
-                          }))
-                        }
-                      >
-                        {REFERRAL_CLIENT_DECLINE_REASONS.map((opt) => (
-                          <option key={opt.code} value={opt.code}>
-                            {opt.label}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div className="rf-action-buttons">
+                    <div className="rf-decline-row">
+                      <div className="rf-reason-control">
+                        <label htmlFor={reasonSelectId}>Reason for declining (optional)</label>
+                        <select
+                          id={reasonSelectId}
+                          value={declineReasons[referral.id] ?? "client_declined"}
+                          disabled={isBusy}
+                          onChange={(e) =>
+                            setDeclineReasons((prev) => ({
+                              ...prev,
+                              [referral.id]: e.target.value,
+                            }))
+                          }
+                        >
+                          {REFERRAL_CLIENT_DECLINE_REASONS.map((opt) => (
+                            <option key={opt.code} value={opt.code}>
+                              {opt.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
                       <button
                         type="button"
                         className="secondary danger"
                         disabled={isBusy}
                         onClick={() => void handleDecline(referral)}
                       >
-                        <XCircle size={15} aria-hidden="true" />
+                        <XCircle size={16} aria-hidden="true" />
                         <span>Decline</span>
                       </button>
                     </div>
@@ -399,6 +389,10 @@ export function ClientReferralsPanel({ matterId }: ClientReferralsPanelProps) {
 
                 {withdrawAllowed && (
                   <div className="rf-actions">
+                    <p className="rf-muted">
+                      Changed your mind? Withdrawing stops the referral before the lawyer
+                      decides.
+                    </p>
                     <div className="rf-action-buttons">
                       <button
                         type="button"
@@ -414,10 +408,12 @@ export function ClientReferralsPanel({ matterId }: ClientReferralsPanelProps) {
 
                 {referral.state === "accepted" && (
                   <p className="rf-non-engagement">
-                    Accepted for review by {referral.receiving_display_name}. No
-                    automatic legal engagement has been formed.
+                    {referral.receiving_display_name} accepted this referral for review. This
+                    does not create a legal engagement.
                   </p>
                 )}
+
+                <ReferralTechDetails referral={referral} />
               </li>
             );
           })}
@@ -644,61 +640,51 @@ export function ProfessionalReferralsPanel({
     }
   }
 
+  const missing: string[] = [];
+  if (!selectedConnection) missing.push("who to refer to");
+  if (matterIdClean.length !== 32) missing.push("the matter reference");
+  if (!reasonInput.trim()) missing.push("a reason");
+  if (!summaryInput.trim()) missing.push("a summary");
+  const missingText =
+    missing.length > 1
+      ? `${missing.slice(0, -1).join(", ")} and ${missing[missing.length - 1]}`
+      : missing[0];
+
   return (
     <section className="rf-panel" aria-label="Professional matter referrals">
-      <div className="rf-header">
-        <div className="rf-title-wrap">
-          <h2 className="rf-title">
-            <Send size={16} aria-hidden="true" />
-            <span>Matter Referrals</span>
-          </h2>
-          <p className="rf-subtitle">
-            Refer active matters across accepted professional connections with
-            exact client approval, and review incoming client-approved
-            referrals.
-          </p>
-        </div>
-        <button
-          type="button"
-          className="link-btn"
-          disabled={loading || busyKey !== null}
-          onClick={() => void loadAll()}
-        >
-          <RefreshCw size={13} aria-hidden="true" />
-          <span>Refresh referrals</span>
-        </button>
-      </div>
-
-      <div className="rf-guard" role="note">
-        <ShieldAlert size={14} aria-hidden="true" />
-        <p>
-          An accepted connection never shares client records on its own.
-          Receiving lawyers cannot see a referral until the client approves the
-          exact package hash. Accepting a referral does not form an automatic
-          legal engagement.
-        </p>
-      </div>
-
       {error && (
         <p className="error" role="alert">
           {error}
         </p>
       )}
 
-      {/* Draft new referral */}
-      <div className="rf-section">
-        <div className="rf-section-head">
-          <h3 className="rf-section-title">Draft a new referral</h3>
+      <section className="console-step rf-step" aria-labelledby={`${draftCheckId}-title`}>
+        <div className="console-step-head">
+          <h2 id={`${draftCheckId}-title`}>Refer a matter</h2>
+        </div>
+        <p className="muted">
+          Suggest another professional you are connected with. The client reviews exactly what
+          will be shared before the other lawyer sees anything.
+        </p>
+
+        <div className="rf-guard" role="note">
+          <ShieldCheck size={16} aria-hidden="true" />
+          <p>
+            A connection never shares client records on its own. The receiving lawyer only sees
+            a referral after the client approves the exact package. Accepting a referral does not
+            create a legal engagement.
+          </p>
         </div>
 
         <form className="rf-form" onSubmit={handleDraftSubmit}>
           <div className="rf-form-grid">
             <div className="rf-field">
-              <label htmlFor={connSelectId}>Accepted connection</label>
+              <label htmlFor={connSelectId}>Refer to</label>
               {connections.length === 0 ? (
                 <p className="rf-field-hint" role="status">
-                  No accepted professional connections yet. Connect with another
-                  verified professional first.
+                  {loading
+                    ? "Loading your connections…"
+                    : "You have no accepted connections yet. Connect with another verified professional first."}
                 </p>
               ) : (
                 <select
@@ -717,74 +703,83 @@ export function ProfessionalReferralsPanel({
             </div>
 
             <div className="rf-field">
-              <label htmlFor={matterInputId}>Matter ID</label>
+              <label htmlFor={matterInputId}>Matter reference</label>
               <input
                 id={matterInputId}
                 type="text"
                 maxLength={32}
                 value={matterIdInput}
                 disabled={busyKey !== null}
-                placeholder="32-character matter ID"
+                placeholder="32 letters and numbers"
+                autoComplete="off"
+                spellCheck={false}
+                aria-describedby={`${matterInputId}-hint`}
                 onChange={(e) => setMatterIdInput(e.target.value)}
               />
-              <span className="rf-field-hint">
-                Must be an active matter you have an authorized relationship
-                with (32 characters).
+              <span className="rf-field-hint" id={`${matterInputId}-hint`}>
+                {matterIdClean.length > 0 && matterIdClean.length < 32
+                  ? `${matterIdClean.length} of 32 characters so far.`
+                  : "Copy it from the matter's technical details. It must be an active matter you act on."}
               </span>
             </div>
           </div>
 
           <div className="rf-field">
-            <label htmlFor={reasonInputId}>Referral reason / note</label>
+            <label htmlFor={reasonInputId}>Reason for the referral</label>
             <input
               id={reasonInputId}
               type="text"
               maxLength={256}
               value={reasonInput}
               disabled={busyKey !== null}
-              placeholder="e.g., Specialized California employment litigation counsel requested"
+              placeholder="e.g. Needs a California employment litigation specialist"
               onChange={(e) => setReasonInput(e.target.value)}
             />
           </div>
 
           <div className="rf-field">
-            <label htmlFor={summaryInputId}>Referral summary</label>
+            <label htmlFor={summaryInputId}>Summary</label>
             <textarea
               id={summaryInputId}
               rows={3}
               maxLength={2000}
               value={summaryInput}
               disabled={busyKey !== null}
-              placeholder="Summarize the legal scope for client approval and receiving lawyer screening…"
+              placeholder="What the matter is about and what help is needed. The client reads this before approving."
+              aria-describedby={`${summaryInputId}-hint`}
               onChange={(e) => setSummaryInput(e.target.value)}
             />
+            <span className="rf-field-hint" id={`${summaryInputId}-hint`}>
+              The client approves this text, and the receiving lawyer uses it to check for
+              conflicts.
+            </span>
           </div>
 
           <div className="rf-field">
-            <label htmlFor={factKeysInputId}>
-              Confirmed fact keys to disclose (optional)
-            </label>
+            <label htmlFor={factKeysInputId}>Facts to share (optional)</label>
             <input
               id={factKeysInputId}
               type="text"
               value={factKeysRaw}
               disabled={busyKey !== null}
-              placeholder="e.g., jurisdiction, termination_date, unpaid_wages"
+              placeholder="e.g. jurisdiction, termination_date, unpaid_wages"
+              autoComplete="off"
+              spellCheck={false}
+              aria-describedby={`${factKeysInputId}-hint`}
               onChange={(e) => setFactKeysRaw(e.target.value)}
             />
-            <span className="rf-field-hint">
-              Comma-separated keys. Only client-confirmed facts are resolved and
-              bound into the package hash; candidate or deleted facts are never
-              included.
+            <span className="rf-field-hint" id={`${factKeysInputId}-hint`}>
+              Name the facts as they appear on the matter, separated by commas. Only facts the
+              client has confirmed are shared; unconfirmed or deleted facts never are.
             </span>
             {parsedFactKeys.length > 0 && (
-              <div className="rf-key-chips">
+              <ul className="rf-key-chips" aria-label="Facts that will be shared">
                 {parsedFactKeys.map((key) => (
-                  <span className="rf-key-chip" key={key}>
-                    {key}
-                  </span>
+                  <li className="rf-key-chip" key={key}>
+                    {factLabel(key)}
+                  </li>
                 ))}
-              </div>
+              </ul>
             )}
           </div>
 
@@ -796,16 +791,12 @@ export function ProfessionalReferralsPanel({
               disabled={busyKey !== null}
               onChange={(e) => setSaveAsDraft(e.target.checked)}
             />
-            <span>Save as private draft (do not notify client yet)</span>
+            <span>Save as a private draft. The client is not told yet.</span>
           </label>
 
-          <div className="rf-action-buttons">
-            <button
-              type="submit"
-              className="primary"
-              disabled={!canSubmitDraft}
-            >
-              <Send size={15} aria-hidden="true" />
+          <div className="rf-submit-row">
+            <button type="submit" className="primary" disabled={!canSubmitDraft}>
+              <Send size={16} aria-hidden="true" />
               <span>
                 {busyKey === "create"
                   ? "Submitting…"
@@ -814,26 +805,39 @@ export function ProfessionalReferralsPanel({
                     : "Send for client approval"}
               </span>
             </button>
+            {!canSubmitDraft && busyKey === null && missingText && (
+              <span className="rf-field-hint">To continue, add {missingText}.</span>
+            )}
           </div>
         </form>
-      </div>
+      </section>
 
-      {/* Incoming client-approved referrals */}
-      <div className="rf-section">
-        <div className="rf-section-head">
-          <h3 className="rf-section-title">
-            Incoming referrals ({incoming.length})
-          </h3>
+      <section className="console-step rf-step" aria-labelledby={`${draftCheckId}-incoming`}>
+        <div className="console-step-head">
+          <h2 id={`${draftCheckId}-incoming`}>
+            Incoming referrals
+            {incoming.length > 0 && <span className="rf-count num">{incoming.length}</span>}
+          </h2>
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label="Refresh referrals"
+            title="Refresh referrals"
+            disabled={loading || busyKey !== null}
+            onClick={() => void loadAll()}
+          >
+            <RefreshCw size={16} aria-hidden="true" />
+          </button>
         </div>
+        <p className="muted">Referrals other professionals sent you, after the client approved them.</p>
 
         {loading && incoming.length === 0 ? (
-          <p className="rf-subtitle" role="status">
-            Loading incoming referrals…
-          </p>
+          <Skeleton label="Loading incoming referrals" variant="cards" count={1} />
         ) : incoming.length === 0 ? (
-          <p className="rf-empty">
-            No client-approved incoming referrals for this profile.
-          </p>
+          <EmptyState icon={<Inbox size={22} />} title="No incoming referrals">
+            When a connected professional refers a matter to you and the client approves, it
+            appears here.
+          </EmptyState>
         ) : (
           <ul className="rf-list">
             {incoming.map((referral) => {
@@ -853,39 +857,17 @@ export function ProfessionalReferralsPanel({
                     <div className="rf-route">
                       <span>From {referral.referring_display_name}</span>
                     </div>
-                    <span className={`rf-status rf-status--${status.tone}`}>
-                      {status.label}
-                    </span>
+                    <span className={statusPillClass(status.tone)}>{status.label}</span>
                   </div>
 
-                  <PackageHashBlock referral={referral} />
-
-                  <div className="rf-body-block">
-                    <span className="rf-block-label">Referral reason</span>
-                    <p className="rf-summary-text">
-                      {referral.approved_payload.reason}
-                    </p>
-                  </div>
-
-                  <div className="rf-body-block">
-                    <span className="rf-block-label">Referral summary</span>
-                    <p className="rf-summary-text">
-                      {referral.approved_payload.summary}
-                    </p>
-                  </div>
-
-                  <DisclosedFactsBlock referral={referral} />
+                  <ReferralPackage referral={referral} />
 
                   <div className="rf-meta-row">
                     <span>
-                      Client approved:{" "}
-                      {formatTimestamp(referral.client_approved_at) ?? "—"}
+                      Client approved {formatTimestamp(referral.client_approved_at) ?? "—"}
                     </span>
                     {referral.decision_reason_code && (
-                      <span>
-                        Decision reason:{" "}
-                        {formatReasonCode(referral.decision_reason_code)}
-                      </span>
+                      <span>Decision: {formatReasonCode(referral.decision_reason_code)}</span>
                     )}
                   </div>
 
@@ -893,7 +875,7 @@ export function ProfessionalReferralsPanel({
                     <div className="rf-actions">
                       <div className="rf-form-grid">
                         <div className="rf-reason-control">
-                          <label htmlFor={acceptSelectId}>Accept reason</label>
+                          <label htmlFor={acceptSelectId}>If you accept</label>
                           <select
                             id={acceptSelectId}
                             value={picked.accept}
@@ -917,7 +899,7 @@ export function ProfessionalReferralsPanel({
                         </div>
 
                         <div className="rf-reason-control">
-                          <label htmlFor={declineSelectId}>Decline reason</label>
+                          <label htmlFor={declineSelectId}>If you decline</label>
                           <select
                             id={declineSelectId}
                             value={picked.decline}
@@ -948,7 +930,7 @@ export function ProfessionalReferralsPanel({
                           disabled={isBusy}
                           onClick={() => void handleDecide(referral, "accept")}
                         >
-                          <CheckCircle2 size={15} aria-hidden="true" />
+                          <CheckCircle2 size={16} aria-hidden="true" />
                           <span>Accept referral</span>
                         </button>
                         <button
@@ -957,39 +939,40 @@ export function ProfessionalReferralsPanel({
                           disabled={isBusy}
                           onClick={() => void handleDecide(referral, "decline")}
                         >
-                          <XCircle size={15} aria-hidden="true" />
+                          <XCircle size={16} aria-hidden="true" />
                           <span>Decline referral</span>
                         </button>
                       </div>
                       <p className="rf-non-engagement">
-                        Accepting a referral does not establish an automatic
-                        attorney-client engagement.
+                        Accepting means you will review the matter. It does not create a legal
+                        engagement with the client.
                       </p>
                     </div>
                   )}
+
+                  <ReferralTechDetails referral={referral} />
                 </li>
               );
             })}
           </ul>
         )}
-      </div>
+      </section>
 
-      {/* Outgoing referrals */}
-      <div className="rf-section">
-        <div className="rf-section-head">
-          <h3 className="rf-section-title">
-            Outgoing referrals ({outgoing.length})
-          </h3>
+      <section className="console-step rf-step" aria-labelledby={`${draftCheckId}-outgoing`}>
+        <div className="console-step-head">
+          <h2 id={`${draftCheckId}-outgoing`}>
+            Referrals you sent
+            {outgoing.length > 0 && <span className="rf-count num">{outgoing.length}</span>}
+          </h2>
         </div>
+        <p className="muted">Track where each referral stands with the client and the other lawyer.</p>
 
         {loading && outgoing.length === 0 ? (
-          <p className="rf-subtitle" role="status">
-            Loading outgoing referrals…
-          </p>
+          <Skeleton label="Loading sent referrals" variant="cards" count={1} />
         ) : outgoing.length === 0 ? (
-          <p className="rf-empty">
-            No outgoing referrals created for this profile yet.
-          </p>
+          <EmptyState icon={<Send size={22} />} title="No referrals sent yet">
+            Referrals you create above appear here, with their status.
+          </EmptyState>
         ) : (
           <ul className="rf-list">
             {outgoing.map((referral) => {
@@ -1004,67 +987,41 @@ export function ProfessionalReferralsPanel({
                     <div className="rf-route">
                       <span>To {referral.receiving_display_name}</span>
                     </div>
-                    <span className={`rf-status rf-status--${status.tone}`}>
-                      {status.label}
-                    </span>
+                    <span className={statusPillClass(status.tone)}>{status.label}</span>
                   </div>
 
-                  <PackageHashBlock referral={referral} />
-
-                  <div className="rf-body-block">
-                    <span className="rf-block-label">Referral reason</span>
-                    <p className="rf-summary-text">
-                      {referral.approved_payload.reason}
-                    </p>
-                  </div>
-
-                  <div className="rf-body-block">
-                    <span className="rf-block-label">Referral summary</span>
-                    <p className="rf-summary-text">
-                      {referral.approved_payload.summary}
-                    </p>
-                  </div>
-
-                  <DisclosedFactsBlock referral={referral} />
+                  <ReferralPackage referral={referral} />
 
                   <div className="rf-meta-row">
-                    <span>Matter: {shortHash(referral.matter_id, 6, 6)}</span>
-                    <span>
-                      Created: {formatTimestamp(referral.created_at) ?? "—"}
-                    </span>
+                    <span>Created {formatTimestamp(referral.created_at) ?? "—"}</span>
                     {referral.decision_reason_code && (
-                      <span>
-                        Outcome reason:{" "}
-                        {formatReasonCode(referral.decision_reason_code)}
-                      </span>
+                      <span>Outcome: {formatReasonCode(referral.decision_reason_code)}</span>
                     )}
                   </div>
 
                   {withdrawAllowed && (
                     <div className="rf-actions">
-                      <div className="rf-reason-control">
-                        <label htmlFor={withdrawSelectId}>
-                          Withdrawal reason
-                        </label>
-                        <select
-                          id={withdrawSelectId}
-                          value={withdrawReasons[referral.id] ?? "withdrawn"}
-                          disabled={isBusy}
-                          onChange={(e) =>
-                            setWithdrawReasons((prev) => ({
-                              ...prev,
-                              [referral.id]: e.target.value,
-                            }))
-                          }
-                        >
-                          {REFERRAL_WITHDRAW_REASONS.map((opt) => (
-                            <option key={opt.code} value={opt.code}>
-                              {opt.label}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <div className="rf-action-buttons">
+                      <div className="rf-decline-row">
+                        <div className="rf-reason-control">
+                          <label htmlFor={withdrawSelectId}>Reason for withdrawing</label>
+                          <select
+                            id={withdrawSelectId}
+                            value={withdrawReasons[referral.id] ?? "withdrawn"}
+                            disabled={isBusy}
+                            onChange={(e) =>
+                              setWithdrawReasons((prev) => ({
+                                ...prev,
+                                [referral.id]: e.target.value,
+                              }))
+                            }
+                          >
+                            {REFERRAL_WITHDRAW_REASONS.map((opt) => (
+                              <option key={opt.code} value={opt.code}>
+                                {opt.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
                         <button
                           type="button"
                           className="secondary danger"
@@ -1076,12 +1033,14 @@ export function ProfessionalReferralsPanel({
                       </div>
                     </div>
                   )}
+
+                  <ReferralTechDetails referral={referral} />
                 </li>
               );
             })}
           </ul>
         )}
-      </div>
+      </section>
     </section>
   );
 }

@@ -34,7 +34,7 @@ function loadNotificationsPanel() {
   return loadSource("../src/components/NotificationsPanel.tsx", (id) => {
     if (id === "../lib/notifications") return notifLib;
     if (id === "lucide-react") {
-      return { Bell: icon, Check: icon, ExternalLink: icon, RefreshCw: icon };
+      return { Bell: icon, Check: icon, ChevronRight: icon, ExternalLink: icon, RefreshCw: icon };
     }
     return require(id);
   });

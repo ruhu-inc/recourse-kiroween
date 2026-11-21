@@ -1,241 +1,189 @@
 /* =============================================================================
-   Matter Referrals Panels — Client approval & Professional outgoing/incoming
-   Uses only Recourse semantic tokens from src/design/tokens.css so light/dark
-   themes and WCAG AA contrast work automatically.
+   Referrals — practice Referrals tab (ProfessionalReferralsPanel) and the
+   client's referral review in the matter inspector (ClientReferralsPanel).
+   Semantic tokens only, so both themes and AA contrast hold. Shared primitives
+   come from styles.css: .console-step, .pill, .tech-details, .icon-btn,
+   EmptyState and Skeleton.
    ========================================================================== */
 
 .rf-panel {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-4);
   min-width: 0;
 }
 
+.rf-panel > .error {
+  margin: 0;
+}
+
+/* Practice sections use .console-step; keep their spacing even. */
+.rf-panel > .rf-step {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin: 0;
+}
+
+.rf-step > .console-step-head {
+  align-items: center;
+  margin: 0;
+}
+
+.rf-step > .console-step-head + .muted {
+  margin: calc(var(--space-3) * -1) 0 0;
+  line-height: var(--leading-normal);
+}
+
+.rf-step .console-step-head h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.rf-count {
+  min-width: var(--space-5);
+  padding: 0 var(--space-1-5);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-full);
+  background: var(--color-surface-sunken);
+  color: var(--color-text-muted);
+  font-family: var(--font-sans);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: normal;
+  line-height: var(--leading-normal);
+  text-align: center;
+}
+
+.rf-step .empty-panel {
+  padding: var(--space-6) var(--space-4);
+}
+
+/* Client panel head (inspector) */
 .rf-header {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-2);
-  flex-wrap: wrap;
 }
 
 .rf-title-wrap {
   display: flex;
   flex-direction: column;
-  gap: var(--space-0-5);
+  gap: var(--space-1);
   min-width: 0;
 }
 
 .rf-title {
   margin: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1-5);
-  font-size: var(--text-md);
+  font-family: var(--font-serif);
+  font-size: var(--text-lg);
   font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-tight);
   color: var(--color-text);
 }
 
-.rf-subtitle {
+.rf-subtitle,
+.rf-muted {
   margin: 0;
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   line-height: var(--leading-normal);
   color: var(--color-text-muted);
 }
 
-/* Privacy & non-engagement guard banner */
+/* What is and is not shared, in plain words */
 .rf-guard {
   display: flex;
   align-items: flex-start;
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-md);
+  padding: var(--space-3);
   border: var(--border-width) solid var(--color-info-border);
+  border-radius: var(--radius-md);
   background: var(--color-info-bg);
   color: var(--color-info-text);
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   line-height: var(--leading-normal);
 }
 
 .rf-guard svg {
   flex: none;
-  margin-top: 2px;
+  margin-top: var(--space-0-5);
 }
 
 .rf-guard p {
   margin: 0;
-  color: var(--color-text);
 }
 
-/* Section wrapper (Incoming / Outgoing / Draft form) */
-.rf-section {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
-.rf-section-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  flex-wrap: wrap;
-}
-
-.rf-section-title {
-  margin: 0;
-  font-size: var(--text-xs);
-  font-weight: var(--weight-semibold);
-  text-transform: uppercase;
-  letter-spacing: var(--tracking-overline);
-  color: var(--color-text-subtle);
-}
-
-/* Referral card */
+/* -- Cards ------------------------------------------------------------------- */
 .rf-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .rf-card {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-3);
-  border-radius: var(--radius-lg);
-  border: var(--border-width) solid var(--color-border);
-  background: var(--color-surface-raised);
-  box-shadow: var(--shadow-xs);
+  gap: var(--space-3);
   min-width: 0;
+  padding: var(--space-4);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-xs);
+}
+
+.rf-step .rf-card {
+  background: var(--color-surface-sunken);
+  box-shadow: none;
 }
 
 .rf-card-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-2);
-  flex-wrap: wrap;
 }
 
 .rf-route {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1-5);
-  flex-wrap: wrap;
-  font-size: var(--text-sm);
+  min-width: 0;
+  font-size: var(--text-md);
   font-weight: var(--weight-semibold);
   color: var(--color-text);
-  min-width: 0;
 }
 
 .rf-route-arrow {
-  color: var(--color-text-subtle);
   flex: none;
+  color: var(--color-text-subtle);
 }
 
-/* Status pills */
-.rf-status {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  padding: var(--space-0-5) var(--space-2);
-  border-radius: var(--radius-full);
-  border: var(--border-width) solid var(--color-border);
-  background: var(--color-surface-sunken);
-  color: var(--color-text-muted);
-  font-size: var(--text-2xs);
-  font-weight: var(--weight-semibold);
-  line-height: var(--leading-snug);
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.rf-status--warning {
-  background: var(--color-warning-bg);
-  border-color: var(--color-warning-border);
-  color: var(--color-warning-text);
-}
-
-.rf-status--info {
-  background: var(--color-info-bg);
-  border-color: var(--color-info-border);
-  color: var(--color-info-text);
-}
-
-.rf-status--success {
-  background: var(--color-success-bg);
-  border-color: var(--color-success-border);
-  color: var(--color-success-text);
-}
-
-.rf-status--danger {
-  background: var(--color-danger-bg);
-  border-color: var(--color-danger-border);
-  color: var(--color-danger-text);
-}
-
-.rf-status--neutral {
-  background: var(--color-surface-sunken);
-  border-color: var(--color-border);
-  color: var(--color-text-muted);
-}
-
-/* Exact package hash block */
-.rf-hash-box {
+.rf-package {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
-  padding: var(--space-2);
-  border-radius: var(--radius-md);
-  border: var(--border-width) solid var(--color-border);
-  background: var(--color-surface-sunken);
+  gap: var(--space-3);
 }
 
-.rf-hash-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  flex-wrap: wrap;
-  font-size: var(--text-2xs);
-  color: var(--color-text-subtle);
-}
-
-.rf-hash-label {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  font-weight: var(--weight-semibold);
-  text-transform: uppercase;
-  letter-spacing: var(--tracking-overline);
-}
-
-.rf-hash-code {
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  color: var(--color-text);
-  overflow-wrap: anywhere;
-  word-break: break-all;
-}
-
-/* Package summary & facts */
 .rf-body-block {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
+  min-width: 0;
 }
 
 .rf-block-label {
-  font-size: var(--text-2xs);
+  font-size: var(--text-xs);
   font-weight: var(--weight-semibold);
-  text-transform: uppercase;
-  letter-spacing: var(--tracking-overline);
-  color: var(--color-text-subtle);
+  color: var(--color-text-muted);
 }
 
 .rf-summary-text {
@@ -248,32 +196,36 @@
 }
 
 .rf-facts-dl {
-  margin: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  margin: 0;
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  overflow: hidden;
 }
 
 .rf-fact-row {
   display: grid;
-  grid-template-columns: minmax(0, 8.5rem) minmax(0, 1fr);
-  gap: var(--space-2);
-  padding: var(--space-1-5) var(--space-2);
-  border-radius: var(--radius-sm);
-  border: var(--border-width) solid var(--color-divider);
-  background: var(--color-surface);
-  font-size: var(--text-xs);
+  grid-template-columns: minmax(0, 10rem) minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.rf-fact-row + .rf-fact-row {
+  border-top: var(--border-width) solid var(--color-divider);
 }
 
 .rf-fact-row dt {
   color: var(--color-text-muted);
-  font-weight: var(--weight-medium);
   overflow-wrap: anywhere;
 }
 
 .rf-fact-row dd {
   margin: 0;
   color: var(--color-text);
+  font-weight: var(--weight-medium);
   overflow-wrap: anywhere;
 }
 
@@ -281,35 +233,38 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .rf-key-chip {
   display: inline-flex;
   align-items: center;
-  padding: var(--space-0-5) var(--space-2);
-  border-radius: var(--radius-full);
+  padding: 0 var(--space-2);
   border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-full);
   background: var(--color-surface-sunken);
   color: var(--color-text-muted);
-  font-family: var(--font-mono);
-  font-size: var(--text-2xs);
+  font-size: var(--text-xs);
+  line-height: var(--leading-normal);
   overflow-wrap: anywhere;
 }
 
 .rf-meta-row {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-1-5) var(--space-3);
-  font-size: var(--text-2xs);
+  gap: var(--space-1) var(--space-4);
+  font-size: var(--text-xs);
   color: var(--color-text-subtle);
 }
 
-/* Action strips inside cards */
+/* -- Actions ----------------------------------------------------------------- */
 .rf-actions {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  padding-top: var(--space-2);
+  gap: var(--space-3);
+  padding-top: var(--space-3);
   border-top: var(--border-width) solid var(--color-divider);
 }
 
@@ -320,84 +275,98 @@
   gap: var(--space-2);
 }
 
+.rf-decline-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+
+.rf-decline-row > .rf-reason-control {
+  flex: 0 1 20rem;
+}
+
 .rf-reason-control {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: var(--space-1-5);
   min-width: 0;
 }
 
 .rf-reason-control label {
-  font-size: var(--text-2xs);
-  font-weight: var(--weight-semibold);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--color-text);
+}
+
+.rf-panel .rf-field textarea,
+.rf-panel .rf-reason-control select,
+.rf-panel .rf-field select {
+  margin: 0;
+}
+
+.rf-non-engagement {
+  margin: 0;
+  font-size: var(--text-xs);
+  line-height: var(--leading-normal);
   color: var(--color-text-muted);
 }
 
-/* Draft referral form */
+.rf-card > .tech-details {
+  margin-top: 0;
+}
+
+/* -- Referral form ------------------------------------------------------------ */
 .rf-form {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-4);
-  border-radius: var(--radius-lg);
-  border: var(--border-width) solid var(--color-border);
-  background: var(--color-surface-raised);
-  box-shadow: var(--shadow-xs);
+  gap: var(--space-4);
 }
 
 .rf-form-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-3);
+  gap: var(--space-3) var(--space-4);
 }
 
 .rf-field {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: var(--space-1-5);
   min-width: 0;
 }
 
 .rf-field label {
-  font-size: var(--text-xs);
-  font-weight: var(--weight-semibold);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
   color: var(--color-text);
 }
 
 .rf-field-hint {
-  font-size: var(--text-2xs);
-  color: var(--color-text-subtle);
+  margin: 0;
+  font-size: var(--text-xs);
   line-height: var(--leading-snug);
+  color: var(--color-text-muted);
 }
 
 .rf-checkbox-row {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   color: var(--color-text);
   cursor: pointer;
 }
 
-.rf-empty {
-  margin: 0;
-  padding: var(--space-4);
-  border-radius: var(--radius-md);
-  border: var(--border-width) dashed var(--color-border-strong);
-  background: var(--color-surface-sunken);
-  color: var(--color-text-muted);
-  font-size: var(--text-xs);
-  line-height: var(--leading-normal);
-  text-align: center;
+.rf-submit-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
 }
 
-.rf-non-engagement {
-  margin: 0;
-  font-size: var(--text-2xs);
-  color: var(--color-text-subtle);
-}
-
-@media (max-width: 720px) {
+/* -- Narrow containers (phones, the inspector) ------------------------------- */
+@container (max-width: 34rem) {
   .rf-form-grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -405,5 +374,11 @@
   .rf-fact-row {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-0-5);
+  }
+
+  .rf-action-buttons > .primary,
+  .rf-action-buttons > .secondary,
+  .rf-submit-row > .primary {
+    flex: 1 1 auto;
   }
 }

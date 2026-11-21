@@ -59,6 +59,11 @@
   --blue-900: #2c3a6b;
   --blue-950: #1a2340;
 
+  /* Recourse clay — the brand mark only. Identity, never an action or a status
+     (so it never competes with counsel blue or with danger and warning). */
+  --clay-500: #c8603c;       /* 4.0:1 on white, 3.8:1 on ink-25 */
+  --clay-400-dark: #d2704d;  /* 5.3:1 on ink-900, 5.6:1 on ink-950 */
+
   /* Verdigris — professional (peer) agents, so a reply from a firm's agent is
      never mistaken for your own agent's. */
   --teal-50: #eef8f6;
@@ -208,6 +213,7 @@
   --color-primary-hover: light-dark(var(--blue-700), var(--blue-550));
   --color-primary-active: light-dark(var(--blue-800), var(--blue-600));
   --color-on-primary: var(--ink-0);
+  --color-brand: light-dark(var(--clay-500), var(--clay-400-dark));
   --color-primary-text: light-dark(var(--blue-600), var(--blue-350));
   --color-primary-subtle: light-dark(var(--blue-50), var(--blue-950));
   --color-primary-subtle-border: light-dark(var(--blue-200), var(--blue-900));

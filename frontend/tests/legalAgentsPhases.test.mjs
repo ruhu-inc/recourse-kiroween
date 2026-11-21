@@ -922,7 +922,7 @@ test("LegalAgentsPhasesPanel Negotiation displays no-direct-contact banner, dual
     const dualBanner = textContent(
       view.root.findByProps({ "data-testid": "negotiation-dual-approval-status" }),
     );
-    assert.match(dualBanner, /Dual Client \+ Professional Exact-Terms Approval/);
+    assert.match(dualBanner, /Dual client \+ professional exact-terms approval/i);
     assert.match(dualBanner, /pending: client exact-terms approval/i);
 
     const dispatchForm = view.root.findByProps({ "data-testid": "dispatch-negotiation-form" });
@@ -1104,7 +1104,7 @@ test("LegalAgentsPhasesPanel Filing badges unconfirmed candidate deadline, enfor
 // 4. LegalAgentsPanel View Toggle Integration
 // ============================================================================
 
-test("LegalAgentsPanel toggles cleanly between Agents & Work Orders and Work Plans & Phases (M9/M10)", async () => {
+test("LegalAgentsPanel toggles cleanly between Agents and work orders and Work plans and phases", async () => {
   const realLegalAgentsApi = loadSource("../src/lib/legalAgentsApi.ts", (id) =>
     id === "./api" ? dummyApi : require(id),
   );

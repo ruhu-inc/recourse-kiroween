@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { PageHeader } from "./PageHeader";
 import { Brain } from "lucide-react";
 import { api, type MemoryClass, type MemoryItem, type MemoryList, type MemoryTombstone } from "../lib/api";
 import { EmptyState } from "./EmptyState";
@@ -196,12 +197,12 @@ export function MemoryPage({ client = api as MemoryPageApi }: { client?: MemoryP
   }).filter((g) => g.current.length + g.history.length > 0);
 
   return (
-    <section className="console-step memory-page">
-      <h2>What your agent remembers</h2>
-      <p className="muted">
-        Your agent keeps track of what you tell it so you do not have to repeat yourself. You can correct anything,
-        mark it as wrong, or make it forget. Nothing here is shared with anyone without your approval.
-      </p>
+    <div className="console">
+    <PageHeader title="What your agent remembers">
+      Your agent keeps track of what you tell it so you don't have to repeat yourself. Correct
+      anything, mark it as wrong, or make it forget. Nothing here is shared without your approval.
+    </PageHeader>
+    <section className="console-step memory-page" aria-label="What your agent remembers">
       {error && <p className="error" role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
       {!data && !error && <Skeleton label="Loading what your agent remembers" variant="lines" />}
@@ -240,5 +241,6 @@ export function MemoryPage({ client = api as MemoryPageApi }: { client?: MemoryP
         </form>
       </>}
     </section>
+    </div>
   );
 }

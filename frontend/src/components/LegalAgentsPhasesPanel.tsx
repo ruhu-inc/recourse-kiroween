@@ -7,7 +7,7 @@ import {
   FileCheck2,
   FolderSearch,
   Globe,
-  Handshake,
+  ListChecks,
   Lock,
   Pause,
   Play,
@@ -26,7 +26,6 @@ import {
   clientApproveNegotiationPosition,
   clientAuthorizeFilingPackage,
   concludeBulkReview,
-  COST_LABEL_FIRM_INTERNAL,
   createBulkReview,
   createFilingPackage,
   createNegotiationAuthority,
@@ -64,7 +63,6 @@ import {
   submitFilingPackage,
   UNTRUSTED_WEB_FINDING_WARNING,
   verifyWebResearchFinding,
-  WORK_PLAN_INTERNAL_COST_NOTICE,
   type BulkCoverageStatus,
   type BulkReviewSet,
   type ExecuteWebResearchResponse,
@@ -79,6 +77,8 @@ import {
   type WorkPlanBillingEstimate,
   type WorkPlanStepInput,
 } from "../lib/legalAgentsPhasesApi";
+import { EmptyState } from "./EmptyState";
+import { Skeleton } from "./Skeleton";
 import "../styles/ux-legal-agents.css";
 
 export type PhasesSubTab =
@@ -101,9 +101,9 @@ export interface LegalAgentsPhasesPanelProps {
 }
 
 const SUB_TABS: ReadonlyArray<{ id: PhasesSubTab; label: string }> = [
-  { id: "work_plans", label: "Work Plans" },
-  { id: "bulk_review", label: "Bulk Review" },
-  { id: "web_research", label: "Web Research" },
+  { id: "work_plans", label: "Work plans" },
+  { id: "bulk_review", label: "Bulk review" },
+  { id: "web_research", label: "Web research" },
   { id: "negotiation", label: "Negotiation" },
   { id: "filing", label: "Filing" },
 ];
@@ -131,8 +131,45 @@ const POSITION_KINDS: ReadonlyArray<{ value: string; label: string; bindingDefau
   { value: "binding_agreement", label: "Binding agreement", bindingDefault: true },
 ];
 
-function badgeClass(tone: StatusBadgeTone): string {
-  return `ux-legal-badge ux-legal-badge--${tone}`;
+// Status pill from the shared design system (`.pill` in styles.css).
+function pillClass(tone: StatusBadgeTone): string {
+  return tone === "neutral" ? "pill" : `pill pill--${tone}`;
+}
+
+// Raw codes such as "matter_documents" read as plain words.
+function humanize(raw: string | null | undefined): string {
+  const spaced = (raw ?? "").replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
+  return spaced ? spaced.charAt(0).toUpperCase() + spaced.slice(1) : "—";
+}
+
+const STATUS_LABELS: Readonly<Record<string, string>> = {
+  blocked_dependency: "Waiting on earlier step",
+  held_payment: "Waiting for payment",
+  awaiting_stage_approval: "Awaiting stage approval",
+  awaiting_approvals: "Awaiting approvals",
+  unconfirmed_candidate: "Unconfirmed",
+};
+
+function statusLabel(status: string): string {
+  return STATUS_LABELS[status] ?? humanize(status);
+}
+
+// Pill meaning: draft and pending wait on someone (warning); sent work is
+// in progress (info). Everything else follows getPhaseStatusTone.
+function statusTone(status: string): StatusBadgeTone {
+  switch (status) {
+    case "draft":
+    case "pending":
+      return "warning";
+    case "submitted":
+      return "info";
+    default:
+      return getPhaseStatusTone(status);
+  }
+}
+
+function minorAmount(minor: number | null | undefined, currency: string): string {
+  return formatMinorAmount(minor, currency);
 }
 
 function errorMessage(err: unknown): string {
@@ -1392,11 +1429,7 @@ export function LegalAgentsPhasesPanel({
       data-testid="legal-agents-phases-panel"
       data-firm-id={firmId ?? ""}
     >
-      <div
-        className="ux-legal-filter-bar"
-        role="tablist"
-        aria-label="Legal agent workflows (Work Plans, M9, and M10)"
-      >
+      <div className="ux-legal-subtabs" role="tablist" aria-label="Legal agent workflows">
         {SUB_TABS.map((tab) => (
           <button
             key={tab.id}
@@ -1405,7 +1438,24 @@ export function LegalAgentsPhasesPanel({
             role="tab"
             aria-selected={activeTab === tab.id}
             aria-pressed={activeTab === tab.id}
-            className="ux-legal-filter-btn"
+            tabIndex={activeTab === tab.id ? 0 : -1}
+            className="ux-legal-subtab"
+            onKeyDown={(event) => {
+              const index = SUB_TABS.findIndex((t) => t.id === tab.id);
+              const last = SUB_TABS.length - 1;
+              const next =
+                event.key === "ArrowRight" ? (index === last ? 0 : index + 1)
+                : event.key === "ArrowLeft" ? (index === 0 ? last : index - 1)
+                : event.key === "Home" ? 0
+                : event.key === "End" ? last
+                : -1;
+              if (next < 0) return;
+              event.preventDefault();
+              const target = SUB_TABS[next];
+              setActiveTab(target.id);
+              setError(null);
+              document.getElementById(`phases-tab-${target.id}`)?.focus();
+            }}
             onClick={() => {
               setActiveTab(tab.id);
               setError(null);
@@ -1432,27 +1482,21 @@ export function LegalAgentsPhasesPanel({
           =================================================================== */}
       {activeTab === "work_plans" && (
         <section
-          className="ux-legal-section"
+          className="console-step ux-legal-section"
           aria-labelledby="phases-work-plans-heading"
           data-testid="phases-section-work-plans"
         >
-          <div className="ux-legal-section-head">
-            <div>
-              <h3 id="phases-work-plans-heading">Coordinated Work Plans &amp; Internal Cost Estimates</h3>
-              <p className="ux-legal-section-desc">
-                Multi-step firm work plans with explicit step dependencies, live freshness sync,
-                and payment-before-start gating.
-              </p>
-            </div>
-            <div className="ux-legal-header-actions">
+          <div className="console-step-head">
+            <h2 id="phases-work-plans-heading">Work plans</h2>
+            <div className="ux-legal-head-actions">
               <button
                 type="button"
-                className="secondary"
+                className="ux-legal-quiet-btn"
                 onClick={() => void loadWorkPlans()}
                 disabled={loadingPlans}
               >
                 <RefreshCw size={14} aria-hidden="true" />
-                {loadingPlans ? "Refreshing…" : "Refresh plans"}
+                {loadingPlans ? "Refreshing…" : "Refresh"}
               </button>
               <button
                 type="button"
@@ -1460,26 +1504,29 @@ export function LegalAgentsPhasesPanel({
                 onClick={() => setShowCreatePlanForm((open) => !open)}
                 aria-expanded={showCreatePlanForm}
               >
-                <Plus size={14} aria-hidden="true" />
+                <Plus size={16} aria-hidden="true" />
                 {showCreatePlanForm ? "Close plan form" : "New work plan"}
               </button>
             </div>
           </div>
+          <p className="muted">
+            A work plan runs several legal agent steps in order, each waiting for the steps it
+            depends on. Steps can wait for payment before they start.
+          </p>
 
           <div
-            className="ux-legal-banner ux-legal-banner--private"
+            className="ux-legal-banner ux-legal-banner--warning"
             role="note"
             data-testid="work-plan-internal-cost-banner"
           >
             <div>
               <span className="ux-legal-banner-title">
-                <Lock size={15} aria-hidden="true" />
-                {WORK_PLAN_INTERNAL_COST_NOTICE}
+                <Lock size={16} aria-hidden="true" />
+                Internal cost estimates only — never a client price
               </span>
               <p className="ux-legal-banner-detail">
-                Every estimate below carries the strict label <strong>{COST_LABEL_FIRM_INTERNAL}</strong>{" "}
-                (never a client price), grants no authority on its own, and stays unreadable to
-                legal agents.
+                Estimates help your firm plan. They grant no authority on their own, and legal
+                agents can&apos;t read them.
               </p>
             </div>
           </div>
@@ -1490,7 +1537,7 @@ export function LegalAgentsPhasesPanel({
               onSubmit={handleCreateWorkPlan}
               data-testid="create-work-plan-form"
             >
-              <h4 className="ux-legal-form-title">Create coordinated work plan</h4>
+              <h3 className="ux-legal-form-title">New work plan</h3>
               <div className="ux-legal-form-grid">
                 <label className="ux-legal-field">
                   <span>Profile ID</span>
@@ -1542,7 +1589,7 @@ export function LegalAgentsPhasesPanel({
                   />
                 </label>
                 <label className="ux-legal-field">
-                  <span>Currency (ISO-4217)</span>
+                  <span>Currency (e.g. GBP)</span>
                   <input
                     type="text"
                     value={planCurrency}
@@ -1551,7 +1598,7 @@ export function LegalAgentsPhasesPanel({
                   />
                 </label>
                 <label className="ux-legal-field">
-                  <span>Quoted step count (optional integer)</span>
+                  <span>Quoted step count (optional)</span>
                   <input
                     type="number"
                     min="1"
@@ -1579,27 +1626,25 @@ export function LegalAgentsPhasesPanel({
                     placeholder="inv-..."
                   />
                 </label>
-                <label className="ux-legal-field ux-legal-field--full">
-                  <span>
-                    <input
-                      type="checkbox"
-                      checked={planRequirePayment}
-                      onChange={(e) => setPlanRequirePayment(e.target.checked)}
-                    />{" "}
-                    Require confirmed payment before starting steps
-                  </span>
+                <label className="ux-legal-check ux-legal-field--full">
+                  <input
+                    type="checkbox"
+                    checked={planRequirePayment}
+                    onChange={(e) => setPlanRequirePayment(e.target.checked)}
+                  />
+                  <span>Require confirmed payment before starting steps</span>
                 </label>
               </div>
 
               <div className="ux-legal-orders-list">
                 {planStepsDraft.map((row, idx) => (
                   <div key={idx} className="ux-legal-order-card">
-                    <div className="ux-legal-order-head">
-                      <strong>Step {idx + 1}</strong>
+                    <div className="ux-legal-order-head ux-legal-order-head--split">
+                      <h4 className="ux-legal-form-title">Step {idx + 1}</h4>
                       {planStepsDraft.length > 1 && (
                         <button
                           type="button"
-                          className="secondary"
+                          className="secondary ux-legal-btn-sm"
                           onClick={() =>
                             setPlanStepsDraft((prev) => prev.filter((_, i) => i !== idx))
                           }
@@ -1658,7 +1703,7 @@ export function LegalAgentsPhasesPanel({
                         />
                       </label>
                       <label className="ux-legal-field">
-                        <span>Depends on earlier step orders (CSV)</span>
+                        <span>Depends on steps (comma-separated numbers)</span>
                         <input
                           type="text"
                           value={row.depends_on_csv}
@@ -1727,12 +1772,12 @@ export function LegalAgentsPhasesPanel({
           )}
 
           {loadingPlans && workPlans.length === 0 ? (
-            <p className="ux-legal-empty">Loading coordinated work plans…</p>
+            <Skeleton label="Loading work plans" variant="cards" count={2} />
           ) : workPlans.length === 0 ? (
-            <p className="ux-legal-empty">
-              No coordinated work plans yet. Create a work plan to organize multi-step legal work
-              with firm-internal cost estimates.
-            </p>
+            <EmptyState icon={<ListChecks size={22} />} title="No work plans yet">
+              Use &ldquo;New work plan&rdquo; to organise multi-step legal work with a
+              firm-internal cost estimate.
+            </EmptyState>
           ) : (
             <div className="ux-legal-orders-list" data-testid="work-plans-list">
               {workPlans.map((plan) => {
@@ -1746,112 +1791,108 @@ export function LegalAgentsPhasesPanel({
                     data-testid={`work-plan-card-${plan.id}`}
                   >
                     <div className="ux-legal-order-head">
-                      <div className="ux-legal-order-title-group">
-                        <h4 className="ux-legal-order-title">{plan.title}</h4>
-                        <span className={badgeClass(getPhaseStatusTone(plan.status))}>
-                          {plan.status}
-                        </span>
-                        <span className={badgeClass("neutral")}>
-                          {COST_LABEL_FIRM_INTERNAL}
-                        </span>
-                      </div>
-                      <span className="ux-legal-mono muted">
-                        Plan {plan.id} · rev {plan.revision}
+                      <h3 className="ux-legal-order-title">{plan.title}</h3>
+                      <span
+                        className={pillClass(
+                          plan.status === "active" ? "info" : statusTone(plan.status),
+                        )}
+                      >
+                        {plan.status === "active" ? "In progress" : statusLabel(plan.status)}
                       </span>
                     </div>
 
-                    <div className="ux-legal-order-stats">
+                    <dl className="ux-legal-order-stats">
                       <div className="ux-legal-stat">
-                        <span className="ux-legal-stat-label">
-                          Internal Estimate ({plan.cost_label})
-                        </span>
-                        <span className="ux-legal-stat-value">
-                          {formatFirmInternalCost(
-                            plan.estimated_cost_minor,
-                            plan.currency,
-                            plan.cost_label,
-                          )}
-                        </span>
+                        <dt className="ux-legal-stat-label">Internal estimate</dt>
+                        <dd className="ux-legal-stat-value num">
+                          {minorAmount(plan.estimated_cost_minor, plan.currency)} (not a client
+                          price)
+                        </dd>
                       </div>
                       <div className="ux-legal-stat">
-                        <span className="ux-legal-stat-label">Estimated Duration</span>
-                        <span className="ux-legal-stat-value">
+                        <dt className="ux-legal-stat-label">Estimated time</dt>
+                        <dd className="ux-legal-stat-value num">
                           {formatDurationSeconds(plan.estimated_duration_seconds)}
-                        </span>
+                        </dd>
                       </div>
                       <div className="ux-legal-stat">
-                        <span className="ux-legal-stat-label">Matter &amp; Party</span>
-                        <span className="ux-legal-stat-value">
-                          {plan.matter_id} · {plan.jurisdiction} · {plan.represented_party}
-                        </span>
+                        <dt className="ux-legal-stat-label">Matter</dt>
+                        <dd className="ux-legal-stat-value">
+                          {plan.matter_id} · {plan.jurisdiction}
+                        </dd>
                       </div>
                       <div className="ux-legal-stat">
-                        <span className="ux-legal-stat-label">Billing &amp; Scope Gate</span>
-                        <span className="ux-legal-stat-value">
+                        <dt className="ux-legal-stat-label">Acting for</dt>
+                        <dd className="ux-legal-stat-value">{plan.represented_party}</dd>
+                      </div>
+                      <div className="ux-legal-stat">
+                        <dt className="ux-legal-stat-label">Payment</dt>
+                        <dd className="ux-legal-stat-value">
                           {plan.requires_payment_before_start
-                            ? "Payment required before start"
-                            : "No upfront payment hold"}
+                            ? "Required before steps start"
+                            : "Not required up front"}
                           {plan.quoted_step_count
-                            ? ` · Quoted steps: ${plan.quoted_step_count}`
+                            ? ` · ${plan.quoted_step_count} steps quoted`
                             : ""}
-                        </span>
+                        </dd>
                       </div>
-                    </div>
+                    </dl>
 
-                    <ul className="ux-legal-meta-list" aria-label="Work plan safety invariants">
-                      <li className="ux-legal-meta-chip">
-                        <Lock size={11} aria-hidden="true" />
-                        {plan.is_client_price ? "Client price" : "Not a client price"}
-                      </li>
-                      <li className="ux-legal-meta-chip">
-                        {plan.grants_authority ? "Grants authority" : "Grants no authority"}
-                      </li>
-                      <li className="ux-legal-meta-chip">
-                        {plan.readable_by_legal_agents
-                          ? "Readable by legal agents"
-                          : "Hidden from legal agents"}
-                      </li>
-                    </ul>
+                    <p className="ux-legal-private-note">
+                      <Lock size={12} aria-hidden="true" />
+                      {plan.is_client_price ? "Client price" : "Not a client price"} ·{" "}
+                      {plan.grants_authority ? "Grants authority" : "Grants no authority"} ·{" "}
+                      {plan.readable_by_legal_agents
+                        ? "Readable by legal agents"
+                        : "Hidden from legal agents"}
+                    </p>
 
                     {estimate && (
                       <div
                         className="ux-legal-product-block"
                         data-testid={`work-plan-estimate-${plan.id}`}
                       >
-                        <h4>
-                          Internal Cost Breakdown ({estimate.cost_label} · Never a client price)
-                        </h4>
-                        <p className="ux-legal-agent-explanation">
-                          Total:{" "}
+                        <h4>Internal cost breakdown — never a client price</h4>
+                        <p className="ux-legal-agent-explanation num">
+                          Total{" "}
                           <strong>
-                            {formatFirmInternalCost(
-                              estimate.estimated_cost_minor,
-                              estimate.currency,
-                              estimate.cost_label,
-                            )}
+                            {minorAmount(estimate.estimated_cost_minor, estimate.currency)}
                           </strong>{" "}
-                          · Duration: {formatDurationSeconds(estimate.estimated_duration_seconds)} ·{" "}
+                          · about {formatDurationSeconds(estimate.estimated_duration_seconds)} ·{" "}
                           {estimate.creates_or_sends_quote
                             ? "Creates quote"
                             : "Does not create or send a client quote"}
                         </p>
-                        <ul className="ux-legal-list">
+                        <ul className="ux-legal-list num">
                           {estimate.step_estimates.map((se) => (
                             <li key={se.step_id}>
-                              Step {se.step_order} ({getTaskTypeLabel(se.task_type)}):{" "}
-                              {formatFirmInternalCost(
-                                se.estimated_cost_minor,
-                                estimate.currency,
-                                se.cost_label,
-                              )}{" "}
-                              · {formatDurationSeconds(se.estimated_duration_seconds)}
+                              Step {se.step_order}, {getTaskTypeLabel(se.task_type)}:{" "}
+                              {minorAmount(se.estimated_cost_minor, estimate.currency)} · about{" "}
+                              {formatDurationSeconds(se.estimated_duration_seconds)}
                             </li>
                           ))}
                         </ul>
+                        <details className="tech-details">
+                          <summary>Technical details</summary>
+                          <dl>
+                            <dt>Cost label</dt>
+                            <dd>{estimate.cost_label}</dd>
+                            <dt>Plan revision</dt>
+                            <dd>{estimate.work_plan_revision}</dd>
+                            <dt>Full total</dt>
+                            <dd>
+                              {formatFirmInternalCost(
+                                estimate.estimated_cost_minor,
+                                estimate.currency,
+                                estimate.cost_label,
+                              )}
+                            </dd>
+                          </dl>
+                        </details>
                       </div>
                     )}
 
-                    <div className="ux-legal-orders-list">
+                    <div className="ux-legal-row-list" aria-label="Plan steps">
                       {plan.steps.map((step) => {
                         const stepStartable =
                           !isTerminal &&
@@ -1862,58 +1903,80 @@ export function LegalAgentsPhasesPanel({
                         return (
                           <div
                             key={step.id}
-                            className="ux-legal-evidence-card"
+                            className="ux-legal-row"
                             data-testid={`work-plan-step-${step.id}`}
                           >
                             <div className="ux-legal-order-head">
-                              <div className="ux-legal-order-title-group">
-                                <strong>
-                                  Step {step.step_order}: {getTaskTypeLabel(step.task_type)}
-                                </strong>
-                                <span className={badgeClass(getPhaseStatusTone(step.status))}>
-                                  {step.status.replace(/_/g, " ")}
-                                </span>
-                                <span className={badgeClass("neutral")}>
-                                  {formatFirmInternalCost(
-                                    step.estimated_cost_minor,
-                                    plan.currency,
-                                    step.cost_label,
-                                  )}
-                                </span>
-                              </div>
+                              <span className="ux-legal-row-title">
+                                Step {step.step_order} · {getTaskTypeLabel(step.task_type)}
+                              </span>
+                              <span className={pillClass(statusTone(step.status))}>
+                                {statusLabel(step.status)}
+                              </span>
+                              <span className="ux-legal-row-aside num">
+                                {minorAmount(step.estimated_cost_minor, plan.currency)}
+                              </span>
                               {stepStartable && (
                                 <button
                                   type="button"
-                                  className="secondary"
+                                  className="secondary ux-legal-btn-sm"
                                   onClick={() => void handleStartStep(plan.id, step.id)}
                                   disabled={busyStepId === step.id}
                                 >
-                                  <Play size={13} aria-hidden="true" />
+                                  <Play size={14} aria-hidden="true" />
                                   {busyStepId === step.id ? "Starting…" : "Start step"}
                                 </button>
                               )}
                             </div>
-                            <span>{step.instruction}</span>
-                            <span className="muted small">
-                              Output: {step.desired_output} · Scope: {step.source_scope} · Est.{" "}
+                            <p className="ux-legal-order-instruction">{step.instruction}</p>
+                            <p className="ux-legal-meta-line">
+                              Output: {humanize(step.desired_output)} · From{" "}
+                              {step.source_scope === "official"
+                                ? "official sources"
+                                : humanize(step.source_scope).toLowerCase()}{" "}
+                              · about{" "}
                               {formatDurationSeconds(step.estimated_duration_seconds)}
                               {step.depends_on_step_ids.length > 0
-                                ? ` · Depends on ${step.depends_on_step_ids.length} earlier step(s)`
+                                ? ` · Depends on ${step.depends_on_step_ids.length} earlier ${
+                                    step.depends_on_step_ids.length === 1 ? "step" : "steps"
+                                  }`
                                 : ""}
-                              {step.work_order_id ? ` · Work order: ${step.work_order_id}` : ""}
-                              {step.blocked_reason
-                                ? ` · Blocked: ${step.blocked_reason.replace(/_/g, " ")}`
-                                : ""}
-                            </span>
+                              {step.blocked_reason ? ` · ${humanize(step.blocked_reason)}` : ""}
+                            </p>
+                            {step.work_order_id && (
+                              <details className="tech-details">
+                                <summary>Technical details</summary>
+                                <dl>
+                                  <dt>Work order</dt>
+                                  <dd>{step.work_order_id}</dd>
+                                  <dt>Step</dt>
+                                  <dd>{step.id}</dd>
+                                </dl>
+                              </details>
+                            )}
                           </div>
                         );
                       })}
                     </div>
 
+                    <details className="tech-details">
+                      <summary>Technical details</summary>
+                      <dl>
+                        <dt>Plan</dt>
+                        <dd>{plan.id}</dd>
+                        <dt>Revision</dt>
+                        <dd>{plan.revision}</dd>
+                        <dt>Cost label</dt>
+                        <dd>{plan.cost_label}</dd>
+                        <dt>Status</dt>
+                        <dd>{plan.status}</dd>
+                      </dl>
+                    </details>
+
                     <div className="ux-legal-order-actions">
                       <button
                         type="button"
-                        className="secondary"
+                        className="secondary ux-legal-btn-sm"
                         onClick={() => void handleLoadBillingEstimate(plan.id)}
                         disabled={busy}
                       >
@@ -1924,7 +1987,7 @@ export function LegalAgentsPhasesPanel({
                         {!isTerminal && plan.status !== "paused" && (
                           <button
                             type="button"
-                            className="secondary"
+                            className="secondary ux-legal-btn-sm"
                             onClick={() => void handlePlanStateAction(plan.id, "pause")}
                             disabled={busy}
                           >
@@ -1935,7 +1998,7 @@ export function LegalAgentsPhasesPanel({
                         {!isTerminal && (
                           <button
                             type="button"
-                            className="secondary danger"
+                            className="secondary danger ux-legal-btn-sm"
                             onClick={() => void handlePlanStateAction(plan.id, "cancel")}
                             disabled={busy}
                           >
@@ -1958,28 +2021,28 @@ export function LegalAgentsPhasesPanel({
           =================================================================== */}
       {activeTab === "bulk_review" && (
         <section
-          className="ux-legal-section"
+          className="console-step ux-legal-section"
           aria-labelledby="phases-bulk-review-heading"
           data-testid="phases-section-bulk-review"
         >
-          <div className="ux-legal-section-head">
-            <div>
-              <h3 id="phases-bulk-review-heading">M9 Bulk Review — Versioned Sets &amp; Coverage Ledger</h3>
-              <p className="ux-legal-section-desc">
-                Multi-document review sets track per-document coverage (read, partial, failed,
-                unread) and block set-level conclusions until 100% of documents are read.
-              </p>
+          <div className="console-step-head">
+            <h2 id="phases-bulk-review-heading">Bulk review</h2>
+            <div className="ux-legal-head-actions">
+              <button
+                type="button"
+                className="primary"
+                onClick={() => setShowCreateBulkForm((open) => !open)}
+                aria-expanded={showCreateBulkForm}
+              >
+                <Plus size={16} aria-hidden="true" />
+                {showCreateBulkForm ? "Close bulk review form" : "New bulk review set"}
+              </button>
             </div>
-            <button
-              type="button"
-              className="primary"
-              onClick={() => setShowCreateBulkForm((open) => !open)}
-              aria-expanded={showCreateBulkForm}
-            >
-              <Plus size={14} aria-hidden="true" />
-              {showCreateBulkForm ? "Close bulk review form" : "New bulk review set"}
-            </button>
           </div>
+          <p className="muted">
+            Review a set of documents and track whether each one was read. A conclusion for the
+            whole set is only allowed once every document is read.
+          </p>
 
           <form
             className="ux-legal-product-lookup"
@@ -2013,7 +2076,7 @@ export function LegalAgentsPhasesPanel({
               onSubmit={handleCreateBulkReview}
               data-testid="create-bulk-review-form"
             >
-              <h4 className="ux-legal-form-title">Create versioned bulk review set</h4>
+              <h3 className="ux-legal-form-title">New bulk review set</h3>
               <div className="ux-legal-form-grid">
                 <label className="ux-legal-field">
                   <span>Profile ID</span>
@@ -2054,7 +2117,7 @@ export function LegalAgentsPhasesPanel({
                   />
                 </label>
                 <label className="ux-legal-field">
-                  <span>Total stages (integer &ge; 1)</span>
+                  <span>Number of stages</span>
                   <input
                     type="number"
                     min="1"
@@ -2064,7 +2127,7 @@ export function LegalAgentsPhasesPanel({
                   />
                 </label>
                 <label className="ux-legal-field">
-                  <span>Stage budget in minor units (integer &ge; 0)</span>
+                  <span>Budget per stage (in cents)</span>
                   <input
                     type="number"
                     min="0"
@@ -2090,15 +2153,13 @@ export function LegalAgentsPhasesPanel({
                     placeholder="e.g. 20% random sample"
                   />
                 </label>
-                <label className="ux-legal-field ux-legal-field--full">
-                  <span>
-                    <input
-                      type="checkbox"
-                      checked={bulkIsSampled}
-                      onChange={(e) => setBulkIsSampled(e.target.checked)}
-                    />{" "}
-                    Sampled review set (set-level conclusion will remain permanently blocked)
-                  </span>
+                <label className="ux-legal-check ux-legal-field--full">
+                  <input
+                    type="checkbox"
+                    checked={bulkIsSampled}
+                    onChange={(e) => setBulkIsSampled(e.target.checked)}
+                  />
+                  <span>Sampled review set (a conclusion for the whole set stays blocked)</span>
                 </label>
               </div>
               <div className="ux-legal-form-actions">
@@ -2117,82 +2178,87 @@ export function LegalAgentsPhasesPanel({
           )}
 
           {!bulkSet ? (
-            <p className="ux-legal-empty">
-              Load an existing bulk review set by ID or create a new versioned set to track
-              per-document coverage and staged budget approvals.
-            </p>
+            <EmptyState icon={<FolderSearch size={22} />} title="No review set open">
+              Load a bulk review set by ID, or create a new one to track coverage for each
+              document.
+            </EmptyState>
           ) : (
             <div className="ux-legal-product-body" data-testid="bulk-review-detail">
               <div className="ux-legal-order-head">
-                <div className="ux-legal-order-title-group">
-                  <h4 className="ux-legal-order-title">{bulkSet.title}</h4>
-                  <span className={badgeClass(getPhaseStatusTone(bulkSet.status))}>
-                    {bulkSet.status.replace(/_/g, " ")}
-                  </span>
-                  <span className={badgeClass("info")}>v{bulkSet.set_version}</span>
-                  {bulkSet.is_sampled && (
-                    <span className={badgeClass("danger")}>
-                      Sampled{bulkSet.sampling_label ? `: ${bulkSet.sampling_label}` : ""}
-                    </span>
-                  )}
-                </div>
-                <span className="ux-legal-mono muted">
-                  Set {bulkSet.id} · hash {shortHash(bulkSet.set_hash)}
+                <h3 className="ux-legal-order-title">{bulkSet.title}</h3>
+                <span className={pillClass(statusTone(bulkSet.status))}>
+                  {statusLabel(bulkSet.status)}
                 </span>
+                {bulkSet.is_sampled && (
+                  <span className={pillClass("warning")}>
+                    Sampled{bulkSet.sampling_label ? `: ${bulkSet.sampling_label}` : ""}
+                  </span>
+                )}
+                <span className="ux-legal-row-aside num">Version {bulkSet.set_version}</span>
               </div>
 
-              <div className="ux-legal-order-stats">
+              <dl className="ux-legal-order-stats">
                 <div className="ux-legal-stat">
-                  <span className="ux-legal-stat-label">Internal Cost ({bulkSet.cost_label})</span>
-                  <span className="ux-legal-stat-value">
-                    {formatFirmInternalCost(bulkSet.estimated_cost_minor, "USD", bulkSet.cost_label)}
-                  </span>
+                  <dt className="ux-legal-stat-label">Internal cost</dt>
+                  <dd className="ux-legal-stat-value num">
+                    {minorAmount(bulkSet.estimated_cost_minor, "USD")} (not a client price)
+                  </dd>
                 </div>
                 <div className="ux-legal-stat">
-                  <span className="ux-legal-stat-label">Staged Budget Approval</span>
-                  <span className="ux-legal-stat-value">
-                    Approved {bulkSet.approved_stages} / {bulkSet.total_stages} stages · Budget{" "}
-                    {formatMinorAmount(bulkSet.stage_budget_minor, "USD")}
-                  </span>
+                  <dt className="ux-legal-stat-label">Stages approved</dt>
+                  <dd className="ux-legal-stat-value num">
+                    {bulkSet.approved_stages} of {bulkSet.total_stages} ·{" "}
+                    {formatMinorAmount(bulkSet.stage_budget_minor, "USD")} per stage
+                  </dd>
                 </div>
-                <div className="ux-legal-stat">
-                  <span className="ux-legal-stat-label">Screening &amp; Consent</span>
-                  <span className="ux-legal-stat-value ux-legal-mono">
-                    {bulkSet.screening_id} · {bulkSet.substantive_consent_id}
-                  </span>
-                </div>
-              </div>
+              </dl>
+
+              <details className="tech-details">
+                <summary>Technical details</summary>
+                <dl>
+                  <dt>Set</dt>
+                  <dd>{bulkSet.id}</dd>
+                  <dt>Set hash</dt>
+                  <dd>{bulkSet.set_hash}</dd>
+                  <dt>Cost label</dt>
+                  <dd>{bulkSet.cost_label}</dd>
+                  <dt>Screening</dt>
+                  <dd>{bulkSet.screening_id}</dd>
+                  <dt>Consent</dt>
+                  <dd>{bulkSet.substantive_consent_id}</dd>
+                </dl>
+              </details>
 
               {bulkConclusionGate && (
                 <>
-                  <div
-                    className="ux-legal-order-stats"
+                  <dl
+                    className="ux-legal-counts"
                     data-testid="bulk-coverage-counts"
                     aria-label="Per-document coverage counts"
                   >
                     <div className="ux-legal-stat">
-                      <span className="ux-legal-stat-label">Read</span>
-                      <span className="ux-legal-stat-value">{bulkConclusionGate.counts.read}</span>
+                      <dt className="ux-legal-stat-label">Read</dt>
+                      <dd className="ux-legal-stat-value num">{bulkConclusionGate.counts.read}</dd>
                     </div>
                     <div className="ux-legal-stat">
-                      <span className="ux-legal-stat-label">Partial</span>
-                      <span className="ux-legal-stat-value">{bulkConclusionGate.counts.partial}</span>
+                      <dt className="ux-legal-stat-label">Partial</dt>
+                      <dd className="ux-legal-stat-value num">{bulkConclusionGate.counts.partial}</dd>
                     </div>
                     <div className="ux-legal-stat">
-                      <span className="ux-legal-stat-label">Failed</span>
-                      <span className="ux-legal-stat-value">{bulkConclusionGate.counts.failed}</span>
+                      <dt className="ux-legal-stat-label">Failed</dt>
+                      <dd className="ux-legal-stat-value num">{bulkConclusionGate.counts.failed}</dd>
                     </div>
                     <div className="ux-legal-stat">
-                      <span className="ux-legal-stat-label">Unread</span>
-                      <span className="ux-legal-stat-value">{bulkConclusionGate.counts.unread}</span>
+                      <dt className="ux-legal-stat-label">Unread</dt>
+                      <dd className="ux-legal-stat-value num">{bulkConclusionGate.counts.unread}</dd>
                     </div>
-                  </div>
+                  </dl>
 
                   <div
                     className={
                       bulkConclusionGate.allowed
                         ? "ux-legal-banner ux-legal-banner--success"
-                        : "ux-legal-banner ux-legal-banner--private"
+                        : "ux-legal-banner ux-legal-banner--warning"
                     }
                     role={bulkConclusionGate.allowed ? "status" : "alert"}
                     data-testid="bulk-conclusion-gate"
@@ -2211,11 +2277,11 @@ export function LegalAgentsPhasesPanel({
                     {bulkSet.approved_stages < bulkSet.total_stages && (
                       <button
                         type="button"
-                        className="secondary"
+                        className="secondary ux-legal-btn-sm"
                         onClick={() => void handleApproveNextBulkStage()}
                         disabled={busyBulk}
                       >
-                        Approve next stage ({bulkSet.approved_stages + 1}/{bulkSet.total_stages})
+                        Approve stage {bulkSet.approved_stages + 1} of {bulkSet.total_stages}
                       </button>
                     )}
                   </div>
@@ -2223,11 +2289,14 @@ export function LegalAgentsPhasesPanel({
               )}
 
               <div className="ux-legal-product-block">
-                <h4>Per-Document Coverage Ledger ({(bulkSet.documents ?? []).length})</h4>
+                <h3>
+                  Document coverage{" "}
+                  <span className="num">({(bulkSet.documents ?? []).length})</span>
+                </h3>
                 {(bulkSet.documents ?? []).length === 0 ? (
                   <p className="muted small">No document coverage rows returned.</p>
                 ) : (
-                  <div className="ux-legal-orders-list">
+                  <div className="ux-legal-row-list">
                     {(bulkSet.documents ?? []).map((doc) => {
                       const draft = docCoverageDrafts[doc.document_id] ?? {
                         status: doc.coverage_status,
@@ -2236,27 +2305,18 @@ export function LegalAgentsPhasesPanel({
                       return (
                         <div
                           key={doc.id}
-                          className="ux-legal-evidence-card"
+                          className="ux-legal-row"
                           data-testid={`bulk-doc-row-${doc.document_id}`}
                         >
                           <div className="ux-legal-order-head">
-                            <div className="ux-legal-order-title-group">
-                              <strong className="ux-legal-mono">{doc.document_id}</strong>
-                              <span className={badgeClass(getPhaseStatusTone(doc.coverage_status))}>
-                                {doc.coverage_status}
-                              </span>
-                              <span className={badgeClass("neutral")}>
-                                Stage {doc.stage_number}
-                              </span>
-                            </div>
-                            <span className="ux-legal-mono muted">
-                              ver {doc.document_version_id} · sha {shortHash(doc.document_sha256)}
+                            <span className="ux-legal-row-title ux-legal-mono">{doc.document_id}</span>
+                            <span className={pillClass(statusTone(doc.coverage_status))}>
+                              {statusLabel(doc.coverage_status)}
                             </span>
+                            <span className="ux-legal-row-aside num">Stage {doc.stage_number}</span>
                           </div>
                           {doc.failure_reason && (
-                            <span className="muted small">
-                              Failure / gap note: {doc.failure_reason}
-                            </span>
+                            <p className="ux-legal-meta-line">Gap: {doc.failure_reason}</p>
                           )}
                           <div className="ux-legal-product-lookup">
                             <label className="ux-legal-field">
@@ -2273,10 +2333,10 @@ export function LegalAgentsPhasesPanel({
                                   }))
                                 }
                               >
-                                <option value="unread">unread</option>
-                                <option value="read">read</option>
-                                <option value="partial">partial</option>
-                                <option value="failed">failed</option>
+                                <option value="unread">Unread</option>
+                                <option value="read">Read</option>
+                                <option value="partial">Partial</option>
+                                <option value="failed">Failed</option>
                               </select>
                             </label>
                             {(draft.status === "partial" || draft.status === "failed") && (
@@ -2307,6 +2367,15 @@ export function LegalAgentsPhasesPanel({
                               Update coverage
                             </button>
                           </div>
+                          <details className="tech-details">
+                            <summary>Technical details</summary>
+                            <dl>
+                              <dt>Version</dt>
+                              <dd>{doc.document_version_id}</dd>
+                              <dt>SHA-256</dt>
+                              <dd>{shortHash(doc.document_sha256)}</dd>
+                            </dl>
+                          </details>
                         </div>
                       );
                     })}
@@ -2319,14 +2388,14 @@ export function LegalAgentsPhasesPanel({
                 onSubmit={handleConcludeBulkReview}
                 data-testid="bulk-conclusion-form"
               >
-                <h4 className="ux-legal-form-title">Set-level conclusion</h4>
+                <h3 className="ux-legal-form-title">Conclusion for the whole set</h3>
                 {bulkSet.set_conclusion && (
                   <p className="plain-message">
                     <strong>Recorded conclusion:</strong> {bulkSet.set_conclusion}
                   </p>
                 )}
                 <label className="ux-legal-field">
-                  <span>Conclusion (unlocked only at 100% read coverage on unsampled sets)</span>
+                  <span>Conclusion (available once every document is read, on unsampled sets)</span>
                   <textarea
                     rows={3}
                     value={bulkConclusionDraft}
@@ -2347,7 +2416,7 @@ export function LegalAgentsPhasesPanel({
                       !bulkConclusionGate?.allowed || !bulkConclusionDraft.trim() || busyBulk
                     }
                   >
-                    Record set-level conclusion
+                    Record conclusion
                   </button>
                 </div>
               </form>
@@ -2361,43 +2430,42 @@ export function LegalAgentsPhasesPanel({
           =================================================================== */}
       {activeTab === "web_research" && (
         <section
-          className="ux-legal-section"
+          className="console-step ux-legal-section"
           aria-labelledby="phases-web-research-heading"
           data-testid="phases-section-web-research"
         >
-          <div className="ux-legal-section-head">
-            <div>
-              <h3 id="phases-web-research-heading">M9 Governed Open-Web Research</h3>
-              <p className="ux-legal-section-desc">
-                Query-minimized open-web lookups with private-term redaction and mandatory
-                professional verification before reliance.
-              </p>
+          <div className="console-step-head">
+            <h2 id="phases-web-research-heading">Web research</h2>
+            <div className="ux-legal-head-actions">
+              <button
+                type="button"
+                className="ux-legal-quiet-btn"
+                onClick={() => void loadFindings(findingsWorkOrderFilter)}
+                disabled={loadingFindings}
+              >
+                <RefreshCw size={14} aria-hidden="true" />
+                {loadingFindings ? "Refreshing…" : "Refresh"}
+              </button>
             </div>
-            <button
-              type="button"
-              className="secondary"
-              onClick={() => void loadFindings(findingsWorkOrderFilter)}
-              disabled={loadingFindings}
-            >
-              <RefreshCw size={14} aria-hidden="true" />
-              {loadingFindings ? "Refreshing…" : "Refresh findings"}
-            </button>
           </div>
+          <p className="muted">
+            Search the open web with private details removed from the query. A lawyer must check
+            every result before anyone relies on it.
+          </p>
 
           <div
-            className="ux-legal-banner ux-legal-banner--private"
+            className="ux-legal-banner ux-legal-banner--warning"
             role="note"
             data-testid="web-research-untrusted-banner"
           >
             <div>
               <span className="ux-legal-banner-title">
-                <Globe size={15} aria-hidden="true" />
+                <Globe size={16} aria-hidden="true" />
                 {UNTRUSTED_WEB_FINDING_WARNING}
               </span>
               <p className="ux-legal-banner-detail">
-                Every open-web result is stored with provenance{" "}
-                <strong>untrusted_web_finding</strong>, never carries an official corpus
-                identifier, and always requires exact human review.
+                Web results are always stored as untrusted, never as official legal sources, and
+                each one needs a lawyer to check the exact text.
               </p>
             </div>
           </div>
@@ -2407,7 +2475,7 @@ export function LegalAgentsPhasesPanel({
             onSubmit={handleRunWebResearch}
             data-testid="execute-web-research-form"
           >
-            <h4 className="ux-legal-form-title">Execute governed open-web research</h4>
+            <h3 className="ux-legal-form-title">Run a web search</h3>
             <div className="ux-legal-form-grid">
               <label className="ux-legal-field">
                 <span>Work order ID</span>
@@ -2429,7 +2497,7 @@ export function LegalAgentsPhasesPanel({
                 />
               </label>
               <label className="ux-legal-field ux-legal-field--full">
-                <span>Research query (client identifiers will be minimized/redacted)</span>
+                <span>Research query (client details are removed before searching)</span>
                 <input
                   type="text"
                   value={webQuery}
@@ -2457,7 +2525,7 @@ export function LegalAgentsPhasesPanel({
                 />
               </label>
               <label className="ux-legal-field">
-                <span>Firm-supplied URL (optional, firm_member only)</span>
+                <span>Firm-supplied URL (optional, firm members only)</span>
                 <input
                   type="url"
                   value={webSuppliedUrl}
@@ -2466,7 +2534,7 @@ export function LegalAgentsPhasesPanel({
                 />
               </label>
               <label className="ux-legal-field">
-                <span>Result limit (integer 1–20)</span>
+                <span>Number of results (1–20)</span>
                 <input
                   type="number"
                   min="1"
@@ -2476,20 +2544,18 @@ export function LegalAgentsPhasesPanel({
                   onChange={(e) => setWebLimit(e.target.value)}
                 />
               </label>
-              <label className="ux-legal-field ux-legal-field--full">
-                <span>
-                  <input
-                    type="checkbox"
-                    checked={webIncludeGrounding}
-                    onChange={(e) => setWebIncludeGrounding(e.target.checked)}
-                  />{" "}
-                  Include web search grounding adapter (still stored as untrusted_web_finding)
-                </span>
+              <label className="ux-legal-check ux-legal-field--full">
+                <input
+                  type="checkbox"
+                  checked={webIncludeGrounding}
+                  onChange={(e) => setWebIncludeGrounding(e.target.checked)}
+                />
+                <span>Also use search grounding (results are still stored as untrusted)</span>
               </label>
             </div>
             <div className="ux-legal-form-actions">
               <button type="submit" className="primary" disabled={runningWebResearch}>
-                {runningWebResearch ? "Searching…" : "Run governed web research"}
+                {runningWebResearch ? "Searching…" : "Run web research"}
               </button>
             </div>
           </form>
@@ -2497,7 +2563,7 @@ export function LegalAgentsPhasesPanel({
           {lastWebRun && (
             <div className="ux-legal-banner ux-legal-banner--info" role="status">
               <div>
-                <span className="ux-legal-banner-title">Last minimized query</span>
+                <span className="ux-legal-banner-title">Query sent, with private terms removed</span>
                 <p className="ux-legal-banner-detail">
                   <span className="ux-legal-mono">{lastWebRun.minimized_query}</span>
                   {lastWebRun.redactions.length > 0
@@ -2530,11 +2596,11 @@ export function LegalAgentsPhasesPanel({
           </form>
 
           {loadingFindings && findings.length === 0 ? (
-            <p className="ux-legal-empty">Loading web research findings…</p>
+            <Skeleton label="Loading web research findings" variant="lines" count={3} />
           ) : findings.length === 0 ? (
-            <p className="ux-legal-empty">
-              No web research findings recorded yet. Run a governed query above to inspect results.
-            </p>
+            <EmptyState icon={<Globe size={22} />} title="No web findings yet">
+              Run a search above. Results appear here for a lawyer to check.
+            </EmptyState>
           ) : (
             <div className="ux-legal-orders-list" data-testid="web-findings-list">
               {findings.map((finding) => {
@@ -2546,88 +2612,85 @@ export function LegalAgentsPhasesPanel({
                     className="ux-legal-order-card"
                     data-testid={`web-finding-card-${finding.id}`}
                   >
+                    <div className="ux-legal-order-head">
+                      <h3 className="ux-legal-order-title">{finding.title}</h3>
+                      <span className={pillClass(safety.tone)}>{safety.badgeLabel}</span>
+                    </div>
+
                     <div
-                      className="ux-legal-banner ux-legal-banner--private"
+                      className="ux-legal-banner ux-legal-banner--warning"
                       role="note"
                       data-testid="web-finding-untrusted-warning"
                     >
                       <div>
                         <span className="ux-legal-banner-title">
-                          <AlertTriangle size={14} aria-hidden="true" />
+                          <AlertTriangle size={16} aria-hidden="true" />
                           {safety.warning}
                         </span>
                         <p className="ux-legal-banner-detail">{safety.detail}</p>
                       </div>
-                      <span className={badgeClass(safety.tone)}>{safety.badgeLabel}</span>
-                    </div>
-
-                    <div className="ux-legal-order-head">
-                      <h4 className="ux-legal-order-title">{finding.title}</h4>
-                      <span className="ux-legal-mono muted">{finding.id}</span>
                     </div>
 
                     <p className="ux-legal-order-instruction">{finding.snippet}</p>
 
-                    <ul className="ux-legal-meta-list" aria-label="Web finding provenance">
-                      <li className="ux-legal-meta-chip">
-                        Provenance: {finding.provenance_class}
-                      </li>
-                      <li className="ux-legal-meta-chip">
-                        Official authority: {finding.is_official_authority ? "Yes" : "No"}
-                      </li>
-                      <li className="ux-legal-meta-chip">
-                        Exact human review:{" "}
-                        {finding.requires_exact_human_review ? "Required" : "Optional"}
-                      </li>
-                      <li className="ux-legal-meta-chip">
-                        Source: {finding.url_source} ({finding.source_api})
-                      </li>
-                      <li className="ux-legal-meta-chip">
-                        Jurisdiction: {finding.jurisdiction}
-                      </li>
-                      <li className="ux-legal-meta-chip">Rights: {finding.rights_note}</li>
-                      <li className="ux-legal-meta-chip ux-legal-mono">
-                        SHA-256: {shortHash(finding.content_sha256)}
-                      </li>
-                    </ul>
-
-                    <div className="ux-legal-order-stats">
+                    <dl className="ux-legal-order-stats">
                       <div className="ux-legal-stat">
-                        <span className="ux-legal-stat-label">Minimized Query</span>
-                        <span className="ux-legal-stat-value ux-legal-mono">
-                          {finding.minimized_query}
-                        </span>
+                        <dt className="ux-legal-stat-label">Jurisdiction</dt>
+                        <dd className="ux-legal-stat-value">{finding.jurisdiction}</dd>
                       </div>
                       <div className="ux-legal-stat">
-                        <span className="ux-legal-stat-label">Source URL</span>
-                        <span className="ux-legal-stat-value">
+                        <dt className="ux-legal-stat-label">Retrieved</dt>
+                        <dd className="ux-legal-stat-value num">
+                          {formatDateTime(finding.retrieved_at)}
+                        </dd>
+                      </div>
+                      <div className="ux-legal-stat">
+                        <dt className="ux-legal-stat-label">Official source</dt>
+                        <dd className="ux-legal-stat-value">
+                          {finding.is_official_authority ? "Yes" : "No"}
+                        </dd>
+                      </div>
+                      <div className="ux-legal-stat ux-legal-stat--wide">
+                        <dt className="ux-legal-stat-label">Source</dt>
+                        <dd className="ux-legal-stat-value">
                           {safeLink ? (
-                            <a
-                              href={finding.url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="ux-legal-mono"
-                            >
+                            <a href={finding.url} target="_blank" rel="noopener noreferrer">
                               {finding.url}
                             </a>
                           ) : (
-                            <span className="ux-legal-mono">{finding.url}</span>
+                            <span>{finding.url}</span>
                           )}
-                        </span>
+                        </dd>
                       </div>
-                      <div className="ux-legal-stat">
-                        <span className="ux-legal-stat-label">Retrieved</span>
-                        <span className="ux-legal-stat-value">
-                          {formatDateTime(finding.retrieved_at)}
-                        </span>
-                      </div>
-                    </div>
+                    </dl>
+
+                    <details className="tech-details">
+                      <summary>Technical details</summary>
+                      <dl>
+                        <dt>Finding</dt>
+                        <dd>{finding.id}</dd>
+                        <dt>Provenance</dt>
+                        <dd>{finding.provenance_class}</dd>
+                        <dt>Human review</dt>
+                        <dd>{finding.requires_exact_human_review ? "required" : "optional"}</dd>
+                        <dt>Source</dt>
+                        <dd>
+                          {finding.url_source} ({finding.source_api})
+                        </dd>
+                        <dt>Query sent</dt>
+                        <dd>{finding.minimized_query}</dd>
+                        <dt>Rights</dt>
+                        <dd>{finding.rights_note}</dd>
+                        <dt>SHA-256</dt>
+                        <dd>{shortHash(finding.content_sha256)}</dd>
+                      </dl>
+                    </details>
 
                     {finding.verified_at && (
                       <div className="ux-legal-banner ux-legal-banner--info" role="status">
                         <div>
                           <span className="ux-legal-banner-title">
-                            <CheckCircle2 size={14} aria-hidden="true" />
+                            <CheckCircle2 size={16} aria-hidden="true" />
                             Verified by {finding.verified_by_professional_id} on{" "}
                             {formatDateTime(finding.verified_at)}
                           </span>
@@ -2682,44 +2745,43 @@ export function LegalAgentsPhasesPanel({
           =================================================================== */}
       {activeTab === "negotiation" && (
         <section
-          className="ux-legal-section"
+          className="console-step ux-legal-section"
           aria-labelledby="phases-negotiation-heading"
           data-testid="phases-section-negotiation"
         >
-          <div className="ux-legal-section-head">
-            <div>
-              <h3 id="phases-negotiation-heading">M10 Negotiation Support &amp; Dual Approvals</h3>
-              <p className="ux-legal-section-desc">
-                Matter-bound client negotiation authorities, drafted positions, exact-terms dual
-                approvals, and approved-channel professional dispatch.
-              </p>
+          <div className="console-step-head">
+            <h2 id="phases-negotiation-heading">Negotiation</h2>
+            <div className="ux-legal-head-actions">
+              <button
+                type="button"
+                className="primary"
+                onClick={() => setShowCreateAuthorityForm((open) => !open)}
+                aria-expanded={showCreateAuthorityForm}
+              >
+                <Plus size={16} aria-hidden="true" />
+                {showCreateAuthorityForm ? "Close authority form" : "New negotiation authority"}
+              </button>
             </div>
-            <button
-              type="button"
-              className="primary"
-              onClick={() => setShowCreateAuthorityForm((open) => !open)}
-              aria-expanded={showCreateAuthorityForm}
-            >
-              <Plus size={14} aria-hidden="true" />
-              {showCreateAuthorityForm ? "Close authority form" : "New negotiation authority"}
-            </button>
           </div>
+          <p className="muted">
+            The client sets what can be negotiated for one matter. Agents draft positions, and a
+            lawyer sends them once the right people have approved the exact terms.
+          </p>
 
           <div
-            className="ux-legal-banner ux-legal-banner--danger"
+            className="ux-legal-banner ux-legal-banner--info"
             role="note"
             data-testid="negotiation-no-direct-contact-banner"
           >
             <div>
               <span className="ux-legal-banner-title">
-                <ShieldAlert size={15} aria-hidden="true" />
+                <ShieldAlert size={16} aria-hidden="true" />
                 {NEGOTIATION_NO_DIRECT_CONTACT_NOTICE}
               </span>
               <p className="ux-legal-banner-detail">
-                Legal agents may draft internal negotiation positions only
-                (external_contact_blocked = true). Outbound dispatch requires an approved channel
-                through a professional human or professional agent, and binding/settlement
-                positions require both client and professional exact-terms approval.
+                Agents only draft positions for internal review. A lawyer or the firm&apos;s
+                professional agent sends them through an approved channel. Binding or settlement
+                positions need the client and a lawyer to approve the exact terms.
               </p>
             </div>
           </div>
@@ -2782,7 +2844,7 @@ export function LegalAgentsPhasesPanel({
               onSubmit={handleCreateAuthority}
               data-testid="create-negotiation-authority-form"
             >
-              <h4 className="ux-legal-form-title">Create matter-bound negotiation authority</h4>
+              <h3 className="ux-legal-form-title">New negotiation authority</h3>
               <div className="ux-legal-form-grid">
                 <label className="ux-legal-field">
                   <span>Profile ID</span>
@@ -2887,61 +2949,67 @@ export function LegalAgentsPhasesPanel({
           {authority && (
             <article className="ux-legal-order-card" data-testid="negotiation-authority-card">
               <div className="ux-legal-order-head">
-                <div className="ux-legal-order-title-group">
-                  <Handshake size={16} aria-hidden="true" />
-                  <h4 className="ux-legal-order-title">
-                    Authority: {authority.counterparty_name}
-                  </h4>
-                  <span className={badgeClass(getPhaseStatusTone(authority.status))}>
-                    {authority.status}
-                  </span>
-                </div>
-                <span className="ux-legal-mono muted">
-                  {authority.id} · hash {shortHash(authority.authority_hash)}
+                <h3 className="ux-legal-order-title">
+                  Authority to negotiate with {authority.counterparty_name}
+                </h3>
+                <span className={pillClass(statusTone(authority.status))}>
+                  {statusLabel(authority.status)}
                 </span>
               </div>
 
-              <div className="ux-legal-order-stats">
+              <dl className="ux-legal-order-stats">
                 <div className="ux-legal-stat">
-                  <span className="ux-legal-stat-label">Engagement &amp; Matter</span>
-                  <span className="ux-legal-stat-value">
+                  <dt className="ux-legal-stat-label">Engagement</dt>
+                  <dd className="ux-legal-stat-value">
                     {authority.engagement_reference} · {authority.matter_id}
-                  </span>
+                  </dd>
                 </div>
                 <div className="ux-legal-stat">
-                  <span className="ux-legal-stat-label">Approved Channel</span>
-                  <span className="ux-legal-stat-value">
-                    {authority.approved_channel ?? "Not yet set"}
-                  </span>
+                  <dt className="ux-legal-stat-label">Approved channel</dt>
+                  <dd className="ux-legal-stat-value">
+                    {authority.approved_channel ? humanize(authority.approved_channel) : "Not yet set"}
+                  </dd>
                 </div>
                 <div className="ux-legal-stat">
-                  <span className="ux-legal-stat-label">Expires</span>
-                  <span className="ux-legal-stat-value">
+                  <dt className="ux-legal-stat-label">Expires</dt>
+                  <dd className="ux-legal-stat-value num">
                     {formatDateTime(authority.expires_at)}
-                  </span>
+                  </dd>
                 </div>
                 <div className="ux-legal-stat">
-                  <span className="ux-legal-stat-label">Client Approval</span>
-                  <span className="ux-legal-stat-value">
+                  <dt className="ux-legal-stat-label">Client approval</dt>
+                  <dd className="ux-legal-stat-value">
                     {authority.client_approved_at
-                      ? `Approved (${formatDateTime(authority.client_approved_at)})`
-                      : "Pending client exact-hash approval"}
-                  </span>
+                      ? `Approved ${formatDateTime(authority.client_approved_at)}`
+                      : "Waiting for the client to approve"}
+                  </dd>
                 </div>
-              </div>
+              </dl>
+
+              <details className="tech-details">
+                <summary>Technical details</summary>
+                <dl>
+                  <dt>Authority</dt>
+                  <dd>{authority.id}</dd>
+                  <dt>Authority hash</dt>
+                  <dd>{authority.authority_hash}</dd>
+                  <dt>Channel</dt>
+                  <dd>{authority.approved_channel ?? "—"}</dd>
+                </dl>
+              </details>
 
               <div className="ux-legal-product-block">
-                <h4>Scope &amp; Boundaries</h4>
-                <p className="muted small">
+                <h4>Scope</h4>
+                <p className="ux-legal-meta-line">
                   <strong>Objectives:</strong> {authority.objectives.join("; ") || "—"}
                 </p>
                 {authority.allowed_concessions.length > 0 && (
-                  <p className="muted small">
+                  <p className="ux-legal-meta-line">
                     <strong>Allowed concessions:</strong> {authority.allowed_concessions.join("; ")}
                   </p>
                 )}
                 {authority.excluded_terms.length > 0 && (
-                  <p className="muted small">
+                  <p className="ux-legal-meta-line">
                     <strong>Excluded terms:</strong> {authority.excluded_terms.join("; ")}
                   </p>
                 )}
@@ -2952,7 +3020,7 @@ export function LegalAgentsPhasesPanel({
                   {authority.status === "draft" && (
                     <button
                       type="button"
-                      className="primary"
+                      className="secondary ux-legal-btn-sm"
                       onClick={() => void handleClientApproveAuthority()}
                       disabled={busyNeg}
                     >
@@ -2962,7 +3030,7 @@ export function LegalAgentsPhasesPanel({
                   {authority.status === "active" && (
                     <button
                       type="button"
-                      className="primary"
+                      className="secondary ux-legal-btn-sm"
                       onClick={() => setShowDraftPositionForm((open) => !open)}
                     >
                       <Plus size={14} aria-hidden="true" />
@@ -2973,7 +3041,7 @@ export function LegalAgentsPhasesPanel({
                 {authority.status !== "revoked" && (
                   <button
                     type="button"
-                    className="secondary danger"
+                    className="secondary danger ux-legal-btn-sm"
                     onClick={() => void handleRevokeAuthority()}
                     disabled={busyNeg}
                   >
@@ -2990,9 +3058,9 @@ export function LegalAgentsPhasesPanel({
               onSubmit={handleDraftPosition}
               data-testid="draft-negotiation-position-form"
             >
-              <h4 className="ux-legal-form-title">
-                Draft negotiation position under {authority.id}
-              </h4>
+              <h3 className="ux-legal-form-title">
+                Draft a position for {authority.counterparty_name}
+              </h3>
               <div className="ux-legal-form-grid">
                 <label className="ux-legal-field">
                   <span>Position kind</span>
@@ -3022,8 +3090,8 @@ export function LegalAgentsPhasesPanel({
                     disabled={posBinding}
                     onChange={(e) => setPosActionMode(e.target.value as NegotiationActionMode)}
                   >
-                    <option value="human_required">human_required</option>
-                    <option value="automatic">automatic (non-binding only)</option>
+                    <option value="human_required">A person must send it</option>
+                    <option value="automatic">Automatic (non-binding only)</option>
                   </select>
                 </label>
                 <label className="ux-legal-field ux-legal-field--full">
@@ -3042,7 +3110,7 @@ export function LegalAgentsPhasesPanel({
                     rows={3}
                     value={posTermsText}
                     onChange={(e) => setPosTermsText(e.target.value)}
-                    placeholder="Full terms bound by cryptographic terms_hash…"
+                    placeholder="Full terms. Approvals apply to this exact text."
                   />
                 </label>
                 <label className="ux-legal-field">
@@ -3062,18 +3130,18 @@ export function LegalAgentsPhasesPanel({
                     onChange={(e) => setPosWorkOrderId(e.target.value)}
                   />
                 </label>
-                <label className="ux-legal-field ux-legal-field--full">
+                <label className="ux-legal-check ux-legal-field--full">
+                  <input
+                    type="checkbox"
+                    checked={posBinding}
+                    onChange={(e) => {
+                      setPosBinding(e.target.checked);
+                      if (e.target.checked) setPosActionMode("human_required");
+                    }}
+                  />
                   <span>
-                    <input
-                      type="checkbox"
-                      checked={posBinding}
-                      onChange={(e) => {
-                        setPosBinding(e.target.checked);
-                        if (e.target.checked) setPosActionMode("human_required");
-                      }}
-                    />{" "}
-                    Binding or settlement position (requires BOTH client &amp; professional exact
-                    terms approval)
+                    Binding or settlement position (the client and a lawyer must both approve the
+                    exact terms)
                   </span>
                 </label>
               </div>
@@ -3095,28 +3163,20 @@ export function LegalAgentsPhasesPanel({
           {position && negotiationApproval && (
             <article className="ux-legal-order-card" data-testid="negotiation-position-card">
               <div className="ux-legal-order-head">
-                <div className="ux-legal-order-title-group">
-                  <h4 className="ux-legal-order-title">{position.summary}</h4>
-                  <span className={badgeClass(getPhaseStatusTone(position.status))}>
-                    {position.status.replace(/_/g, " ")}
-                  </span>
-                  {position.is_binding_or_settlement && (
-                    <span className={badgeClass("warning")}>Binding / Settlement</span>
-                  )}
-                  <span className={badgeClass(negotiationApproval.tone)}>
-                    {negotiationApproval.badgeLabel}
-                  </span>
-                </div>
-                <span className="ux-legal-mono muted">
-                  {position.id} · terms {shortHash(position.terms_hash)}
+                <h3 className="ux-legal-order-title">{position.summary}</h3>
+                <span className={pillClass(statusTone(position.status))}>
+                  {statusLabel(position.status)}
                 </span>
+                {position.is_binding_or_settlement && (
+                  <span className={pillClass("warning")}>Binding or settlement</span>
+                )}
               </div>
 
               <div
                 className={
                   negotiationApproval.canDispatch || position.status === "dispatched"
                     ? "ux-legal-banner ux-legal-banner--success"
-                    : "ux-legal-banner ux-legal-banner--private"
+                    : "ux-legal-banner ux-legal-banner--warning"
                 }
                 role="status"
                 data-testid="negotiation-dual-approval-status"
@@ -3124,62 +3184,81 @@ export function LegalAgentsPhasesPanel({
                 <div>
                   <span className="ux-legal-banner-title">
                     {negotiationApproval.requiresDualApproval
-                      ? "Dual Client + Professional Exact-Terms Approval"
-                      : "Professional Exact-Terms Approval"}
+                      ? "Dual client + professional exact-terms approval"
+                      : "Professional exact-terms approval"}
                   </span>
                   <p className="ux-legal-banner-detail">{negotiationApproval.summary}</p>
                 </div>
+                <span className={pillClass(negotiationApproval.tone)}>
+                  {negotiationApproval.badgeLabel}
+                </span>
               </div>
 
-              <div className="ux-legal-order-stats">
+              <dl className="ux-legal-order-stats">
                 <div className="ux-legal-stat">
-                  <span className="ux-legal-stat-label">Client Exact-Terms Approval</span>
-                  <span className="ux-legal-stat-value">
+                  <dt className="ux-legal-stat-label">Client approval</dt>
+                  <dd className="ux-legal-stat-value">
                     {negotiationApproval.clientApprovedExact
-                      ? `Approved (${formatDateTime(position.client_approved_at)})`
-                      : "Pending client exact approval"}
-                  </span>
+                      ? `Approved ${formatDateTime(position.client_approved_at)}`
+                      : "Waiting for the client"}
+                  </dd>
                 </div>
                 <div className="ux-legal-stat">
-                  <span className="ux-legal-stat-label">Professional Exact-Terms Approval</span>
-                  <span className="ux-legal-stat-value">
+                  <dt className="ux-legal-stat-label">Lawyer approval</dt>
+                  <dd className="ux-legal-stat-value">
                     {negotiationApproval.professionalApprovedExact
-                      ? `Approved (${formatDateTime(position.professional_approved_at)})`
-                      : "Pending professional exact approval"}
-                  </span>
+                      ? `Approved ${formatDateTime(position.professional_approved_at)}`
+                      : "Waiting for a lawyer"}
+                  </dd>
                 </div>
                 <div className="ux-legal-stat">
-                  <span className="ux-legal-stat-label">Outbound Channel</span>
-                  <span className="ux-legal-stat-value">
-                    {position.channel ?? "Unset"} (
-                    {position.channel_approved ? "Approved" : "Not approved"})
-                  </span>
+                  <dt className="ux-legal-stat-label">Channel</dt>
+                  <dd className="ux-legal-stat-value">
+                    {position.channel ? humanize(position.channel) : "Not set"} (
+                    {position.channel_approved ? "approved" : "not approved"})
+                  </dd>
                 </div>
                 <div className="ux-legal-stat">
-                  <span className="ux-legal-stat-label">Legal Agent Contact</span>
-                  <span className="ux-legal-stat-value">
+                  <dt className="ux-legal-stat-label">Agent contact</dt>
+                  <dd className="ux-legal-stat-value">
                     {negotiationApproval.legalAgentContactBlocked
                       ? "Blocked — draft only"
                       : "Restricted"}
-                  </span>
+                  </dd>
                 </div>
-              </div>
+              </dl>
+
+              <details className="tech-details">
+                <summary>Technical details</summary>
+                <dl>
+                  <dt>Position</dt>
+                  <dd>{position.id}</dd>
+                  <dt>Terms hash</dt>
+                  <dd>{position.terms_hash}</dd>
+                  <dt>Status</dt>
+                  <dd>{position.status}</dd>
+                </dl>
+              </details>
 
               {position.status !== "dispatched" && (
                 <>
-                  <div className="ux-legal-product-lookup">
-                    <button
-                      type="button"
-                      className="secondary"
-                      onClick={() => void handleClientApprovePosition()}
-                      disabled={busyNeg || negotiationApproval.clientApprovedExact}
-                    >
-                      {negotiationApproval.clientApprovedExact
-                        ? "Client exact terms approved"
-                        : "Client approve exact terms"}
-                    </button>
+                  <div className="ux-legal-approvals">
+                    <h4 className="ux-legal-form-title">Approve the exact terms</h4>
+                    <div className="ux-legal-approval-row">
+                      <button
+                        type="button"
+                        className="secondary ux-legal-btn-sm"
+                        onClick={() => void handleClientApprovePosition()}
+                        disabled={busyNeg || negotiationApproval.clientApprovedExact}
+                      >
+                        {negotiationApproval.clientApprovedExact
+                          ? "Client exact terms approved"
+                          : "Client approve exact terms"}
+                      </button>
+                    </div>
+                    <div className="ux-legal-approval-row ux-legal-product-lookup">
                     <label className="ux-legal-field">
-                      <span>Approved channel (optional)</span>
+                      <span>Lawyer: approved channel (optional)</span>
                       <input
                         type="text"
                         value={profApproveChannel}
@@ -3197,6 +3276,7 @@ export function LegalAgentsPhasesPanel({
                         ? "Professional exact terms approved"
                         : "Professional approve exact terms"}
                     </button>
+                    </div>
                   </div>
 
                   <form
@@ -3204,12 +3284,10 @@ export function LegalAgentsPhasesPanel({
                     onSubmit={handleDispatchPosition}
                     data-testid="dispatch-negotiation-form"
                   >
-                    <h4 className="ux-legal-form-title">
-                      Dispatch via approved professional channel
-                    </h4>
+                    <h4 className="ux-legal-form-title">Send through an approved channel</h4>
                     <p className="ux-legal-agent-explanation">
-                      {NEGOTIATION_NO_DIRECT_CONTACT_NOTICE}. Dispatch actor must be a professional
-                      human or firm professional agent.
+                      {NEGOTIATION_NO_DIRECT_CONTACT_NOTICE}. A lawyer or the firm&apos;s
+                      professional agent sends the position.
                     </p>
                     <div className="ux-legal-form-grid">
                       <label className="ux-legal-field">
@@ -3263,8 +3341,8 @@ export function LegalAgentsPhasesPanel({
                 <div className="ux-legal-banner ux-legal-banner--success" role="status">
                   <div>
                     <span className="ux-legal-banner-title">
-                      <CheckCircle2 size={14} aria-hidden="true" />
-                      Dispatched by {position.dispatched_by_actor_type} on{" "}
+                      <CheckCircle2 size={16} aria-hidden="true" />
+                      Sent by {humanize(position.dispatched_by_actor_type).toLowerCase()} on{" "}
                       {formatDateTime(position.dispatched_at)}
                     </span>
                     {position.outbox_receipt_reference && (
@@ -3285,43 +3363,42 @@ export function LegalAgentsPhasesPanel({
           =================================================================== */}
       {activeTab === "filing" && (
         <section
-          className="ux-legal-section"
+          className="console-step ux-legal-section"
           aria-labelledby="phases-filing-heading"
           data-testid="phases-section-filing"
         >
-          <div className="ux-legal-section-head">
-            <div>
-              <h3 id="phases-filing-heading">M10 Filing Preparation, Confirmation &amp; Submission</h3>
-              <p className="ux-legal-section-desc">
-                Matter-bound filing packages with exact client authorization, professional
-                forum/deadline/fee confirmation, idempotent human submission, and reconciliation.
-              </p>
+          <div className="console-step-head">
+            <h2 id="phases-filing-heading">Filing</h2>
+            <div className="ux-legal-head-actions">
+              <button
+                type="button"
+                className="primary"
+                onClick={() => setShowCreateFilingForm((open) => !open)}
+                aria-expanded={showCreateFilingForm}
+              >
+                <Plus size={16} aria-hidden="true" />
+                {showCreateFilingForm ? "Close filing form" : "New filing package"}
+              </button>
             </div>
-            <button
-              type="button"
-              className="primary"
-              onClick={() => setShowCreateFilingForm((open) => !open)}
-              aria-expanded={showCreateFilingForm}
-            >
-              <Plus size={14} aria-hidden="true" />
-              {showCreateFilingForm ? "Close filing form" : "New filing package"}
-            </button>
           </div>
+          <p className="muted">
+            Prepare a court filing. The client authorizes the exact package, a lawyer confirms the
+            forum, deadline and fee, and a person submits it.
+          </p>
 
           <div
-            className="ux-legal-banner ux-legal-banner--danger"
+            className="ux-legal-banner ux-legal-banner--info"
             role="note"
             data-testid="filing-human-required-banner"
           >
             <div>
               <span className="ux-legal-banner-title">
-                <Scale size={15} aria-hidden="true" />
+                <Scale size={16} aria-hidden="true" />
                 {FILING_HUMAN_REQUIRED_NOTICE}
               </span>
               <p className="ux-legal-banner-detail">
-                Filing submissions always enforce <strong>action_mode = human_required</strong>{" "}
-                under an idempotent <strong>action_identity</strong>. Agent-computed deadlines
-                always remain unconfirmed candidates until explicitly confirmed by a professional.
+                A person always submits a filing, and each submission reference is recorded once.
+                Deadlines worked out by an agent stay unconfirmed until a lawyer confirms them.
               </p>
             </div>
           </div>
@@ -3358,7 +3435,7 @@ export function LegalAgentsPhasesPanel({
               onSubmit={handleCreateFilingPackage}
               data-testid="create-filing-package-form"
             >
-              <h4 className="ux-legal-form-title">Create filing package</h4>
+              <h3 className="ux-legal-form-title">New filing package</h3>
               <div className="ux-legal-form-grid">
                 <label className="ux-legal-field">
                   <span>Profile ID</span>
@@ -3418,7 +3495,7 @@ export function LegalAgentsPhasesPanel({
                   />
                 </label>
                 <label className="ux-legal-field">
-                  <span>Agent-computed candidate deadline (optional)</span>
+                  <span>Candidate deadline worked out by an agent (optional)</span>
                   <input
                     type="datetime-local"
                     value={filingDeadlineInput}
@@ -3426,7 +3503,7 @@ export function LegalAgentsPhasesPanel({
                   />
                 </label>
                 <label className="ux-legal-field">
-                  <span>Filing fee in minor units (integer &ge; 0)</span>
+                  <span>Filing fee (in pence or cents)</span>
                   <input
                     type="number"
                     min="0"
@@ -3436,7 +3513,7 @@ export function LegalAgentsPhasesPanel({
                   />
                 </label>
                 <label className="ux-legal-field">
-                  <span>Filing fee currency (ISO-4217)</span>
+                  <span>Fee currency (e.g. GBP)</span>
                   <input
                     type="text"
                     maxLength={3}
@@ -3478,28 +3555,23 @@ export function LegalAgentsPhasesPanel({
           )}
 
           {!filingPkg || !filingDeadlineInfo || !filingSubmissionGate ? (
-            <p className="ux-legal-empty">
-              Load an existing filing package by ID or create a new package to manage exact
-              approvals, deadline confirmation, and human-required submissions.
-            </p>
+            <EmptyState icon={<FileCheck2 size={22} />} title="No filing package open">
+              Load a filing package by ID, or create a new one to manage approvals, the deadline
+              and submission.
+            </EmptyState>
           ) : (
             <div className="ux-legal-product-body" data-testid="filing-package-card">
               <div className="ux-legal-order-head">
-                <div className="ux-legal-order-title-group">
-                  <h4 className="ux-legal-order-title">{filingPkg.title}</h4>
-                  <span className={badgeClass(getPhaseStatusTone(filingPkg.status))}>
-                    {filingPkg.status.replace(/_/g, " ")}
-                  </span>
-                  <span
-                    className={badgeClass(filingDeadlineInfo.tone)}
-                    data-testid="filing-deadline-badge"
-                  >
-                    <Clock size={11} aria-hidden="true" />
-                    {filingDeadlineInfo.badgeLabel}
-                  </span>
-                </div>
-                <span className="ux-legal-mono muted">
-                  {filingPkg.id} · hash {shortHash(filingPkg.package_hash)}
+                <h3 className="ux-legal-order-title">{filingPkg.title}</h3>
+                <span className={pillClass(statusTone(filingPkg.status))}>
+                  {statusLabel(filingPkg.status)}
+                </span>
+                <span
+                  className={`${pillClass(filingDeadlineInfo.tone)} pill--plain`}
+                  data-testid="filing-deadline-badge"
+                >
+                  <Clock size={12} aria-hidden="true" />
+                  {filingDeadlineInfo.badgeLabel}
                 </span>
               </div>
 
@@ -3507,60 +3579,78 @@ export function LegalAgentsPhasesPanel({
                 className={
                   filingDeadlineInfo.isConfirmed
                     ? "ux-legal-banner ux-legal-banner--success"
-                    : "ux-legal-banner ux-legal-banner--private"
+                    : "ux-legal-banner ux-legal-banner--warning"
                 }
                 role="note"
               >
                 <div>
                   <span className="ux-legal-banner-title">
+                    <Clock size={16} aria-hidden="true" />
                     {filingDeadlineInfo.badgeLabel}: {formatDateTime(filingPkg.computed_deadline_at)}
                   </span>
                   <p className="ux-legal-banner-detail">{filingDeadlineInfo.explanation}</p>
                 </div>
               </div>
 
-              <div className="ux-legal-order-stats">
+              <dl className="ux-legal-order-stats">
                 <div className="ux-legal-stat">
-                  <span className="ux-legal-stat-label">Forum &amp; Jurisdiction</span>
-                  <span className="ux-legal-stat-value">
-                    {filingPkg.forum} ({filingPkg.jurisdiction})
-                  </span>
+                  <dt className="ux-legal-stat-label">Forum</dt>
+                  <dd className="ux-legal-stat-value">
+                    {filingPkg.forum.includes(filingPkg.jurisdiction)
+                      ? filingPkg.forum
+                      : `${filingPkg.forum} (${filingPkg.jurisdiction})`}
+                  </dd>
                 </div>
                 <div className="ux-legal-stat">
-                  <span className="ux-legal-stat-label">Filing Fee</span>
-                  <span className="ux-legal-stat-value">
+                  <dt className="ux-legal-stat-label">Filing fee</dt>
+                  <dd className="ux-legal-stat-value num">
                     {formatMinorAmount(filingPkg.filing_fee_minor, filingPkg.filing_fee_currency)}{" "}
                     {filingPkg.filing_fee_currency}
                     {filingPkg.fee_authority_reference
-                      ? ` · Ref: ${filingPkg.fee_authority_reference}`
+                      ? ` · Ref ${filingPkg.fee_authority_reference}`
                       : ""}
-                  </span>
+                  </dd>
                 </div>
                 <div className="ux-legal-stat">
-                  <span className="ux-legal-stat-label">Client Authorization</span>
-                  <span className="ux-legal-stat-value">
+                  <dt className="ux-legal-stat-label">Client authorization</dt>
+                  <dd className="ux-legal-stat-value">
                     {filingSubmissionGate.clientAuthorizedExact
-                      ? `Authorized (${formatDateTime(filingPkg.client_authorized_at)})`
-                      : "Pending exact client authorization"}
-                  </span>
+                      ? `Authorized ${formatDateTime(filingPkg.client_authorized_at)}`
+                      : "Waiting for the client"}
+                  </dd>
                 </div>
                 <div className="ux-legal-stat">
-                  <span className="ux-legal-stat-label">Professional Approval &amp; Confirmation</span>
-                  <span className="ux-legal-stat-value">
+                  <dt className="ux-legal-stat-label">Lawyer approval</dt>
+                  <dd className="ux-legal-stat-value">
                     {filingSubmissionGate.professionalApprovedExact &&
                     filingSubmissionGate.forumDeadlineFeesConfirmed
-                      ? `Approved & confirmed (${formatDateTime(filingPkg.professional_approved_at)})`
-                      : "Pending approval + forum/deadline/fee confirmation"}
-                  </span>
+                      ? `Approved and confirmed ${formatDateTime(filingPkg.professional_approved_at)}`
+                      : "Waiting for a lawyer to confirm forum, deadline and fee"}
+                  </dd>
                 </div>
-              </div>
+              </dl>
+
+              <details className="tech-details">
+                <summary>Technical details</summary>
+                <dl>
+                  <dt>Package</dt>
+                  <dd>{filingPkg.id}</dd>
+                  <dt>Package hash</dt>
+                  <dd>{filingPkg.package_hash}</dd>
+                  <dt>Status</dt>
+                  <dd>{filingPkg.status}</dd>
+                </dl>
+              </details>
 
               <div className="ux-legal-form-grid">
                 <div className="ux-legal-form">
-                  <h4 className="ux-legal-form-title">1. Client exact package authorization</h4>
+                  <h4 className="ux-legal-form-title">
+                    <span className="ux-legal-step-label">Step 1 of 3</span>
+                    Client authorization
+                  </h4>
                   <p className="ux-legal-agent-explanation">
-                    Binds client authorization to exact package hash{" "}
-                    <span className="ux-legal-mono">{shortHash(filingPkg.package_hash)}</span>.
+                    The client authorizes this exact package. Any change to it needs a new
+                    authorization.
                   </p>
                   <div className="ux-legal-form-actions">
                     <button
@@ -3582,7 +3672,8 @@ export function LegalAgentsPhasesPanel({
                   data-testid="filing-professional-approve-form"
                 >
                   <h4 className="ux-legal-form-title">
-                    2. Professional approval &amp; deadline confirmation
+                    <span className="ux-legal-step-label">Step 2 of 3</span>
+                    Lawyer approval and deadline
                   </h4>
                   <label className="ux-legal-field">
                     <span>Fee authority reference (optional)</span>
@@ -3593,15 +3684,13 @@ export function LegalAgentsPhasesPanel({
                       placeholder="FEE-AUTH-..."
                     />
                   </label>
-                  <label className="ux-legal-field">
-                    <span>
-                      <input
-                        type="checkbox"
-                        checked={profConfirmForumDeadlineFees}
-                        onChange={(e) => setProfConfirmForumDeadlineFees(e.target.checked)}
-                      />{" "}
-                      Explicitly confirm forum, candidate deadline, and filing fees
-                    </span>
+                  <label className="ux-legal-check">
+                    <input
+                      type="checkbox"
+                      checked={profConfirmForumDeadlineFees}
+                      onChange={(e) => setProfConfirmForumDeadlineFees(e.target.checked)}
+                    />
+                    <span>I confirm the forum, the candidate deadline and the filing fee</span>
                   </label>
                   <div className="ux-legal-form-actions">
                     <button
@@ -3609,7 +3698,7 @@ export function LegalAgentsPhasesPanel({
                       className="secondary"
                       disabled={busyFiling}
                     >
-                      Approve &amp; save confirmation
+                      Approve and confirm
                     </button>
                   </div>
                 </form>
@@ -3620,21 +3709,22 @@ export function LegalAgentsPhasesPanel({
                 onSubmit={handleSubmitFiling}
                 data-testid="filing-submit-form"
               >
-                <div className="ux-legal-order-head">
+                <div className="ux-legal-order-head ux-legal-order-head--split">
                   <h4 className="ux-legal-form-title">
-                    3. Submit filing / record manual receipt (idempotent)
+                    <span className="ux-legal-step-label">Step 3 of 3</span>
+                    Submit the filing or record a receipt
                   </h4>
-                  <span className={badgeClass("danger")}>action_mode: human_required</span>
+                  <span className={pillClass("neutral")}>A person must submit</span>
                 </div>
                 <p className="ux-legal-agent-explanation">
                   {FILING_HUMAN_REQUIRED_NOTICE}.{" "}
                   {filingSubmissionGate.readyToSubmit
-                    ? "All client and professional gates are satisfied."
-                    : `Blocked — missing: ${filingSubmissionGate.missingReasons.join(", ")}.`}
+                    ? "The client and the lawyer have both approved."
+                    : `Still needed: ${filingSubmissionGate.missingReasons.join(", ")}.`}
                 </p>
                 <div className="ux-legal-form-grid">
                   <label className="ux-legal-field">
-                    <span>Idempotent action_identity</span>
+                    <span>Submission reference (stops duplicate filings)</span>
                     <input
                       type="text"
                       value={submitActionIdentity}
@@ -3671,9 +3761,9 @@ export function LegalAgentsPhasesPanel({
                         )
                       }
                     >
-                      <option value="submitted">submitted</option>
-                      <option value="confirmed">confirmed (receipt verified)</option>
-                      <option value="uncertain">uncertain (requires reconciliation)</option>
+                      <option value="submitted">Submitted</option>
+                      <option value="confirmed">Confirmed (receipt verified)</option>
+                      <option value="uncertain">Uncertain (needs reconciling)</option>
                     </select>
                   </label>
                 </div>
@@ -3683,7 +3773,7 @@ export function LegalAgentsPhasesPanel({
                     className="secondary"
                     onClick={() => setSubmitActionIdentity(makeClientKey("filing-sub"))}
                   >
-                    New action_identity
+                    New reference
                   </button>
                   <button
                     type="submit"
@@ -3696,11 +3786,13 @@ export function LegalAgentsPhasesPanel({
               </form>
 
               <div className="ux-legal-product-block">
-                <h4>Filing Submissions ({(filingPkg.submissions ?? []).length})</h4>
+                <h4>
+                  Submissions <span className="num">({(filingPkg.submissions ?? []).length})</span>
+                </h4>
                 {(filingPkg.submissions ?? []).length === 0 ? (
                   <p className="muted small">No submissions recorded for this package yet.</p>
                 ) : (
-                  <div className="ux-legal-orders-list">
+                  <div className="ux-legal-row-list">
                     {(filingPkg.submissions ?? []).map((sub) => {
                       const recDraft = reconcileDrafts[sub.id] ?? {
                         status: "confirmed" as const,
@@ -3710,46 +3802,52 @@ export function LegalAgentsPhasesPanel({
                       return (
                         <div
                           key={sub.id}
-                          className="ux-legal-evidence-card"
+                          className="ux-legal-row"
                           data-testid={`filing-submission-row-${sub.id}`}
                         >
                           <div className="ux-legal-order-head">
-                            <div className="ux-legal-order-title-group">
-                              <strong className="ux-legal-mono">{sub.id}</strong>
-                              <span className={badgeClass(getPhaseStatusTone(sub.status))}>
-                                {sub.status}
-                              </span>
-                              <span className={badgeClass("neutral")}>{sub.action_mode}</span>
-                              {sub.replayed && (
-                                <span className={badgeClass("info")}>Idempotent replay</span>
-                              )}
-                            </div>
-                            <span className="ux-legal-mono muted">
-                              action_identity: {sub.action_identity}
+                            <span className="ux-legal-row-title">
+                              {humanize(sub.submission_channel)}
                             </span>
+                            <span className={pillClass(statusTone(sub.status))}>
+                              {statusLabel(sub.status)}
+                            </span>
+                            {sub.replayed && (
+                              <span className={pillClass("info")}>Repeat of earlier submission</span>
+                            )}
                           </div>
-                          <span className="muted small">
-                            Channel: {sub.submission_channel} · Receipt:{" "}
-                            {sub.receipt_reference ?? "None yet"} · Submitted:{" "}
+                          <p className="ux-legal-meta-line num">
+                            Receipt {sub.receipt_reference ?? "not yet recorded"} · Submitted{" "}
                             {formatDateTime(sub.submitted_at)}
                             {sub.reconciled_at
-                              ? ` · Reconciled: ${formatDateTime(sub.reconciled_at)}`
+                              ? ` · Reconciled ${formatDateTime(sub.reconciled_at)}`
                               : ""}
-                          </span>
+                          </p>
                           {sub.reconciliation_notes && (
-                            <span className="muted small">
+                            <p className="ux-legal-meta-line">
                               Reconciliation notes: {sub.reconciliation_notes}
-                            </span>
+                            </p>
                           )}
+                          <details className="tech-details">
+                            <summary>Technical details</summary>
+                            <dl>
+                              <dt>Submission</dt>
+                              <dd>{sub.id}</dd>
+                              <dt>Reference</dt>
+                              <dd>{sub.action_identity}</dd>
+                              <dt>Action mode</dt>
+                              <dd>{sub.action_mode}</dd>
+                            </dl>
+                          </details>
                           {sub.status === "uncertain" && (
                             <form
                               className="ux-legal-form"
                               onSubmit={(e) => void handleReconcileSubmission(sub.id, e)}
                               data-testid={`reconcile-form-${sub.id}`}
                             >
-                              <h4 className="ux-legal-form-title">
-                                Reconcile uncertain filing submission
-                              </h4>
+                              <h5 className="ux-legal-form-title">
+                                Reconcile this submission
+                              </h5>
                               <div className="ux-legal-form-grid">
                                 <label className="ux-legal-field">
                                   <span>Reconciled status</span>
@@ -3765,8 +3863,8 @@ export function LegalAgentsPhasesPanel({
                                       }))
                                     }
                                   >
-                                    <option value="confirmed">confirmed</option>
-                                    <option value="failed">failed</option>
+                                    <option value="confirmed">Confirmed</option>
+                                    <option value="failed">Failed</option>
                                   </select>
                                 </label>
                                 <label className="ux-legal-field">

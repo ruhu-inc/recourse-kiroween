@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import {
   AlertTriangle,
   BookOpenCheck,
@@ -61,60 +69,101 @@ function pillToneClass(tone: "ok" | "warn" | "error" | "info" | "neutral"): stri
   return "gr-pill-neutral";
 }
 
+// "21 Nov 2026, 09:00 UTC"; falls back to the raw ISO form.
+function formatReadable(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return formatIso(iso);
+  try {
+    return `${new Intl.DateTimeFormat("en-GB", {
+      timeZone: "UTC",
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(date)} UTC`;
+  } catch {
+    return formatIso(iso);
+  }
+}
+
+// "evidence_gap" -> "Evidence gap". The raw code stays in technical details.
+function humanize(value: string | null | undefined): string {
+  if (!value) return "—";
+  const text = value.replace(/[_-]+/g, " ").trim();
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+function isCurrent(currentness: string): boolean {
+  return currentness === "current" || currentness === "verified_current";
+}
+
 function FindingCard({ finding }: { finding: SourcedFindingView }) {
   return (
     <li className="gr-hit-card">
       <div className="gr-badge-row">
         <span className="gr-pill gr-pill-official">{OFFICIAL_CORPUS_LABEL}</span>
-        <span className="gr-pill gr-pill-neutral">{finding.claim_kind}</span>
-        <span className="gr-pill gr-pill-neutral">Issue {finding.issue_id}</span>
+        <span className="gr-pill gr-pill-neutral">{humanize(finding.claim_kind)}</span>
       </div>
 
       <p className="gr-hit-title">{finding.statement}</p>
 
       {finding.conditions.length > 0 && (
         <p className="gr-hit-snippet">
-          <strong>Conditions:</strong> {finding.conditions.join("; ")}
+          <strong>Applies when:</strong> {finding.conditions.join("; ")}
         </p>
       )}
       {finding.assumptions.length > 0 && (
         <p className="gr-hit-snippet">
-          <strong>Assumptions:</strong> {finding.assumptions.join("; ")}
+          <strong>Assumes:</strong> {finding.assumptions.join("; ")}
         </p>
       )}
 
       {finding.legal_citations.length > 0 && (
-        <ul className="gr-hit-list" aria-label="Verified official-corpus citations">
+        <ul className="gr-cite-list" aria-label="Verified official-corpus citations">
           {finding.legal_citations.map((cit) => (
-            <li key={`${finding.id}-${cit.anchor_id}`} className="gr-card gr-card-sunken">
+            <li key={`${finding.id}-${cit.anchor_id}`} className="gr-cite">
+              <blockquote className="gr-quote">“{cit.quote}”</blockquote>
+              <div className="gr-cite-source">
+                <span className="gr-cite-id">{cit.source_id}</span>
+                <span>Version {cit.version_id}</span>
+              </div>
               <div className="gr-badge-row">
                 <span className="gr-pill gr-pill-official">Verified corpus citation</span>
-                <span className="gr-pill gr-pill-neutral">currentness: {cit.currentness}</span>
-                <span className="gr-pill gr-pill-neutral">binds: {cit.binds}</span>
+                <span className={`gr-pill ${isCurrent(cit.currentness) ? "gr-pill-ok" : "gr-pill-warn"}`}>
+                  {isCurrent(cit.currentness) ? "Current law" : humanize(cit.currentness)}
+                </span>
+                <span className="gr-pill gr-pill-neutral">{humanize(cit.binds)}</span>
               </div>
-              <div className="gr-hit-citation">
-                source {cit.source_id} · version {cit.version_id} · anchor {cit.anchor_id} (bytes{" "}
-                {cit.byte_start}–{cit.byte_end})
-              </div>
-              <p className="gr-hit-snippet">“{cit.quote}”</p>
-              {cit.checked_at && (
-                <div className="gr-hit-footer">
-                  <span>Checked: {formatIso(cit.checked_at)}</span>
-                </div>
-              )}
+              <details className="tech-details">
+                <summary>Technical details</summary>
+                <dl>
+                  <dt>Issue</dt>
+                  <dd>{finding.issue_id}</dd>
+                  <dt>Anchor</dt>
+                  <dd>{cit.anchor_id}</dd>
+                  <dt>Bytes</dt>
+                  <dd>
+                    {cit.byte_start}–{cit.byte_end}
+                  </dd>
+                  <dt>Checked</dt>
+                  <dd>{formatIso(cit.checked_at)}</dd>
+                </dl>
+              </details>
             </li>
           ))}
         </ul>
       )}
 
       {finding.document_citations.length > 0 && (
-        <ul className="gr-hit-list" aria-label="Matter document citations">
+        <ul className="gr-cite-list" aria-label="Matter document citations">
           {finding.document_citations.map((doc) => (
-            <li key={`${finding.id}-${doc.anchor_id}`} className="gr-card gr-card-sunken">
-              <div className="gr-hit-citation">
-                Matter document · {doc.locator} · anchor {doc.anchor_id}
+            <li key={`${finding.id}-${doc.anchor_id}`} className="gr-cite gr-cite--doc">
+              <blockquote className="gr-quote">“{doc.quote}”</blockquote>
+              <div className="gr-cite-source">
+                <span>Your document · {doc.locator}</span>
               </div>
-              <p className="gr-hit-snippet">“{doc.quote}”</p>
             </li>
           ))}
         </ul>
@@ -371,64 +420,46 @@ export function SourcedResearchPanel({
   const violationCodes = selectedAssessment?.validation?.violation_codes ?? [];
 
   return (
-    <section className="gr-panel" aria-label="Official Sourced Legal Research and Assessments">
+    <section className="gr-panel" aria-label="Official-source legal research">
       <div className="gr-header">
         <div className="gr-title-wrap">
           <h3 className="gr-title">
             <Scale size={16} aria-hidden="true" />
-            <span>Official Sourced Legal Research & Assessments</span>
+            <span>Official-source research</span>
           </h3>
           <p className="gr-subtitle">
-            Validated legal assessment pipeline backed strictly by the official corpus, separate
-            from non-binding public-API and web-grounded pointers.
+            Separate from the non-binding public-API and web pointers. Every finding here is tied
+            to an exact passage of verified official law and checked to be current. If the sources
+            don’t support an answer, it says so or holds it for a lawyer instead of guessing.
           </p>
         </div>
-        <span className="gr-pill gr-pill-official">
-          <ShieldCheck size={12} aria-hidden="true" />
-          <span>{OFFICIAL_CORPUS_LABEL}</span>
-        </span>
-      </div>
-
-      {/* Clear distinction from public-API / web-grounded pointers */}
-      <div className="gr-card gr-card-sunken" role="note">
-        <div className="gr-section-head">
-          <strong className="gr-section-title">
-            <BookOpenCheck size={13} aria-hidden="true" /> Official corpus vs. non-binding pointers
-          </strong>
-          <span className="gr-pill gr-pill-neutral">Server-validated outcomes</span>
+        <div className="gr-badge-row">
+          <span className="gr-pill gr-pill-official">
+            <ShieldCheck size={12} aria-hidden="true" />
+            <span>{OFFICIAL_CORPUS_LABEL}</span>
+          </span>
+          {defaultJurisdiction && (
+            <span className="gr-pill gr-pill-neutral">
+              Matter jurisdiction: {defaultJurisdiction}
+            </span>
+          )}
+          {defaultTopic && (
+            <span className="gr-pill gr-pill-neutral">Matter topic: {defaultTopic}</span>
+          )}
         </div>
-        <p className="gr-subtitle">
-          Unlike non-binding public-API or web-grounded pointer searches, sourced research runs as
-          a durable plan against verified official-corpus snapshots and binds every released
-          finding to exact byte-range citations and currentness checks. Unsupported or
-          fact-specific advice questions return an explicit gap or lawyer-review hold rather than
-          answering from memory.
-        </p>
-        {(defaultJurisdiction || defaultTopic) && (
-          <div className="gr-badge-row">
-            {defaultJurisdiction && (
-              <span className="gr-pill gr-pill-available">
-                Matter jurisdiction: {defaultJurisdiction}
-              </span>
-            )}
-            {defaultTopic && (
-              <span className="gr-pill gr-pill-neutral">Matter topic: {defaultTopic}</span>
-            )}
-          </div>
-        )}
       </div>
 
       {/* Launch sourced research form */}
       <form className="gr-form" onSubmit={handleStartResearch}>
         <div className="gr-field">
           <label className="gr-field-label" htmlFor={questionInputId}>
-            <span>Legal question for official-corpus research</span>
-            <span className="gr-field-hint">Owner-scoped · never placed in URLs</span>
+            <span>Your legal question</span>
+            <span className="gr-field-hint">Private to this matter</span>
           </label>
           <textarea
             id={questionInputId}
             rows={3}
-            placeholder="Describe the legal issue to evaluate against verified official-corpus law…"
+            placeholder="For example: what notice period applies if the contract doesn’t say?"
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
             disabled={starting}
@@ -437,7 +468,7 @@ export function SourcedResearchPanel({
 
         <div className="gr-field">
           <label className="gr-field-label" htmlFor={modeSelectId}>
-            <span>Temporal law scope</span>
+            <span>Which law</span>
           </label>
           <select
             id={modeSelectId}
@@ -445,20 +476,22 @@ export function SourcedResearchPanel({
             onChange={(e) => setTemporalMode(e.target.value as TemporalMode)}
             disabled={starting}
           >
-            <option value="current_law">Current law as of today</option>
-            <option value="as_of">Specific historical / as-of date (YYYY-MM-DD)</option>
-            <option value="as_of_omitted">Omit date (let server resolve or ask)</option>
+            <option value="current_law">The law as it is today</option>
+            <option value="as_of">The law on a specific date</option>
+            <option value="as_of_omitted">Not sure: ask me if it matters</option>
           </select>
         </div>
 
         {temporalMode === "as_of" && (
           <div className="gr-field">
             <label className="gr-field-label" htmlFor={asOfInputId}>
-              <span>Assessment date (YYYY-MM-DD)</span>
+              <span>Date</span>
+              <span className="gr-field-hint">YYYY-MM-DD</span>
             </label>
             <input
               id={asOfInputId}
               type="text"
+              inputMode="numeric"
               placeholder="2026-01-15"
               value={asOfDate}
               onChange={(e) => setAsOfDate(e.target.value)}
@@ -467,34 +500,38 @@ export function SourcedResearchPanel({
           </div>
         )}
 
-        <div className="gr-field">
-          <label className="gr-field-label" htmlFor={langInputId}>
-            <span>Explanation language</span>
-          </label>
-          <input
-            id={langInputId}
-            type="text"
-            placeholder="en"
-            value={explanationLanguage}
-            onChange={(e) => setExplanationLanguage(e.target.value)}
-            disabled={starting}
-          />
-        </div>
+        <details className="gr-more">
+          <summary>More options</summary>
+          <div className="gr-field">
+            <label className="gr-field-label" htmlFor={langInputId}>
+              <span>Explanation language</span>
+              <span className="gr-field-hint">Language code, such as en</span>
+            </label>
+            <input
+              id={langInputId}
+              type="text"
+              placeholder="en"
+              value={explanationLanguage}
+              onChange={(e) => setExplanationLanguage(e.target.value)}
+              disabled={starting}
+            />
+          </div>
 
-        <div className="gr-field">
-          <label className="gr-field-label" htmlFor={scopeInputId}>
-            <span>Review scope ID (optional)</span>
-            <span className="gr-field-hint">Binds confirmed document readings</span>
-          </label>
-          <input
-            id={scopeInputId}
-            type="text"
-            placeholder="Optional document review scope ID"
-            value={reviewScopeId}
-            onChange={(e) => setReviewScopeId(e.target.value)}
-            disabled={starting}
-          />
-        </div>
+          <div className="gr-field">
+            <label className="gr-field-label" htmlFor={scopeInputId}>
+              <span>Document review scope (optional)</span>
+            </label>
+            <input
+              id={scopeInputId}
+              type="text"
+              placeholder="Review scope ID"
+              value={reviewScopeId}
+              onChange={(e) => setReviewScopeId(e.target.value)}
+              disabled={starting}
+            />
+            <span className="gr-field-hint">Uses the document readings you confirmed in it.</span>
+          </div>
+        </details>
 
         {startError && (
           <div className="error" role="alert">
@@ -503,9 +540,6 @@ export function SourcedResearchPanel({
         )}
 
         <div className="gr-form-actions">
-          <span className="gr-field-hint">
-            Runs durably in worker · idempotent client_request_id
-          </span>
           <button type="submit" className="primary" disabled={starting}>
             {starting ? "Starting research…" : "Start sourced research"}
           </button>
@@ -517,63 +551,63 @@ export function SourcedResearchPanel({
         <article className="gr-card" aria-label="Research plan progress">
           <div className="gr-section-head">
             <h4 className="gr-section-title">
-              <Clock size={13} aria-hidden="true" /> Research Plan {plan.id}
+              <Clock size={14} aria-hidden="true" /> Research plan
             </h4>
             <div className="gr-badge-row">
-              <span className="gr-pill gr-pill-available">state: {plan.state}</span>
-              {plan.stage && <span className="gr-pill gr-pill-neutral">stage: {plan.stage}</span>}
-              <span className="gr-pill gr-pill-neutral">run #{plan.run_number}</span>
-              {planOutcomeInfo && (
+              {planOutcomeInfo ? (
                 <span className={`gr-pill ${pillToneClass(planOutcomeInfo.tone)}`}>
                   {planOutcomeInfo.label}
                 </span>
+              ) : (
+                <span className="gr-pill gr-pill-available">{humanize(plan.state)}</span>
               )}
             </div>
           </div>
 
           {plan.reply?.message && <p className="gr-hit-snippet">{plan.reply.message}</p>}
 
-          <div className="gr-badge-row">
-            <span className="gr-pill gr-pill-neutral">
-              jurisdiction: {plan.jurisdiction ?? "unresolved"}
-            </span>
-            <span className="gr-pill gr-pill-neutral">
-              as_of: {plan.as_of ?? (plan.as_of_omitted ? "omitted" : "unspecified")}
-            </span>
-            {plan.dispatch_state && (
-              <span className="gr-pill gr-pill-neutral">dispatch: {plan.dispatch_state}</span>
-            )}
-            {plan.wait_until && (
-              <span className="gr-pill gr-pill-warn">
-                waiting until {formatIso(plan.wait_until)} ({plan.wait_code ?? "dependency"})
-              </span>
-            )}
-          </div>
+          <dl className="gr-facts">
+            <div>
+              <dt>Jurisdiction</dt>
+              <dd>{plan.jurisdiction ?? "Not resolved yet"}</dd>
+            </div>
+            <div>
+              <dt>Law as of</dt>
+              <dd>{plan.as_of ?? (plan.as_of_omitted ? "To be confirmed" : "Not set")}</dd>
+            </div>
+          </dl>
+
+          {plan.wait_until && (
+            <p className="gr-inline-note gr-inline-note--warn" role="status">
+              Waiting until {formatReadable(plan.wait_until)}.
+            </p>
+          )}
 
           {plan.pending_inputs.length > 0 && (
             <div className="gr-notice" role="status">
               <div className="gr-notice-head">
                 <span className="gr-notice-title">
-                  <AlertTriangle size={14} aria-hidden="true" /> Input needed before corpus search
+                  <AlertTriangle size={14} aria-hidden="true" /> Input needed before searching
                 </span>
               </div>
-              <p>Missing inputs: {plan.pending_inputs.join(", ")}</p>
+              <p>Still needed: {plan.pending_inputs.map(humanize).join(", ")}</p>
             </div>
           )}
 
           {plan.issues.length > 0 && (
-            <ul className="gr-hit-list" aria-label="Research plan issues">
-              {plan.issues.map((iss) => (
-                <li key={iss.id} className="gr-card gr-card-sunken">
+            <ul className="gr-issue-list" aria-label="Research plan issues">
+              {plan.issues.map((iss, idx) => (
+                <li key={iss.id} className="gr-issue">
                   <div className="gr-section-head">
-                    <span className="gr-hit-citation">Issue {iss.id}</span>
-                    <span className="gr-pill gr-pill-neutral">{iss.state}</span>
+                    <span className="gr-issue-title">Issue {idx + 1}</span>
+                    <span className="gr-pill gr-pill-neutral">{humanize(iss.state)}</span>
                   </div>
                   <div className="gr-hit-footer">
-                    <span>
-                      Queries: {iss.queries_used} · Reformulations: {iss.reformulations_used}
+                    <span className="num">
+                      {iss.queries_used} search{iss.queries_used === 1 ? "" : "es"} ·{" "}
+                      {iss.reformulations_used} rephrased
                     </span>
-                    {iss.completion_reason && <span>Reason: {iss.completion_reason}</span>}
+                    {iss.completion_reason && <span>{humanize(iss.completion_reason)}</span>}
                   </div>
                 </li>
               ))}
@@ -585,6 +619,42 @@ export function SourcedResearchPanel({
               {planPollingError}
             </div>
           )}
+
+          <details className="tech-details">
+            <summary>Technical details</summary>
+            <dl>
+              <dt>Plan</dt>
+              <dd>{plan.id}</dd>
+              <dt>State</dt>
+              <dd>{plan.state}</dd>
+              {plan.stage && (
+                <>
+                  <dt>Stage</dt>
+                  <dd>{plan.stage}</dd>
+                </>
+              )}
+              <dt>Run</dt>
+              <dd>{plan.run_number}</dd>
+              {plan.dispatch_state && (
+                <>
+                  <dt>Dispatch</dt>
+                  <dd>{plan.dispatch_state}</dd>
+                </>
+              )}
+              {plan.wait_code && (
+                <>
+                  <dt>Wait code</dt>
+                  <dd>{plan.wait_code}</dd>
+                </>
+              )}
+              {plan.issues.map((iss, idx) => (
+                <Fragment key={iss.id}>
+                  <dt>Issue {idx + 1}</dt>
+                  <dd>{iss.id}</dd>
+                </Fragment>
+              ))}
+            </dl>
+          </details>
 
           <div className="gr-form-actions">
             <button
@@ -614,16 +684,17 @@ export function SourcedResearchPanel({
       <div className="gr-card" aria-label="Matter legal assessments">
         <div className="gr-section-head">
           <h4 className="gr-section-title">
-            Legal Assessment Revisions ({assessments.length})
+            <BookOpenCheck size={14} aria-hidden="true" /> Assessments{" "}
+            <span className="gr-count num">{assessments.length}</span>
           </h4>
           <button
             type="button"
-            className="secondary"
+            className="link-btn"
             disabled={assessmentsLoading}
             onClick={() => void loadAssessments()}
           >
             <RefreshCw size={13} aria-hidden="true" />
-            <span>Refresh assessments</span>
+            <span>Refresh</span>
           </button>
         </div>
 
@@ -635,11 +706,11 @@ export function SourcedResearchPanel({
 
         {assessmentsLoading ? (
           <p className="gr-subtitle" role="status">
-            Loading legal assessment revisions…
+            Loading assessments…
           </p>
         ) : assessments.length === 0 ? (
           <p className="gr-empty">
-            No official-corpus legal assessment revisions recorded for this matter yet.
+            No assessments yet. Ask a question above to start one.
           </p>
         ) : (
           <ul className="gr-hit-list">
@@ -650,31 +721,21 @@ export function SourcedResearchPanel({
                 <li key={item.id}>
                   <button
                     type="button"
-                    className="gr-hit-card"
-                    style={{ width: "100%", textAlign: "left", cursor: "pointer" }}
+                    className="gr-hit-card gr-select-card"
                     aria-current={isSelected ? "true" : undefined}
                     onClick={() => void loadAssessmentDetail(item.id)}
                   >
-                    <div className="gr-section-head">
-                      <span className="gr-hit-citation">
-                        Rev {item.revision} · run #{item.run_number} · {shortHash(item.content_hash)}
-                      </span>
-                      <div className="gr-badge-row">
-                        <span className={`gr-pill ${pillToneClass(info.tone)}`}>
-                          {info.label}
-                        </span>
-                        {item.stale && <span className="gr-pill gr-pill-warn">Stale</span>}
-                      </div>
+                    <div className="gr-badge-row">
+                      <span className={`gr-pill ${pillToneClass(info.tone)}`}>{info.label}</span>
+                      {item.stale && <span className="gr-pill gr-pill-warn">Out of date</span>}
                     </div>
                     {item.reply?.message && (
-                      <p className="gr-hit-snippet">{item.reply.message}</p>
+                      <span className="gr-hit-snippet">{item.reply.message}</span>
                     )}
-                    <div className="gr-hit-footer">
-                      <span>State: {item.state}</span>
-                      <span>
-                        Checked: {formatIso(item.last_checked_at ?? item.released_at)}
-                      </span>
-                    </div>
+                    <span className="gr-hit-footer">
+                      <span>Version {item.revision}</span>
+                      <span>Checked {formatReadable(item.last_checked_at ?? item.released_at)}</span>
+                    </span>
                   </button>
                 </li>
               );
@@ -686,26 +747,24 @@ export function SourcedResearchPanel({
       {/* Selected LegalAssessmentRevision Inspector */}
       {detailLoading && (
         <p className="gr-subtitle" role="status">
-          Loading legal assessment detail…
+          Loading assessment…
         </p>
       )}
 
       {!detailLoading && selectedAssessment && selectedOutcomeInfo && (
-        <article className="gr-card" aria-label="Legal assessment revision detail">
+        <article className="gr-card gr-card--detail" aria-label="Legal assessment revision detail">
           <div className="gr-section-head">
-            <h4 className="gr-section-title">
-              Assessment Revision {selectedAssessment.revision} ({selectedAssessment.id})
-            </h4>
-            <div className="gr-badge-row">
-              <span className={`gr-pill ${pillToneClass(selectedOutcomeInfo.tone)}`}>
-                {selectedOutcomeInfo.label}
-              </span>
-              {selectedAssessment.reply?.is_legal_authority ? (
-                <span className="gr-pill gr-pill-official">Released official-corpus findings</span>
-              ) : (
-                <span className="gr-pill gr-pill-warn">Findings not released</span>
-              )}
-            </div>
+            <h4 className="gr-detail-title">Assessment, version {selectedAssessment.revision}</h4>
+          </div>
+          <div className="gr-badge-row">
+            <span className={`gr-pill ${pillToneClass(selectedOutcomeInfo.tone)}`}>
+              {selectedOutcomeInfo.label}
+            </span>
+            {selectedAssessment.reply?.is_legal_authority ? (
+              <span className="gr-pill gr-pill-official">Released official-corpus findings</span>
+            ) : (
+              <span className="gr-pill gr-pill-warn">Findings not released</span>
+            )}
           </div>
 
           <p className="gr-subtitle">{selectedOutcomeInfo.description}</p>
@@ -715,27 +774,11 @@ export function SourcedResearchPanel({
           )}
 
           {selectedAssessment.reply?.summary?.text && (
-            <div className="gr-card gr-card-sunken">
-              <strong className="gr-section-title">Assessment Summary</strong>
-              <p className="gr-hit-snippet">{selectedAssessment.reply.summary.text}</p>
+            <div className="gr-summary">
+              <strong className="gr-block-title">Summary</strong>
+              <p>{selectedAssessment.reply.summary.text}</p>
             </div>
           )}
-
-          <div className="gr-badge-row">
-            <span className="gr-pill gr-pill-neutral">
-              hash {shortHash(selectedAssessment.content_hash)}
-            </span>
-            {selectedAssessment.reply?.attribution && (
-              <span className="gr-pill gr-pill-neutral">
-                attribution: {selectedAssessment.reply.attribution}
-              </span>
-            )}
-            {selectedAssessment.last_checked_at && (
-              <span className="gr-pill gr-pill-neutral">
-                checked: {formatIso(selectedAssessment.last_checked_at)}
-              </span>
-            )}
-          </div>
 
           {/* Held / unreleased notice */}
           {!selectedOutcomeInfo.released && (
@@ -747,8 +790,7 @@ export function SourcedResearchPanel({
                 </span>
               </div>
               <p>
-                Substantive conclusions are held and are not released to the client until every
-                verification and review gate passes.
+                Conclusions are held back and not shared until every check and review has passed.
               </p>
             </div>
           )}
@@ -756,8 +798,8 @@ export function SourcedResearchPanel({
           {/* Verified findings & corpus citations */}
           {selectedOutcomeInfo.released && releasedFindings.length > 0 && (
             <div className="gr-results">
-              <h5 className="gr-section-title">
-                Verified Findings & Official-Corpus Citations ({releasedFindings.length})
+              <h5 className="gr-block-title">
+                Findings and sources <span className="gr-count num">{releasedFindings.length}</span>
               </h5>
               <ul className="gr-hit-list">
                 {releasedFindings.map((finding) => (
@@ -769,14 +811,14 @@ export function SourcedResearchPanel({
 
           {/* Unanswered issues */}
           {unansweredIssues.length > 0 && (
-            <div className="gr-card gr-card-sunken">
-              <h5 className="gr-section-title">
-                Unanswered Issues ({unansweredIssues.length})
+            <div className="gr-block">
+              <h5 className="gr-block-title">
+                Not answered <span className="gr-count num">{unansweredIssues.length}</span>
               </h5>
-              <ul className="gr-hit-list">
+              <ul className="gr-bullets">
                 {unansweredIssues.map((u) => (
-                  <li key={u.issue_id} className="gr-hit-snippet">
-                    <strong>{u.issue_id}</strong> ({u.outcome}): {u.reasons.join("; ")}
+                  <li key={u.issue_id}>
+                    <strong>{humanize(u.outcome)}:</strong> {u.reasons.join("; ")}
                   </li>
                 ))}
               </ul>
@@ -785,12 +827,14 @@ export function SourcedResearchPanel({
 
           {/* Clarifying questions */}
           {openQuestions.length > 0 && (
-            <div className="gr-card gr-card-sunken">
-              <h5 className="gr-section-title">Open Questions ({openQuestions.length})</h5>
-              <ul className="gr-hit-list">
+            <div className="gr-block">
+              <h5 className="gr-block-title">
+                Questions for you <span className="gr-count num">{openQuestions.length}</span>
+              </h5>
+              <ul className="gr-bullets">
                 {openQuestions.map((q) => (
-                  <li key={q.id} className="gr-hit-snippet">
-                    <strong>{q.text}</strong> — {q.why_it_matters}
+                  <li key={q.id}>
+                    <strong>{q.text}</strong> {q.why_it_matters}
                   </li>
                 ))}
               </ul>
@@ -799,26 +843,15 @@ export function SourcedResearchPanel({
 
           {/* Stated limits */}
           {assessmentLimits.length > 0 && (
-            <div className="gr-card gr-card-sunken">
-              <h5 className="gr-section-title">Stated Limits ({assessmentLimits.length})</h5>
-              <ul className="gr-hit-list">
+            <div className="gr-block">
+              <h5 className="gr-block-title">
+                Limits <span className="gr-count num">{assessmentLimits.length}</span>
+              </h5>
+              <ul className="gr-bullets">
                 {assessmentLimits.map((lim, idx) => (
-                  <li key={`${idx}-${lim}`} className="gr-hit-snippet">
-                    • {lim}
-                  </li>
+                  <li key={`${idx}-${lim}`}>{lim}</li>
                 ))}
               </ul>
-            </div>
-          )}
-
-          {/* Validation violation codes */}
-          {violationCodes.length > 0 && (
-            <div className="gr-badge-row" aria-label="Validation violation codes">
-              {violationCodes.map((code) => (
-                <span key={code} className="gr-pill gr-pill-warn">
-                  validation: {code}
-                </span>
-              ))}
             </div>
           )}
 
@@ -828,10 +861,35 @@ export function SourcedResearchPanel({
             </div>
           )}
 
-          <div className="gr-form-actions">
-            <span className="gr-field-hint">
-              Pre-release currentness recheck only keeps or reduces support; never drafts new text.
-            </span>
+          <details className="tech-details">
+            <summary>Technical details</summary>
+            <dl>
+              <dt>Assessment</dt>
+              <dd>{selectedAssessment.id}</dd>
+              <dt>Outcome</dt>
+              <dd>{selectedAssessment.outcome}</dd>
+              <dt>Content hash</dt>
+              <dd>{shortHash(selectedAssessment.content_hash)}</dd>
+              <dt>Run</dt>
+              <dd>{selectedAssessment.run_number}</dd>
+              {selectedAssessment.reply?.attribution && (
+                <>
+                  <dt>Attribution</dt>
+                  <dd>{selectedAssessment.reply.attribution}</dd>
+                </>
+              )}
+              <dt>Checked</dt>
+              <dd>{formatIso(selectedAssessment.last_checked_at)}</dd>
+              {violationCodes.length > 0 && (
+                <>
+                  <dt>Validation</dt>
+                  <dd aria-label="Validation violation codes">{violationCodes.join(", ")}</dd>
+                </>
+              )}
+            </dl>
+          </details>
+
+          <div className="gr-form-actions gr-form-actions--stack">
             <button
               type="button"
               className="secondary"
@@ -843,6 +901,9 @@ export function SourcedResearchPanel({
                 {recheckingAssessment ? "Rechecking currentness…" : "Recheck assessment"}
               </span>
             </button>
+            <span className="gr-field-hint">
+              A recheck can only keep or reduce support. It never writes new text.
+            </span>
           </div>
         </article>
       )}

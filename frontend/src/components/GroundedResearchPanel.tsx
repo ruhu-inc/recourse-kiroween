@@ -42,6 +42,19 @@ function normalizeDefaultJurisdiction(
   return available.includes(norm) ? [norm] : [];
 }
 
+const SOURCE_NAMES: Record<string, string> = {
+  ecfr: "eCFR",
+  eurlex: "EUR-Lex",
+  eur_lex: "EUR-Lex",
+  courtlistener: "CourtListener",
+  legislation_gov_uk: "legislation.gov.uk",
+  google_search_grounding: "Google Search",
+};
+
+function sourceName(key: string): string {
+  return SOURCE_NAMES[key.trim().toLowerCase()] ?? formatAdapterKey(key);
+}
+
 function AuthorityHitCard({ hit }: { hit: AuthorityHit }) {
   const safeHref = safeExternalUrl(hit.url);
   const tone = provenanceTone(hit.provenance);
@@ -81,9 +94,9 @@ function AuthorityHitCard({ hit }: { hit: AuthorityHit }) {
       <p className="gr-hit-snippet">{hit.snippet}</p>
 
       <div className="gr-hit-footer">
-        <span>Source: {hit.source_api}</span>
+        <span>From {sourceName(hit.source_api)}</span>
         {hit.published_date && <span>Published: {hit.published_date}</span>}
-        {!safeHref && <span>External link omitted (unsupported URL)</span>}
+        {!safeHref && <span>Link not shown (unsafe address)</span>}
       </div>
     </li>
   );
@@ -246,13 +259,12 @@ export function GroundedResearchPanel({
         <div className="gr-title-wrap">
           <h3 className="gr-title">
             <Globe size={16} aria-hidden="true" />
-            <span>EU &amp; US Grounded Research</span>
+            <span>Public legal sources</span>
           </h3>
           <p className="gr-subtitle">
-            Search public statutory and case-law APIs (EUR-Lex, eCFR,
-            CourtListener, legislation.gov.uk) and optional web grounding.
-            Private names and matter identifiers are stripped before any
-            external lookup.
+            Search public legislation and case-law services (EUR-Lex, eCFR,
+            CourtListener, legislation.gov.uk) for pointers. Names and matter
+            details are removed before anything is sent.
           </p>
         </div>
       </div>
@@ -262,7 +274,7 @@ export function GroundedResearchPanel({
           <div className="gr-notice-head">
             <span className="gr-notice-title">
               <AlertTriangle size={14} aria-hidden="true" />
-              <span>Non-binding research only</span>
+              <span>Pointers only, not legal advice</span>
             </span>
             <span className="gr-pill gr-pill-warn">
               Not verified official corpus
@@ -284,7 +296,7 @@ export function GroundedResearchPanel({
             <span>Jurisdictions</span>
             <span className="gr-field-hint">
               {selectedJurisdictions.length === 0
-                ? "Auto-detect from query"
+                ? "Detected from your question"
                 : `${selectedJurisdictions.length} selected`}
             </span>
           </span>
@@ -313,8 +325,8 @@ export function GroundedResearchPanel({
 
         <div className="gr-field">
           <label className="gr-field-label" htmlFor={queryInputId}>
-            <span>Legal issue or statutory query</span>
-            <span className="gr-field-hint">PII automatically minimized</span>
+            <span>What to look for</span>
+            <span className="gr-field-hint">Personal details are removed</span>
           </label>
           <textarea
             id={queryInputId}
@@ -322,7 +334,7 @@ export function GroundedResearchPanel({
             maxLength={2000}
             value={query}
             disabled={searching}
-            placeholder="e.g., California security deposit 21 day return deadline or GDPR Article 17 erasure"
+            placeholder="For example: deadline to return a security deposit"
             onChange={(e) => setQuery(e.target.value)}
           />
         </div>
@@ -330,7 +342,7 @@ export function GroundedResearchPanel({
         <div className="gr-field">
           <label className="gr-field-label" htmlFor={topicInputId}>
             <span>Topic (optional)</span>
-            <span className="gr-field-hint">Narrow statutes &amp; deadlines</span>
+            <span className="gr-field-hint">Narrows laws and deadlines</span>
           </label>
           <input
             id={topicInputId}
@@ -338,7 +350,7 @@ export function GroundedResearchPanel({
             maxLength={120}
             value={topic}
             disabled={searching}
-            placeholder="e.g., residential tenancy, employment wages, consumer rights"
+            placeholder="For example: residential tenancy"
             onChange={(e) => setTopic(e.target.value)}
           />
         </div>
@@ -355,12 +367,12 @@ export function GroundedResearchPanel({
               disabled={catalogLoading || !webGroundingEnabled || searching}
               onChange={(e) => setIncludeWebGrounding(e.target.checked)}
             />
-            <span>Google Search Grounding (web retrieval)</span>
+            <span>Include Google web search</span>
           </label>
 
           {catalogLoading ? (
             <span className="gr-pill gr-pill-neutral" role="status">
-              Checking server capabilities…
+              Checking…
             </span>
           ) : webGroundingEnabled ? (
             <span className="gr-pill gr-pill-web-grounded">
@@ -373,9 +385,9 @@ export function GroundedResearchPanel({
 
         {!catalogLoading && !publicAdaptersEnabled && (
           <p className="gr-subtitle" role="status">
-            Public legal API adapters are currently disabled on this server.
-            Submitting will still minimize your query and surface local
-            non-binding statutory deadline hints.
+            Public legal services are switched off on this server. Searching
+            still removes personal details and shows possible deadlines from
+            built-in rules.
           </p>
         )}
 
@@ -386,7 +398,7 @@ export function GroundedResearchPanel({
             disabled={searching || !query.trim()}
           >
             <Search size={15} aria-hidden="true" />
-            <span>{searching ? "Searching…" : "Run grounded research"}</span>
+            <span>{searching ? "Searching…" : "Search public sources"}</span>
           </button>
 
           {selectedJurisdictions.length > 0 && (
@@ -415,11 +427,11 @@ export function GroundedResearchPanel({
             <div className="gr-section-head">
               <h4 className="gr-section-title">
                 <ShieldCheck size={14} aria-hidden="true" />
-                <span>Minimized outbound query</span>
+                <span>What was sent</span>
               </h4>
               <span className="gr-pill gr-pill-ok">
                 {formattedRedactions.length > 0
-                  ? `${formattedRedactions.length} PII redaction${formattedRedactions.length === 1 ? "" : "s"}`
+                  ? `${formattedRedactions.length} detail${formattedRedactions.length === 1 ? "" : "s"} removed`
                   : "Privacy checked"}
               </span>
             </div>
@@ -439,8 +451,7 @@ export function GroundedResearchPanel({
               </div>
             ) : (
               <p className="gr-subtitle">
-                No private identifiers detected; only generic legal terms were
-                used.
+                No personal details found; only general legal terms were sent.
               </p>
             )}
           </div>
@@ -449,10 +460,10 @@ export function GroundedResearchPanel({
           {adapterEntries.length > 0 && (
             <div className="gr-card">
               <div className="gr-section-head">
-                <h4 className="gr-section-title">Adapter statuses</h4>
+                <h4 className="gr-section-title">Sources checked</h4>
                 {result.status === "disabled" && (
                   <span className="gr-pill gr-pill-disabled">
-                    External adapters disabled
+                    Switched off
                   </span>
                 )}
               </div>
@@ -478,10 +489,10 @@ export function GroundedResearchPanel({
               <div className="gr-section-head">
                 <h4 className="gr-section-title">
                   <Clock size={14} aria-hidden="true" />
-                  <span>Unconfirmed deadline hints</span>
+                  <span>Possible deadlines</span>
                 </h4>
                 <span className="gr-pill gr-pill-warn">
-                  Non-binding · verify with counsel
+                  Check with a lawyer
                 </span>
               </div>
               <ul className="gr-deadline-list">
@@ -503,7 +514,7 @@ export function GroundedResearchPanel({
                               : "gr-pill-available"
                         }`}
                       >
-                        {hint.severity} priority
+                        {hint.severity.charAt(0).toUpperCase() + hint.severity.slice(1)} priority
                       </span>
                       <span className="gr-pill gr-pill-disabled">
                         Unconfirmed non-binding hint
@@ -525,7 +536,7 @@ export function GroundedResearchPanel({
           <div className="gr-card">
             <div className="gr-section-head">
               <h4 className="gr-section-title">
-                Authority pointers ({result.hits.length})
+                Pointers <span className="gr-count num">{result.hits.length}</span>
               </h4>
               <div className="gr-badge-row">
                 <span className="gr-pill gr-pill-public-api">
@@ -540,8 +551,8 @@ export function GroundedResearchPanel({
             {result.hits.length === 0 ? (
               <p className="gr-empty">
                 {result.status === "disabled"
-                  ? "External public legal APIs and web grounding are disabled on this server."
-                  : "No matching authority pointers returned for this minimized query. Try broadening the legal terms or selecting another jurisdiction."}
+                  ? "Public legal services and web search are switched off on this server."
+                  : "Nothing matched. Try broader legal terms or another jurisdiction."}
               </p>
             ) : (
               <ul className="gr-hit-list">

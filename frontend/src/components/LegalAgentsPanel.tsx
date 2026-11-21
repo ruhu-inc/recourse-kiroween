@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
+  ClipboardList,
   Download,
+  FileText,
   FileWarning,
   Lock,
   MessageSquareReply,
@@ -10,6 +12,7 @@ import {
   Play,
   Plus,
   RefreshCw,
+  Scale,
   ShieldAlert,
   XCircle,
 } from "lucide-react";
@@ -44,7 +47,9 @@ import {
   type WorkProductRedlineChange,
   type WorkProductStatus,
 } from "../lib/legalAgentsApi";
+import { EmptyState } from "./EmptyState";
 import { LegalAgentsPhasesPanel } from "./LegalAgentsPhasesPanel";
+import { Skeleton } from "./Skeleton";
 import "../styles/ux-legal-agents.css";
 
 export interface LegalAgentsPanelProps {
@@ -66,7 +71,7 @@ type WorkOrderStatusFilter =
 const WORK_ORDER_FILTERS: ReadonlyArray<{ id: WorkOrderStatusFilter; label: string }> = [
   { id: "all", label: "All" },
   { id: "working", label: "Working" },
-  { id: "waiting_clarification", label: "Waiting clarification" },
+  { id: "waiting_clarification", label: "Waiting for clarification" },
   { id: "delivered", label: "Delivered" },
   { id: "paused", label: "Paused" },
   { id: "cancelled", label: "Cancelled" },
@@ -121,8 +126,75 @@ export function triggerBlobDownload(blob: Blob, filename: string): void {
   }
 }
 
-function badgeClass(tone: StatusBadgeTone): string {
-  return `ux-legal-badge ux-legal-badge--${tone}`;
+// Status pill from the shared design system (`.pill` in styles.css). Neutral
+// has no modifier.
+export function pillClass(tone: StatusBadgeTone): string {
+  return tone === "neutral" ? "pill" : `pill pill--${tone}`;
+}
+
+// Raw codes such as "matter_documents" read as plain words.
+export function humanizeCode(raw: string | null | undefined): string {
+  const spaced = (raw ?? "").replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
+  return spaced ? spaced.charAt(0).toUpperCase() + spaced.slice(1) : "";
+}
+
+// Short, sentence-case status for an agent card. The longer wording stays in
+// the plain sentence below the pill (statusInfo.explanation).
+function agentStatusPill(
+  agent: LegalAgentCard,
+  info: ReturnType<typeof getCapabilityStatusInfo>,
+): { label: string; tone: StatusBadgeTone } {
+  switch (info.code) {
+    case "suspended":
+      return { label: "Suspended", tone: "danger" };
+    case "evaluated":
+      return { label: "Evaluated", tone: "warning" };
+    case "paused":
+      return { label: "Paused", tone: "warning" };
+    case "enabled":
+      return { label: "Enabled", tone: "success" };
+    case "draft":
+    default:
+      return agent.task_type_state !== "draft" && agent.capability_state !== "draft"
+        ? { label: "No active scopes", tone: "warning" }
+        : { label: "Draft", tone: "warning" };
+  }
+}
+
+// Work order states mapped to the pill meanings used across the app.
+function workOrderTone(state: string): StatusBadgeTone {
+  switch (state) {
+    case "cancelled":
+      return "neutral";
+    case "proposed":
+    case "returned":
+      return "warning";
+    case "submitted":
+    case "working":
+      return "info";
+    default:
+      return getStatusBadgeTone(state);
+  }
+}
+
+function scopeLabel(scope: { jurisdiction: string; source_scope: string }): string {
+  const source = scope.source_scope === "official"
+    ? "official sources"
+    : (humanizeCode(scope.source_scope) || "any source").toLowerCase();
+  return `${scope.jurisdiction} (${source})`;
+}
+
+function instanceStateLabel(status: string): string {
+  switch (status) {
+    case "active":
+      return "Active";
+    case "paused":
+      return "Paused by your firm";
+    case "suspended":
+      return "Suspended by the platform";
+    default:
+      return humanizeCode(status) || "Unknown";
+  }
 }
 
 interface ExtractedSection {
@@ -676,53 +748,37 @@ export function LegalAgentsPanel({
 
   return (
     <div className="ux-legal-panel" data-testid="legal-agents-panel" data-firm-id={firmId ?? ""}>
-      <header className="ux-legal-header">
-        <div className="ux-legal-header-text">
-          <h2>Firm Legal Agents</h2>
-          <p className="ux-legal-subtitle">
-            Firm-private specialist agents, bounded work orders, and AI-prepared work products.
-            Legal agents have no client-facing channel and never release work directly to clients.
-          </p>
-        </div>
-        <div className="ux-legal-header-actions">
-          {activeView === "agents" && (
-            <button
-              type="button"
-              className="secondary"
-              onClick={() => void loadAll()}
-              disabled={loading}
-            >
-              <RefreshCw size={14} aria-hidden="true" />
-              {loading ? "Refreshing…" : "Refresh"}
-            </button>
-          )}
-        </div>
-      </header>
-
-      <div
-        className="ux-legal-filter-bar"
-        role="group"
-        aria-label="Firm legal agent workspace views"
-        data-testid="legal-agents-view-toggle"
-      >
-        <button
-          type="button"
-          className="ux-legal-filter-btn"
-          aria-pressed={activeView === "agents"}
-          data-testid="legal-view-toggle-agents"
-          onClick={() => setActiveView("agents")}
+      <div className="ux-legal-intro">
+        <p className="ux-legal-lede">
+          Legal agents are firm-private specialists that prepare research, reviews and drafts for
+          your lawyers. They have no client-facing channel and never release work to clients
+          directly.
+        </p>
+        <div
+          className="ux-legal-segmented"
+          role="group"
+          aria-label="Legal agent views"
+          data-testid="legal-agents-view-toggle"
         >
-          Agents &amp; Work Orders
-        </button>
-        <button
-          type="button"
-          className="ux-legal-filter-btn"
-          aria-pressed={activeView === "phases"}
-          data-testid="legal-view-toggle-phases"
-          onClick={() => setActiveView("phases")}
-        >
-          Work Plans &amp; Phases (M9/M10)
-        </button>
+          <button
+            type="button"
+            className="ux-legal-segment"
+            aria-pressed={activeView === "agents"}
+            data-testid="legal-view-toggle-agents"
+            onClick={() => setActiveView("agents")}
+          >
+            Agents and work orders
+          </button>
+          <button
+            type="button"
+            className="ux-legal-segment"
+            aria-pressed={activeView === "phases"}
+            data-testid="legal-view-toggle-phases"
+            onClick={() => setActiveView("phases")}
+          >
+            Work plans and phases
+          </button>
+        </div>
       </div>
 
       {activeView === "phases" ? (
@@ -745,904 +801,924 @@ export function LegalAgentsPanel({
             </div>
           )}
 
-          {/* ===================================================================
-              Section 1 — Firm Legal Agents
-              =================================================================== */}
-      <section className="ux-legal-section" aria-labelledby="legal-agents-heading">
-        <div className="ux-legal-section-head">
-          <div>
-            <h3 id="legal-agents-heading">1. Firm Legal Agents</h3>
-            <p className="ux-legal-section-desc">
-              Platform-supplied specialist agents bound to one task type each. Task types in{" "}
-              <strong>draft</strong> are not yet enabled for live execution.
-            </p>
-          </div>
-          <button
-            type="button"
-            className="secondary"
-            onClick={() => setShowProvisionForm((open) => !open)}
-            aria-expanded={showProvisionForm}
-          >
-            <Plus size={14} aria-hidden="true" />
-            {showProvisionForm ? "Close provision form" : "Provision legal agents"}
-          </button>
-        </div>
-
-        {showProvisionForm && (
-          <form
-            className="ux-legal-form"
-            onSubmit={handleProvisionSubmit}
-            data-testid="provision-legal-agent-form"
-          >
-            <h4 className="ux-legal-form-title">Provision firm legal agents</h4>
-            <div className="ux-legal-form-grid">
-              <label className="ux-legal-field">
-                <span>Verified profile ID</span>
-                <input
-                  type="text"
-                  value={provisionProfileId}
-                  onChange={(e) => setProvisionProfileId(e.target.value)}
-                  placeholder="profile-id"
-                  required
-                />
-              </label>
-              <label className="ux-legal-field">
-                <span>Platform capability version ID (optional)</span>
-                <input
-                  type="text"
-                  value={provisionCapabilityId}
-                  onChange={(e) => setProvisionCapabilityId(e.target.value)}
-                  placeholder="Defaults to platform capability"
-                />
-              </label>
-            </div>
-            <p className="ux-legal-agent-explanation">
-              Only platform-supplied capabilities are accepted. Newly provisioned task types start
-              in <strong>draft</strong> and cannot run live work orders until enabled for approved
-              scopes.
-            </p>
-            <div className="ux-legal-form-actions">
-              <button
-                type="button"
-                className="secondary"
-                onClick={() => setShowProvisionForm(false)}
-                disabled={provisioning}
-              >
-                Cancel
-              </button>
-              <button type="submit" className="primary" disabled={provisioning}>
-                {provisioning ? "Provisioning…" : "Provision legal agents"}
-              </button>
-            </div>
-          </form>
-        )}
-
-        {loading && agents.length === 0 ? (
-          <p className="ux-legal-empty">Loading firm legal agents…</p>
-        ) : agents.length === 0 ? (
-          <p className="ux-legal-empty">
-            No firm legal agents provisioned yet. Use &ldquo;Provision legal agents&rdquo; with a
-            verified, published profile ID to create your firm&apos;s private specialist agents.
-          </p>
-        ) : (
-          <div className="ux-legal-agent-grid" data-testid="legal-agents-list">
-            {agents.map((agent) => {
-              const statusInfo = getCapabilityStatusInfo(agent);
-              const isOperatorSuspended =
-                agent.status === "suspended" ||
-                agent.capability_state === "suspended" ||
-                agent.task_type_state === "suspended";
-              const isPaused = agent.status === "paused";
-              const busy = busyAgentId === agent.id;
-
-              return (
-                <article
-                  key={agent.id}
-                  className="ux-legal-agent-card"
-                  data-testid={`legal-agent-card-${agent.task_type}`}
+          {/* Section 1 — Firm legal agents */}
+          <section className="console-step ux-legal-section" aria-labelledby="legal-agents-heading">
+            <div className="console-step-head">
+              <h2 id="legal-agents-heading">Your legal agents</h2>
+              <div className="ux-legal-head-actions">
+                <button
+                  type="button"
+                  className="ux-legal-quiet-btn"
+                  onClick={() => void loadAll()}
+                  disabled={loading}
                 >
-                  <div>
-                    <div className="ux-legal-agent-card-top">
-                      <div>
-                        <h4 className="ux-legal-agent-title">{agent.display_name}</h4>
-                        <p className="ux-legal-agent-task">{getTaskTypeLabel(agent.task_type)}</p>
-                      </div>
-                      <span className={badgeClass(statusInfo.tone)}>{statusInfo.badgeLabel}</span>
-                    </div>
-
-                    <p className="ux-legal-agent-explanation">{statusInfo.explanation}</p>
-                  </div>
-
-                  <ul className="ux-legal-meta-list" aria-label="Agent capability metadata">
-                    <li className="ux-legal-meta-chip">
-                      <Lock size={11} aria-hidden="true" />
-                      Firm-private · No client channel
-                    </li>
-                    <li className="ux-legal-meta-chip">
-                      Capability: {agent.capability_state} / Task: {agent.task_type_state}
-                    </li>
-                    {agent.capability_version && (
-                      <li className="ux-legal-meta-chip">Version: {agent.capability_version}</li>
-                    )}
-                    <li className="ux-legal-meta-chip">
-                      {agent.enabled_scopes.length > 0
-                        ? `Scopes: ${agent.enabled_scopes
-                            .map((s) => `${s.jurisdiction} (${s.source_scope})`)
-                            .join(", ")}`
-                        : "No enabled scopes yet"}
-                    </li>
-                  </ul>
-
-                  <div className="ux-legal-agent-actions">
-                    <span className="muted small">Instance: {agent.status}</span>
-                    {isOperatorSuspended ? (
-                      <button
-                        type="button"
-                        className="secondary"
-                        disabled
-                        title="Only a platform operator can lift a capability or agent suspension."
-                      >
-                        <ShieldAlert size={14} aria-hidden="true" />
-                        Operator suspended
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        className="secondary"
-                        onClick={() => void handleTogglePause(agent)}
-                        disabled={busy}
-                      >
-                        {isPaused ? (
-                          <>
-                            <Play size={14} aria-hidden="true" />
-                            {busy ? "Resuming…" : "Resume"}
-                          </>
-                        ) : (
-                          <>
-                            <Pause size={14} aria-hidden="true" />
-                            {busy ? "Pausing…" : "Pause"}
-                          </>
-                        )}
-                      </button>
-                    )}
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      {/* ===================================================================
-          Section 2 — Work Orders
-          =================================================================== */}
-      <section className="ux-legal-section" aria-labelledby="work-orders-heading">
-        <div className="ux-legal-section-head">
-          <div>
-            <h3 id="work-orders-heading">2. Work Orders</h3>
-            <p className="ux-legal-section-desc">
-              Typed, bounded assignments executed under inherited firm authority and explicit
-              budget ceilings. Outputs are always firm-private.
-            </p>
-          </div>
-          <button
-            type="button"
-            className="primary"
-            onClick={() => setShowOrderForm((open) => !open)}
-            aria-expanded={showOrderForm}
-          >
-            <Plus size={14} aria-hidden="true" />
-            {showOrderForm ? "Close work order form" : "New work order"}
-          </button>
-        </div>
-
-        {showOrderForm && (
-          <form
-            className="ux-legal-form"
-            onSubmit={handleCreateWorkOrder}
-            data-testid="submit-work-order-form"
-          >
-            <h4 className="ux-legal-form-title">Submit new legal work order</h4>
-
-            {selectedAgent && selectedAgentStatus && !selectedAgentStatus.canAcceptWorkOrders && (
-              <div className="ux-legal-banner ux-legal-banner--private" role="note">
-                <div>
-                  <span className="ux-legal-banner-title">
-                    <AlertTriangle size={15} aria-hidden="true" />
-                    {selectedAgentStatus.badgeLabel}
-                  </span>
-                  <p className="ux-legal-banner-detail">{selectedAgentStatus.explanation}</p>
-                </div>
-              </div>
-            )}
-
-            <div className="ux-legal-form-grid">
-              <label className="ux-legal-field ux-legal-field--full">
-                <span>Legal agent instance</span>
-                <select
-                  value={selectedInstanceId}
-                  onChange={(e) => setSelectedInstanceId(e.target.value)}
-                  required
-                >
-                  <option value="">Select a legal agent…</option>
-                  {agents.map((agent) => {
-                    const info = getCapabilityStatusInfo(agent);
-                    return (
-                      <option key={agent.id} value={agent.id}>
-                        {agent.display_name} — {getTaskTypeLabel(agent.task_type)} ({info.badgeLabel})
-                      </option>
-                    );
-                  })}
-                </select>
-              </label>
-
-              <label className="ux-legal-field">
-                <span>Matter ID</span>
-                <input
-                  type="text"
-                  value={orderMatterId}
-                  onChange={(e) => setOrderMatterId(e.target.value)}
-                  placeholder="matter-id"
-                  required
-                />
-              </label>
-
-              <label className="ux-legal-field">
-                <span>Represented party</span>
-                <input
-                  type="text"
-                  value={orderParty}
-                  onChange={(e) => setOrderParty(e.target.value)}
-                  placeholder="e.g. Acme Holdings Ltd"
-                  required
-                />
-              </label>
-
-              <label className="ux-legal-field">
-                <span>Jurisdiction</span>
-                <input
-                  type="text"
-                  value={orderJurisdiction}
-                  onChange={(e) => setOrderJurisdiction(e.target.value)}
-                  placeholder="e.g. uk, us-ny"
-                  required
-                />
-              </label>
-
-              <label className="ux-legal-field">
-                <span>Desired output</span>
-                <input
-                  type="text"
-                  value={orderDesiredOutput}
-                  onChange={(e) => setOrderDesiredOutput(e.target.value)}
-                  placeholder="e.g. legal_memo, redline_clause"
-                  required
-                />
-              </label>
-
-              <label className="ux-legal-field">
-                <span>Source scope</span>
-                <input
-                  type="text"
-                  value={orderSourceScope}
-                  onChange={(e) => setOrderSourceScope(e.target.value)}
-                  placeholder="official"
-                />
-              </label>
-
-              <label className="ux-legal-field">
-                <span>Deadline (optional)</span>
-                <input
-                  type="datetime-local"
-                  value={orderDeadline}
-                  onChange={(e) => setOrderDeadline(e.target.value)}
-                />
-              </label>
-
-              <label className="ux-legal-field">
-                <span>Max budget in USD (optional)</span>
-                <input
-                  type="number"
-                  min="0.01"
-                  step="0.01"
-                  value={orderBudgetUsd}
-                  onChange={(e) => setOrderBudgetUsd(e.target.value)}
-                  placeholder="e.g. 0.50"
-                />
-              </label>
-
-              <label className="ux-legal-field">
-                <span>Max tokens (optional)</span>
-                <input
-                  type="number"
-                  min="1"
-                  step="1"
-                  value={orderBudgetTokens}
-                  onChange={(e) => setOrderBudgetTokens(e.target.value)}
-                  placeholder="e.g. 100000"
-                />
-              </label>
-
-              <label className="ux-legal-field ux-legal-field--full">
-                <span>Instructions</span>
-                <textarea
-                  rows={3}
-                  value={orderInstruction}
-                  onChange={(e) => setOrderInstruction(e.target.value)}
-                  placeholder="Describe the bounded legal task, target clauses or questions, and review focus."
-                  required
-                />
-              </label>
-            </div>
-
-            <div className="ux-legal-form-actions">
-              <button
-                type="button"
-                className="secondary"
-                onClick={() => setShowOrderForm(false)}
-                disabled={submittingOrder}
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="primary"
-                disabled={submittingOrder || !selectedInstanceId}
-              >
-                {submittingOrder ? "Submitting…" : "Submit work order"}
-              </button>
-            </div>
-          </form>
-        )}
-
-        <div className="ux-legal-filter-bar" role="group" aria-label="Filter work orders by status">
-          {WORK_ORDER_FILTERS.map((filter) => {
-            const count =
-              filter.id === "all"
-                ? workOrders.length
-                : filter.id === "paused"
-                  ? workOrders.filter((o) => Boolean(o.paused_at)).length
-                  : workOrders.filter((o) => o.state === filter.id).length;
-            return (
-              <button
-                key={filter.id}
-                type="button"
-                className="ux-legal-filter-btn"
-                aria-pressed={statusFilter === filter.id}
-                onClick={() => setStatusFilter(filter.id)}
-              >
-                {filter.label} ({count})
-              </button>
-            );
-          })}
-        </div>
-
-        {loading && workOrders.length === 0 ? (
-          <p className="ux-legal-empty">Loading work orders…</p>
-        ) : filteredOrders.length === 0 ? (
-          <p className="ux-legal-empty">
-            No work orders match the current filter.
-          </p>
-        ) : (
-          <div className="ux-legal-orders-list" data-testid="work-orders-list">
-            {filteredOrders.map((order) => {
-              const isTerminal = WORK_ORDER_TERMINAL_STATES.has(order.state);
-              const isWaitingClarification =
-                order.state === "waiting_clarification" && !order.paused_at;
-              const linkedProductId = resolveWorkOrderProductId(order);
-              const busy = busyOrderId === order.id;
-
-              return (
-                <article
-                  key={order.id}
-                  className="ux-legal-order-card"
-                  data-selected={selectedOrderId === order.id}
-                  data-testid={`work-order-card-${order.id}`}
-                >
-                  <div className="ux-legal-order-head">
-                    <div className="ux-legal-order-title-group">
-                      <h4 className="ux-legal-order-title">
-                        {getTaskTypeLabel(order.task_type)}
-                      </h4>
-                      <span className={badgeClass(getStatusBadgeTone(order.state))}>
-                        {formatWorkOrderStateLabel(order.state)}
-                      </span>
-                      {order.paused_at && (
-                        <span className={badgeClass("warning")}>Paused</span>
-                      )}
-                    </div>
-                    <span className="ux-legal-mono muted">Order {order.id}</span>
-                  </div>
-
-                  <p className="ux-legal-order-instruction">{order.instruction}</p>
-
-                  <div className="ux-legal-order-stats">
-                    <div className="ux-legal-stat">
-                      <span className="ux-legal-stat-label">Matter &amp; Scope</span>
-                      <span className="ux-legal-stat-value">
-                        {order.matter_id} · {order.jurisdiction} · {order.represented_party}
-                      </span>
-                    </div>
-                    <div className="ux-legal-stat">
-                      <span className="ux-legal-stat-label">Budget (USD)</span>
-                      <span className="ux-legal-stat-value">
-                        {formatBudgetSummary(
-                          order.budget_used_cost_usd_nanos,
-                          order.budget_reserved_cost_usd_nanos,
-                          order.budget_max_cost_usd_nanos,
-                        )}
-                      </span>
-                    </div>
-                    <div className="ux-legal-stat">
-                      <span className="ux-legal-stat-label">Tokens</span>
-                      <span className="ux-legal-stat-value">
-                        Used {formatTokenCount(order.budget_used_tokens)} / Reserved{" "}
-                        {formatTokenCount(order.budget_reserved_tokens)} / Cap{" "}
-                        {formatTokenCount(order.budget_max_tokens)}
-                      </span>
-                    </div>
-                    <div className="ux-legal-stat">
-                      <span className="ux-legal-stat-label">Deadline</span>
-                      <span className="ux-legal-stat-value">
-                        {formatDateTime(order.deadline_at)}
-                      </span>
-                    </div>
-                    {order.state_reason && (
-                      <div className="ux-legal-stat">
-                        <span className="ux-legal-stat-label">Waiting / state reason</span>
-                        <span className="ux-legal-stat-value">
-                          {order.state_reason.replace(/_/g, " ")}
-                        </span>
-                      </div>
-                    )}
-                    <div className="ux-legal-stat">
-                      <span className="ux-legal-stat-label">Clarifications</span>
-                      <span className="ux-legal-stat-value">
-                        {order.clarification_rounds_used} / {order.max_clarification_rounds} rounds
-                      </span>
-                    </div>
-                  </div>
-
-                  {isWaitingClarification && (
-                    <div
-                      className="ux-legal-clarification-box"
-                      data-testid={`clarification-box-${order.id}`}
-                    >
-                      <span className="ux-legal-banner-title">
-                        <MessageSquareReply size={14} aria-hidden="true" />
-                        Clarification requested by legal agent
-                      </span>
-
-                      {order.clarifications.length > 0 && (
-                        <ul className="ux-legal-clarification-history">
-                          {order.clarifications.map((entry) => (
-                            <li key={entry.id} className="ux-legal-clarification-item">
-                              <strong>
-                                Round {entry.round} (
-                                {entry.direction === "question" ? "Legal agent" : "Firm reply"}):
-                              </strong>{" "}
-                              {entry.text}
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-
-                      <form
-                        className="ux-legal-clarification-form"
-                        onSubmit={(e) => void handleClarificationReply(order, e)}
-                      >
-                        <label className="ux-legal-field">
-                          <span>Clarification reply (firm-internal only)</span>
-                          <textarea
-                            rows={2}
-                            value={clarificationDrafts[order.id] ?? ""}
-                            onChange={(e) =>
-                              setClarificationDrafts((prev) => ({
-                                ...prev,
-                                [order.id]: e.target.value,
-                              }))
-                            }
-                            placeholder="Answer the legal agent's question to resume execution…"
-                            required
-                          />
-                        </label>
-                        <div className="ux-legal-form-actions">
-                          <button
-                            type="submit"
-                            className="primary"
-                            disabled={busy || !(clarificationDrafts[order.id] ?? "").trim()}
-                          >
-                            {busy ? "Sending…" : "Send clarification reply"}
-                          </button>
-                        </div>
-                      </form>
-                    </div>
-                  )}
-
-                  {completingOrderId === order.id && !isTerminal && (
-                    <form
-                      className="ux-legal-form"
-                      data-testid={`complete-work-order-form-${order.id}`}
-                      onSubmit={(e) => void handleCompleteOrder(order, e)}
-                    >
-                      <h5 className="ux-legal-form-title">
-                        Record firm-private work product completion
-                      </h5>
-                      <div className="ux-legal-form-grid">
-                        <label className="ux-legal-field">
-                          <span>Completion status</span>
-                          <select
-                            aria-label="Completion status"
-                            value={completionStatus}
-                            onChange={(e) =>
-                              setCompletionStatus(e.target.value as WorkProductStatus)
-                            }
-                          >
-                            <option value="complete">Complete</option>
-                            <option value="partial">Partial</option>
-                            <option value="no_supported_result">No supported result</option>
-                          </select>
-                        </label>
-                        <label className="ux-legal-field ux-legal-field--full">
-                          <span>Work product summary (firm-private)</span>
-                          <textarea
-                            aria-label="Work product summary"
-                            rows={3}
-                            value={completionSummary}
-                            onChange={(e) => setCompletionSummary(e.target.value)}
-                            placeholder="Summarize the AI-prepared findings for internal lawyer review."
-                            required
-                          />
-                        </label>
-                        <label className="ux-legal-field">
-                          <span>Limitations (one per line, optional)</span>
-                          <textarea
-                            aria-label="Completion limitations"
-                            rows={2}
-                            value={completionLimits}
-                            onChange={(e) => setCompletionLimits(e.target.value)}
-                          />
-                        </label>
-                        <label className="ux-legal-field">
-                          <span>Unresolved issues (one per line, optional)</span>
-                          <textarea
-                            aria-label="Completion unresolved issues"
-                            rows={2}
-                            value={completionUnresolved}
-                            onChange={(e) => setCompletionUnresolved(e.target.value)}
-                          />
-                        </label>
-                      </div>
-                      <div className="ux-legal-form-actions">
-                        <button
-                          type="button"
-                          className="secondary"
-                          onClick={() => setCompletingOrderId(null)}
-                          disabled={busy}
-                        >
-                          Cancel
-                        </button>
-                        <button
-                          type="submit"
-                          className="primary"
-                          disabled={busy || !completionSummary.trim()}
-                        >
-                          <CheckCircle2 size={14} aria-hidden="true" />
-                          {busy ? "Recording…" : "Complete work order"}
-                        </button>
-                      </div>
-                    </form>
-                  )}
-
-                  <div className="ux-legal-order-actions">
-                    <div className="ux-legal-product-actions">
-                      {(order.state === "delivered" || linkedProductId) && (
-                        <button
-                          type="button"
-                          className="secondary"
-                          onClick={() => handleSelectWorkOrder(order)}
-                        >
-                          {selectedOrderId === order.id
-                            ? "Selected in viewer"
-                            : "Inspect firm-private work product"}
-                        </button>
-                      )}
-                      {!isTerminal && (
-                        <button
-                          type="button"
-                          className="secondary"
-                          onClick={() => openCompleteForm(order)}
-                          disabled={busy}
-                        >
-                          <CheckCircle2 size={14} aria-hidden="true" />
-                          {completingOrderId === order.id ? "Close completion" : "Record completion"}
-                        </button>
-                      )}
-                    </div>
-
-                    {!isTerminal && (
-                      <button
-                        type="button"
-                        className="secondary danger"
-                        onClick={() => void handleCancelOrder(order)}
-                        disabled={busy}
-                      >
-                        <XCircle size={14} aria-hidden="true" />
-                        {busy ? "Cancelling…" : "Cancel work order"}
-                      </button>
-                    )}
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      {/* ===================================================================
-          Section 3 — Firm-Private Work Product Viewer
-          =================================================================== */}
-      <section
-        className="ux-legal-section"
-        aria-labelledby="work-product-viewer-heading"
-        data-testid="work-product-viewer"
-      >
-        <div className="ux-legal-section-head">
-          <div>
-            <h3 id="work-product-viewer-heading">3. Firm-Private Work Product Viewer</h3>
-            <p className="ux-legal-section-desc">
-              Inspect AI-prepared legal work products with live staleness verification and
-              proposed-only tracked-change DOCX export.
-            </p>
-          </div>
-        </div>
-
-        <div
-          className="ux-legal-banner ux-legal-banner--private"
-          role="note"
-          data-testid="firm-private-banner"
-        >
-          <div>
-            <span className="ux-legal-banner-title">
-              <Lock size={15} aria-hidden="true" />
-              {FIRM_PRIVATE_WORK_PRODUCT_BANNER}
-            </span>
-            <p className="ux-legal-banner-detail">
-              Every output below is AI-prepared and unreviewed until a lawyer independently verifies
-              and adopts it. Nothing here is ever sent automatically to clients.
-            </p>
-          </div>
-        </div>
-
-        <form
-          className="ux-legal-product-lookup"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void loadWorkProduct(productIdInput);
-          }}
-        >
-          <label className="ux-legal-field">
-            <span>
-              Work product ID
-              {selectedOrder ? ` (selected order: ${selectedOrder.id})` : ""}
-            </span>
-            <input
-              type="text"
-              value={productIdInput}
-              onChange={(e) => setProductIdInput(e.target.value)}
-              placeholder="Select a delivered work order or enter a work product ID"
-            />
-          </label>
-          <button
-            type="submit"
-            className="secondary"
-            disabled={loadingProduct || !productIdInput.trim()}
-          >
-            {loadingProduct ? "Checking…" : "Load work product"}
-          </button>
-        </form>
-
-        {productError && (
-          <div className="error" role="alert">
-            {productError}
-          </div>
-        )}
-
-        {docxDownloadNotice && (
-          <div className="fact-notice" role="status">
-            {docxDownloadNotice}
-          </div>
-        )}
-
-        {loadingProduct ? (
-          <p className="ux-legal-empty">Running live freshness check and loading work product…</p>
-        ) : !workProduct ? (
-          <p className="ux-legal-empty">
-            Select a delivered work order or load a work product ID to inspect its firm-private
-            content and live freshness status.
-          </p>
-        ) : (
-          <div className="ux-legal-product-body" data-testid="work-product-detail">
-            {productFreshness && (
-              <div
-                className={
-                  productFreshness.isStale
-                    ? "ux-legal-banner ux-legal-banner--danger"
-                    : "ux-legal-banner ux-legal-banner--success"
-                }
-                role={productFreshness.isStale ? "alert" : "status"}
-                data-testid="work-product-freshness"
-              >
-                <div>
-                  <span className="ux-legal-banner-title">
-                    {productFreshness.isStale ? (
-                      <FileWarning size={15} aria-hidden="true" />
-                    ) : (
-                      <CheckCircle2 size={15} aria-hidden="true" />
-                    )}
-                    {productFreshness.badgeLabel}
-                  </span>
-                  <p className="ux-legal-banner-detail">
-                    {productFreshness.explanation}
-                    {workProduct.invalidated_at
-                      ? ` Invalidated at ${formatDateTime(workProduct.invalidated_at)}.`
-                      : ""}
-                  </p>
-                </div>
+                  <RefreshCw size={14} aria-hidden="true" />
+                  {loading ? "Refreshing…" : "Refresh"}
+                </button>
                 <button
                   type="button"
                   className="secondary"
-                  onClick={() => void loadWorkProduct(workProduct.id)}
-                  disabled={loadingProduct}
+                  onClick={() => setShowProvisionForm((open) => !open)}
+                  aria-expanded={showProvisionForm}
                 >
-                  <RefreshCw size={14} aria-hidden="true" />
-                  Re-check freshness
+                  <Plus size={16} aria-hidden="true" />
+                  {showProvisionForm ? "Close provision form" : "Provision legal agents"}
                 </button>
               </div>
+            </div>
+            <p className="muted">
+              Each agent handles one kind of task. An agent in draft can&apos;t take work orders
+              until the platform enables it for your jurisdictions.
+            </p>
+
+            {showProvisionForm && (
+              <form
+                className="ux-legal-form"
+                onSubmit={handleProvisionSubmit}
+                data-testid="provision-legal-agent-form"
+              >
+                <h3 className="ux-legal-form-title">Provision firm legal agents</h3>
+                <div className="ux-legal-form-grid">
+                  <label className="ux-legal-field">
+                    <span>Verified profile ID</span>
+                    <input
+                      type="text"
+                      value={provisionProfileId}
+                      onChange={(e) => setProvisionProfileId(e.target.value)}
+                      placeholder="profile-id"
+                      required
+                    />
+                  </label>
+                  <label className="ux-legal-field">
+                    <span>Platform capability version ID (optional)</span>
+                    <input
+                      type="text"
+                      value={provisionCapabilityId}
+                      onChange={(e) => setProvisionCapabilityId(e.target.value)}
+                      placeholder="Defaults to platform capability"
+                    />
+                  </label>
+                </div>
+                <p className="ux-legal-hint">
+                  Only platform-supplied capabilities are accepted. New agents start in draft and
+                  can&apos;t run live work orders until they are enabled for approved scopes.
+                </p>
+                <div className="ux-legal-form-actions">
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => setShowProvisionForm(false)}
+                    disabled={provisioning}
+                  >
+                    Cancel
+                  </button>
+                  <button type="submit" className="primary" disabled={provisioning}>
+                    {provisioning ? "Provisioning…" : "Provision legal agents"}
+                  </button>
+                </div>
+              </form>
             )}
 
-            <div className="ux-legal-product-toolbar">
-              <div className="ux-legal-product-badges">
-                <span className={badgeClass(getStatusBadgeTone(workProduct.status))}>
-                  Status: {workProduct.status.replace(/_/g, " ")}
-                </span>
-                <span className={badgeClass("info")}>
-                  {getTaskTypeLabel(workProduct.task_type)} · v{workProduct.product_version}
-                </span>
-                {workProduct.ai_prepared && (
-                  <span className={badgeClass("neutral")}>AI-prepared</span>
-                )}
-                <span className={badgeClass(workProduct.human_reviewed ? "success" : "warning")}>
-                  {workProduct.human_reviewed ? "Human-reviewed" : "Not human-reviewed"}
-                </span>
-              </div>
+            {loading && agents.length === 0 ? (
+              <Skeleton label="Loading legal agents" variant="cards" count={3} />
+            ) : agents.length === 0 ? (
+              <EmptyState icon={<Scale size={22} />} title="No legal agents yet">
+                Use &ldquo;Provision legal agents&rdquo; with a verified, published profile ID to
+                create your firm&apos;s private specialist agents.
+              </EmptyState>
+            ) : (
+              <div className="ux-legal-agent-grid" data-testid="legal-agents-list">
+                {agents.map((agent) => {
+                  const statusInfo = getCapabilityStatusInfo(agent);
+                  const pill = agentStatusPill(agent, statusInfo);
+                  const isOperatorSuspended =
+                    agent.status === "suspended" ||
+                    agent.capability_state === "suspended" ||
+                    agent.task_type_state === "suspended";
+                  const isPaused = agent.status === "paused";
+                  const busy = busyAgentId === agent.id;
 
-              <div className="ux-legal-product-actions">
+                  return (
+                    <article
+                      key={agent.id}
+                      className="ux-legal-agent-card"
+                      data-testid={`legal-agent-card-${agent.task_type}`}
+                    >
+                      <div className="ux-legal-agent-body">
+                        <h3 className="ux-legal-agent-title">{agent.display_name}</h3>
+                        <div className="ux-legal-agent-meta">
+                          <span className="ux-legal-agent-task">
+                            {getTaskTypeLabel(agent.task_type)}
+                          </span>
+                          <span className={pillClass(pill.tone)}>{pill.label}</span>
+                        </div>
+                        <p className="ux-legal-agent-explanation">{statusInfo.explanation}</p>
+                        <p className="ux-legal-agent-scopes">
+                          {agent.enabled_scopes.length > 0
+                            ? `Works in ${agent.enabled_scopes.map(scopeLabel).join(", ")}`
+                            : "No jurisdictions enabled yet"}
+                        </p>
+                        <p className="ux-legal-private-note">
+                          <Lock size={12} aria-hidden="true" />
+                          Firm-private · no client channel
+                        </p>
+                        <details className="tech-details">
+                          <summary>Technical details</summary>
+                          <dl>
+                            {agent.capability_version && (
+                              <>
+                                <dt>Version</dt>
+                                <dd>{agent.capability_version}</dd>
+                              </>
+                            )}
+                            <dt>Capability</dt>
+                            <dd>{agent.capability_state}</dd>
+                            <dt>Task type</dt>
+                            <dd>{agent.task_type_state}</dd>
+                            <dt>Instance</dt>
+                            <dd>{agent.id}</dd>
+                          </dl>
+                        </details>
+                      </div>
+
+                      <div className="ux-legal-agent-actions">
+                        <span className="ux-legal-agent-state">
+                          {instanceStateLabel(agent.status)}
+                        </span>
+                        {isOperatorSuspended ? (
+                          <button
+                            type="button"
+                            className="secondary ux-legal-btn-sm"
+                            disabled
+                            title="Only a platform operator can lift a capability or agent suspension."
+                          >
+                            <ShieldAlert size={14} aria-hidden="true" />
+                            Operator suspended
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="secondary ux-legal-btn-sm"
+                            onClick={() => void handleTogglePause(agent)}
+                            disabled={busy}
+                          >
+                            {isPaused ? (
+                              <>
+                                <Play size={14} aria-hidden="true" />
+                                {busy ? "Resuming…" : "Resume"}
+                              </>
+                            ) : (
+                              <>
+                                <Pause size={14} aria-hidden="true" />
+                                {busy ? "Pausing…" : "Pause"}
+                              </>
+                            )}
+                          </button>
+                        )}
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          {/* Section 2 — Work orders */}
+          <section className="console-step ux-legal-section" aria-labelledby="work-orders-heading">
+            <div className="console-step-head">
+              <h2 id="work-orders-heading">Work orders</h2>
+              <div className="ux-legal-head-actions">
                 <button
                   type="button"
                   className="primary"
-                  onClick={() => void handleDownloadDocx()}
-                  disabled={
-                    downloadingDocx || !productFreshness?.canExportDocx
-                  }
-                  title={
-                    productFreshness?.isStale
-                      ? "Export is blocked because this work product is stale or invalidated."
-                      : !workProduct.has_docx_export
-                        ? "This work product does not include a tracked-change DOCX redline payload."
-                        : "Download proposed tracked-change redline (.docx)"
-                  }
+                  onClick={() => setShowOrderForm((open) => !open)}
+                  aria-expanded={showOrderForm}
                 >
-                  <Download size={14} aria-hidden="true" />
-                  {downloadingDocx ? "Preparing .docx…" : "Download tracked-change .docx"}
+                  <Plus size={16} aria-hidden="true" />
+                  {showOrderForm ? "Close work order form" : "New work order"}
                 </button>
               </div>
             </div>
+            <p className="muted">
+              A work order is one bounded task for an agent, with a budget cap. Results stay
+              firm-private until a lawyer reviews them.
+            </p>
 
-            {productSummary && (
-              <div className="ux-legal-product-block">
-                <h4>Summary</h4>
-                <p className="plain-message">{productSummary}</p>
-              </div>
-            )}
+            {showOrderForm && (
+              <form
+                className="ux-legal-form"
+                onSubmit={handleCreateWorkOrder}
+                data-testid="submit-work-order-form"
+              >
+                <h3 className="ux-legal-form-title">New legal work order</h3>
 
-            {productSections.length > 0 && (
-              <div className="ux-legal-product-block">
-                <h4>Sections</h4>
-                {productSections.map((section, idx) => (
-                  <div key={`${section.title}-${idx}`}>
-                    <strong>{section.title}</strong>
-                    <p className="plain-message">{section.content}</p>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {productRedlines.length > 0 && (
-              <div className="ux-legal-product-block">
-                <h4>Proposed redlines (not operative text)</h4>
-                <div className="ux-legal-redline-list">
-                  {productRedlines.map((change, idx) => {
-                    const kind = (change.kind ?? "equal").toLowerCase();
-                    return (
-                      <div key={idx} className="ux-legal-redline-item">
-                        {kind === "ins" ? (
-                          <ins className="ux-legal-redline-ins">{change.text ?? ""}</ins>
-                        ) : kind === "del" ? (
-                          <del className="ux-legal-redline-del">{change.text ?? ""}</del>
-                        ) : (
-                          <span>{change.text ?? ""}</span>
-                        )}
-                        {change.comment && (
-                          <div className="ux-legal-redline-comment">
-                            Comment ({change.author ?? "AI Legal Agent"}): {change.comment}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            <div className="ux-legal-product-block">
-              <h4>Evidence ({workProduct.evidence.length})</h4>
-              {workProduct.evidence.length === 0 ? (
-                <p className="muted small">No structured evidence citations attached.</p>
-              ) : (
-                workProduct.evidence.map((item, idx) => {
-                  const formatted = formatEvidenceItem(item, idx);
-                  return (
-                    <div key={idx} className="ux-legal-evidence-card">
-                      <strong>{formatted.title}</strong>
-                      <span className="plain-message">{formatted.detail}</span>
-                      {formatted.meta && <span className="muted small">{formatted.meta}</span>}
+                {selectedAgent && selectedAgentStatus && !selectedAgentStatus.canAcceptWorkOrders && (
+                  <div className="ux-legal-banner ux-legal-banner--warning" role="note">
+                    <div>
+                      <span className="ux-legal-banner-title">
+                        <AlertTriangle size={16} aria-hidden="true" />
+                        {selectedAgentStatus.badgeLabel}
+                      </span>
+                      <p className="ux-legal-banner-detail">{selectedAgentStatus.explanation}</p>
                     </div>
-                  );
-                })
-              )}
+                  </div>
+                )}
+
+                <div className="ux-legal-form-grid">
+                  <label className="ux-legal-field ux-legal-field--full">
+                    <span>Legal agent</span>
+                    <select
+                      value={selectedInstanceId}
+                      onChange={(e) => setSelectedInstanceId(e.target.value)}
+                      required
+                    >
+                      <option value="">Select a legal agent…</option>
+                      {agents.map((agent) => {
+                        const info = getCapabilityStatusInfo(agent);
+                        return (
+                          <option key={agent.id} value={agent.id}>
+                            {agent.display_name} — {getTaskTypeLabel(agent.task_type)} ({info.badgeLabel})
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </label>
+
+                  <label className="ux-legal-field">
+                    <span>Matter ID</span>
+                    <input
+                      type="text"
+                      value={orderMatterId}
+                      onChange={(e) => setOrderMatterId(e.target.value)}
+                      placeholder="matter-id"
+                      required
+                    />
+                  </label>
+
+                  <label className="ux-legal-field">
+                    <span>Represented party</span>
+                    <input
+                      type="text"
+                      value={orderParty}
+                      onChange={(e) => setOrderParty(e.target.value)}
+                      placeholder="e.g. Acme Holdings Ltd"
+                      required
+                    />
+                  </label>
+
+                  <label className="ux-legal-field">
+                    <span>Jurisdiction</span>
+                    <input
+                      type="text"
+                      value={orderJurisdiction}
+                      onChange={(e) => setOrderJurisdiction(e.target.value)}
+                      placeholder="e.g. uk, us-ny"
+                      required
+                    />
+                  </label>
+
+                  <label className="ux-legal-field">
+                    <span>Desired output</span>
+                    <input
+                      type="text"
+                      value={orderDesiredOutput}
+                      onChange={(e) => setOrderDesiredOutput(e.target.value)}
+                      placeholder="e.g. legal_memo, redline_clause"
+                      required
+                    />
+                  </label>
+
+                  <label className="ux-legal-field">
+                    <span>Source scope</span>
+                    <input
+                      type="text"
+                      value={orderSourceScope}
+                      onChange={(e) => setOrderSourceScope(e.target.value)}
+                      placeholder="official"
+                    />
+                  </label>
+
+                  <label className="ux-legal-field">
+                    <span>Deadline (optional)</span>
+                    <input
+                      type="datetime-local"
+                      value={orderDeadline}
+                      onChange={(e) => setOrderDeadline(e.target.value)}
+                    />
+                  </label>
+
+                  <label className="ux-legal-field">
+                    <span>Max budget in USD (optional)</span>
+                    <input
+                      type="number"
+                      min="0.01"
+                      step="0.01"
+                      value={orderBudgetUsd}
+                      onChange={(e) => setOrderBudgetUsd(e.target.value)}
+                      placeholder="e.g. 0.50"
+                    />
+                  </label>
+
+                  <label className="ux-legal-field">
+                    <span>Max tokens (optional)</span>
+                    <input
+                      type="number"
+                      min="1"
+                      step="1"
+                      value={orderBudgetTokens}
+                      onChange={(e) => setOrderBudgetTokens(e.target.value)}
+                      placeholder="e.g. 100000"
+                    />
+                  </label>
+
+                  <label className="ux-legal-field ux-legal-field--full">
+                    <span>Instructions</span>
+                    <textarea
+                      rows={3}
+                      value={orderInstruction}
+                      onChange={(e) => setOrderInstruction(e.target.value)}
+                      placeholder="Describe the bounded legal task, target clauses or questions, and review focus."
+                      required
+                    />
+                  </label>
+                </div>
+
+                <div className="ux-legal-form-actions">
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => setShowOrderForm(false)}
+                    disabled={submittingOrder}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="primary"
+                    disabled={submittingOrder || !selectedInstanceId}
+                  >
+                    {submittingOrder ? "Submitting…" : "Submit work order"}
+                  </button>
+                </div>
+              </form>
+            )}
+
+            <div className="ux-legal-filter-bar" role="group" aria-label="Filter work orders by status">
+              {WORK_ORDER_FILTERS.map((filter) => {
+                const count =
+                  filter.id === "all"
+                    ? workOrders.length
+                    : filter.id === "paused"
+                      ? workOrders.filter((o) => Boolean(o.paused_at)).length
+                      : workOrders.filter((o) => o.state === filter.id).length;
+                return (
+                  <button
+                    key={filter.id}
+                    type="button"
+                    className="ux-legal-filter-btn"
+                    aria-pressed={statusFilter === filter.id}
+                    data-empty={count === 0 && filter.id !== "all" ? "true" : undefined}
+                    onClick={() => setStatusFilter(filter.id)}
+                  >
+                    {filter.label} <span className="num">({count})</span>
+                  </button>
+                );
+              })}
             </div>
 
-            {(workProduct.limits.length > 0 || workProduct.unresolved_issues.length > 0) && (
-              <div className="ux-legal-product-block">
-                <h4>Limitations &amp; unresolved issues</h4>
-                {workProduct.limits.length > 0 && (
-                  <>
-                    <strong className="small">Limitations</strong>
-                    <ul className="ux-legal-list">
-                      {workProduct.limits.map((lim, idx) => (
-                        <li key={idx}>{lim}</li>
-                      ))}
-                    </ul>
-                  </>
-                )}
-                {workProduct.unresolved_issues.length > 0 && (
-                  <>
-                    <strong className="small">Unresolved issues</strong>
-                    <ul className="ux-legal-list">
-                      {workProduct.unresolved_issues.map((issue, idx) => (
-                        <li key={idx}>{issue}</li>
-                      ))}
-                    </ul>
-                  </>
-                )}
+            {loading && workOrders.length === 0 ? (
+              <Skeleton label="Loading work orders" variant="lines" count={3} />
+            ) : filteredOrders.length === 0 ? (
+              <EmptyState
+                icon={<ClipboardList size={22} />}
+                title={statusFilter === "all" ? "No work orders yet" : "No work orders match this filter"}
+              >
+                {statusFilter === "all"
+                  ? "Use “New work order” to give an enabled agent a bounded task."
+                  : "Choose another status, or All, to see the rest."}
+              </EmptyState>
+            ) : (
+              <div className="ux-legal-orders-list" data-testid="work-orders-list">
+                {filteredOrders.map((order) => {
+                  const isTerminal = WORK_ORDER_TERMINAL_STATES.has(order.state);
+                  const isWaitingClarification =
+                    order.state === "waiting_clarification" && !order.paused_at;
+                  const linkedProductId = resolveWorkOrderProductId(order);
+                  const busy = busyOrderId === order.id;
+
+                  return (
+                    <article
+                      key={order.id}
+                      className="ux-legal-order-card"
+                      data-selected={selectedOrderId === order.id}
+                      data-testid={`work-order-card-${order.id}`}
+                    >
+                      <div className="ux-legal-order-head">
+                        <h3 className="ux-legal-order-title">
+                          {getTaskTypeLabel(order.task_type)}
+                        </h3>
+                        <span className={pillClass(workOrderTone(order.state))}>
+                          {formatWorkOrderStateLabel(order.state)}
+                        </span>
+                        {order.paused_at && <span className={pillClass("warning")}>Paused</span>}
+                      </div>
+
+                      <p className="ux-legal-order-instruction">{order.instruction}</p>
+
+                      <dl className="ux-legal-order-stats">
+                        <div className="ux-legal-stat">
+                          <dt className="ux-legal-stat-label">Matter</dt>
+                          <dd className="ux-legal-stat-value">
+                            {order.matter_id} · {order.jurisdiction}
+                          </dd>
+                        </div>
+                        <div className="ux-legal-stat">
+                          <dt className="ux-legal-stat-label">Acting for</dt>
+                          <dd className="ux-legal-stat-value">{order.represented_party}</dd>
+                        </div>
+                        <div className="ux-legal-stat">
+                          <dt className="ux-legal-stat-label">Budget used</dt>
+                          <dd className="ux-legal-stat-value num">
+                            {formatUsdNanos(order.budget_used_cost_usd_nanos)} of{" "}
+                            {formatUsdNanos(order.budget_max_cost_usd_nanos)}
+                          </dd>
+                        </div>
+                        <div className="ux-legal-stat">
+                          <dt className="ux-legal-stat-label">Tokens used</dt>
+                          <dd className="ux-legal-stat-value num">
+                            {formatTokenCount(order.budget_used_tokens)} of{" "}
+                            {formatTokenCount(order.budget_max_tokens).replace(/ tokens$/, "")}
+                          </dd>
+                        </div>
+                        <div className="ux-legal-stat">
+                          <dt className="ux-legal-stat-label">Deadline</dt>
+                          <dd className="ux-legal-stat-value num">
+                            {formatDateTime(order.deadline_at)}
+                          </dd>
+                        </div>
+                        <div className="ux-legal-stat">
+                          <dt className="ux-legal-stat-label">Clarifications</dt>
+                          <dd className="ux-legal-stat-value num">
+                            {order.clarification_rounds_used} of {order.max_clarification_rounds} rounds
+                          </dd>
+                        </div>
+                        {order.state_reason && (
+                          <div className="ux-legal-stat ux-legal-stat--wide">
+                            <dt className="ux-legal-stat-label">Reason</dt>
+                            <dd className="ux-legal-stat-value">{humanizeCode(order.state_reason)}</dd>
+                          </div>
+                        )}
+                      </dl>
+
+                      {isWaitingClarification && (
+                        <div
+                          className="ux-legal-clarification-box"
+                          data-testid={`clarification-box-${order.id}`}
+                        >
+                          <span className="ux-legal-banner-title">
+                            <MessageSquareReply size={16} aria-hidden="true" />
+                            The agent asked a question
+                          </span>
+
+                          {order.clarifications.length > 0 && (
+                            <ul className="ux-legal-clarification-history">
+                              {order.clarifications.map((entry) => (
+                                <li key={entry.id} className="ux-legal-clarification-item">
+                                  <strong>
+                                    Round {entry.round} (
+                                    {entry.direction === "question" ? "Legal agent" : "Firm reply"}):
+                                  </strong>{" "}
+                                  {entry.text}
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+
+                          <form
+                            className="ux-legal-clarification-form"
+                            onSubmit={(e) => void handleClarificationReply(order, e)}
+                          >
+                            <label className="ux-legal-field">
+                              <span>Your reply (stays inside the firm)</span>
+                              <textarea
+                                rows={2}
+                                value={clarificationDrafts[order.id] ?? ""}
+                                onChange={(e) =>
+                                  setClarificationDrafts((prev) => ({
+                                    ...prev,
+                                    [order.id]: e.target.value,
+                                  }))
+                                }
+                                placeholder="Answer the agent's question so it can carry on…"
+                                required
+                              />
+                            </label>
+                            <div className="ux-legal-form-actions">
+                              <button
+                                type="submit"
+                                className="primary"
+                                disabled={busy || !(clarificationDrafts[order.id] ?? "").trim()}
+                              >
+                                {busy ? "Sending…" : "Send clarification reply"}
+                              </button>
+                            </div>
+                          </form>
+                        </div>
+                      )}
+
+                      {completingOrderId === order.id && !isTerminal && (
+                        <form
+                          className="ux-legal-form"
+                          data-testid={`complete-work-order-form-${order.id}`}
+                          onSubmit={(e) => void handleCompleteOrder(order, e)}
+                        >
+                          <h4 className="ux-legal-form-title">Record the finished work product</h4>
+                          <div className="ux-legal-form-grid">
+                            <label className="ux-legal-field">
+                              <span>Completion status</span>
+                              <select
+                                aria-label="Completion status"
+                                value={completionStatus}
+                                onChange={(e) =>
+                                  setCompletionStatus(e.target.value as WorkProductStatus)
+                                }
+                              >
+                                <option value="complete">Complete</option>
+                                <option value="partial">Partial</option>
+                                <option value="no_supported_result">No supported result</option>
+                              </select>
+                            </label>
+                            <label className="ux-legal-field ux-legal-field--full">
+                              <span>Work product summary (firm-private)</span>
+                              <textarea
+                                aria-label="Work product summary"
+                                rows={3}
+                                value={completionSummary}
+                                onChange={(e) => setCompletionSummary(e.target.value)}
+                                placeholder="Summarize the AI-prepared findings for internal lawyer review."
+                                required
+                              />
+                            </label>
+                            <label className="ux-legal-field">
+                              <span>Limitations (one per line, optional)</span>
+                              <textarea
+                                aria-label="Completion limitations"
+                                rows={2}
+                                value={completionLimits}
+                                onChange={(e) => setCompletionLimits(e.target.value)}
+                              />
+                            </label>
+                            <label className="ux-legal-field">
+                              <span>Unresolved issues (one per line, optional)</span>
+                              <textarea
+                                aria-label="Completion unresolved issues"
+                                rows={2}
+                                value={completionUnresolved}
+                                onChange={(e) => setCompletionUnresolved(e.target.value)}
+                              />
+                            </label>
+                          </div>
+                          <div className="ux-legal-form-actions">
+                            <button
+                              type="button"
+                              className="secondary"
+                              onClick={() => setCompletingOrderId(null)}
+                              disabled={busy}
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="submit"
+                              className="primary"
+                              disabled={busy || !completionSummary.trim()}
+                            >
+                              <CheckCircle2 size={16} aria-hidden="true" />
+                              {busy ? "Recording…" : "Complete work order"}
+                            </button>
+                          </div>
+                        </form>
+                      )}
+
+                      <details className="tech-details">
+                        <summary>Technical details</summary>
+                        <dl>
+                          <dt>Work order</dt>
+                          <dd>{order.id}</dd>
+                          <dt>Budget</dt>
+                          <dd>
+                            {formatBudgetSummary(
+                              order.budget_used_cost_usd_nanos,
+                              order.budget_reserved_cost_usd_nanos,
+                              order.budget_max_cost_usd_nanos,
+                            )}
+                          </dd>
+                          <dt>Reserved tokens</dt>
+                          <dd>{formatTokenCount(order.budget_reserved_tokens)}</dd>
+                          <dt>State</dt>
+                          <dd>{order.state}</dd>
+                        </dl>
+                      </details>
+
+                      {((order.state === "delivered" || linkedProductId) || !isTerminal) && (
+                        <div className="ux-legal-order-actions">
+                          <div className="ux-legal-product-actions">
+                            {(order.state === "delivered" || linkedProductId) && (
+                              <button
+                                type="button"
+                                className="secondary ux-legal-btn-sm"
+                                onClick={() => handleSelectWorkOrder(order)}
+                                aria-pressed={selectedOrderId === order.id}
+                              >
+                                <FileText size={14} aria-hidden="true" />
+                                {selectedOrderId === order.id
+                                  ? "Selected in viewer"
+                                  : "Inspect firm-private work product"}
+                              </button>
+                            )}
+                            {!isTerminal && (
+                              <button
+                                type="button"
+                                className="secondary ux-legal-btn-sm"
+                                onClick={() => openCompleteForm(order)}
+                                disabled={busy}
+                              >
+                                <CheckCircle2 size={14} aria-hidden="true" />
+                                {completingOrderId === order.id ? "Close completion" : "Record completion"}
+                              </button>
+                            )}
+                          </div>
+
+                          {!isTerminal && (
+                            <button
+                              type="button"
+                              className="secondary danger ux-legal-btn-sm"
+                              onClick={() => void handleCancelOrder(order)}
+                              disabled={busy}
+                            >
+                              <XCircle size={14} aria-hidden="true" />
+                              {busy ? "Cancelling…" : "Cancel work order"}
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          {/* Section 3 — Firm-private work product viewer */}
+          <section
+            className="console-step ux-legal-section"
+            aria-labelledby="work-product-viewer-heading"
+            data-testid="work-product-viewer"
+          >
+            <div className="console-step-head">
+              <h2 id="work-product-viewer-heading">Work product</h2>
+            </div>
+            <p className="muted">
+              Read what an agent prepared, check it still matches the matter, and download proposed
+              tracked changes.
+            </p>
+
+            <div
+              className="ux-legal-banner ux-legal-banner--warning"
+              role="note"
+              data-testid="firm-private-banner"
+            >
+              <div>
+                <span className="ux-legal-banner-title">
+                  <Lock size={16} aria-hidden="true" />
+                  {FIRM_PRIVATE_WORK_PRODUCT_BANNER}
+                </span>
+                <p className="ux-legal-banner-detail">
+                  Everything here is AI-prepared and needs a lawyer to check and approve it before
+                  anyone relies on it. Nothing is ever sent to clients automatically.
+                </p>
+              </div>
+            </div>
+
+            <form
+              className="ux-legal-product-lookup"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void loadWorkProduct(productIdInput);
+              }}
+            >
+              <label className="ux-legal-field">
+                <span>
+                  Work product ID
+                  {selectedOrder ? ` (selected order: ${selectedOrder.id})` : ""}
+                </span>
+                <input
+                  type="text"
+                  value={productIdInput}
+                  onChange={(e) => setProductIdInput(e.target.value)}
+                  placeholder="Select a delivered work order or enter a work product ID"
+                />
+              </label>
+              <button
+                type="submit"
+                className="secondary"
+                disabled={loadingProduct || !productIdInput.trim()}
+              >
+                {loadingProduct ? "Checking…" : "Load work product"}
+              </button>
+            </form>
+
+            {productError && (
+              <div className="error" role="alert">
+                {productError}
               </div>
             )}
 
-            <div className="ux-legal-order-stats">
-              <div className="ux-legal-stat">
-                <span className="ux-legal-stat-label">Work product ID</span>
-                <span className="ux-legal-stat-value ux-legal-mono">{workProduct.id}</span>
+            {docxDownloadNotice && (
+              <div className="fact-notice" role="status">
+                {docxDownloadNotice}
               </div>
-              <div className="ux-legal-stat">
-                <span className="ux-legal-stat-label">Work order</span>
-                <span className="ux-legal-stat-value ux-legal-mono">
-                  {workProduct.work_order_id} (rev {workProduct.work_order_revision})
-                </span>
-              </div>
-              <div className="ux-legal-stat">
-                <span className="ux-legal-stat-label">Usage</span>
-                <span className="ux-legal-stat-value">
+            )}
+
+            {loadingProduct ? (
+              <Skeleton label="Checking the work product is current and loading it" variant="lines" count={4} />
+            ) : !workProduct ? (
+              <EmptyState icon={<FileText size={22} />} title="No work product open">
+                Choose &ldquo;Inspect firm-private work product&rdquo; on a delivered work order, or
+                enter a work product ID.
+              </EmptyState>
+            ) : (
+              <div className="ux-legal-product-body" data-testid="work-product-detail">
+                {productFreshness && (
+                  <div
+                    className={
+                      productFreshness.isStale
+                        ? "ux-legal-banner ux-legal-banner--danger"
+                        : "ux-legal-banner ux-legal-banner--success"
+                    }
+                    role={productFreshness.isStale ? "alert" : "status"}
+                    data-testid="work-product-freshness"
+                  >
+                    <div>
+                      <span className="ux-legal-banner-title">
+                        {productFreshness.isStale ? (
+                          <FileWarning size={16} aria-hidden="true" />
+                        ) : (
+                          <CheckCircle2 size={16} aria-hidden="true" />
+                        )}
+                        {productFreshness.badgeLabel}
+                      </span>
+                      <p className="ux-legal-banner-detail">
+                        {productFreshness.explanation}
+                        {workProduct.invalidated_at
+                          ? ` Invalidated at ${formatDateTime(workProduct.invalidated_at)}.`
+                          : ""}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      className="secondary ux-legal-btn-sm"
+                      onClick={() => void loadWorkProduct(workProduct.id)}
+                      disabled={loadingProduct}
+                    >
+                      <RefreshCw size={14} aria-hidden="true" />
+                      Re-check freshness
+                    </button>
+                  </div>
+                )}
+
+                <div className="ux-legal-product-toolbar">
+                  <div className="ux-legal-product-badges">
+                    <span className="ux-legal-product-kind">
+                      {getTaskTypeLabel(workProduct.task_type)}
+                      <span className="num"> · version {workProduct.product_version}</span>
+                    </span>
+                    <span className={pillClass(getStatusBadgeTone(workProduct.status))}>
+                      {humanizeCode(workProduct.status)}
+                    </span>
+                    {workProduct.ai_prepared && (
+                      <span className={pillClass("neutral")}>AI-prepared</span>
+                    )}
+                    <span className={pillClass(workProduct.human_reviewed ? "success" : "warning")}>
+                      {workProduct.human_reviewed ? "Reviewed by a lawyer" : "Needs lawyer review"}
+                    </span>
+                  </div>
+
+                  <div className="ux-legal-product-actions">
+                    <button
+                      type="button"
+                      className="primary"
+                      onClick={() => void handleDownloadDocx()}
+                      disabled={
+                        downloadingDocx || !productFreshness?.canExportDocx
+                      }
+                      title={
+                        productFreshness?.isStale
+                          ? "Export is blocked because this work product is stale or invalidated."
+                          : !workProduct.has_docx_export
+                            ? "This work product does not include a tracked-change DOCX redline payload."
+                            : "Download proposed tracked-change redline (.docx)"
+                      }
+                    >
+                      <Download size={16} aria-hidden="true" />
+                      {downloadingDocx ? "Preparing .docx…" : "Download tracked-change .docx"}
+                    </button>
+                  </div>
+                </div>
+
+                {productSummary && (
+                  <div className="ux-legal-product-block">
+                    <h3>Summary</h3>
+                    <p className="plain-message">{productSummary}</p>
+                  </div>
+                )}
+
+                {productSections.length > 0 && (
+                  <div className="ux-legal-product-block">
+                    <h3>Sections</h3>
+                    {productSections.map((section, idx) => (
+                      <div key={`${section.title}-${idx}`} className="ux-legal-product-section">
+                        <h4>{section.title}</h4>
+                        <p className="plain-message">{section.content}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {productRedlines.length > 0 && (
+                  <div className="ux-legal-product-block">
+                    <h3>Proposed redlines (not operative text)</h3>
+                    <div className="ux-legal-redline-list">
+                      {productRedlines.map((change, idx) => {
+                        const kind = (change.kind ?? "equal").toLowerCase();
+                        return (
+                          <div key={idx} className="ux-legal-redline-item">
+                            {kind === "ins" ? (
+                              <ins className="ux-legal-redline-ins">{change.text ?? ""}</ins>
+                            ) : kind === "del" ? (
+                              <del className="ux-legal-redline-del">{change.text ?? ""}</del>
+                            ) : (
+                              <span>{change.text ?? ""}</span>
+                            )}
+                            {change.comment && (
+                              <div className="ux-legal-redline-comment">
+                                Comment ({change.author ?? "AI Legal Agent"}): {change.comment}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                <div className="ux-legal-product-block">
+                  <h3>
+                    Evidence <span className="num">({workProduct.evidence.length})</span>
+                  </h3>
+                  {workProduct.evidence.length === 0 ? (
+                    <p className="muted small">No structured evidence citations attached.</p>
+                  ) : (
+                    workProduct.evidence.map((item, idx) => {
+                      const formatted = formatEvidenceItem(item, idx);
+                      return (
+                        <div key={idx} className="ux-legal-evidence-card">
+                          <strong>{formatted.title}</strong>
+                          <span className="plain-message">{formatted.detail}</span>
+                          {formatted.meta && <span className="muted small">{formatted.meta}</span>}
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+
+                {(workProduct.limits.length > 0 || workProduct.unresolved_issues.length > 0) && (
+                  <div className="ux-legal-product-block">
+                    <h3>Limitations and unresolved issues</h3>
+                    {workProduct.limits.length > 0 && (
+                      <>
+                        <h4>Limitations</h4>
+                        <ul className="ux-legal-list">
+                          {workProduct.limits.map((lim, idx) => (
+                            <li key={idx}>{lim}</li>
+                          ))}
+                        </ul>
+                      </>
+                    )}
+                    {workProduct.unresolved_issues.length > 0 && (
+                      <>
+                        <h4>Unresolved issues</h4>
+                        <ul className="ux-legal-list">
+                          {workProduct.unresolved_issues.map((issue, idx) => (
+                            <li key={idx}>{issue}</li>
+                          ))}
+                        </ul>
+                      </>
+                    )}
+                  </div>
+                )}
+
+                <p className="ux-legal-hint num">
+                  Usage:{" "}
                   {typeof workProduct.usage?.cost_usd_nanos === "number"
                     ? formatUsdNanos(workProduct.usage.cost_usd_nanos)
                     : "—"}
@@ -1650,24 +1726,26 @@ export function LegalAgentsPanel({
                   {typeof workProduct.usage?.tokens_used === "number"
                     ? formatTokenCount(workProduct.usage.tokens_used)
                     : "—"}
-                </span>
+                </p>
+
+                <details className="tech-details">
+                  <summary>Technical details</summary>
+                  <dl>
+                    <dt>Work product</dt>
+                    <dd>{workProduct.id}</dd>
+                    <dt>Work order</dt>
+                    <dd>
+                      {workProduct.work_order_id} (rev {workProduct.work_order_revision})
+                    </dd>
+                    <dt>Manifest hash</dt>
+                    <dd>{workProduct.manifest_hash}</dd>
+                    <dt>Content hash</dt>
+                    <dd>{workProduct.content_hash}</dd>
+                  </dl>
+                </details>
               </div>
-              <div className="ux-legal-stat">
-                <span className="ux-legal-stat-label">Manifest hash</span>
-                <span className="ux-legal-stat-value ux-legal-mono">
-                  {workProduct.manifest_hash}
-                </span>
-              </div>
-              <div className="ux-legal-stat">
-                <span className="ux-legal-stat-label">Content hash</span>
-                <span className="ux-legal-stat-value ux-legal-mono">
-                  {workProduct.content_hash}
-                </span>
-              </div>
-            </div>
-          </div>
-        )}
-      </section>
+            )}
+          </section>
         </>
       )}
     </div>

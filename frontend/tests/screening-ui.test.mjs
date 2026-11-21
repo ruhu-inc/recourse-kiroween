@@ -228,7 +228,7 @@ test("ScreeningInbox: inbox hides party names and decision sends expected_revisi
     await buttonByLabel(renderer.root, "Open package").props.onClick();
   });
   const detailText = textOf(renderer.toJSON());
-  assert.match(detailText, /Revision: 3/);
+  assert.match(detailText, /Revision:?\s*3/);
   assert.match(detailText, /Confidential Party Name/);
 
   await act(async () => {

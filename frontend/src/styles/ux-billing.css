@@ -1,156 +1,232 @@
 /* =============================================================================
-   Billing UI — Professional Console Billing & Client Matter Billing
-   Uses only semantic tokens from src/design/tokens.css so light/dark themes
-   and WCAG AA contrast are preserved automatically.
+   Billing — practice Billing tab (BillingConsolePanel) and the client billing
+   panel in the matter inspector (ClientBillingPanel).
+   Semantic tokens only (src/design/tokens.css), so both themes and AA contrast
+   hold. Shared primitives come from styles.css: .pill, .tech-details, .num,
+   .field-label, .icon-btn, .primary/.secondary/.link-btn, EmptyState, Skeleton.
+   Layout responds to the width of the panel (container queries), not the
+   window, because the same styles sit in the main column and the inspector.
    ========================================================================== */
 
 .bill-console,
 .bill-client {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
   min-width: 0;
 }
 
-.bill-header {
+/* -- Page head: serif title, one-line lede, section switch ----------------- */
+.bill-head {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
-  gap: var(--space-2);
+  gap: var(--space-3) var(--space-6);
 }
 
-.bill-header h2,
-.bill-header h3 {
-  margin: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
+.bill-head-text {
+  flex: 1 1 22rem;
+  min-width: 0;
+}
+
+.bill-head h2 {
+  margin: 0 0 var(--space-1);
+  font-family: var(--font-serif);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-semibold);
   letter-spacing: var(--tracking-tight);
+  color: var(--color-text);
 }
 
-.bill-subtabs {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1-5);
-  padding: var(--space-1-5);
+.bill-head-text .muted {
+  margin: 0;
+  max-width: 60ch;
+  line-height: var(--leading-normal);
+}
+
+/* Segmented control for Quotes / Invoices & payments / Settings. */
+.bill-seg {
+  display: inline-flex;
+  flex: none;
+  gap: var(--space-0-5);
+  max-width: 100%;
+  padding: var(--space-0-5);
   border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background: var(--color-surface-sunken);
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 
-.bill-subtab {
+.bill-seg::-webkit-scrollbar {
+  display: none;
+}
+
+.bill-seg-btn {
   display: inline-flex;
   align-items: center;
+  flex: none;
   gap: var(--space-1-5);
   min-height: var(--control-sm);
-  padding: var(--space-1) var(--space-3);
+  padding: 0 var(--space-3);
   border: var(--border-width) solid transparent;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   background: transparent;
   color: var(--color-text-muted);
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
+  white-space: nowrap;
   cursor: pointer;
   transition:
     background-color var(--duration-fast) var(--ease-standard),
-    color var(--duration-fast) var(--ease-standard),
-    border-color var(--duration-fast) var(--ease-standard);
+    color var(--duration-fast) var(--ease-standard);
 }
 
-.bill-subtab:hover {
+.bill-seg-btn:hover {
   color: var(--color-text);
-  background: var(--color-surface-hover);
 }
 
-.bill-subtab:focus-visible {
+.bill-seg-btn:focus-visible {
   outline: none;
   box-shadow: var(--shadow-focus);
 }
 
-.bill-subtab[aria-selected="true"] {
+.bill-seg-btn[aria-selected="true"] {
   background: var(--color-surface);
-  border-color: var(--color-primary-subtle-border);
-  color: var(--color-primary-text);
-  font-weight: var(--weight-semibold);
+  border-color: var(--color-border);
+  color: var(--color-text);
   box-shadow: var(--shadow-xs);
 }
 
-.bill-subtab-count {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 1.25rem;
-  height: 1.25rem;
-  padding: 0 var(--space-1);
+.bill-seg-count,
+.bill-count {
+  min-width: var(--space-5);
+  padding: 0 var(--space-1-5);
   border-radius: var(--radius-full);
-  background: var(--color-primary-subtle);
-  border: var(--border-width) solid var(--color-primary-subtle-border);
-  color: var(--color-primary-subtle-text);
+  border: var(--border-width) solid var(--color-border);
+  background: var(--color-surface-sunken);
+  color: var(--color-text-muted);
   font-size: var(--text-2xs);
   font-weight: var(--weight-semibold);
+  line-height: var(--leading-normal);
+  text-align: center;
 }
 
-/* Notices & banners */
-.bill-banner {
+.bill-seg-btn[aria-selected="true"] .bill-seg-count {
+  background: var(--color-primary-subtle);
+  border-color: var(--color-primary-subtle-border);
+  color: var(--color-primary-subtle-text);
+}
+
+/* One quiet line about what billing can and cannot do. */
+.bill-capabilities {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  padding: var(--space-3);
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface-sunken);
-  color: var(--color-text);
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--color-text-muted);
   font-size: var(--text-xs);
   line-height: var(--leading-normal);
 }
 
-.bill-banner p {
+.bill-capabilities svg {
+  flex: none;
+  margin-top: var(--space-0-5);
+  color: var(--color-text-subtle);
+}
+
+.bill-console > .error,
+.bill-client > .error {
   margin: 0;
 }
 
-.bill-banner--info {
-  background: var(--color-info-bg);
-  border-color: var(--color-info-border);
-  color: var(--color-info-text);
+/* -- Notes (success, private, info, warning) ------------------------------- */
+.bill-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  line-height: var(--leading-snug);
 }
 
-.bill-banner--warning {
-  background: var(--color-warning-bg);
-  border-color: var(--color-warning-border);
-  color: var(--color-warning-text);
+.bill-note > svg {
+  flex: none;
+  margin-top: var(--space-0-5);
 }
 
-.bill-banner--danger {
-  background: var(--color-danger-bg);
-  border-color: var(--color-danger-border);
-  color: var(--color-danger-text);
+.bill-note p {
+  margin: 0;
 }
 
-.bill-banner--success {
+.bill-note--stack {
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.bill-note--row {
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.bill-note--success {
   background: var(--color-success-bg);
   border-color: var(--color-success-border);
   color: var(--color-success-text);
 }
 
-.bill-banner--private {
+.bill-note--warning {
+  background: var(--color-warning-bg);
+  border-color: var(--color-warning-border);
+  color: var(--color-warning-text);
+}
+
+.bill-note--info {
+  background: var(--color-info-bg);
+  border-color: var(--color-info-border);
+  color: var(--color-info-text);
+}
+
+/* Firm-private: the professional-agent hue marks "only your firm sees this". */
+.bill-note--private {
   background: var(--color-peer-bg);
   border-color: var(--color-peer-border);
   color: var(--color-peer-text);
 }
 
-.bill-banner-title {
-  font-weight: var(--weight-semibold);
+.bill-note-title {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1-5);
+  font-weight: var(--weight-semibold);
 }
 
-/* Split layout in Professional Console */
+.bill-note-meta {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1-5);
+  padding-top: var(--space-1-5);
+  border-top: var(--border-width) solid var(--color-info-border);
+  font-size: var(--text-xs);
+}
+
+.bill-note-meta svg {
+  flex: none;
+  margin-top: var(--space-0-5);
+}
+
+/* -- Panes: list beside detail --------------------------------------------- */
 .bill-split {
   display: grid;
-  grid-template-columns: minmax(17rem, 22rem) minmax(0, 1fr);
+  grid-template-columns: minmax(15rem, 20rem) minmax(0, 1fr);
   gap: var(--space-4);
   align-items: start;
 }
@@ -158,60 +234,84 @@
 .bill-pane {
   display: flex;
   flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+  padding: var(--space-5);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-xl);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-xs);
+}
+
+.bill-pane--list {
   gap: var(--space-3);
   padding: var(--space-4);
-  background: var(--color-surface);
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-xs);
-  min-width: 0;
+}
+
+.bill-pane .empty-panel {
+  padding: var(--space-6) var(--space-3);
+}
+
+.bill-pane-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.bill-pane-head h3 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-tight);
+  color: var(--color-text);
+}
+
+.bill-pane-head .muted {
+  margin: var(--space-1) 0 0;
 }
 
 .bill-toolbar {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  padding-bottom: var(--space-2);
-  border-bottom: var(--border-width) solid var(--color-divider);
-}
-
-.bill-toolbar-controls {
-  display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
 }
 
-.bill-toolbar-controls select {
+.bill-console .bill-toolbar select {
+  flex: 1 1 auto;
   width: auto;
-  min-height: var(--control-sm);
-  padding: var(--space-1) var(--space-3);
-  font-size: var(--text-xs);
+  min-width: 0;
+  min-height: var(--control-md);
+  margin: 0;
+  font-size: var(--text-sm);
 }
 
-/* Cards & list items */
+.bill-toolbar .primary {
+  flex: none;
+}
+
+/* -- Lists ------------------------------------------------------------------ */
 .bill-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .bill-list-btn {
-  width: 100%;
   display: flex;
   flex-direction: column;
   gap: var(--space-1-5);
-  text-align: left;
+  width: 100%;
   padding: var(--space-3);
-  border-radius: var(--radius-md);
   border: var(--border-width) solid var(--color-border);
-  background: var(--color-surface-raised);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
   color: var(--color-text);
+  text-align: left;
   cursor: pointer;
   transition:
     background-color var(--duration-fast) var(--ease-standard),
@@ -220,7 +320,6 @@
 
 .bill-list-btn:hover {
   background: var(--color-surface-hover);
-  border-color: var(--color-border-strong);
 }
 
 .bill-list-btn:focus-visible {
@@ -230,214 +329,390 @@
 
 .bill-list-btn[aria-current="true"] {
   background: var(--color-surface-selected);
-  border-color: var(--color-primary);
+  border-color: var(--color-primary-subtle-border);
+  box-shadow: inset var(--border-width-strong) 0 0 var(--color-primary);
 }
 
-.bill-card {
+.bill-row {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-4);
-  background: var(--color-surface-raised);
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-md);
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
   min-width: 0;
 }
 
-.bill-card-head {
+.bill-row-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
+}
+
+.bill-row-sub {
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
+}
+
+.bill-row--meta {
+  flex-wrap: wrap;
+  align-items: center;
+  font-size: var(--text-xs);
+  color: var(--color-text-subtle);
+}
+
+.bill-pills {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+/* Money: sans with tabular figures (.num), never monospace. */
+.bill-amount {
+  flex: none;
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.bill-amount--lg {
+  font-size: var(--text-xl);
+  letter-spacing: var(--tracking-tight);
+}
+
+/* -- Detail ------------------------------------------------------------------ */
+.bill-detail-head {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
-  gap: var(--space-2);
+  gap: var(--space-3) var(--space-4);
 }
 
-.bill-card-title {
-  margin: 0;
-  font-size: var(--text-md);
+.bill-detail-heading {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.bill-detail-heading h3 {
+  margin: 0 0 var(--space-1);
+  font-family: var(--font-serif);
+  font-size: var(--text-xl);
   font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+  letter-spacing: var(--tracking-tight);
   color: var(--color-text);
   overflow-wrap: anywhere;
 }
 
-.bill-amount {
-  font-family: var(--font-mono);
-  font-size: var(--text-md);
-  font-weight: var(--weight-bold);
-  color: var(--color-text);
-  white-space: nowrap;
-}
-
-.bill-amount--lg {
-  font-size: var(--text-lg);
-}
-
-.bill-meta-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  font-size: var(--text-xs);
-  color: var(--color-text-muted);
-}
-
-.bill-hash {
-  font-family: var(--font-mono);
-  font-size: var(--text-2xs);
-  color: var(--color-text-subtle);
-  background: var(--color-surface-sunken);
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-xs);
-  padding: var(--space-0-5) var(--space-1-5);
-  overflow-wrap: anywhere;
-  word-break: break-all;
-}
-
-/* Status badges */
-.bill-status {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  padding: var(--space-0-5) var(--space-2);
-  border-radius: var(--radius-full);
-  border: var(--border-width) solid var(--color-border);
-  background: var(--color-surface-sunken);
-  color: var(--color-text-muted);
-  font-size: var(--text-2xs);
-  font-weight: var(--weight-semibold);
-  text-transform: uppercase;
-  letter-spacing: var(--tracking-overline);
-  white-space: nowrap;
-}
-
-.bill-status--draft,
-.bill-status--superseded {
-  background: var(--color-surface-sunken);
-  border-color: var(--color-border-strong);
-  color: var(--color-text-muted);
-}
-
-.bill-status--awaiting_approval,
-.bill-status--held,
-.bill-status--partly_refunded,
-.bill-status--acknowledged {
-  background: var(--color-warning-bg);
-  border-color: var(--color-warning-border);
-  color: var(--color-warning-text);
-}
-
-.bill-status--approved,
-.bill-status--sent,
-.bill-status--issued {
-  background: var(--color-info-bg);
-  border-color: var(--color-info-border);
-  color: var(--color-info-text);
-}
-
-.bill-status--accepted,
-.bill-status--paid,
-.bill-status--released,
-.bill-status--resolved,
-.bill-status--delivered {
-  background: var(--color-success-bg);
-  border-color: var(--color-success-border);
-  color: var(--color-success-text);
-}
-
-.bill-status--declined,
-.bill-status--rejected,
-.bill-status--withdrawn,
-.bill-status--expired,
-.bill-status--void,
-.bill-status--voided,
-.bill-status--refunded,
-.bill-status--disputed,
-.bill-status--open,
-.bill-status--stopped {
-  background: var(--color-danger-bg);
-  border-color: var(--color-danger-border);
-  color: var(--color-danger-text);
-}
-
-.bill-status--closed {
-  background: var(--color-surface-sunken);
-  border-color: var(--color-border);
-  color: var(--color-text-subtle);
-}
-
-/* Definition grids & bulleted scope lists */
-.bill-dl {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
-  gap: var(--space-2) var(--space-4);
+.bill-detail-sub {
   margin: 0;
-}
-
-.bill-dl dt {
-  font-size: var(--text-2xs);
-  font-weight: var(--weight-semibold);
-  text-transform: uppercase;
-  letter-spacing: var(--tracking-overline);
-  color: var(--color-text-subtle);
-}
-
-.bill-dl dd {
-  margin: var(--space-0-5) 0 0;
   font-size: var(--text-sm);
-  color: var(--color-text);
+  color: var(--color-text-muted);
   overflow-wrap: anywhere;
 }
 
-.bill-section {
+.bill-detail-total {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  padding-top: var(--space-3);
-  border-top: var(--border-width) solid var(--color-divider);
+  align-items: flex-end;
+  gap: var(--space-1-5);
 }
 
-.bill-section-title {
+/* Key facts: dates and terms people act on, kept prominent. */
+.bill-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: var(--space-3) var(--space-4);
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-sunken);
+}
+
+.bill-facts dt {
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  color: var(--color-text-muted);
+}
+
+.bill-facts dd {
+  margin: var(--space-0-5) 0 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-medium);
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.bill-facts--compact {
+  grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-3);
+}
+
+.bill-facts--compact dd {
+  font-size: var(--text-sm);
+}
+
+.bill-prose {
+  margin: 0;
+  font-size: var(--text-md);
+  line-height: var(--leading-normal);
+  color: var(--color-text);
+}
+
+.bill-prose--sm {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.bill-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.bill-label {
   margin: 0;
   font-size: var(--text-xs);
   font-weight: var(--weight-semibold);
-  text-transform: uppercase;
-  letter-spacing: var(--tracking-overline);
-  color: var(--color-text-subtle);
+  color: var(--color-text-muted);
+}
+
+.bill-scope {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.bill-scope > div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
 }
 
 .bill-bullets {
-  margin: 0;
-  padding-left: var(--space-5);
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
+  margin: 0;
+  padding-left: var(--space-5);
   font-size: var(--text-sm);
+  line-height: var(--leading-snug);
+  color: var(--color-text);
 }
 
-.bill-tax-table {
+.bill-bullets--muted {
+  color: var(--color-text-muted);
+}
+
+/* Price breakdown: labels left, money right-aligned in tabular figures. */
+.bill-money {
   width: 100%;
   border-collapse: collapse;
   font-size: var(--text-sm);
 }
 
-.bill-tax-table th,
-.bill-tax-table td {
-  padding: var(--space-1-5) var(--space-2);
+.bill-money th,
+.bill-money td {
+  padding: var(--space-2) 0;
   border-bottom: var(--border-width) solid var(--color-divider);
   text-align: left;
+  font-weight: var(--weight-regular);
 }
 
-.bill-tax-table td:last-child,
-.bill-tax-table th:last-child {
+.bill-money th:last-child,
+.bill-money td:last-child {
+  padding-left: var(--space-4);
   text-align: right;
-  font-family: var(--font-mono);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
-/* Forms & actions */
-.bill-form {
+.bill-money thead th {
+  padding-top: 0;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  color: var(--color-text-muted);
+}
+
+.bill-money tfoot th,
+.bill-money tfoot td {
+  border-bottom: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text);
+}
+
+.bill-money-rate {
+  color: var(--color-text-subtle);
+}
+
+.bill-section {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: var(--border-width) solid var(--color-divider);
+}
+
+.bill-section > .muted {
+  margin: 0;
+}
+
+.bill-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.bill-section-title {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text);
+}
+
+.bill-history {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bill-history li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  padding-left: var(--space-3);
+  border-left: var(--border-width-strong) solid var(--color-divider);
+  font-size: var(--text-sm);
+}
+
+.bill-history-what {
+  font-weight: var(--weight-medium);
+  color: var(--color-text);
+}
+
+.bill-history-when {
+  font-size: var(--text-xs);
+  color: var(--color-text-subtle);
+}
+
+.bill-history-note {
+  color: var(--color-text-muted);
+}
+
+.bill-records {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bill-records > li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  padding: var(--space-3);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-sunken);
+  font-size: var(--text-sm);
+}
+
+.bill-records-when {
+  font-size: var(--text-xs);
+  color: var(--color-text-subtle);
+}
+
+/* Read-only issued invoice */
+.bill-doc-preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-sunken);
+  font-size: var(--text-sm);
+}
+
+.bill-doc-preview > p {
+  margin: 0;
+}
+
+.bill-doc-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.bill-doc-pre {
+  margin: 0;
+  max-height: 20rem;
+  padding: var(--space-3);
+  overflow-y: auto;
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* -- Forms ------------------------------------------------------------------ */
+.bill-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.bill-inline-form {
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-sunken);
+}
+
+/* A flex fieldset lays out its children; the rendered legend stays outside. */
+.bill-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.bill-group > legend {
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text);
+}
+
+.bill-group + .bill-group {
+  margin-top: var(--space-2);
 }
 
 .bill-form-grid {
@@ -446,20 +721,53 @@
   gap: var(--space-3);
 }
 
-.bill-field {
+.bill-form-grid--3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.field-label.bill-field {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
-  color: var(--color-text);
+  gap: var(--space-1-5);
   min-width: 0;
+  margin: 0;
+}
+
+:is(.bill-console, .bill-client) .bill-field > :is(input, select, textarea) {
+  margin: 0;
+}
+
+.bill-field--narrow {
+  max-width: 28rem;
+}
+
+.bill-form-grid--compact {
+  max-width: 36rem;
+}
+
+.bill-form > p {
+  margin: 0;
+}
+
+.bill-note > .bill-field {
+  flex: 1 1 auto;
 }
 
 .bill-field-hint {
   font-size: var(--text-xs);
   font-weight: var(--weight-regular);
+  line-height: var(--leading-snug);
   color: var(--color-text-muted);
+}
+
+p.bill-field-hint {
+  margin: 0;
+}
+
+.bill-field-error {
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  color: var(--color-danger-text);
 }
 
 .bill-checkbox {
@@ -472,7 +780,33 @@
 }
 
 .bill-checkbox input[type="checkbox"] {
-  margin-top: 0.2rem;
+  margin-top: var(--space-0-5);
+}
+
+.bill-checkbox > span {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+}
+
+.bill-checkbox--card {
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-sunken);
+}
+
+.bill-subgroup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.bill-subgroup-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
 }
 
 .bill-tax-editor-row {
@@ -489,14 +823,21 @@
   gap: var(--space-2);
 }
 
-/* Payment delta feedback */
+/* Live comparison of the amount received against the invoice total */
 .bill-delta {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-md);
   border: var(--border-width) solid;
-  font-size: var(--text-xs);
-  font-weight: var(--weight-medium);
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
   line-height: var(--leading-snug);
+}
+
+.bill-delta > svg {
+  flex: none;
+  margin-top: var(--space-0-5);
 }
 
 .bill-delta--exact {
@@ -512,69 +853,172 @@
   color: var(--color-warning-text);
 }
 
-/* Immutable document preview */
-.bill-doc-preview {
+/* -- Client panel (matter inspector) ---------------------------------------- */
+.bill-client-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.bill-client-head h3 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-tight);
+  color: var(--color-text);
+}
+
+.bill-client-section {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  padding: var(--space-3);
-  border-radius: var(--radius-md);
-  border: var(--border-width) solid var(--color-border-strong);
-  background: var(--color-surface-sunken);
-  font-size: var(--text-xs);
 }
 
-.bill-doc-pre {
+.bill-client-section-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   margin: 0;
-  padding: var(--space-3);
-  border-radius: var(--radius-sm);
-  border: var(--border-width) solid var(--color-border);
-  background: var(--color-surface);
-  font-family: var(--font-mono);
-  font-size: var(--text-2xs);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  max-height: 20rem;
-  overflow-y: auto;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text);
 }
 
-.bill-empty {
-  margin: 0;
-  padding: var(--space-4);
-  border: var(--border-width) dashed var(--color-border-strong);
-  border-radius: var(--radius-md);
-  background: var(--color-surface-sunken);
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
-  text-align: center;
-}
-
-.bill-dispute-item,
-.bill-refund-item {
+.bill-card {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1-5);
-  padding: var(--space-3);
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4);
   border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface-sunken);
-  font-size: var(--text-xs);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-xs);
 }
 
-/* Responsive adjustments */
-@media (max-width: 900px) {
+.bill-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.bill-card-heading {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.bill-card-title {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-snug);
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.bill-card-sub {
+  margin: var(--space-0-5) 0 0;
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.bill-card-amount {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.bill-card-amount-note {
+  font-size: var(--text-xs);
+  color: var(--color-text-subtle);
+}
+
+.bill-card .bill-section {
+  padding-top: var(--space-3);
+}
+
+.bill-card .bill-section > .muted {
+  line-height: var(--leading-snug);
+}
+
+.bill-instructions {
+  padding: var(--space-3);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.bill-instructions p {
+  margin: 0;
+}
+
+.bill-card > .tech-details,
+.bill-pane > .tech-details {
+  margin-top: 0;
+}
+
+/* -- Narrow containers: stack columns, no horizontal overflow -------------- */
+@container (max-width: 48rem) {
   .bill-split {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 
-@media (max-width: 640px) {
-  .bill-form-grid,
-  .bill-tax-editor-row {
-    grid-template-columns: minmax(0, 1fr);
+@container (max-width: 34rem) {
+  .bill-seg {
+    display: flex;
+    width: 100%;
+  }
+
+  .bill-seg-btn {
+    flex: 1 0 auto;
+    justify-content: center;
+    padding: 0 var(--space-2);
+  }
+
+  .bill-seg-long {
+    display: none;
   }
 
   .bill-pane {
-    padding: var(--space-3);
+    padding: var(--space-4);
+    border-radius: var(--radius-lg);
+  }
+
+  .bill-detail-total {
+    flex-direction: row-reverse;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-items: center;
+    width: 100%;
+  }
+
+  .bill-form-grid,
+  .bill-form-grid--3,
+  .bill-scope {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .bill-tax-editor-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .bill-tax-editor-row > .bill-field:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .bill-field--narrow,
+  .bill-form-grid--compact {
+    max-width: none;
+  }
+
+  .bill-actions > .primary,
+  .bill-actions > .secondary {
+    flex: 1 1 auto;
   }
 }

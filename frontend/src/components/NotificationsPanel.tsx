@@ -3,7 +3,9 @@
 // Displays ONLY notification type, safe state/action text and creation time.
 // Never displays private content and never treats a notice as consent,
 // authority, approval, delivery, engagement or completion.
-import { Bell, Check, ExternalLink, RefreshCw } from "lucide-react";
+import { Bell, Check, ChevronRight, RefreshCw } from "lucide-react";
+import { EmptyState } from "./EmptyState";
+import { Skeleton } from "./Skeleton";
 import {
   formatNotificationTime,
   resolveNavigationTarget,
@@ -33,8 +35,9 @@ export function NotificationsPanel({
         <div>
           <h1>Notifications</h1>
           <p className="notifications-note">
-            State and action updates only. A notice is never consent, authority,
-            approval, delivery, engagement or a completed action.
+            Updates on your chats, lawyers and billing. A notification only tells
+            you something changed: it is never consent, authority, approval,
+            delivery, engagement or a completed action.
           </p>
         </div>
         <div className="notifications-actions">
@@ -61,11 +64,12 @@ export function NotificationsPanel({
       )}
 
       {loading && notifications.length === 0 ? (
-        <p role="status">Loading notifications…</p>
+        <Skeleton label="Loading notifications" variant="lines" count={3} />
       ) : notifications.length === 0 ? (
         <div className="notifications-empty">
-          <Bell size={22} aria-hidden="true" />
-          <p>No notifications right now.</p>
+          <EmptyState icon={<Bell size={22} />} title="No notifications right now">
+            When a lawyer replies, a quote arrives or a review finishes, it will appear here.
+          </EmptyState>
         </div>
       ) : (
         <ul className="notifications-list">
@@ -84,7 +88,7 @@ export function NotificationsPanel({
                 <div className="notification-main">
                   <div className="notification-meta">
                     <span className="notification-type">{notice.typeLabel}</span>
-                    <span className="notification-state-badge">
+                    <span className="sr-only">
                       {notice.isUnread ? "Unread" : "Read"}
                     </span>
                     <time
@@ -100,7 +104,7 @@ export function NotificationsPanel({
                   {notice.isUnread && (
                     <button
                       type="button"
-                      className="secondary"
+                      className="link-btn"
                       onClick={() => onMarkRead(notice.id)}
                     >
                       <Check size={14} aria-hidden="true" /> Mark as read
@@ -109,10 +113,10 @@ export function NotificationsPanel({
                   {canOpen && (
                     <button
                       type="button"
-                      className="primary"
+                      className="secondary"
                       onClick={() => onOpenNotice(notice)}
                     >
-                      <ExternalLink size={14} aria-hidden="true" /> Open
+                      Open <ChevronRight size={14} aria-hidden="true" />
                     </button>
                   )}
                 </div>

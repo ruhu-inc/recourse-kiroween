@@ -370,7 +370,7 @@ test("AppSidebar renders Legal Agents, Referrals, and Billing nav items in profe
     assert.deepEqual(labels, [
       "Inbox",
       "Agents",
-      "Legal Agents",
+      "Legal agents",
       "Conversations",
       "Connections",
       "Referrals",

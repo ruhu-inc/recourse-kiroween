@@ -29,6 +29,12 @@ function errorText(err: unknown): string {
   return String(err);
 }
 
+// Server states and codes ("awaiting_conflict_screening") in plain sentence case.
+function sentenceCase(code: string): string {
+  const text = code.replaceAll("_", " ").trim();
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 function PrivateRequest({ matter, row, refresh }: {
   matter: string; row: HeldDisclosure; refresh: () => Promise<void>;
 }) {
@@ -227,7 +233,7 @@ export function ClientDisclosures({
     {rows.map(row => <PrivateRequest key={row.id} matter={matter} row={row} refresh={refresh} />)}
 
     {(heldRequests.length > 0 || heldError) && (
-      <section className="disclosure" aria-label="Held requests" data-testid="held-requests-section">
+      <section className="disclosure sharing-group" aria-label="Held requests" data-testid="held-requests-section">
         <h3>Held requests</h3>
         {heldError && <p className="error" role="alert">{heldError}</p>}
         <ul>
@@ -236,13 +242,17 @@ export function ClientDisclosures({
             const isBusy = busyId === `held:${item.id}`;
             return (
               <li key={item.id} data-testid={`held-request-${item.id}`}>
-                <div>
+                <div className="sharing-item-head">
                   <strong>{item.recipient_name ?? item.recipient_agent_id ?? item.id}</strong>
-                  {" · "}
-                  <span>{item.state.replaceAll("_", " ")}</span>
-                  {item.purpose ? ` · ${item.purpose}` : ""}
-                  {item.reason ? ` (${item.reason.replaceAll("_", " ")})` : ""}
+                  <span className={isTerminal ? "pill" : "pill pill--warning"}>{sentenceCase(item.state)}</span>
                 </div>
+                {(item.purpose || item.reason) && (
+                  <p className="sharing-item-meta">
+                    {item.purpose ? sentenceCase(item.purpose) : ""}
+                    {item.purpose && item.reason ? " · " : ""}
+                    {item.reason ? sentenceCase(item.reason) : ""}
+                  </p>
+                )}
                 {!isTerminal && (
                   <button
                     type="button"
@@ -261,7 +271,7 @@ export function ClientDisclosures({
     )}
 
     {(mandates.length > 0 || mandateError) && (
-      <section className="disclosure" aria-label="Active mandates" data-testid="active-mandates-section">
+      <section className="disclosure sharing-group" aria-label="Active mandates" data-testid="active-mandates-section">
         <h3>Active mandates</h3>
         {mandateError && <p className="error" role="alert">{mandateError}</p>}
         <ul>
@@ -270,17 +280,15 @@ export function ClientDisclosures({
             const isBusy = busyId === `mandate:${mandate.id}`;
             return (
               <li key={mandate.id} data-testid={`mandate-${mandate.id}`}>
-                <div>
+                <div className="sharing-item-head">
                   <strong>{mandate.goal}</strong>
-                  {" · "}
-                  <span>{mandate.state.replaceAll("_", " ")}</span>
-                  {" · "}
-                  <span className="muted small">
-                    {mandate.allowed_recipient_agent_ids.length} recipient
-                    {mandate.allowed_recipient_agent_ids.length === 1 ? "" : "s"} · max{" "}
-                    {mandate.max_messages} messages
-                  </span>
+                  <span className={isRevoked ? "pill" : "pill pill--success"}>{sentenceCase(mandate.state)}</span>
                 </div>
+                <p className="sharing-item-meta">
+                  {mandate.allowed_recipient_agent_ids.length} recipient
+                  {mandate.allowed_recipient_agent_ids.length === 1 ? "" : "s"} · max{" "}
+                  {mandate.max_messages} messages
+                </p>
                 {!isRevoked && (
                   <button
                     type="button"

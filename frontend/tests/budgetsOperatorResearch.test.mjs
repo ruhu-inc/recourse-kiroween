@@ -337,8 +337,8 @@ test("UsageBudgetsPanel renders utilization bars, submits optimistic revision ed
   });
 
   const text = renderText(renderer);
-  assert.ok(text.includes("Organisation Usage Budgets"));
-  assert.ok(text.includes("Resource ceilings only"));
+  assert.ok(text.includes("Organisation usage and budgets"));
+  assert.ok(text.includes("Limits only cap usage"));
   assert.ok(text.includes("not an invoice"));
   assert.ok(text.includes("150,000 / 500,000 tokens"));
   assert.ok(text.includes("$5.50 / $25.00"));
@@ -628,8 +628,8 @@ test("OperatorConsole renders honest capability badges and requires confirmation
   assert.ok(capText.includes("Gated"));
   assert.ok(capText.includes("Blocked"));
 
-  // Switch to Legal Agent Capabilities tab
-  const legalTabBtn = findButton(renderer, "Legal Agent Capabilities");
+  // Switch to Legal agent capabilities tab
+  const legalTabBtn = findButton(renderer, "Legal agent capabilities");
   assert.ok(legalTabBtn);
   await act(async () => {
     legalTabBtn.props.onClick();
@@ -968,7 +968,7 @@ test("SourcedResearchPanel distinguishes official corpus, launches research, ins
   });
 
   const initialText = renderText(renderer);
-  assert.ok(initialText.includes("Official Sourced Legal Research & Assessments"));
+  assert.ok(initialText.includes("Official-source research"));
   assert.ok(initialText.includes("Official sourced corpus"));
   assert.ok(initialText.includes("non-binding public-API"));
   assert.ok(initialText.includes("UK-EW"));
@@ -991,7 +991,8 @@ test("SourcedResearchPanel distinguishes official corpus, launches research, ins
   assert.ok(startCall);
   assert.equal(startCall.body.current_law, true);
   assert.ok(startCall.body.client_request_id.startsWith("sr-"));
-  assert.ok(renderText(renderer).includes("Research Plan plan-new"));
+  assert.ok(renderText(renderer).includes("Research plan"));
+  assert.ok(renderText(renderer).includes("plan-new"));
 
   // Trigger plan recheck
   const planRecheckBtn = findButton(renderer, "Recheck plan");
@@ -1003,7 +1004,7 @@ test("SourcedResearchPanel distinguishes official corpus, launches research, ins
   assert.ok(calls.some((c) => c.path.endsWith("/research/plan-new/recheck")));
 
   // Inspect released assessment rev-1 with verified corpus citations & limits
-  const rev1Btn = findButton(renderer, "Rev 1");
+  const rev1Btn = findButton(renderer, "Version 1");
   assert.ok(rev1Btn);
   await act(async () => {
     rev1Btn.props.onClick();
@@ -1026,7 +1027,7 @@ test("SourcedResearchPanel distinguishes official corpus, launches research, ins
   assert.ok(afterRecheckText.includes("Conclusions withheld"));
 
   // Inspect held lawyer_review assessment rev-2
-  const rev2Btn = findButton(renderer, "Rev 2");
+  const rev2Btn = findButton(renderer, "Version 2");
   assert.ok(rev2Btn);
   await act(async () => {
     rev2Btn.props.onClick();

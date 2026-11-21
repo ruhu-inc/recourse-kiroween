@@ -1,6 +1,9 @@
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { Gauge, History, RefreshCw, ShieldAlert } from "lucide-react";
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { AlertTriangle, CheckCircle2, Gauge, RefreshCw, ShieldCheck } from "lucide-react";
 import "../styles/ux-budgets.css";
+import { PageHeader } from "./PageHeader";
+import { Skeleton } from "./Skeleton";
+import { EmptyState } from "./EmptyState";
 import {
   ApiError,
   MAX_COST_USD_NANOS_LIMIT,
@@ -48,44 +51,66 @@ function formatUtcTimestamp(iso: string | null | undefined): string {
   return iso.replace("T", " ").replace("+00:00", " UTC").replace("Z", " UTC");
 }
 
-function accountingStateTone(state: string): "ok" | "warn" | "info" {
-  if (state === "current") return "ok";
-  if (state === "incomplete") return "warn";
-  return "info";
+// "20 Nov 2026, 10:00 UTC" — readable, and always in UTC because limits reset
+// on the UTC day. Falls back to the raw value if it cannot be parsed.
+function formatReadableUtc(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return formatUtcTimestamp(iso);
+  try {
+    return `${new Intl.DateTimeFormat("en-GB", {
+      timeZone: "UTC",
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(date)} UTC`;
+  } catch {
+    return formatUtcTimestamp(iso);
+  }
 }
 
-function accountingStateLabel(state: string): string {
-  if (state === "current") return "Accounting current";
-  if (state === "incomplete") return "Accounting incomplete";
-  if (state === "not_started") return "Enforcement not started";
-  return state;
+// Plain-language status for message counting. Nothing is shown while counting
+// is current: there is nothing for the person to notice.
+function accountingPill(state: string): { label: string; tone: "warning" | "neutral" } | null {
+  if (state === "current") return null;
+  if (state === "incomplete") return { label: "Accounting incomplete", tone: "warning" };
+  if (state === "not_started") return { label: "Not counted yet", tone: "neutral" };
+  return { label: state, tone: "neutral" };
 }
 
-interface UtilizationBarProps {
+interface MeterProps {
   label: string;
+  hint?: string;
   used: number;
   reserved?: number;
   max: number;
   summaryText: string;
-  detailLeft: string;
-  detailRight: string;
+  usedText: string;
+  reservedText?: string;
+  remainingText: string;
 }
 
-function UtilizationBar({
+function UsageMeter({
   label,
+  hint,
   used,
   reserved = 0,
   max,
   summaryText,
-  detailLeft,
-  detailRight,
-}: UtilizationBarProps) {
+  usedText,
+  reservedText,
+  remainingText,
+}: MeterProps) {
   const breakdown = computeUtilizationBreakdown(used, reserved, max);
+  const tone =
+    breakdown.tone === "exhausted" ? "danger" : breakdown.tone === "ok" ? "normal" : "warning";
   return (
-    <div className="ub-meter">
+    <div className={`ub-meter ub-meter--${tone}`}>
       <div className="ub-meter-head">
         <span className="ub-meter-label">{label}</span>
-        <span className="ub-meter-value">{summaryText}</span>
+        <span className="ub-meter-value num">{summaryText}</span>
       </div>
       <div
         className="ub-bar-track"
@@ -94,23 +119,55 @@ function UtilizationBar({
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={breakdown.totalPct}
+        aria-valuetext={`${breakdown.totalPct}% used or reserved`}
       >
-        <div
-          className={`ub-bar-fill ub-bar-fill--${breakdown.tone}`}
-          style={{ width: `${breakdown.usedPct}%` }}
-        />
+        <div className="ub-bar-fill" style={{ width: `${breakdown.usedPct}%` }} />
         {breakdown.reservedPct > 0 && (
-          <div
-            className="ub-bar-reserved"
-            style={{ width: `${breakdown.reservedPct}%` }}
-          />
+          <div className="ub-bar-reserved" style={{ width: `${breakdown.reservedPct}%` }} />
         )}
       </div>
       <div className="ub-meter-foot">
-        <span>{detailLeft}</span>
-        <span>{detailRight}</span>
+        <span className="ub-meter-legend">
+          <span className="ub-key ub-key--used num">{usedText}</span>
+          {reservedText && <span className="ub-key ub-key--reserved num">{reservedText}</span>}
+        </span>
+        <span className="ub-meter-left num">{remainingText}</span>
       </div>
+      {hint && <p className="ub-meter-hint">{hint}</p>}
     </div>
+  );
+}
+
+function BudgetCard({
+  nested,
+  title,
+  subtitle,
+  label,
+  action,
+  children,
+}: {
+  nested: boolean;
+  title: string;
+  subtitle: string;
+  label: string;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
+  const Heading = nested ? "h3" : "h2";
+  return (
+    <article
+      className={nested ? "ub-card ub-card--nested" : "console-step ub-card"}
+      aria-label={label}
+    >
+      <div className="console-step-head ub-card-head">
+        <div className="ub-card-heading">
+          <Heading>{title}</Heading>
+          <p className="muted">{subtitle}</p>
+        </div>
+        {action}
+      </div>
+      {children}
+    </article>
   );
 }
 
@@ -123,6 +180,8 @@ export function UsageBudgetsPanel({
   const costInputId = useId();
   const callsInputId = useId();
   const messagesInputId = useId();
+  const modelEditorId = useId();
+  const messageEditorId = useId();
 
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -138,6 +197,7 @@ export function UsageBudgetsPanel({
   const [loadingMoreMessageVersions, setLoadingMoreMessageVersions] = useState(false);
 
   // Model budget form state
+  const [modelEditing, setModelEditing] = useState(false);
   const [maxTokensInput, setMaxTokensInput] = useState("");
   const [maxCostUsdInput, setMaxCostUsdInput] = useState("");
   const [maxCallsInput, setMaxCallsInput] = useState("");
@@ -148,6 +208,7 @@ export function UsageBudgetsPanel({
   const [modelSavedMsg, setModelSavedMsg] = useState<string | null>(null);
 
   // Message budget form state
+  const [messageEditing, setMessageEditing] = useState(false);
   const [maxMessagesInput, setMaxMessagesInput] = useState("");
   const [messageOpId, setMessageOpId] = useState(() => makeOperationId("message-budget"));
   const [messageSaving, setMessageSaving] = useState(false);
@@ -156,8 +217,19 @@ export function UsageBudgetsPanel({
   const [messageSavedMsg, setMessageSavedMsg] = useState<string | null>(null);
 
   const mountedRef = useRef(true);
+  const modelFirstFieldRef = useRef<HTMLInputElement | null>(null);
+  const messageFirstFieldRef = useRef<HTMLInputElement | null>(null);
+
+  // Opening an editor moves focus to its first field.
+  useEffect(() => {
+    if (modelEditing) modelFirstFieldRef.current?.focus();
+  }, [modelEditing]);
+  useEffect(() => {
+    if (messageEditing) messageFirstFieldRef.current?.focus();
+  }, [messageEditing]);
 
   const missingOrgId = scope === "organisation" && !organisationId?.trim();
+  const nested = scope === "organisation";
 
   const syncModelForm = useCallback((view: ModelBudgetView) => {
     const activeTokens = view.policy?.max_tokens ?? view.today.max_tokens;
@@ -249,30 +321,26 @@ export function UsageBudgetsPanel({
 
     const parsedTokens = parseNonNegativeInt(maxTokensInput, MAX_MODEL_TOKENS_LIMIT);
     if (parsedTokens === null) {
-      setModelError("Max daily tokens must be a non-negative integer.");
+      setModelError("Tokens per day must be a whole number (0 or more).");
       return;
     }
     if (parsedTokens > modelBudget.platform_ceiling.max_tokens) {
       setModelError(
-        `Max daily tokens cannot exceed the platform ceiling (${formatInteger(
-          modelBudget.platform_ceiling.max_tokens,
-        )}).`,
+        `Tokens per day can be at most ${formatInteger(modelBudget.platform_ceiling.max_tokens)}.`,
       );
       return;
     }
 
     const parsedCostNanos = parseUsdToNanos(maxCostUsdInput, MAX_COST_USD_NANOS_LIMIT);
     if (parsedCostNanos === null) {
-      setModelError(
-        "Max daily cost must be a valid non-negative USD amount with at most 9 decimal places.",
-      );
+      setModelError("Cost per day must be a US dollar amount (0 or more), such as 7.50.");
       return;
     }
     if (parsedCostNanos > modelBudget.platform_ceiling.max_cost_usd_nanos) {
       setModelError(
-        `Max daily cost cannot exceed the platform ceiling (${formatUsdNanos(
+        `Cost per day can be at most ${formatUsdNanos(
           modelBudget.platform_ceiling.max_cost_usd_nanos,
-        )}).`,
+        )}.`,
       );
       return;
     }
@@ -281,14 +349,14 @@ export function UsageBudgetsPanel({
     if (maxCallsInput.trim() !== "") {
       parsedCalls = parseNonNegativeInt(maxCallsInput, MAX_MODEL_CALLS_LIMIT);
       if (parsedCalls === null) {
-        setModelError("Max daily model calls must be a non-negative integer or blank.");
+        setModelError("Model calls per day must be a whole number (0 or more), or left blank.");
         return;
       }
       if (parsedCalls > modelBudget.platform_ceiling.max_model_calls) {
         setModelError(
-          `Max daily model calls cannot exceed the platform ceiling (${formatInteger(
+          `Model calls per day can be at most ${formatInteger(
             modelBudget.platform_ceiling.max_model_calls,
-          )}).`,
+          )}.`,
         );
         return;
       }
@@ -308,7 +376,8 @@ export function UsageBudgetsPanel({
       setModelBudget(saved.current);
       syncModelForm(saved.current);
       setModelOpId(makeOperationId("model-budget"));
-      setModelSavedMsg(`Saved model budget revision ${saved.saved_policy.revision}.`);
+      setModelSavedMsg("New AI usage limits saved. They apply straight away.");
+      setModelEditing(false);
       const hist = await budgetsApi.listModelBudgetVersions(scope, organisationId, { limit: 25 });
       if (mountedRef.current) {
         setModelVersions(hist.versions);
@@ -335,14 +404,12 @@ export function UsageBudgetsPanel({
 
     const parsedMessages = parseNonNegativeInt(maxMessagesInput, MAX_MESSAGES_LIMIT);
     if (parsedMessages === null) {
-      setMessageError("Max daily messages must be a non-negative integer.");
+      setMessageError("Messages per day must be a whole number (0 or more).");
       return;
     }
     if (parsedMessages > messageBudget.platform_ceiling) {
       setMessageError(
-        `Max daily messages cannot exceed the platform ceiling (${formatInteger(
-          messageBudget.platform_ceiling,
-        )}).`,
+        `Messages per day can be at most ${formatInteger(messageBudget.platform_ceiling)}.`,
       );
       return;
     }
@@ -362,7 +429,8 @@ export function UsageBudgetsPanel({
       setMessageBudget(saved.current);
       syncMessageForm(saved.current);
       setMessageOpId(makeOperationId("message-budget"));
-      setMessageSavedMsg(`Saved message budget revision ${saved.saved_policy.revision}.`);
+      setMessageSavedMsg("New message limit saved. It applies straight away.");
+      setMessageEditing(false);
       const hist = await budgetsApi.listMessageBudgetVersions(scope, organisationId, {
         limit: 25,
       });
@@ -423,49 +491,67 @@ export function UsageBudgetsPanel({
     }
   }
 
+  function cancelModelEdit() {
+    if (modelBudget) syncModelForm(modelBudget);
+    setModelError(null);
+    setModelConflict(false);
+    setModelEditing(false);
+  }
+
+  function cancelMessageEdit() {
+    if (messageBudget) syncMessageForm(messageBudget);
+    setMessageError(null);
+    setMessageConflict(false);
+    setMessageEditing(false);
+  }
+
   const parsedCostPreview = parseUsdToNanos(maxCostUsdInput, MAX_COST_USD_NANOS_LIMIT);
   const scopeHeading =
-    scope === "organisation" ? "Organisation Usage Budgets" : "Personal Usage Budgets";
+    scope === "organisation" ? "Organisation usage and budgets" : "Usage and budgets";
+  const whose = scope === "organisation" ? "the organisation's agents" : "your agent";
+  const onBehalf = scope === "organisation" ? "on the organisation's behalf" : "on your behalf";
+
+  const refreshButton = (
+    <button
+      type="button"
+      className="secondary"
+      disabled={loading || missingOrgId}
+      onClick={() => void loadAll()}
+    >
+      <RefreshCw size={14} aria-hidden="true" />
+      <span>Refresh</span>
+    </button>
+  );
+
+  const lede = `Daily limits on how much ${whose} can use. They reset at midnight UTC.`;
 
   return (
-    <section className="ub-panel" aria-label={scopeHeading}>
-      <div className="ub-header">
-        <div className="ub-title-group">
-          <h2 className="ub-title">
-            <Gauge size={18} aria-hidden="true" />
-            <span>{scopeHeading}</span>
-          </h2>
-          <p className="ub-subtitle">
-            Owner-controlled daily UTC resource ceilings for model usage and outbound agent
-            messages.
-          </p>
-        </div>
-        <button
-          type="button"
-          className="secondary"
-          disabled={loading || missingOrgId}
-          onClick={() => void loadAll()}
-        >
-          <RefreshCw size={14} aria-hidden="true" />
-          <span>Refresh budgets</span>
-        </button>
-      </div>
+    <section className={`ub-panel ub-panel--${scope}`} aria-label={scopeHeading}>
+      {scope === "personal" ? (
+        <PageHeader title={scopeHeading} actions={refreshButton}>
+          {lede}
+        </PageHeader>
+      ) : (
+        <>
+          <div className="console-step-head ub-section-head">
+            <h2>{scopeHeading}</h2>
+            {refreshButton}
+          </div>
+          <p className="muted ub-section-lede">{lede}</p>
+        </>
+      )}
 
-      <div className="ub-disclosure" role="note">
-        <div>
-          <strong>Resource ceilings only (no execution or payment grant)</strong>
-        </div>
-        <p>
-          Budget limits cap daily model tokens, approved upper-rate cost ceilings (not an invoice),
-          model calls, and outbound messages. Lowering or raising a ceiling never grants legal
-          delegation, disclosure consent, or payment authority.
-        </p>
-      </div>
+      <p className="ub-note" role="note">
+        <ShieldCheck size={16} aria-hidden="true" />
+        <span>
+          Limits only cap usage. Changing them never lets {whose} act, share or pay {onBehalf}.
+        </span>
+      </p>
 
       {missingOrgId && (
-        <p className="ub-empty">
-          Select an organisation to inspect or manage organisation-level usage budgets.
-        </p>
+        <EmptyState icon={<Gauge size={22} />} title="Choose an organisation">
+          Select an organisation to see and manage its usage limits.
+        </EmptyState>
       )}
 
       {loadError && (
@@ -475,48 +561,48 @@ export function UsageBudgetsPanel({
       )}
 
       {loading && !missingOrgId && (
-        <p className="muted" role="status">
-          Loading daily allowances and policy history…
-        </p>
+        <Skeleton label="Loading usage and limits…" variant="cards" count={2} />
       )}
 
       {!loading && !loadError && !missingOrgId && modelBudget && messageBudget && (
-        <div className="ub-grid">
-          {/* ---------------- Model Usage Budget ---------------- */}
-          <article className="ub-card" aria-label="Model usage budget">
-            <div className="ub-card-head">
-              <div>
-                <h3 className="ub-card-title">Model Usage Budget</h3>
-                <p className="muted small">
-                  UTC day {modelBudget.today.period_start} · resets{" "}
-                  {formatUtcTimestamp(modelBudget.today.resets_at)}
-                </p>
-              </div>
-              <div className="ub-card-meta">
-                <span className="ub-pill ub-pill--info">Rev {modelBudget.revision}</span>
-                <span className="ub-pill">
-                  {modelBudget.grants_execution ? "Grants execution" : "Ceiling only"}
-                </span>
-              </div>
-            </div>
-
+        <div className="ub-stack">
+          {/* ---------------- AI model usage ---------------- */}
+          <BudgetCard
+            nested={nested}
+            label="Model usage budget"
+            title="AI usage"
+            subtitle="What the AI model has used today. Resets at midnight UTC."
+            action={
+              canEdit && (
+                <button
+                  type="button"
+                  className="secondary ub-edit-toggle"
+                  aria-expanded={modelEditing}
+                  aria-controls={modelEditorId}
+                  onClick={() => (modelEditing ? cancelModelEdit() : setModelEditing(true))}
+                >
+                  Edit limits
+                </button>
+              )
+            }
+          >
             <div className="ub-meters">
-              <UtilizationBar
-                label="Daily tokens"
+              <UsageMeter
+                label="Tokens"
                 used={modelBudget.today.tokens_used}
                 reserved={modelBudget.today.tokens_reserved}
                 max={modelBudget.today.max_tokens}
                 summaryText={`${formatInteger(
                   modelBudget.today.tokens_used + modelBudget.today.tokens_reserved,
                 )} / ${formatTokenCount(modelBudget.today.max_tokens)}`}
-                detailLeft={`Used ${formatInteger(
-                  modelBudget.today.tokens_used,
-                )} · Reserved ${formatInteger(modelBudget.today.tokens_reserved)}`}
-                detailRight={`Available ${formatInteger(modelBudget.today.tokens_available)}`}
+                usedText={`Used ${formatInteger(modelBudget.today.tokens_used)}`}
+                reservedText={`Reserved ${formatInteger(modelBudget.today.tokens_reserved)}`}
+                remainingText={`${formatInteger(modelBudget.today.tokens_available)} left`}
               />
 
-              <UtilizationBar
-                label="Daily cost ceiling (approved upper rates)"
+              <UsageMeter
+                label="Cost"
+                hint="An upper estimate, not an invoice."
                 used={modelBudget.today.cost_accounted_usd_nanos}
                 reserved={modelBudget.today.cost_reserved_usd_nanos}
                 max={modelBudget.today.max_cost_usd_nanos}
@@ -524,155 +610,209 @@ export function UsageBudgetsPanel({
                   modelBudget.today.cost_accounted_usd_nanos +
                     modelBudget.today.cost_reserved_usd_nanos,
                 )} / ${formatUsdNanos(modelBudget.today.max_cost_usd_nanos)}`}
-                detailLeft={`Accounted ${formatUsdNanos(
-                  modelBudget.today.cost_accounted_usd_nanos,
-                )} · Held ${formatUsdNanos(modelBudget.today.cost_reserved_usd_nanos)}`}
-                detailRight={`Available ${formatUsdNanos(
-                  modelBudget.today.cost_available_usd_nanos,
+                usedText={`Spent ${formatUsdNanos(modelBudget.today.cost_accounted_usd_nanos)}`}
+                reservedText={`Reserved ${formatUsdNanos(
+                  modelBudget.today.cost_reserved_usd_nanos,
                 )}`}
+                remainingText={`${formatUsdNanos(
+                  modelBudget.today.cost_available_usd_nanos,
+                )} left`}
               />
 
-              <UtilizationBar
-                label="Daily model calls"
+              <UsageMeter
+                label="Model calls"
                 used={modelBudget.today.model_calls_admitted}
                 max={modelBudget.today.max_model_calls}
                 summaryText={`${formatInteger(
                   modelBudget.today.model_calls_admitted,
                 )} / ${formatCallCount(modelBudget.today.max_model_calls)}`}
-                detailLeft={modelBudget.model_call_basis}
-                detailRight={`Available ${formatInteger(modelBudget.today.model_calls_available)}`}
+                usedText={`Used ${formatInteger(modelBudget.today.model_calls_admitted)}`}
+                remainingText={`${formatInteger(modelBudget.today.model_calls_available)} left`}
               />
             </div>
 
-            <p className="muted small">
-              Cost basis: {modelBudget.cost_basis}. Platform ceiling:{" "}
-              {formatTokenCount(modelBudget.platform_ceiling.max_tokens)},{" "}
-              {formatUsdNanos(modelBudget.platform_ceiling.max_cost_usd_nanos)},{" "}
-              {formatCallCount(modelBudget.platform_ceiling.max_model_calls)}.
+            <p className="ub-legend-note">
+              Reserved is set aside for work {whose === "your agent" ? "your agent has" : "agents have"}{" "}
+              started and is released if it isn’t needed.
             </p>
 
-            {canEdit && (
-              <form className="ub-form" onSubmit={handleSaveModelBudget}>
-                <h4 className="ub-form-title">Update Model Ceiling</h4>
-                <div className="ub-field-grid">
-                  <div className="ub-field">
-                    <label htmlFor={tokensInputId}>Max daily tokens</label>
-                    <input
-                      id={tokensInputId}
-                      type="text"
-                      inputMode="numeric"
-                      value={maxTokensInput}
-                      onChange={(e) => {
-                        setMaxTokensInput(e.target.value);
-                        setModelOpId(makeOperationId("model-budget"));
-                      }}
-                      disabled={modelSaving}
-                    />
-                    <span className="ub-field-hint">
-                      Max {formatInteger(modelBudget.platform_ceiling.max_tokens)}
-                    </span>
-                  </div>
-
-                  <div className="ub-field">
-                    <label htmlFor={costInputId}>Max daily cost (USD)</label>
-                    <input
-                      id={costInputId}
-                      type="text"
-                      inputMode="decimal"
-                      value={maxCostUsdInput}
-                      onChange={(e) => {
-                        setMaxCostUsdInput(e.target.value);
-                        setModelOpId(makeOperationId("model-budget"));
-                      }}
-                      disabled={modelSaving}
-                    />
-                    <span className="ub-field-hint">
-                      {parsedCostPreview !== null
-                        ? `${formatInteger(parsedCostPreview)} nanos`
-                        : "Enter exact USD (up to 9 decimals)"}
-                    </span>
-                  </div>
-
-                  <div className="ub-field">
-                    <label htmlFor={callsInputId}>Max daily model calls</label>
-                    <input
-                      id={callsInputId}
-                      type="text"
-                      inputMode="numeric"
-                      placeholder="Optional"
-                      value={maxCallsInput}
-                      onChange={(e) => {
-                        setMaxCallsInput(e.target.value);
-                        setModelOpId(makeOperationId("model-budget"));
-                      }}
-                      disabled={modelSaving}
-                    />
-                    <span className="ub-field-hint">
-                      Max {formatInteger(modelBudget.platform_ceiling.max_model_calls)}
-                    </span>
-                  </div>
-                </div>
-
-                {modelError && (
-                  <div className="error" role="alert">
-                    <span>{modelError}</span>
-                    {modelConflict && (
-                      <div>
-                        <button
-                          type="button"
-                          className="link-btn"
-                          onClick={() => void loadAll()}
-                        >
-                          Reload latest revision
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {modelSavedMsg && (
-                  <div className="ub-notice-ok" role="status">
-                    {modelSavedMsg}
-                  </div>
-                )}
-
-                <div className="ub-form-actions">
-                  <span className="ub-op-meta">
-                    expected_revision={modelBudget.revision} · op={modelOpId}
-                  </span>
-                  <button type="submit" className="primary" disabled={modelSaving}>
-                    {modelSaving ? "Saving…" : "Save model budget"}
-                  </button>
-                </div>
-              </form>
+            {modelSavedMsg && (
+              <p className="ub-notice-ok" role="status">
+                <CheckCircle2 size={14} aria-hidden="true" />
+                <span>{modelSavedMsg}</span>
+              </p>
             )}
 
-            <div className="ub-history">
-              <div className="ub-history-head">
-                <h4 className="ub-form-title">
-                  <History size={13} aria-hidden="true" /> Immutable Model Budget History
-                </h4>
-                <span className="muted small">{modelVersions.length} loaded</span>
+            {canEdit && (
+              <div id={modelEditorId} className="ub-editor" hidden={!modelEditing}>
+                <form className="ub-form" onSubmit={handleSaveModelBudget}>
+                  <div className="ub-field-grid">
+                    <div className="ub-field">
+                      <label htmlFor={tokensInputId}>Tokens per day</label>
+                      <input
+                        ref={modelFirstFieldRef}
+                        id={tokensInputId}
+                        type="text"
+                        inputMode="numeric"
+                        className="num"
+                        value={maxTokensInput}
+                        onChange={(e) => {
+                          setMaxTokensInput(e.target.value);
+                          setModelOpId(makeOperationId("model-budget"));
+                        }}
+                        disabled={modelSaving}
+                      />
+                      <span className="ub-field-hint num">
+                        Up to {formatInteger(modelBudget.platform_ceiling.max_tokens)}
+                      </span>
+                    </div>
+
+                    <div className="ub-field">
+                      <label htmlFor={costInputId}>Cost per day (US$)</label>
+                      <input
+                        id={costInputId}
+                        type="text"
+                        inputMode="decimal"
+                        className="num"
+                        value={maxCostUsdInput}
+                        onChange={(e) => {
+                          setMaxCostUsdInput(e.target.value);
+                          setModelOpId(makeOperationId("model-budget"));
+                        }}
+                        disabled={modelSaving}
+                      />
+                      <span className="ub-field-hint num">
+                        Up to {formatUsdNanos(modelBudget.platform_ceiling.max_cost_usd_nanos)}
+                      </span>
+                    </div>
+
+                    <div className="ub-field">
+                      <label htmlFor={callsInputId}>Model calls per day</label>
+                      <input
+                        id={callsInputId}
+                        type="text"
+                        inputMode="numeric"
+                        className="num"
+                        placeholder="Optional"
+                        value={maxCallsInput}
+                        onChange={(e) => {
+                          setMaxCallsInput(e.target.value);
+                          setModelOpId(makeOperationId("model-budget"));
+                        }}
+                        disabled={modelSaving}
+                      />
+                      <span className="ub-field-hint num">
+                        Up to {formatInteger(modelBudget.platform_ceiling.max_model_calls)}
+                      </span>
+                    </div>
+                  </div>
+
+                  {modelError && (
+                    <div className="error" role="alert">
+                      <span>{modelError}</span>
+                      {modelConflict && (
+                        <div>
+                          <button
+                            type="button"
+                            className="link-btn"
+                            onClick={() => void loadAll()}
+                          >
+                            Reload latest revision
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="ub-form-actions">
+                    <div className="ub-form-buttons">
+                      <button
+                        type="button"
+                        className="link-btn"
+                        disabled={modelSaving}
+                        onClick={cancelModelEdit}
+                      >
+                        Cancel
+                      </button>
+                      <button type="submit" className="primary" disabled={modelSaving}>
+                        {modelSaving ? "Saving…" : "Save limits"}
+                      </button>
+                    </div>
+                  </div>
+                </form>
               </div>
+            )}
+
+            <details className="tech-details">
+              <summary>Technical details</summary>
+              <dl>
+                <dt>Revision</dt>
+                <dd>{modelBudget.revision}</dd>
+                <dt>UTC day</dt>
+                <dd>{modelBudget.today.period_start}</dd>
+                <dt>Resets at</dt>
+                <dd>{formatUtcTimestamp(modelBudget.today.resets_at)}</dd>
+                <dt>Cost basis</dt>
+                <dd>{modelBudget.cost_basis}</dd>
+                <dt>Call basis</dt>
+                <dd>{modelBudget.model_call_basis}</dd>
+                <dt>Platform ceiling</dt>
+                <dd>
+                  {formatTokenCount(modelBudget.platform_ceiling.max_tokens)} ·{" "}
+                  {formatUsdNanos(modelBudget.platform_ceiling.max_cost_usd_nanos)} ·{" "}
+                  {formatCallCount(modelBudget.platform_ceiling.max_model_calls)}
+                </dd>
+                <dt>Grants execution</dt>
+                <dd>{modelBudget.grants_execution ? "yes" : "no"}</dd>
+                {canEdit && (
+                  <>
+                    <dt>Next change</dt>
+                    <dd>
+                      expected_revision={modelBudget.revision} · op={modelOpId}
+                      {parsedCostPreview !== null
+                        ? ` · cost=${formatInteger(parsedCostPreview)} nanos`
+                        : ""}
+                    </dd>
+                  </>
+                )}
+              </dl>
+            </details>
+
+            <details className="ub-history">
+              <summary>
+                Change history <span className="ub-count num">{modelVersions.length}</span>
+              </summary>
               {modelVersions.length === 0 ? (
-                <p className="ub-empty">No owner overrides recorded yet; platform ceiling applies.</p>
+                <p className="ub-history-empty">
+                  No changes yet. The standard daily limits apply.
+                </p>
               ) : (
                 <ul className="ub-history-list">
                   {modelVersions.map((ver) => (
                     <li key={ver.id} className="ub-history-item">
                       <div className="ub-history-row">
-                        <span className="ub-pill ub-pill--info">Rev {ver.revision}</span>
-                        <span className="muted small">{formatUtcTimestamp(ver.created_at)}</span>
+                        <span className="ub-history-values num">
+                          {formatTokenCount(ver.max_tokens)} ·{" "}
+                          {formatUsdNanos(ver.max_cost_usd_nanos)}
+                          {ver.max_model_calls !== null && ver.max_model_calls !== undefined
+                            ? ` · ${formatCallCount(ver.max_model_calls)}`
+                            : ""}
+                        </span>
+                        <span className="ub-history-date">
+                          {formatReadableUtc(ver.created_at)}
+                        </span>
                       </div>
-                      <div className="ub-history-values">
-                        {formatTokenCount(ver.max_tokens)} · {formatUsdNanos(ver.max_cost_usd_nanos)}
-                        {ver.max_model_calls !== null && ver.max_model_calls !== undefined
-                          ? ` · ${formatCallCount(ver.max_model_calls)}`
-                          : ""}
-                      </div>
-                      <div className="ub-history-hash">
-                        op {ver.client_operation_id} · policy {shortHash(ver.policy_hash)}
-                      </div>
+                      <details className="tech-details">
+                        <summary>Technical details</summary>
+                        <dl>
+                          <dt>Revision</dt>
+                          <dd>{ver.revision}</dd>
+                          <dt>Operation ID</dt>
+                          <dd>{ver.client_operation_id}</dd>
+                          <dt>Policy hash</dt>
+                          <dd>{shortHash(ver.policy_hash)}</dd>
+                        </dl>
+                      </details>
                     </li>
                   ))}
                 </ul>
@@ -680,147 +820,198 @@ export function UsageBudgetsPanel({
               {modelNextRevision !== null && (
                 <button
                   type="button"
-                  className="secondary"
+                  className="link-btn"
                   disabled={loadingMoreModelVersions}
                   onClick={() => void handleLoadMoreModelVersions()}
                 >
-                  {loadingMoreModelVersions ? "Loading…" : "Load more model revisions"}
+                  {loadingMoreModelVersions ? "Loading…" : "Show older changes"}
                 </button>
               )}
-            </div>
-          </article>
+            </details>
+          </BudgetCard>
 
-          {/* ---------------- Message Usage Budget ---------------- */}
-          <article className="ub-card" aria-label="Message usage budget">
-            <div className="ub-card-head">
-              <div>
-                <h3 className="ub-card-title">Outbound Message Budget</h3>
-                <p className="muted small">
-                  UTC day {messageBudget.today.period_start} · sender admission ceiling
-                </p>
+          {/* ---------------- Outgoing messages ---------------- */}
+          <BudgetCard
+            nested={nested}
+            label="Message usage budget"
+            title="Outgoing messages"
+            subtitle={`Messages ${whose} sends to lawyers and other agents. Resets at midnight UTC.`}
+            action={
+              <div className="ub-card-actions">
+                {(() => {
+                  const pill = accountingPill(messageBudget.accounting_state);
+                  return pill ? <span className={`pill pill--${pill.tone}`}>{pill.label}</span> : null;
+                })()}
+                {canEdit && (
+                  <button
+                    type="button"
+                    className="secondary ub-edit-toggle"
+                    aria-expanded={messageEditing}
+                    aria-controls={messageEditorId}
+                    onClick={() =>
+                      messageEditing ? cancelMessageEdit() : setMessageEditing(true)
+                    }
+                  >
+                    Edit limit
+                  </button>
+                )}
               </div>
-              <div className="ub-card-meta">
-                <span className="ub-pill ub-pill--info">Rev {messageBudget.revision}</span>
-                <span
-                  className={`ub-pill ub-pill--${accountingStateTone(
-                    messageBudget.accounting_state,
-                  )}`}
-                >
-                  {accountingStateLabel(messageBudget.accounting_state)}
-                </span>
-              </div>
-            </div>
-
+            }
+          >
             {messageBudget.accounting_state === "incomplete" && (
-              <div className="ub-notice-warn" role="alert">
-                <ShieldAlert size={14} aria-hidden="true" /> Earlier unallocated message delivery
-                was detected. Remaining daily availability is withheld until investigated.
-              </div>
+              <p className="ub-notice-warn" role="alert">
+                <AlertTriangle size={14} aria-hidden="true" />
+                <span>
+                  Some earlier messages could not be matched to a day, so the rest of today’s
+                  allowance is withheld until this is checked.
+                </span>
+              </p>
             )}
 
-            <div className="ub-meters">
-              <UtilizationBar
-                label="Daily outbound messages"
+            <div className="ub-meters ub-meters--single">
+              <UsageMeter
+                label="Messages"
                 used={messageBudget.today.messages_admitted}
                 max={messageBudget.today.max_messages}
                 summaryText={`${formatInteger(
                   messageBudget.today.messages_admitted,
                 )} / ${formatMessageCount(messageBudget.today.max_messages)}`}
-                detailLeft={`Admitted ${formatInteger(messageBudget.today.messages_admitted)}`}
-                detailRight={
+                usedText={`Sent ${formatInteger(messageBudget.today.messages_admitted)}`}
+                remainingText={
                   messageBudget.today.messages_available === null
-                    ? "Available: withheld (incomplete accounting)"
-                    : `Available ${formatInteger(messageBudget.today.messages_available)}`
+                    ? "Remaining withheld"
+                    : `${formatInteger(messageBudget.today.messages_available)} left`
                 }
               />
             </div>
 
-            <p className="muted small">
-              Coverage: {messageBudget.coverage}. Platform ceiling:{" "}
-              {formatMessageCount(messageBudget.platform_ceiling)}.
-              {messageBudget.enforcement_started_at
-                ? ` Enforcement epoch: ${formatUtcTimestamp(messageBudget.enforcement_started_at)}.`
-                : ""}
-            </p>
-
-            {canEdit && (
-              <form className="ub-form" onSubmit={handleSaveMessageBudget}>
-                <h4 className="ub-form-title">Update Message Ceiling</h4>
-                <div className="ub-field">
-                  <label htmlFor={messagesInputId}>Max daily messages</label>
-                  <input
-                    id={messagesInputId}
-                    type="text"
-                    inputMode="numeric"
-                    value={maxMessagesInput}
-                    onChange={(e) => {
-                      setMaxMessagesInput(e.target.value);
-                      setMessageOpId(makeOperationId("message-budget"));
-                    }}
-                    disabled={messageSaving}
-                  />
-                  <span className="ub-field-hint">
-                    Platform ceiling: {formatInteger(messageBudget.platform_ceiling)} messages/day
-                  </span>
-                </div>
-
-                {messageError && (
-                  <div className="error" role="alert">
-                    <span>{messageError}</span>
-                    {messageConflict && (
-                      <div>
-                        <button
-                          type="button"
-                          className="link-btn"
-                          onClick={() => void loadAll()}
-                        >
-                          Reload latest revision
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {messageSavedMsg && (
-                  <div className="ub-notice-ok" role="status">
-                    {messageSavedMsg}
-                  </div>
-                )}
-
-                <div className="ub-form-actions">
-                  <span className="ub-op-meta">
-                    expected_revision={messageBudget.revision} · op={messageOpId}
-                  </span>
-                  <button type="submit" className="primary" disabled={messageSaving}>
-                    {messageSaving ? "Saving…" : "Save message budget"}
-                  </button>
-                </div>
-              </form>
+            {messageSavedMsg && (
+              <p className="ub-notice-ok" role="status">
+                <CheckCircle2 size={14} aria-hidden="true" />
+                <span>{messageSavedMsg}</span>
+              </p>
             )}
 
-            <div className="ub-history">
-              <div className="ub-history-head">
-                <h4 className="ub-form-title">
-                  <History size={13} aria-hidden="true" /> Immutable Message Budget History
-                </h4>
-                <span className="muted small">{messageVersions.length} loaded</span>
+            {canEdit && (
+              <div id={messageEditorId} className="ub-editor" hidden={!messageEditing}>
+                <form className="ub-form" onSubmit={handleSaveMessageBudget}>
+                  <div className="ub-field-grid">
+                    <div className="ub-field">
+                      <label htmlFor={messagesInputId}>Messages per day</label>
+                      <input
+                        ref={messageFirstFieldRef}
+                        id={messagesInputId}
+                        type="text"
+                        inputMode="numeric"
+                        className="num"
+                        value={maxMessagesInput}
+                        onChange={(e) => {
+                          setMaxMessagesInput(e.target.value);
+                          setMessageOpId(makeOperationId("message-budget"));
+                        }}
+                        disabled={messageSaving}
+                      />
+                      <span className="ub-field-hint num">
+                        Up to {formatInteger(messageBudget.platform_ceiling)}
+                      </span>
+                    </div>
+                  </div>
+
+                  {messageError && (
+                    <div className="error" role="alert">
+                      <span>{messageError}</span>
+                      {messageConflict && (
+                        <div>
+                          <button
+                            type="button"
+                            className="link-btn"
+                            onClick={() => void loadAll()}
+                          >
+                            Reload latest revision
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="ub-form-actions">
+                    <div className="ub-form-buttons">
+                      <button
+                        type="button"
+                        className="link-btn"
+                        disabled={messageSaving}
+                        onClick={cancelMessageEdit}
+                      >
+                        Cancel
+                      </button>
+                      <button type="submit" className="primary" disabled={messageSaving}>
+                        {messageSaving ? "Saving…" : "Save limit"}
+                      </button>
+                    </div>
+                  </div>
+                </form>
               </div>
+            )}
+
+            <details className="tech-details">
+              <summary>Technical details</summary>
+              <dl>
+                <dt>Revision</dt>
+                <dd>{messageBudget.revision}</dd>
+                <dt>UTC day</dt>
+                <dd>{messageBudget.today.period_start}</dd>
+                <dt>Counting</dt>
+                <dd>{messageBudget.accounting_state}</dd>
+                <dt>Coverage</dt>
+                <dd>{messageBudget.coverage}</dd>
+                <dt>Counted since</dt>
+                <dd>{formatUtcTimestamp(messageBudget.enforcement_started_at)}</dd>
+                <dt>Platform ceiling</dt>
+                <dd>{formatMessageCount(messageBudget.platform_ceiling)}</dd>
+                <dt>Grants execution</dt>
+                <dd>{messageBudget.grants_execution ? "yes" : "no"}</dd>
+                {canEdit && (
+                  <>
+                    <dt>Next change</dt>
+                    <dd>
+                      expected_revision={messageBudget.revision} · op={messageOpId}
+                    </dd>
+                  </>
+                )}
+              </dl>
+            </details>
+
+            <details className="ub-history">
+              <summary>
+                Change history <span className="ub-count num">{messageVersions.length}</span>
+              </summary>
               {messageVersions.length === 0 ? (
-                <p className="ub-empty">No owner overrides recorded yet; platform ceiling applies.</p>
+                <p className="ub-history-empty">
+                  No changes yet. The standard daily limit applies.
+                </p>
               ) : (
                 <ul className="ub-history-list">
                   {messageVersions.map((ver) => (
                     <li key={ver.id} className="ub-history-item">
                       <div className="ub-history-row">
-                        <span className="ub-pill ub-pill--info">Rev {ver.revision}</span>
-                        <span className="muted small">{formatUtcTimestamp(ver.created_at)}</span>
+                        <span className="ub-history-values num">
+                          {formatMessageCount(ver.max_messages)}
+                        </span>
+                        <span className="ub-history-date">
+                          {formatReadableUtc(ver.created_at)}
+                        </span>
                       </div>
-                      <div className="ub-history-values">
-                        {formatMessageCount(ver.max_messages)}
-                      </div>
-                      <div className="ub-history-hash">
-                        op {ver.client_operation_id} · snapshot {shortHash(ver.snapshot_hash)}
-                      </div>
+                      <details className="tech-details">
+                        <summary>Technical details</summary>
+                        <dl>
+                          <dt>Revision</dt>
+                          <dd>{ver.revision}</dd>
+                          <dt>Operation ID</dt>
+                          <dd>{ver.client_operation_id}</dd>
+                          <dt>Snapshot hash</dt>
+                          <dd>{shortHash(ver.snapshot_hash)}</dd>
+                        </dl>
+                      </details>
                     </li>
                   ))}
                 </ul>
@@ -828,15 +1019,15 @@ export function UsageBudgetsPanel({
               {messageNextRevision !== null && (
                 <button
                   type="button"
-                  className="secondary"
+                  className="link-btn"
                   disabled={loadingMoreMessageVersions}
                   onClick={() => void handleLoadMoreMessageVersions()}
                 >
-                  {loadingMoreMessageVersions ? "Loading…" : "Load more message revisions"}
+                  {loadingMoreMessageVersions ? "Loading…" : "Show older changes"}
                 </button>
               )}
-            </div>
-          </article>
+            </details>
+          </BudgetCard>
         </div>
       )}
     </section>

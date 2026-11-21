@@ -563,7 +563,12 @@ test("LegalAgentsPanel renders honest statuses, handles clarification & cancel, 
   try {
     const rendered = textContent(view.toJSON());
     // Honest capability copy: draft is clearly marked not yet enabled, suspended is marked operator-suspended.
-    assert.match(rendered, /Draft — not yet enabled/);
+    // The pill is short ("Draft"); the sentence beside it says it is not yet enabled.
+    const draftCard = textContent(
+      view.root.findByProps({ "data-testid": "legal-agent-card-legal_research" }),
+    );
+    assert.match(draftCard, /Draft/);
+    assert.match(draftCard, /not yet enabled/);
     assert.match(rendered, /Operator suspended/);
     // Prominent firm-private banner is always rendered.
     assert.match(rendered, /Firm-private work product — never released directly to clients/);

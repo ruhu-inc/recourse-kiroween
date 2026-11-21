@@ -1,13 +1,14 @@
-// The Recourse mark: a returning arrow (turning back for help) in a rounded
-// square, beside the serif wordmark. The same glyph is public/favicon.svg.
+// The Recourse mark, "Turning r": one heavy stroke forms a lowercase r whose
+// arm turns toward a person (the dot). Recourse is someone to turn to.
+// Drawn in brand clay (--color-brand), which is identity only: never an action
+// or a status colour. The same glyph, white on a clay tile, is public/favicon.svg.
 export function BrandMark({ wordmark = true }: { wordmark?: boolean }) {
   return (
     <span className="brand">
       <svg className="brand-mark" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true">
-        <rect width="24" height="24" rx="6.5" fill="currentColor" />
-        <path d="M8.5 8.25h6a3.75 3.75 0 0 1 0 7.5H9.75M11 5.75l-2.5 2.5 2.5 2.5"
-          fill="none" stroke="var(--color-on-primary)" strokeWidth="1.9"
-          strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M5.7 19.25v-7.5a6.5 6.5 0 0 1 6.5-6.5" fill="none" stroke="currentColor"
+          strokeWidth="4.4" strokeLinecap="round" strokeLinejoin="round" />
+        <circle cx="17.8" cy="5.25" r="2.7" fill="currentColor" />
       </svg>
       {wordmark && <span className="brand-name">Recourse</span>}
     </span>

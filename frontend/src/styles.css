@@ -276,7 +276,7 @@ legend { font-size: var(--text-sm); font-weight: var(--weight-semibold); padding
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  color: var(--color-primary);
+  color: var(--color-brand);
   text-decoration: none;
 }
 .brand-mark { flex: none; display: block; }
@@ -918,7 +918,8 @@ textarea.composer-input:focus { box-shadow: none; }
 /* Mobile-first: on narrow screens the navigation is a drawer opened from a top
    bar, and matter facts a sheet (NFR: 360px, no horizontal scroll). */
 @media (max-width: 860px) {
-  .app, .app:not(:has(.facts-panel)) { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  /* Same specificity as the desktop two-column rule, so it wins on phones. */
+  .app, .app:not(:has(.facts-panel)):not(.inspector-open) { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .mobile-bar {
     display: flex; align-items: center; justify-content: space-between; gap: var(--space-2);
     padding: var(--space-2) var(--space-3); background: var(--color-surface);
@@ -1105,7 +1106,6 @@ textarea.composer-input:focus { box-shadow: none; }
 .conversation-row {
   justify-content: flex-start;
   gap: var(--space-3);
-  gap: var(--space-1);
   padding: var(--space-3) var(--space-4);
   text-align: left;
   white-space: normal;
@@ -1454,7 +1454,7 @@ details li { margin: var(--space-1) 0; }
 .chat-home-recent { margin-top: var(--space-5); }
 .starters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); margin-top: var(--space-5); }
 .starter {
-  min-height: var(--control-lg); padding: var(--space-2-5, 0.625rem) var(--space-4); text-align: left;
+  min-height: var(--control-lg); padding: var(--space-2) var(--space-4); text-align: left;
   border: var(--border-width) solid var(--color-border); border-radius: var(--radius-lg);
   background: var(--color-surface); color: var(--color-text-muted); font-size: var(--text-sm); line-height: var(--leading-snug, 1.35);
   cursor: pointer; transition: border-color var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard), box-shadow var(--duration-fast) var(--ease-standard);
@@ -1679,7 +1679,9 @@ details li { margin: var(--space-1) 0; }
   font-family: var(--font-mono); font-size: 0.85em; font-weight: var(--weight-regular);
   color: var(--color-text-muted); white-space: nowrap; margin-left: var(--space-1-5);
 }
-.msg-peer-head .agent-handle, .conversation-name .agent-handle { margin-left: 0; }
+.msg-peer-head .agent-handle { margin-left: 0; }
+/* In list rows the handle sits on its own line under the name. */
+.conversation-name .agent-handle { display: block; margin: var(--space-0-5) 0 0; font-size: var(--text-xs); }
 .disclosure-recipient-handle { font-family: var(--font-mono); font-size: var(--text-sm); color: var(--color-text); }
 .agent-builder-handle { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); margin: var(--space-0-5) 0 0; }
 .agent-builder-handle .agent-handle { margin-left: 0; font-size: var(--text-sm); }
@@ -1741,213 +1743,89 @@ details li { margin: var(--space-1) 0; }
 .domain-add { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2); }
 .domain-add .field-label { flex: 1 1 14rem; margin: 0; }
 
-/* Durable in-app notifications surface (personal-agent Requirement 24) */
-.notifications-view {
-  max-width: 760px;
-  margin: 0 auto;
-  padding: 24px 20px 48px;
-}
-
+/* Durable in-app notifications surface (personal-agent Requirement 24).
+   One card with divided rows, like an inbox. Unread rows carry a primary dot
+   and a semibold title; status colours are not used for "unread". */
+.notifications-view { max-width: var(--console-width); margin: 0 auto; }
 .notifications-header {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 12px;
-  margin-bottom: 20px;
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end;
+  gap: var(--space-3) var(--space-6); margin: var(--space-2) 0 var(--space-5);
 }
-
-.notifications-header h1 {
-  margin: 0 0 6px;
-}
-
-.notifications-note {
-  margin: 0;
-  color: var(--ink-muted, #64748b);
-  font-size: 0.9rem;
-  max-width: 52ch;
-}
-
-.notifications-actions {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.notifications-summary {
-  font-size: 0.875rem;
-  color: var(--ink-muted, #64748b);
-}
-
+.notifications-header h1 { margin: 0 0 var(--space-1); }
+.notifications-note { margin: 0; max-width: 60ch; color: var(--color-text-muted); font-size: var(--text-md); }
+.notifications-actions { display: flex; align-items: center; gap: var(--space-3); }
+.notifications-summary { font-size: var(--text-sm); color: var(--color-text-subtle); }
 .notifications-error {
-  padding: 10px 12px;
-  border-radius: 8px;
-  border: 1px solid var(--danger, #b91c1c);
-  color: var(--danger, #b91c1c);
-  margin-bottom: 16px;
+  margin: 0 0 var(--space-4); padding: var(--space-3) var(--space-4); border-radius: var(--radius-md);
+  border: var(--border-width) solid var(--color-danger-border); background: var(--color-danger-bg); color: var(--color-danger-text);
 }
-
 .notifications-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding: 40px 16px;
-  color: var(--ink-muted, #64748b);
+  background: var(--color-surface); border: var(--border-width) dashed var(--color-border-strong);
+  border-radius: var(--radius-xl);
 }
-
 .notifications-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+  list-style: none; margin: 0; padding: 0;
+  background: var(--color-surface); border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-xl); box-shadow: var(--shadow-xs); overflow: hidden;
 }
-
 .notification-row {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  padding: 14px 16px;
-  border-radius: 10px;
-  border: 1px solid var(--border, #e2e8f0);
-  background: var(--surface, #ffffff);
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+  gap: var(--space-3) var(--space-4); padding: var(--space-4) var(--space-5);
 }
-
-.notification-unread {
-  border-left: 3px solid var(--accent, #0f766e);
+.notification-row + .notification-row { border-top: var(--border-width) solid var(--color-divider); }
+.notification-main { position: relative; flex: 1 1 18rem; min-width: 0; padding-left: var(--space-5); }
+.notification-unread .notification-main::before {
+  content: ""; position: absolute; left: 0; top: 0.45em; width: 8px; height: 8px;
+  border-radius: var(--radius-full); background: var(--color-primary);
 }
-
 .notification-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 4px;
-  font-size: 0.82rem;
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2);
+  margin-bottom: var(--space-0-5); font-size: var(--text-sm);
 }
-
-.notification-type {
-  font-weight: 600;
-}
-
-.notification-state-badge {
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: var(--surface-alt, #f1f5f9);
-  font-size: 0.75rem;
-}
-
-.notification-time {
-  color: var(--ink-muted, #64748b);
-}
-
-.notification-status {
-  margin: 0;
-  font-size: 0.95rem;
-}
-
-.notification-controls {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
+.notification-type { font-weight: var(--weight-medium); color: var(--color-text-muted); }
+.notification-unread .notification-type { font-weight: var(--weight-semibold); color: var(--color-text); }
+.notification-time { color: var(--color-text-subtle); font-size: var(--text-xs); }
+.notification-time::before { content: "·"; margin-right: var(--space-2); }
+.notification-status { margin: 0; font-size: var(--text-md); color: var(--color-text-muted); }
+.notification-unread .notification-status { color: var(--color-text); }
+.notification-controls { display: flex; align-items: center; gap: var(--space-2); }
+.notification-controls button { min-height: var(--control-sm); padding-inline: var(--space-3); font-size: var(--text-sm); }
+.notification-controls svg { flex: none; }
 
 /* Document review scope picker & citation anchor viewer (private-documents tasks 9.6 & 9.9) */
 .anchor-viewer {
-  margin-top: 8px;
-  padding: 10px 12px;
-  border-radius: 8px;
-  border: 1px solid var(--border, #e2e8f0);
-  background: var(--surface-alt, #f8fafc);
+  margin-top: var(--space-2); padding: var(--space-3) var(--space-4); border-radius: var(--radius-lg);
+  border: var(--border-width) solid var(--color-border); background: var(--color-surface-sunken);
 }
-
-.anchor-viewer-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 6px;
-}
-
-.anchor-viewer-title {
-  font-size: 0.8rem;
-  font-weight: 600;
-}
-
+.anchor-viewer-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); margin-bottom: var(--space-1-5); }
+.anchor-viewer-title { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
 .anchor-viewer-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: center;
-  margin-bottom: 8px;
-  font-size: 0.78rem;
+  display: flex; flex-wrap: wrap; gap: var(--space-1-5); align-items: center;
+  margin-bottom: var(--space-2); font-size: var(--text-xs);
 }
-
-.anchor-locator {
-  color: var(--ink-muted, #64748b);
-}
-
+.anchor-locator { color: var(--color-text-muted); }
 .anchor-badge {
-  padding: 2px 6px;
-  border-radius: 999px;
-  background: var(--surface, #ffffff);
-  border: 1px solid var(--border, #e2e8f0);
+  padding: var(--space-0-5) var(--space-2); border-radius: var(--radius-full);
+  background: var(--color-surface); border: var(--border-width) solid var(--color-border); color: var(--color-text-muted);
 }
-
-.anchor-badge-warn {
-  border-color: var(--warn, #d97706);
-}
-
+.anchor-badge-warn { border-color: var(--color-warning-border); background: var(--color-warning-bg); color: var(--color-warning-text); }
 .anchor-quote {
-  margin: 0;
-  padding: 8px 10px;
-  border-left: 3px solid var(--accent, #0f766e);
-  background: var(--surface, #ffffff);
-  font-size: 0.88rem;
-  white-space: pre-wrap;
+  margin: 0; padding: var(--space-2) var(--space-3);
+  border-left: var(--border-width-strong) solid var(--color-primary-subtle-border);
+  background: var(--color-surface); border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  font-family: var(--font-serif); font-size: var(--text-md); line-height: var(--leading-relaxed); white-space: pre-wrap;
 }
-
 .review-scope-picker {
-  margin-top: 16px;
-  padding-top: 12px;
-  border-top: 1px solid var(--border, #e2e8f0);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  margin-top: var(--space-4); padding-top: var(--space-3); border-top: var(--border-width) solid var(--color-divider);
+  display: flex; flex-direction: column; gap: var(--space-2);
 }
-
-.scope-doc-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.scope-option {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 0.88rem;
-}
-
-.scope-field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
+.scope-doc-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1-5); }
+.scope-option { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-md); }
+.scope-field { display: flex; flex-direction: column; gap: var(--space-1); }
 .scope-active {
-  padding: 10px 12px;
-  border-radius: 8px;
-  border: 1px solid var(--border, #e2e8f0);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  padding: var(--space-3) var(--space-4); border-radius: var(--radius-lg);
+  border: var(--border-width) solid var(--color-border); background: var(--color-surface-sunken);
+  display: flex; flex-direction: column; gap: var(--space-2);
 }
 
 /* Working with one lawyer on a matter (inspector "Lawyers" tab). */
@@ -1974,3 +1852,63 @@ details li { margin: var(--space-1) 0; }
 .live-controls legend { font-weight: 600; font-size: var(--text-sm); margin-bottom: var(--space-1); }
 .live-rollback { display: grid; gap: var(--space-2); justify-items: start; }
 .live-rollback .field-label { margin: 0; width: 100%; }
+
+/* =============================================================================
+   Page shell — shared by every top-level page (practice, notifications,
+   memory, budgets, operator, find a lawyer). See docs/design-system.md.
+   ========================================================================== */
+/* Pages in the main column keep the console reading width. */
+.practice > :not(.console):not(.notifications-view) { max-width: var(--console-width); margin-inline: auto; }
+.page-header {
+  display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between;
+  gap: var(--space-3) var(--space-6); margin: var(--space-2) 0 var(--space-6);
+}
+.page-header-text { flex: 1 1 24rem; min-width: 0; }
+.page-header h1 { display: flex; align-items: center; gap: var(--space-3); margin: 0 0 var(--space-1); }
+.page-header-icon {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: var(--control-md); height: var(--control-md); border-radius: var(--radius-lg);
+  background: var(--color-primary-subtle); color: var(--color-primary-subtle-text);
+}
+.page-header-lede { margin: 0; max-width: 64ch; color: var(--color-text-muted); font-size: var(--text-md); line-height: var(--leading-normal); }
+.page-header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+
+/* Status pill — the one shape for state. Pick the variant by meaning:
+   success = done/verified/accepted · warning = waiting/needs attention/draft ·
+   danger = failed/blocked/rejected · info = in progress/sent · neutral = inactive. */
+.pill {
+  display: inline-flex; align-items: center; gap: var(--space-1); flex: none;
+  padding: 0 var(--space-2); border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-full); background: var(--color-surface-sunken); color: var(--color-text-muted);
+  font-size: var(--text-2xs); font-weight: var(--weight-semibold); line-height: 1.6; letter-spacing: 0.01em;
+  text-transform: none; white-space: nowrap;
+}
+.pill::before { content: ""; width: 6px; height: 6px; border-radius: var(--radius-full); background: currentColor; flex: none; }
+.pill--plain::before { content: none; }
+.pill--success { color: var(--color-success-text); background: var(--color-success-bg); border-color: var(--color-success-border); }
+.pill--warning { color: var(--color-warning-text); background: var(--color-warning-bg); border-color: var(--color-warning-border); }
+.pill--danger { color: var(--color-danger-text); background: var(--color-danger-bg); border-color: var(--color-danger-border); }
+.pill--info { color: var(--color-info-text); background: var(--color-info-bg); border-color: var(--color-info-border); }
+
+/* Technical details: hashes, revision IDs, operation IDs and raw codes are kept
+   for audit but folded away, so the visible text stays in plain words. */
+.tech-details {
+  margin: var(--space-2) 0 0; border: 0; border-radius: 0; background: none;
+  font-size: var(--text-xs); color: var(--color-text-subtle);
+}
+/* Reset the global details card: a quiet inline disclosure, same chevron. */
+.tech-details > summary {
+  display: inline-flex; padding: var(--space-0-5) var(--space-1); margin-left: calc(var(--space-1) * -1);
+  border-radius: var(--radius-xs); font-weight: var(--weight-medium); color: var(--color-text-subtle);
+}
+.tech-details > summary::before { width: 5px; height: 5px; }
+.tech-details > summary:hover { background: none; color: var(--color-text-muted); }
+.tech-details > :not(summary) { margin: var(--space-1-5) 0 0; }
+.tech-details > :last-child { margin-bottom: 0; }
+.tech-details li { margin: 0; }
+.tech-details dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-1) var(--space-3); }
+.tech-details dt { color: var(--color-text-subtle); }
+.tech-details dd { margin: 0; font-family: var(--font-mono); overflow-wrap: anywhere; color: var(--color-text-muted); }
+
+/* Numbers that line up: money, counts, usage. Sans with tabular figures, not mono. */
+.num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }

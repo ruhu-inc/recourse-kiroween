@@ -245,6 +245,53 @@
   justify-content: flex-start;
 }
 
+/* Column layout here: the row's 18rem flex-basis would become a height. */
+.matter-inspector .notification-main {
+  flex: none;
+}
+
+/* Sharing tab: held requests and mandates are lists, not consent surfaces. */
+.matter-inspector .sharing-group {
+  width: auto;
+  margin: 0;
+  padding: var(--space-4);
+  max-height: none;
+  box-shadow: none;
+  border-radius: var(--radius-lg);
+  animation: none;
+}
+.sharing-group > h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-md);
+}
+.sharing-group > ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-3);
+}
+.sharing-group li {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+}
+.sharing-group li + li {
+  padding-top: var(--space-3);
+  border-top: var(--border-width) solid var(--color-divider);
+}
+.sharing-item-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+.sharing-item-meta {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
 .inspector-section-note {
   margin: 0;
   font-size: var(--text-xs);

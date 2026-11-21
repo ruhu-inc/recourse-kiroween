@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from "react";
 import {
   AlertTriangle,
   Ban,
@@ -11,10 +20,11 @@ import {
   RefreshCw,
   RotateCcw,
   Send,
-  Settings,
   XCircle,
 } from "lucide-react";
 import { api, type Profile } from "../lib/api";
+import { EmptyState } from "./EmptyState";
+import { Skeleton } from "./Skeleton";
 import {
   ApiError,
   billingApi,
@@ -27,6 +37,7 @@ import {
   type BillingClient,
   type BillingSettings,
   type CreateQuoteBody,
+  type DisputeStatus,
   type DownloadedBillingDocument,
   type InvoiceDocumentPayload,
   type InvoiceStatus,
@@ -36,6 +47,7 @@ import {
   type ResolveDisputeStatus,
   type ReviseQuoteBody,
   type TaxLine,
+  type WorkHoldState,
 } from "../lib/billingApi";
 import "../styles/ux-billing.css";
 
@@ -162,20 +174,124 @@ function quoteStatusLabel(status: QuoteStatus): string {
   }
 }
 
-function invoiceStatusLabel(status: InvoiceStatus): string {
+// Status pills: the tone carries meaning (see the "Status pill" rules in
+// docs/design-system.md), the label stays in plain sentence case.
+type PillTone = "success" | "warning" | "danger" | "info" | "neutral";
+
+function pillClass(tone: PillTone): string {
+  return tone === "neutral" ? "pill" : `pill pill--${tone}`;
+}
+
+function quoteStatusTone(status: QuoteStatus): PillTone {
   switch (status) {
-    case "issued":
-      return "Issued";
-    case "paid":
-      return "Paid";
-    case "void":
-      return "Voided";
-    case "partly_refunded":
-      return "Partly refunded";
-    case "refunded":
-      return "Refunded";
+    case "accepted":
+    case "approved":
+      return "success";
+    case "draft":
+    case "awaiting_approval":
+      return "warning";
+    case "sent":
+      return "info";
+    case "declined":
+    case "rejected":
+      return "danger";
+    default:
+      return "neutral";
   }
 }
+
+function isOverdue(invoice: InvoiceView): boolean {
+  if (invoice.status !== "issued") return false;
+  const due = new Date(invoice.due_at).getTime();
+  return Number.isFinite(due) && due < Date.now();
+}
+
+function invoiceStatusMeta(invoice: InvoiceView): { label: string; tone: PillTone } {
+  const status: InvoiceStatus = invoice.status;
+  switch (status) {
+    case "issued":
+      return isOverdue(invoice)
+        ? { label: "Overdue", tone: "danger" }
+        : { label: "Awaiting payment", tone: "warning" };
+    case "paid":
+      return { label: "Paid", tone: "success" };
+    case "void":
+      return { label: "Voided", tone: "danger" };
+    case "partly_refunded":
+      return { label: "Partly refunded", tone: "info" };
+    case "refunded":
+      return { label: "Refunded", tone: "neutral" };
+    default:
+      return { label: String(status), tone: "neutral" };
+  }
+}
+
+function workHoldMeta(state: WorkHoldState): { label: string; tone: PillTone } {
+  switch (state) {
+    case "held":
+      return { label: "Work on hold", tone: "warning" };
+    case "released":
+      return { label: "Work released", tone: "success" };
+    case "stopped":
+      return { label: "Work stopped", tone: "danger" };
+    default:
+      return { label: "Hold expired", tone: "neutral" };
+  }
+}
+
+function disputeMeta(status: DisputeStatus): { label: string; tone: PillTone } {
+  switch (status) {
+    case "open":
+      return { label: "Open", tone: "danger" };
+    case "acknowledged":
+      return { label: "Acknowledged", tone: "warning" };
+    case "resolved":
+      return { label: "Resolved", tone: "success" };
+    default:
+      return { label: "Closed", tone: "neutral" };
+  }
+}
+
+function sentenceCase(raw: string): string {
+  const words = raw.replace(/[_-]+/g, " ").trim();
+  return words ? words.charAt(0).toUpperCase() + words.slice(1).toLowerCase() : raw;
+}
+
+function formatDate(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return iso;
+  return parsed.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+}
+
+function formatRateBps(bps: number): string {
+  if (!Number.isSafeInteger(bps) || bps < 0) return "";
+  const whole = Math.trunc(bps / 100);
+  const rem = bps % 100;
+  if (rem === 0) return `${whole}%`;
+  const frac = String(rem).padStart(2, "0").replace(/0+$/, "");
+  return `${whole}.${frac}%`;
+}
+
+function quoteNextStep(status: QuoteStatus): string {
+  switch (status) {
+    case "draft":
+    case "awaiting_approval":
+      return "Check the price, scope and terms. Approving locks this exact version; the client only sees it once it is sent.";
+    case "approved":
+      return "Approved and ready to send to the client.";
+    case "sent":
+      return "Waiting for the client. A revision creates a new version that needs your approval again.";
+    default:
+      return "";
+  }
+}
+
+const BILLING_SECTIONS: { id: BillingSubTab; label: string; short?: string }[] = [
+  { id: "quotes", label: "Quotes" },
+  { id: "invoices", label: "Invoices", short: " & payments" },
+  { id: "settings", label: "Settings" },
+];
 
 function triggerDownload(doc: DownloadedBillingDocument): void {
   if (
@@ -210,6 +326,8 @@ export function BillingConsolePanel({
   initialSubTab = "quotes",
 }: BillingConsolePanelProps) {
   const [subTab, setSubTab] = useState<BillingSubTab>(initialSubTab);
+  const baseId = useId();
+  const sectionRefs = useRef<Partial<Record<BillingSubTab, HTMLButtonElement | null>>>({});
 
   // Profiles & Settings state
   const [profiles, setProfiles] = useState<Profile[]>(profilesProp ?? []);
@@ -488,12 +606,12 @@ export function BillingConsolePanel({
     }
     const dueDays = parseStrictInt(settingsDueDays);
     if (dueDays === null || dueDays < 1 || dueDays > 365) {
-      setError("Default due days must be a whole number between 1 and 365.");
+      setError("Payment due must be a whole number of days between 1 and 365.");
       return;
     }
     const maxReminders = parseStrictInt(settingsMaxReminders);
     if (maxReminders === null || maxReminders < 0 || maxReminders > 10) {
-      setError("Max payment reminders must be a whole number between 0 and 10.");
+      setError("Payment reminders must be a whole number between 0 and 10.");
       return;
     }
     setSettingsSaving(true);
@@ -513,8 +631,8 @@ export function BillingConsolePanel({
       applySettingsToForm(updated);
       setNotice(
         updated.enabled
-          ? `Billing settings saved (rev ${updated.revision}). Billing is enabled.`
-          : `Billing settings saved (rev ${updated.revision}). Billing is off.`,
+          ? "Billing settings saved. Billing is on."
+          : "Billing settings saved. Billing is off.",
       );
       onChanged?.();
     } catch (err) {
@@ -600,7 +718,7 @@ export function BillingConsolePanel({
       if (row.rateBps.trim()) {
         const bps = parseStrictInt(row.rateBps);
         if (bps === null || bps < 0 || bps > 10000) {
-          setError(`Tax rate (bps) for "${row.label.trim()}" must be an integer 0–10000.`);
+          setError(`Tax rate for "${row.label.trim()}" must be a whole number of basis points from 0 to 10000.`);
           return null;
         }
         taxLine.rate_bps = bps;
@@ -636,7 +754,7 @@ export function BillingConsolePanel({
 
     const dueDays = parseStrictInt(qDueDays);
     if (dueDays === null || dueDays < 1 || dueDays > 365) {
-      setError("Payment due days must be an integer between 1 and 365.");
+      setError("Payment due must be a whole number of days between 1 and 365.");
       return;
     }
 
@@ -655,7 +773,7 @@ export function BillingConsolePanel({
     try {
       if (quoteFormMode === "create") {
         if (!qMatterId.trim() || !qPayeeAgentId.trim()) {
-          setError("Matter ID and payee agent are required.");
+          setError("Add the matter reference and choose who is paid.");
           return;
         }
         const body: CreateQuoteBody = {
@@ -682,7 +800,7 @@ export function BillingConsolePanel({
         setQuotes((prev) => [created, ...prev]);
         setSelectedQuoteId(created.id);
         setQuoteFormMode("closed");
-        setNotice(`Draft quote "${created.revision.quoted_work_title}" created (rev ${created.current_revision}).`);
+        setNotice(`Draft quote "${created.revision.quoted_work_title}" created. Approve it when it is ready to send.`);
         onChanged?.();
       } else if (quoteFormMode === "revise" && selectedQuote) {
         const body: ReviseQuoteBody = {
@@ -706,7 +824,7 @@ export function BillingConsolePanel({
         const revised = await client.reviseQuote(selectedQuote.id, body);
         setQuotes((prev) => prev.map((q) => (q.id === revised.id ? revised : q)));
         setQuoteFormMode("closed");
-        setNotice(`Quote revised to revision ${revised.current_revision}. Fresh approval is required before sending.`);
+        setNotice("Quote revised. Approve the new version before it is sent.");
         onChanged?.();
       }
     } catch (err) {
@@ -730,8 +848,8 @@ export function BillingConsolePanel({
       setQuotes((prev) => prev.map((q) => (q.id === res.quote.id ? res.quote : q)));
       setNotice(
         res.quote.status === "sent"
-          ? `Quote rev ${quote.current_revision} approved and sent to client.`
-          : `Quote rev ${quote.current_revision} approved.`,
+          ? "Quote approved and sent to the client."
+          : "Quote approved. Send it to the client when you are ready.",
       );
       onChanged?.();
     } catch (err) {
@@ -750,7 +868,7 @@ export function BillingConsolePanel({
         operation_id: makeOperationId(),
       });
       setQuotes((prev) => prev.map((q) => (q.id === updated.id ? updated : q)));
-      setNotice(`Quote rev ${updated.current_revision} sent to client.`);
+      setNotice("Quote sent to the client.");
       onChanged?.();
     } catch (err) {
       setError(errorText(err, "Failed to send quote."));
@@ -827,7 +945,7 @@ export function BillingConsolePanel({
         setDocPreview(null);
       }
     } catch (err) {
-      setError(errorText(err, "Could not load immutable invoice document."));
+      setError(errorText(err, "Could not load the invoice record."));
     } finally {
       setBusyAction(null);
     }
@@ -876,7 +994,7 @@ export function BillingConsolePanel({
       setPayAmountInput("");
       setPayReference("");
       setNotice(
-        `Payment confirmed for ${res.invoice.invoice_number} (ID ${res.payment_id}). Work hold released.`,
+        `Payment confirmed for ${res.invoice.invoice_number}. The work hold is released.`,
       );
       onChanged?.();
     } catch (err) {
@@ -896,7 +1014,7 @@ export function BillingConsolePanel({
     if (voidReissue) {
       dueDays = parseStrictInt(voidNewDueDays);
       if (dueDays === null || dueDays < 1 || dueDays > 365) {
-        setError("New due days must be an integer between 1 and 365.");
+        setError("New payment due must be a whole number of days between 1 and 365.");
         return;
       }
     }
@@ -1023,7 +1141,7 @@ export function BillingConsolePanel({
             : inv,
         ),
       );
-      setNotice(`Dispute updated to "${res.status}".`);
+      setNotice(`Dispute marked as ${disputeMeta(res.status).label.toLowerCase()}.`);
       onChanged?.();
     } catch (err) {
       setError(errorText(err, "Could not resolve dispute."));
@@ -1044,65 +1162,92 @@ export function BillingConsolePanel({
 
   const busy = busyAction !== null;
 
+  const sectionCounts: Partial<Record<BillingSubTab, number>> = {
+    quotes: quotes.length,
+    invoices: invoices.length,
+  };
+
+  function selectSection(id: BillingSubTab) {
+    setSubTab(id);
+  }
+
+  // WAI-ARIA tabs keyboard model: arrows, Home and End move between sections.
+  function handleSectionKey(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    const last = BILLING_SECTIONS.length - 1;
+    const next =
+      event.key === "ArrowRight"
+        ? index === last ? 0 : index + 1
+        : event.key === "ArrowLeft"
+          ? index === 0 ? last : index - 1
+          : event.key === "Home"
+            ? 0
+            : event.key === "End"
+              ? last
+              : null;
+    if (next === null) return;
+    event.preventDefault();
+    const id = BILLING_SECTIONS[next].id;
+    selectSection(id);
+    sectionRefs.current[id]?.focus();
+  }
+
+  const tabId = (id: BillingSubTab) => `${baseId}-section-${id}`;
+  const panelId = (id: BillingSubTab) => `${baseId}-panel-${id}`;
+
   return (
     <section className="bill-console" aria-label="Professional billing console">
-      <div className="bill-header">
-        <h2>
-          <Receipt size={18} aria-hidden="true" />
-          Billing
-        </h2>
-        <div className="bill-subtabs" role="tablist" aria-label="Billing sections">
-          <button
-            type="button"
-            role="tab"
-            className="bill-subtab"
-            aria-selected={subTab === "settings"}
-            onClick={() => setSubTab("settings")}
-          >
-            <Settings size={14} aria-hidden="true" />
-            Settings
-          </button>
-          <button
-            type="button"
-            role="tab"
-            className="bill-subtab"
-            aria-selected={subTab === "quotes"}
-            onClick={() => setSubTab("quotes")}
-          >
-            <FileText size={14} aria-hidden="true" />
-            Quotes
-            <span className="bill-subtab-count">{quotes.length}</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            className="bill-subtab"
-            aria-selected={subTab === "invoices"}
-            onClick={() => setSubTab("invoices")}
-          >
-            <Receipt size={14} aria-hidden="true" />
-            Invoices &amp; Payments
-            <span className="bill-subtab-count">{invoices.length}</span>
-            {openDisputeCount > 0 && (
-              <span className="bill-status bill-status--disputed">
-                {openDisputeCount} dispute{openDisputeCount === 1 ? "" : "s"}
-              </span>
-            )}
-          </button>
+      <div className="bill-head">
+        <div className="bill-head-text">
+          <h2>Billing</h2>
+          <p className="muted">
+            Send fixed-price quotes, record payments clients make to you directly, and keep
+            invoices in order.
+          </p>
+        </div>
+        <div className="bill-seg" role="tablist" aria-label="Billing sections">
+          {BILLING_SECTIONS.map((section, index) => {
+            const active = subTab === section.id;
+            const count = sectionCounts[section.id];
+            return (
+              <button
+                key={section.id}
+                ref={(el) => {
+                  sectionRefs.current[section.id] = el;
+                }}
+                type="button"
+                role="tab"
+                id={tabId(section.id)}
+                className="bill-seg-btn"
+                aria-selected={active}
+                aria-controls={panelId(section.id)}
+                tabIndex={active ? 0 : -1}
+                onClick={() => selectSection(section.id)}
+                onKeyDown={(e) => handleSectionKey(e, index)}
+              >
+                <span>
+                  {section.label}
+                  {section.short && <span className="bill-seg-long">{section.short}</span>}
+                </span>
+                {count !== undefined && (
+                  <span className="bill-seg-count num" aria-label={`${count} total`}>
+                    {count}
+                  </span>
+                )}
+                {section.id === "invoices" && openDisputeCount > 0 && (
+                  <span className="pill pill--danger">
+                    {openDisputeCount} dispute{openDisputeCount === 1 ? "" : "s"}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      <div
-        className="bill-banner bill-banner--info"
-        role="note"
-        data-testid="billing-capabilities-banner"
-      >
-        <span className="bill-banner-title">
-          <Lock size={14} aria-hidden="true" />
-          {formatBillingCapabilitiesBanner(capabilities)}
-        </span>
-        {capabilities?.note && <p>{capabilities.note}</p>}
-      </div>
+      <p className="bill-capabilities" role="note" data-testid="billing-capabilities-banner">
+        <Lock size={14} aria-hidden="true" />
+        <span>{formatBillingCapabilitiesBanner(capabilities)}</span>
+      </p>
 
       {error && (
         <div className="error" role="alert">
@@ -1110,215 +1255,70 @@ export function BillingConsolePanel({
         </div>
       )}
       {notice && (
-        <div className="bill-banner bill-banner--success" role="status">
-          {notice}
+        <div className="bill-note bill-note--success" role="status">
+          <CheckCircle2 size={16} aria-hidden="true" />
+          <span>{notice}</span>
         </div>
       )}
 
       {/* =====================================================================
-          SETTINGS SUB-TAB
-         ===================================================================== */}
-      {subTab === "settings" && (
-        <div className="bill-pane" role="tabpanel" aria-label="Billing settings">
-          <div className="bill-toolbar">
-            <div>
-              <h3>Billing settings</h3>
-              <p className="muted small">
-                Billing is off by default. People only approve quotes, confirm payments, or record
-                refunds.
-              </p>
-            </div>
-            {selectedAgentId && (
-              <button
-                type="button"
-                className="secondary"
-                disabled={settingsLoading}
-                onClick={() => void fetchSettings(selectedAgentId)}
-              >
-                <RefreshCw size={14} aria-hidden="true" />
-                Reload
-              </button>
-            )}
-          </div>
-
-          <label className="bill-field">
-            Agent profile
-            {profiles.length > 0 ? (
-              <select
-                value={selectedAgentId}
-                onChange={(e) => setSelectedAgentId(e.target.value)}
-              >
-                {profiles.map((p) => (
-                  <option key={p.agent_id} value={p.agent_id}>
-                    {p.display_name}
-                    {p.handle ? ` (@${p.handle})` : ""} — {p.agent_id}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <input
-                type="text"
-                value={selectedAgentId}
-                onChange={(e) => setSelectedAgentId(e.target.value)}
-                placeholder="Enter professional agent ID"
-              />
-            )}
-          </label>
-
-          {settingsLoading ? (
-            <p className="muted">Loading billing settings…</p>
-          ) : (
-            <form className="bill-form" onSubmit={(e) => void handleSaveSettings(e)}>
-              <label className="bill-checkbox">
-                <input
-                  type="checkbox"
-                  checked={settingsEnabled}
-                  onChange={(e) => setSettingsEnabled(e.target.checked)}
-                />
-                <span>
-                  <strong>Enable billing for this agent</strong> (off by default — required before
-                  drafting quotes)
-                </span>
-              </label>
-
-              <div className="bill-form-grid">
-                <label className="bill-field">
-                  Payment step
-                  <select
-                    value={settingsPaymentStep}
-                    onChange={(e) => setSettingsPaymentStep(e.target.value)}
-                  >
-                    <option value="manual">Manual payment confirmation</option>
-                  </select>
-                  <span className="bill-field-hint">
-                    Clients pay your practice directly. Recourse records your confirmation only.
-                  </span>
-                </label>
-
-                <label className="bill-field">
-                  Terms version
-                  <input
-                    type="text"
-                    value={settingsTermsVersion}
-                    onChange={(e) => setSettingsTermsVersion(e.target.value)}
-                    placeholder="v1"
-                  />
-                </label>
-              </div>
-
-              <label className="bill-field">
-                Payment instructions
-                <textarea
-                  rows={3}
-                  value={settingsInstructions}
-                  onChange={(e) => setSettingsInstructions(e.target.value)}
-                  placeholder="How clients should pay your firm directly (never enter card numbers, CVVs, or banking passwords)"
-                />
-              </label>
-
-              <label className="bill-field">
-                Default quote terms
-                <textarea
-                  rows={3}
-                  value={settingsTerms}
-                  onChange={(e) => setSettingsTerms(e.target.value)}
-                  placeholder="Standard fixed-price terms applied to new quotes"
-                />
-              </label>
-
-              <label className="bill-field">
-                Default cancellation terms
-                <textarea
-                  rows={2}
-                  value={settingsCancelTerms}
-                  onChange={(e) => setSettingsCancelTerms(e.target.value)}
-                  placeholder="Cancellation and refund policy for quoted work"
-                />
-              </label>
-
-              <div className="bill-form-grid">
-                <label className="bill-field">
-                  Default due days (1–365)
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    value={settingsDueDays}
-                    onChange={(e) => setSettingsDueDays(e.target.value)}
-                  />
-                </label>
-                <label className="bill-field">
-                  Max payment reminders (0–10)
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    value={settingsMaxReminders}
-                    onChange={(e) => setSettingsMaxReminders(e.target.value)}
-                  />
-                </label>
-              </div>
-
-              <div className="bill-actions">
-                <button
-                  type="submit"
-                  className="primary"
-                  disabled={settingsSaving || !selectedAgentId}
-                >
-                  {settingsSaving ? "Saving…" : "Save billing settings"}
-                </button>
-                {settings && (
-                  <span className="muted small">Current revision: {settings.revision}</span>
-                )}
-              </div>
-            </form>
-          )}
-        </div>
-      )}
-
-      {/* =====================================================================
-          QUOTES SUB-TAB
+          QUOTES
          ===================================================================== */}
       {subTab === "quotes" && (
-        <div className="bill-split" role="tabpanel" aria-label="Firm quotes">
-          <div className="bill-pane">
-            <div className="bill-toolbar">
+        <div
+          className="bill-split"
+          role="tabpanel"
+          id={panelId("quotes")}
+          aria-labelledby={tabId("quotes")}
+        >
+          <div className="bill-pane bill-pane--list">
+            <div className="bill-pane-head">
               <h3>Quotes</h3>
-              <div className="bill-toolbar-controls">
-                <select
-                  aria-label="Filter quotes by status"
-                  value={quoteStatusFilter}
-                  onChange={(e) => setQuoteStatusFilter(e.target.value)}
-                >
-                  <option value="all">All statuses</option>
-                  <option value="draft">Draft</option>
-                  <option value="awaiting_approval">Awaiting approval</option>
-                  <option value="approved">Approved</option>
-                  <option value="sent">Sent</option>
-                  <option value="accepted">Accepted</option>
-                  <option value="declined">Declined</option>
-                  <option value="rejected">Rejected</option>
-                  <option value="withdrawn">Withdrawn</option>
-                  <option value="expired">Expired</option>
-                </select>
-                <button
-                  type="button"
-                  className="secondary"
-                  disabled={quotesLoading}
-                  onClick={() => void fetchQuotes()}
-                >
-                  <RefreshCw size={14} aria-hidden="true" />
-                  Refresh
-                </button>
-                <button type="button" className="primary" onClick={openCreateQuoteForm}>
-                  <Plus size={14} aria-hidden="true" />
-                  New quote
-                </button>
-              </div>
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label="Refresh quotes"
+                title="Refresh quotes"
+                disabled={quotesLoading}
+                onClick={() => void fetchQuotes()}
+              >
+                <RefreshCw size={16} aria-hidden="true" />
+              </button>
+            </div>
+            <div className="bill-toolbar">
+              <select
+                aria-label="Filter quotes by status"
+                value={quoteStatusFilter}
+                onChange={(e) => setQuoteStatusFilter(e.target.value)}
+              >
+                <option value="all">All statuses</option>
+                <option value="draft">Draft</option>
+                <option value="awaiting_approval">Awaiting approval</option>
+                <option value="approved">Approved</option>
+                <option value="sent">Sent</option>
+                <option value="accepted">Accepted</option>
+                <option value="declined">Declined</option>
+                <option value="rejected">Rejected</option>
+                <option value="withdrawn">Withdrawn</option>
+                <option value="expired">Expired</option>
+              </select>
+              <button type="button" className="primary" onClick={openCreateQuoteForm}>
+                <Plus size={16} aria-hidden="true" />
+                New quote
+              </button>
             </div>
 
             {quotesLoading ? (
-              <p className="muted">Loading quotes…</p>
+              <Skeleton label="Loading quotes" variant="cards" count={2} />
             ) : quotes.length === 0 ? (
-              <p className="bill-empty">No quotes match the current filter.</p>
+              <EmptyState
+                icon={<FileText size={22} />}
+                title={quoteStatusFilter === "all" ? "No quotes yet" : "No quotes with this status"}
+              >
+                {quoteStatusFilter === "all"
+                  ? "Quotes you draft appear here. Each one needs your approval before the client sees it."
+                  : "Choose another status to see more quotes."}
+              </EmptyState>
             ) : (
               <ul className="bill-list">
                 {quotes.map((quote) => (
@@ -1336,19 +1336,21 @@ export function BillingConsolePanel({
                         setQuoteFormMode("closed");
                       }}
                     >
-                      <div className="bill-card-head">
-                        <span className="bill-card-title">{quote.revision.quoted_work_title}</span>
-                        <span className={`bill-status bill-status--${quote.status}`}>
-                          {quoteStatusLabel(quote.status)}
-                        </span>
-                      </div>
-                      <div className="bill-meta-row">
-                        <span className="bill-amount">
+                      <span className="bill-row">
+                        <span className="bill-row-title">{quote.revision.quoted_work_title}</span>
+                        <span className="bill-amount num">
                           {formatMinorCurrency(quote.revision.total_minor, quote.revision.currency)}
                         </span>
-                        <span>Rev {quote.current_revision}</span>
-                        <span>Matter {quote.matter_id}</span>
-                      </div>
+                      </span>
+                      <span className="bill-row bill-row--meta">
+                        <span className={pillClass(quoteStatusTone(quote.status))}>
+                          {quoteStatusLabel(quote.status)}
+                        </span>
+                        <span>
+                          {quote.current_revision > 1 ? `Revised · ` : ""}
+                          Created {formatDate(quote.created_at)}
+                        </span>
+                      </span>
                     </button>
                   </li>
                 ))}
@@ -1356,300 +1358,338 @@ export function BillingConsolePanel({
             )}
           </div>
 
-          <div className="bill-pane">
+          <div className="bill-pane bill-pane--detail">
             {quoteFormMode !== "closed" ? (
               <form className="bill-form" onSubmit={(e) => void handleSubmitQuoteForm(e)}>
-                <div className="bill-toolbar">
-                  <h3>
-                    {quoteFormMode === "create"
-                      ? "Draft new fixed-price quote"
-                      : `Revise quote (new revision ${(selectedQuote?.current_revision ?? 0) + 1})`}
-                  </h3>
+                <div className="bill-pane-head">
+                  <div>
+                    <h3>
+                      {quoteFormMode === "create" ? "New fixed-price quote" : "Revise quote"}
+                    </h3>
+                    <p className="muted small">
+                      {quoteFormMode === "create"
+                        ? "Saved as a draft. Nothing reaches the client until you approve and send it."
+                        : "Saving creates a new version. It needs your approval again before the client sees it."}
+                    </p>
+                  </div>
                   <button
                     type="button"
-                    className="secondary"
+                    className="link-btn"
                     onClick={() => setQuoteFormMode("closed")}
                   >
                     Cancel
                   </button>
                 </div>
 
-                {quoteFormMode === "create" && (
-                  <div className="bill-form-grid">
-                    <label className="bill-field">
-                      Matter ID
-                      <input
-                        type="text"
-                        required
-                        value={qMatterId}
-                        onChange={(e) => setQMatterId(e.target.value)}
-                        placeholder="Matter ID"
-                      />
-                    </label>
-                    <label className="bill-field">
-                      Payee agent
-                      {profiles.length > 0 ? (
-                        <select
-                          value={qPayeeAgentId}
-                          onChange={(e) => setQPayeeAgentId(e.target.value)}
-                        >
-                          {profiles.map((p) => (
-                            <option key={p.agent_id} value={p.agent_id}>
-                              {p.display_name} ({p.agent_id})
-                            </option>
-                          ))}
-                        </select>
-                      ) : (
+                <fieldset className="bill-group">
+                  <legend>The work</legend>
+                  {quoteFormMode === "create" && (
+                    <div className="bill-form-grid">
+                      <label className="field-label bill-field">
+                        Matter reference
                         <input
                           type="text"
                           required
-                          value={qPayeeAgentId}
-                          onChange={(e) => setQPayeeAgentId(e.target.value)}
-                          placeholder="Payee agent ID"
+                          value={qMatterId}
+                          onChange={(e) => setQMatterId(e.target.value)}
+                          placeholder="Matter ID"
+                          aria-describedby={`${baseId}-matter-hint`}
                         />
+                        <span className="bill-field-hint" id={`${baseId}-matter-hint`}>
+                          Shown under Technical details on the matter.
+                        </span>
+                      </label>
+                      <label className="field-label bill-field">
+                        Paid to
+                        {profiles.length > 0 ? (
+                          <select
+                            value={qPayeeAgentId}
+                            onChange={(e) => setQPayeeAgentId(e.target.value)}
+                          >
+                            {profiles.map((p) => (
+                              <option key={p.agent_id} value={p.agent_id}>
+                                {p.display_name}
+                                {p.handle ? ` (@${p.handle})` : ""}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <input
+                            type="text"
+                            required
+                            value={qPayeeAgentId}
+                            onChange={(e) => setQPayeeAgentId(e.target.value)}
+                            placeholder="Payee agent ID"
+                          />
+                        )}
+                      </label>
+                    </div>
+                  )}
+
+                  <label className="field-label bill-field">
+                    Title
+                    <input
+                      type="text"
+                      required
+                      value={qTitle}
+                      onChange={(e) => setQTitle(e.target.value)}
+                      placeholder="e.g. Tenancy deposit letter before action"
+                    />
+                  </label>
+
+                  <label className="field-label bill-field">
+                    What the work covers
+                    <textarea
+                      rows={3}
+                      required
+                      value={qDescription}
+                      onChange={(e) => setQDescription(e.target.value)}
+                      placeholder="Describe the fixed-price work without repeating private matter facts or filenames"
+                    />
+                  </label>
+
+                  <div className="bill-form-grid">
+                    <label className="field-label bill-field">
+                      Included
+                      <textarea
+                        rows={3}
+                        value={qInclusions}
+                        onChange={(e) => setQInclusions(e.target.value)}
+                        placeholder="Review agreement&#10;Draft formal letter"
+                      />
+                      <span className="bill-field-hint">One item per line.</span>
+                    </label>
+                    <label className="field-label bill-field">
+                      Not included
+                      <textarea
+                        rows={3}
+                        value={qExclusions}
+                        onChange={(e) => setQExclusions(e.target.value)}
+                        placeholder="Court filing fees&#10;Hearing representation"
+                      />
+                      <span className="bill-field-hint">One item per line.</span>
+                    </label>
+                  </div>
+                </fieldset>
+
+                <fieldset className="bill-group">
+                  <legend>Price</legend>
+                  <div className="bill-form-grid">
+                    <label className="field-label bill-field">
+                      Fixed price
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        required
+                        value={qTotal}
+                        onChange={(e) => setQTotal(e.target.value)}
+                        placeholder="250.00"
+                        className="num"
+                      />
+                      {qTotal.trim() ? (
+                        parsedQuoteTotal !== null && parsedQuoteTotal > 0 ? (
+                          <span className="bill-field-hint">
+                            The client sees{" "}
+                            <span className="num">
+                              {formatMinorCurrency(parsedQuoteTotal, qCurrency)}
+                            </span>
+                            .
+                          </span>
+                        ) : (
+                          <span className="bill-field-error">
+                            Enter a positive amount with up to 2 decimal places.
+                          </span>
+                        )
+                      ) : null}
+                    </label>
+
+                    <label className="field-label bill-field">
+                      Currency
+                      <select value={qCurrency} onChange={(e) => setQCurrency(e.target.value)}>
+                        {CURRENCY_OPTIONS.map((code) => (
+                          <option key={code} value={code}>
+                            {code}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+
+                  <div className="bill-subgroup">
+                    <div className="bill-subgroup-head">
+                      <span className="bill-label">Tax lines (optional)</span>
+                      <button
+                        type="button"
+                        className="link-btn"
+                        onClick={() =>
+                          setQTaxLines((prev) => [...prev, { label: "", amount: "", rateBps: "" }])
+                        }
+                      >
+                        <Plus size={14} aria-hidden="true" />
+                        Add tax line
+                      </button>
+                    </div>
+                    {qTaxLines.length > 0 && (
+                      <span className="bill-field-hint">
+                        Rates are in basis points: 2000 is 20%.
+                      </span>
+                    )}
+                    {qTaxLines.map((row, idx) => (
+                      <div key={idx} className="bill-tax-editor-row">
+                        <label className="field-label bill-field">
+                          Label
+                          <input
+                            type="text"
+                            value={row.label}
+                            onChange={(e) =>
+                              setQTaxLines((prev) =>
+                                prev.map((item, i) =>
+                                  i === idx ? { ...item, label: e.target.value } : item,
+                                ),
+                              )
+                            }
+                            placeholder="VAT"
+                          />
+                        </label>
+                        <label className="field-label bill-field">
+                          Amount
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            className="num"
+                            value={row.amount}
+                            onChange={(e) =>
+                              setQTaxLines((prev) =>
+                                prev.map((item, i) =>
+                                  i === idx ? { ...item, amount: e.target.value } : item,
+                                ),
+                              )
+                            }
+                            placeholder="50.00"
+                          />
+                        </label>
+                        <label className="field-label bill-field">
+                          Rate
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            className="num"
+                            value={row.rateBps}
+                            onChange={(e) =>
+                              setQTaxLines((prev) =>
+                                prev.map((item, i) =>
+                                  i === idx ? { ...item, rateBps: e.target.value } : item,
+                                ),
+                              )
+                            }
+                            placeholder="2000"
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          className="secondary danger"
+                          aria-label={`Remove tax line ${idx + 1}`}
+                          onClick={() =>
+                            setQTaxLines((prev) => prev.filter((_, i) => i !== idx))
+                          }
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="bill-note bill-note--private">
+                    <label className="field-label bill-field">
+                      <span className="bill-note-title">
+                        <Lock size={14} aria-hidden="true" />
+                        Firm-private internal estimate — hidden from client
+                      </span>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        className="num"
+                        value={qInternalEstimate}
+                        onChange={(e) => setQInternalEstimate(e.target.value)}
+                        placeholder="Optional internal cost estimate (e.g. 120.00)"
+                      />
+                      {qInternalEstimate.trim() && parsedInternalEstimate === null && (
+                        <span className="bill-field-error">
+                          Use a non-negative amount with up to 2 decimal places.
+                        </span>
                       )}
                     </label>
                   </div>
-                )}
+                </fieldset>
 
-                <label className="bill-field">
-                  Quoted work title
-                  <input
-                    type="text"
-                    required
-                    value={qTitle}
-                    onChange={(e) => setQTitle(e.target.value)}
-                    placeholder="e.g. Tenancy deposit letter before action"
-                  />
-                </label>
-
-                <label className="bill-field">
-                  Scope description
-                  <textarea
-                    rows={3}
-                    required
-                    value={qDescription}
-                    onChange={(e) => setQDescription(e.target.value)}
-                    placeholder="Describe the fixed-price work without repeating private matter facts or filenames"
-                  />
-                </label>
-
-                <div className="bill-form-grid">
-                  <label className="bill-field">
-                    Inclusions (one per line)
+                <fieldset className="bill-group">
+                  <legend>Terms</legend>
+                  <label className="field-label bill-field">
+                    Quote terms
                     <textarea
                       rows={3}
-                      value={qInclusions}
-                      onChange={(e) => setQInclusions(e.target.value)}
-                      placeholder="Review agreement&#10;Draft formal letter"
-                    />
-                  </label>
-                  <label className="bill-field">
-                    Exclusions (one per line)
-                    <textarea
-                      rows={3}
-                      value={qExclusions}
-                      onChange={(e) => setQExclusions(e.target.value)}
-                      placeholder="Court filing fees&#10;Hearing representation"
-                    />
-                  </label>
-                </div>
-
-                <div className="bill-form-grid">
-                  <label className="bill-field">
-                    Fixed total amount
-                    <input
-                      type="text"
-                      inputMode="decimal"
                       required
-                      value={qTotal}
-                      onChange={(e) => setQTotal(e.target.value)}
-                      placeholder="250.00"
+                      value={qTerms}
+                      onChange={(e) => setQTerms(e.target.value)}
+                      placeholder="Fixed-price billing terms"
                     />
-                    {qTotal.trim() ? (
-                      parsedQuoteTotal !== null && parsedQuoteTotal > 0 ? (
-                        <span className="bill-field-hint">
-                          Exact minor units: {parsedQuoteTotal} (
-                          {formatMinorCurrency(parsedQuoteTotal, qCurrency)})
-                        </span>
-                      ) : (
-                        <span className="error">
-                          Invalid amount. Enter a positive decimal with up to 2 decimal places.
-                        </span>
-                      )
-                    ) : null}
                   </label>
 
-                  <label className="bill-field">
-                    Currency (ISO-4217)
-                    <select value={qCurrency} onChange={(e) => setQCurrency(e.target.value)}>
-                      {CURRENCY_OPTIONS.map((code) => (
-                        <option key={code} value={code}>
-                          {code}
-                        </option>
-                      ))}
-                    </select>
+                  <label className="field-label bill-field">
+                    Cancellation terms (optional)
+                    <textarea
+                      rows={2}
+                      value={qCancelTerms}
+                      onChange={(e) => setQCancelTerms(e.target.value)}
+                      placeholder="Optional cancellation terms"
+                    />
                   </label>
-                </div>
 
-                {/* Tax lines editor */}
-                <div className="bill-section">
-                  <div className="bill-card-head">
-                    <span className="bill-section-title">Tax lines (optional)</span>
-                    <button
-                      type="button"
-                      className="secondary"
-                      onClick={() =>
-                        setQTaxLines((prev) => [...prev, { label: "", amount: "", rateBps: "" }])
-                      }
-                    >
-                      <Plus size={14} aria-hidden="true" />
-                      Add tax line
-                    </button>
+                  <div className="bill-form-grid bill-form-grid--3">
+                    <label className="field-label bill-field">
+                      Payment due
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        className="num"
+                        value={qDueDays}
+                        onChange={(e) => setQDueDays(e.target.value)}
+                      />
+                      <span className="bill-field-hint">Days after the invoice, 1 to 365.</span>
+                    </label>
+                    <label className="field-label bill-field">
+                      Quote expires
+                      <input
+                        type="datetime-local"
+                        required
+                        value={qExpiresAt}
+                        onChange={(e) => setQExpiresAt(e.target.value)}
+                      />
+                    </label>
+                    <label className="field-label bill-field">
+                      Terms version
+                      <input
+                        type="text"
+                        value={qTermsVersion}
+                        onChange={(e) => setQTermsVersion(e.target.value)}
+                      />
+                    </label>
                   </div>
-                  {qTaxLines.map((row, idx) => (
-                    <div key={idx} className="bill-tax-editor-row">
-                      <label className="bill-field">
-                        Label
-                        <input
-                          type="text"
-                          value={row.label}
-                          onChange={(e) =>
-                            setQTaxLines((prev) =>
-                              prev.map((item, i) =>
-                                i === idx ? { ...item, label: e.target.value } : item,
-                              ),
-                            )
-                          }
-                          placeholder="VAT"
-                        />
-                      </label>
-                      <label className="bill-field">
-                        Amount
-                        <input
-                          type="text"
-                          inputMode="decimal"
-                          value={row.amount}
-                          onChange={(e) =>
-                            setQTaxLines((prev) =>
-                              prev.map((item, i) =>
-                                i === idx ? { ...item, amount: e.target.value } : item,
-                              ),
-                            )
-                          }
-                          placeholder="50.00"
-                        />
-                      </label>
-                      <label className="bill-field">
-                        Rate (bps)
-                        <input
-                          type="text"
-                          inputMode="numeric"
-                          value={row.rateBps}
-                          onChange={(e) =>
-                            setQTaxLines((prev) =>
-                              prev.map((item, i) =>
-                                i === idx ? { ...item, rateBps: e.target.value } : item,
-                              ),
-                            )
-                          }
-                          placeholder="2000"
-                        />
-                      </label>
-                      <button
-                        type="button"
-                        className="secondary danger"
-                        onClick={() =>
-                          setQTaxLines((prev) => prev.filter((_, i) => i !== idx))
-                        }
-                      >
-                        Remove
-                      </button>
-                    </div>
-                  ))}
-                </div>
 
-                <div className="bill-banner bill-banner--private">
-                  <label className="bill-field">
-                    <span className="bill-banner-title">
-                      <Lock size={14} aria-hidden="true" />
-                      Firm-private internal estimate — hidden from client
-                    </span>
+                  <label className="bill-checkbox">
                     <input
-                      type="text"
-                      inputMode="decimal"
-                      value={qInternalEstimate}
-                      onChange={(e) => setQInternalEstimate(e.target.value)}
-                      placeholder="Optional internal cost estimate (e.g. 120.00)"
+                      type="checkbox"
+                      checked={qUsesLegalAgents}
+                      onChange={(e) => setQUsesLegalAgents(e.target.checked)}
                     />
-                    {qInternalEstimate.trim() && parsedInternalEstimate === null && (
-                      <span className="error">
-                        Invalid internal estimate. Use a non-negative amount with up to 2 decimal
-                        places.
+                    <span>
+                      AI legal agents assist with part of this work
+                      <span className="bill-field-hint">
+                        The client is told before they accept.
                       </span>
-                    )}
+                    </span>
                   </label>
-                </div>
-
-                <label className="bill-field">
-                  Quote terms
-                  <textarea
-                    rows={3}
-                    required
-                    value={qTerms}
-                    onChange={(e) => setQTerms(e.target.value)}
-                    placeholder="Fixed-price billing terms"
-                  />
-                </label>
-
-                <div className="bill-form-grid">
-                  <label className="bill-field">
-                    Terms version
-                    <input
-                      type="text"
-                      value={qTermsVersion}
-                      onChange={(e) => setQTermsVersion(e.target.value)}
-                    />
-                  </label>
-                  <label className="bill-field">
-                    Payment due days (1–365)
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      value={qDueDays}
-                      onChange={(e) => setQDueDays(e.target.value)}
-                    />
-                  </label>
-                </div>
-
-                <label className="bill-field">
-                  Cancellation terms
-                  <textarea
-                    rows={2}
-                    value={qCancelTerms}
-                    onChange={(e) => setQCancelTerms(e.target.value)}
-                    placeholder="Optional cancellation terms"
-                  />
-                </label>
-
-                <label className="bill-field">
-                  Quote expires at
-                  <input
-                    type="datetime-local"
-                    required
-                    value={qExpiresAt}
-                    onChange={(e) => setQExpiresAt(e.target.value)}
-                  />
-                </label>
-
-                <label className="bill-checkbox">
-                  <input
-                    type="checkbox"
-                    checked={qUsesLegalAgents}
-                    onChange={(e) => setQUsesLegalAgents(e.target.checked)}
-                  />
-                  <span>AI legal agents assist with part of this quoted work</span>
-                </label>
+                </fieldset>
 
                 <div className="bill-actions">
                   <button type="submit" className="primary" disabled={busy}>
@@ -1659,105 +1699,119 @@ export function BillingConsolePanel({
                         ? "Create quote draft"
                         : "Save new revision"}
                   </button>
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => setQuoteFormMode("closed")}
+                  >
+                    Cancel
+                  </button>
                 </div>
               </form>
             ) : selectedQuote ? (
               <>
-                <div className="bill-card-head">
-                  <div>
-                    <h3 className="bill-card-title">{selectedQuote.revision.quoted_work_title}</h3>
-                    <div className="bill-meta-row">
-                      <span>Matter {selectedQuote.matter_id}</span>
-                      <span>Revision {selectedQuote.current_revision}</span>
-                      <span>Created {formatDateTime(selectedQuote.created_at)}</span>
-                    </div>
+                <div className="bill-detail-head">
+                  <div className="bill-detail-heading">
+                    <h3>{selectedQuote.revision.quoted_work_title}</h3>
+                    <p className="bill-detail-sub">
+                      {selectedQuote.payee_display_name} · Created{" "}
+                      {formatDate(selectedQuote.created_at)}
+                    </p>
                   </div>
-                  <div className="bill-meta-row">
-                    <span className="bill-amount bill-amount--lg">
+                  <div className="bill-detail-total">
+                    <span className="bill-amount bill-amount--lg num">
                       {formatMinorCurrency(
                         selectedQuote.revision.total_minor,
                         selectedQuote.revision.currency,
                       )}
                     </span>
-                    <span className={`bill-status bill-status--${selectedQuote.status}`}>
+                    <span className={pillClass(quoteStatusTone(selectedQuote.status))}>
                       {quoteStatusLabel(selectedQuote.status)}
                     </span>
                   </div>
                 </div>
 
-                <p className="plain-message">{selectedQuote.revision.quoted_work_description}</p>
-
-                {selectedQuote.revision.internal_estimate_minor != null && (
-                  <div className="bill-banner bill-banner--private">
-                    <span className="bill-banner-title">
-                      <Lock size={14} aria-hidden="true" />
-                      Firm-private internal estimate — hidden from client
-                    </span>
-                    <p className="bill-amount">
-                      {formatMinorCurrency(
-                        selectedQuote.revision.internal_estimate_minor,
-                        selectedQuote.revision.currency,
-                      )}
-                    </p>
-                  </div>
-                )}
-
-                <dl className="bill-dl">
-                  <div>
-                    <dt>Quote hash (rev {selectedQuote.current_revision})</dt>
-                    <dd>
-                      <code className="bill-hash">{selectedQuote.current_hash}</code>
-                    </dd>
-                  </div>
+                <dl className="bill-facts">
                   <div>
                     <dt>Expires</dt>
                     <dd>{formatDateTime(selectedQuote.revision.expires_at)}</dd>
                   </div>
                   <div>
                     <dt>Payment due</dt>
-                    <dd>{selectedQuote.revision.payment_due_days} days</dd>
+                    <dd>{selectedQuote.revision.payment_due_days} days after invoice</dd>
                   </div>
-                  <div>
-                    <dt>Revisions</dt>
-                    <dd>{selectedQuote.revisions?.length ?? selectedQuote.current_revision}</dd>
-                  </div>
+                  {selectedQuote.revision.uses_legal_agents && (
+                    <div>
+                      <dt>AI assistance</dt>
+                      <dd>Disclosed to the client</dd>
+                    </div>
+                  )}
                 </dl>
 
-                {selectedQuote.revision.inclusions.length > 0 && (
-                  <div>
-                    <div className="bill-section-title">Included</div>
-                    <ul className="bill-bullets">
-                      {selectedQuote.revision.inclusions.map((item, idx) => (
-                        <li key={idx}>{item}</li>
-                      ))}
-                    </ul>
+                <p className="bill-prose plain-message">
+                  {selectedQuote.revision.quoted_work_description}
+                </p>
+
+                {selectedQuote.revision.internal_estimate_minor != null && (
+                  <div className="bill-note bill-note--private bill-note--row">
+                    <span className="bill-note-title">
+                      <Lock size={14} aria-hidden="true" />
+                      Firm-private internal estimate — hidden from client
+                    </span>
+                    <span className="bill-amount num">
+                      {formatMinorCurrency(
+                        selectedQuote.revision.internal_estimate_minor,
+                        selectedQuote.revision.currency,
+                      )}
+                    </span>
                   </div>
                 )}
 
-                {selectedQuote.revision.exclusions.length > 0 && (
-                  <div>
-                    <div className="bill-section-title">Excluded</div>
-                    <ul className="bill-bullets">
-                      {selectedQuote.revision.exclusions.map((item, idx) => (
-                        <li key={idx}>{item}</li>
-                      ))}
-                    </ul>
+                {(selectedQuote.revision.inclusions.length > 0 ||
+                  selectedQuote.revision.exclusions.length > 0) && (
+                  <div className="bill-scope">
+                    {selectedQuote.revision.inclusions.length > 0 && (
+                      <div>
+                        <h4 className="bill-label">Included</h4>
+                        <ul className="bill-bullets">
+                          {selectedQuote.revision.inclusions.map((item, idx) => (
+                            <li key={idx}>{item}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                    {selectedQuote.revision.exclusions.length > 0 && (
+                      <div>
+                        <h4 className="bill-label">Not included</h4>
+                        <ul className="bill-bullets bill-bullets--muted">
+                          {selectedQuote.revision.exclusions.map((item, idx) => (
+                            <li key={idx}>{item}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
                   </div>
                 )}
 
                 {selectedQuote.revision.tax_lines.length > 0 && (
-                  <table className="bill-tax-table">
+                  <table className="bill-money">
+                    <caption className="sr-only">Price breakdown</caption>
                     <thead>
                       <tr>
-                        <th>Tax</th>
-                        <th>Amount</th>
+                        <th scope="col">Item</th>
+                        <th scope="col">Amount</th>
                       </tr>
                     </thead>
                     <tbody>
                       {selectedQuote.revision.tax_lines.map((line, idx) => (
                         <tr key={idx}>
-                          <td>{line.label}</td>
                           <td>
+                            {line.label}
+                            {line.rate_bps != null && (
+                              <span className="bill-money-rate"> {formatRateBps(line.rate_bps)}</span>
+                            )}
+                          </td>
+                          <td className="num">
                             {formatMinorCurrency(
                               line.amount_minor,
                               selectedQuote.revision.currency,
@@ -1766,27 +1820,40 @@ export function BillingConsolePanel({
                         </tr>
                       ))}
                     </tbody>
+                    <tfoot>
+                      <tr>
+                        <th scope="row">Total</th>
+                        <td className="num">
+                          {formatMinorCurrency(
+                            selectedQuote.revision.total_minor,
+                            selectedQuote.revision.currency,
+                          )}
+                        </td>
+                      </tr>
+                    </tfoot>
                   </table>
                 )}
 
-                <div>
-                  <div className="bill-section-title">Terms</div>
-                  <p className="plain-message small">{selectedQuote.revision.terms}</p>
+                <div className="bill-block">
+                  <h4 className="bill-label">Terms</h4>
+                  <p className="bill-prose bill-prose--sm plain-message">
+                    {selectedQuote.revision.terms}
+                  </p>
                 </div>
 
                 {selectedQuote.revision.cancellation_terms && (
-                  <div>
-                    <div className="bill-section-title">Cancellation terms</div>
-                    <p className="plain-message small">
+                  <div className="bill-block">
+                    <h4 className="bill-label">Cancellation terms</h4>
+                    <p className="bill-prose bill-prose--sm plain-message">
                       {selectedQuote.revision.cancellation_terms}
                     </p>
                   </div>
                 )}
 
-                {/* Quote approval & lifecycle controls */}
                 {!TERMINAL_QUOTE_STATUSES.has(selectedQuote.status) && (
                   <div className="bill-section">
-                    <h4 className="bill-section-title">Quote actions</h4>
+                    <h4 className="bill-section-title">Next step</h4>
+                    <p className="muted small">{quoteNextStep(selectedQuote.status)}</p>
 
                     {(selectedQuote.status === "draft" ||
                       selectedQuote.status === "awaiting_approval") && (
@@ -1796,7 +1863,7 @@ export function BillingConsolePanel({
                           checked={approveSendImmediately}
                           onChange={(e) => setApproveSendImmediately(e.target.checked)}
                         />
-                        <span>Send to client immediately upon approval</span>
+                        <span>Send to the client as soon as I approve</span>
                       </label>
                     )}
 
@@ -1809,7 +1876,7 @@ export function BillingConsolePanel({
                           disabled={busy}
                           onClick={() => void handleApproveQuote(selectedQuote)}
                         >
-                          <CheckCircle2 size={15} aria-hidden="true" />
+                          <CheckCircle2 size={16} aria-hidden="true" />
                           {busyAction === "quote-approve"
                             ? "Approving…"
                             : "Approve exact quote"}
@@ -1823,7 +1890,7 @@ export function BillingConsolePanel({
                           disabled={busy}
                           onClick={() => void handleSendQuote(selectedQuote)}
                         >
-                          <Send size={15} aria-hidden="true" />
+                          <Send size={16} aria-hidden="true" />
                           {busyAction === "quote-send" ? "Sending…" : "Send to client"}
                         </button>
                       )}
@@ -1843,12 +1910,13 @@ export function BillingConsolePanel({
                           type="button"
                           className="secondary danger"
                           disabled={busy}
+                          aria-expanded={showRejectForm}
                           onClick={() => {
                             setShowRejectForm((prev) => !prev);
                             setShowWithdrawForm(false);
                           }}
                         >
-                          <XCircle size={15} aria-hidden="true" />
+                          <XCircle size={16} aria-hidden="true" />
                           Reject
                         </button>
                       )}
@@ -1857,23 +1925,24 @@ export function BillingConsolePanel({
                         type="button"
                         className="secondary danger"
                         disabled={busy}
+                        aria-expanded={showWithdrawForm}
                         onClick={() => {
                           setShowWithdrawForm((prev) => !prev);
                           setShowRejectForm(false);
                         }}
                       >
-                        <Ban size={15} aria-hidden="true" />
+                        <Ban size={16} aria-hidden="true" />
                         Withdraw
                       </button>
                     </div>
 
                     {showRejectForm && (
                       <form
-                        className="bill-form"
+                        className="bill-form bill-inline-form"
                         onSubmit={(e) => void handleRejectQuote(e, selectedQuote)}
                       >
-                        <label className="bill-field">
-                          Rejection reason
+                        <label className="field-label bill-field">
+                          Why are you rejecting this draft?
                           <textarea
                             rows={2}
                             required
@@ -1884,7 +1953,7 @@ export function BillingConsolePanel({
                         </label>
                         <div className="bill-actions">
                           <button type="submit" className="secondary danger" disabled={busy}>
-                            Confirm reject
+                            Reject draft
                           </button>
                           <button
                             type="button"
@@ -1899,11 +1968,11 @@ export function BillingConsolePanel({
 
                     {showWithdrawForm && (
                       <form
-                        className="bill-form"
+                        className="bill-form bill-inline-form"
                         onSubmit={(e) => void handleWithdrawQuote(e, selectedQuote)}
                       >
-                        <label className="bill-field">
-                          Withdrawal reason (optional)
+                        <label className="field-label bill-field">
+                          Reason for withdrawing (optional)
                           <textarea
                             rows={2}
                             value={withdrawReason}
@@ -1913,7 +1982,7 @@ export function BillingConsolePanel({
                         </label>
                         <div className="bill-actions">
                           <button type="submit" className="secondary danger" disabled={busy}>
-                            Confirm withdraw
+                            Withdraw quote
                           </button>
                           <button
                             type="button"
@@ -1930,75 +1999,108 @@ export function BillingConsolePanel({
 
                 {selectedQuote.approvals && selectedQuote.approvals.length > 0 && (
                   <div className="bill-section">
-                    <h4 className="bill-section-title">Approval history</h4>
-                    <ul className="bill-list">
+                    <h4 className="bill-section-title">History</h4>
+                    <ol className="bill-history">
                       {selectedQuote.approvals.map((app) => (
-                        <li key={app.id} className="bill-dispute-item">
-                          <div className="bill-card-head">
-                            <strong>
-                              {app.decision} (rev {app.revision}) by {app.approver_display_name}
-                            </strong>
-                            <span className="muted small">{formatDateTime(app.created_at)}</span>
-                          </div>
-                          {app.reason && <span>{app.reason}</span>}
+                        <li key={app.id}>
+                          <span className="bill-history-what">
+                            {sentenceCase(app.decision)} by {app.approver_display_name}
+                          </span>
+                          <span className="bill-history-when">
+                            {formatDateTime(app.created_at)} · revision {app.revision}
+                          </span>
+                          {app.reason && <span className="bill-history-note">{app.reason}</span>}
                         </li>
                       ))}
-                    </ul>
+                    </ol>
                   </div>
                 )}
+
+                <details className="tech-details">
+                  <summary>Technical details</summary>
+                  <dl>
+                    <dt>Matter</dt>
+                    <dd>{selectedQuote.matter_id}</dd>
+                    <dt>Quote</dt>
+                    <dd>{selectedQuote.id}</dd>
+                    <dt>Revision</dt>
+                    <dd>
+                      {selectedQuote.current_revision} of{" "}
+                      {selectedQuote.revisions?.length ?? selectedQuote.current_revision}
+                    </dd>
+                    <dt>Quote hash</dt>
+                    <dd>{selectedQuote.current_hash}</dd>
+                    <dt>Payee agent</dt>
+                    <dd>{selectedQuote.payee_agent_id}</dd>
+                  </dl>
+                </details>
               </>
             ) : (
-              <p className="bill-empty">
-                Select a quote to inspect or click &ldquo;New quote&rdquo; to draft one.
-              </p>
+              <EmptyState icon={<FileText size={22} />} title="No quote selected">
+                Choose a quote to see its details, or start a new one.
+              </EmptyState>
             )}
           </div>
         </div>
       )}
 
       {/* =====================================================================
-          INVOICES & PAYMENTS SUB-TAB
+          INVOICES & PAYMENTS
          ===================================================================== */}
       {subTab === "invoices" && (
-        <div className="bill-split" role="tabpanel" aria-label="Invoices and payments">
-          <div className="bill-pane">
-            <div className="bill-toolbar">
+        <div
+          className="bill-split"
+          role="tabpanel"
+          id={panelId("invoices")}
+          aria-labelledby={tabId("invoices")}
+        >
+          <div className="bill-pane bill-pane--list">
+            <div className="bill-pane-head">
               <h3>Invoices</h3>
-              <div className="bill-toolbar-controls">
-                <select
-                  aria-label="Filter invoices by status"
-                  value={invoiceStatusFilter}
-                  onChange={(e) => setInvoiceStatusFilter(e.target.value)}
-                >
-                  <option value="all">All statuses</option>
-                  <option value="issued">Issued (unpaid)</option>
-                  <option value="paid">Paid</option>
-                  <option value="partly_refunded">Partly refunded</option>
-                  <option value="refunded">Refunded</option>
-                  <option value="void">Voided</option>
-                </select>
-                <button
-                  type="button"
-                  className="secondary"
-                  disabled={invoicesLoading}
-                  onClick={() => void fetchInvoices()}
-                >
-                  <RefreshCw size={14} aria-hidden="true" />
-                  Refresh
-                </button>
-              </div>
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label="Refresh invoices"
+                title="Refresh invoices"
+                disabled={invoicesLoading}
+                onClick={() => void fetchInvoices()}
+              >
+                <RefreshCw size={16} aria-hidden="true" />
+              </button>
+            </div>
+            <div className="bill-toolbar">
+              <select
+                aria-label="Filter invoices by status"
+                value={invoiceStatusFilter}
+                onChange={(e) => setInvoiceStatusFilter(e.target.value)}
+              >
+                <option value="all">All statuses</option>
+                <option value="issued">Awaiting payment</option>
+                <option value="paid">Paid</option>
+                <option value="partly_refunded">Partly refunded</option>
+                <option value="refunded">Refunded</option>
+                <option value="void">Voided</option>
+              </select>
             </div>
 
             {invoicesLoading ? (
-              <p className="muted">Loading invoices…</p>
+              <Skeleton label="Loading invoices" variant="cards" count={2} />
             ) : invoices.length === 0 ? (
-              <p className="bill-empty">No invoices match the current filter.</p>
+              <EmptyState
+                icon={<Receipt size={22} />}
+                title={invoiceStatusFilter === "all" ? "No invoices yet" : "No invoices with this status"}
+              >
+                {invoiceStatusFilter === "all"
+                  ? "An invoice is issued when a client accepts one of your quotes."
+                  : "Choose another status to see more invoices."}
+              </EmptyState>
             ) : (
               <ul className="bill-list">
                 {invoices.map((inv) => {
                   const hasActiveDispute = inv.disputes.some(
                     (d) => d.status === "open" || d.status === "acknowledged",
                   );
+                  const meta = invoiceStatusMeta(inv);
                   return (
                     <li key={inv.id}>
                       <button
@@ -2007,24 +2109,28 @@ export function BillingConsolePanel({
                         aria-current={selectedInvoiceId === inv.id ? "true" : undefined}
                         onClick={() => setSelectedInvoiceId(inv.id)}
                       >
-                        <div className="bill-card-head">
-                          <span className="bill-card-title">{inv.invoice_number}</span>
-                          <div className="bill-meta-row">
-                            <span className={`bill-status bill-status--${inv.status}`}>
-                              {invoiceStatusLabel(inv.status)}
-                            </span>
-                            {hasActiveDispute && (
-                              <span className="bill-status bill-status--disputed">Disputed</span>
-                            )}
-                          </div>
-                        </div>
-                        <span className="muted small">{inv.quoted_work_title}</span>
-                        <div className="bill-meta-row">
-                          <span className="bill-amount">
+                        <span className="bill-row">
+                          <span className="bill-row-title">{inv.invoice_number}</span>
+                          <span className="bill-amount num">
                             {formatMinorCurrency(inv.total_minor, inv.currency)}
                           </span>
-                          <span>Payer: {inv.payer_display_name}</span>
-                        </div>
+                        </span>
+                        <span className="bill-row-sub">
+                          {inv.quoted_work_title} · {inv.payer_display_name}
+                        </span>
+                        <span className="bill-row bill-row--meta">
+                          <span className="bill-pills">
+                            <span className={pillClass(meta.tone)}>{meta.label}</span>
+                            {hasActiveDispute && (
+                              <span className="pill pill--danger">Disputed</span>
+                            )}
+                          </span>
+                          <span>
+                            {inv.paid_at
+                              ? `Paid ${formatDate(inv.paid_at)}`
+                              : `Due ${formatDate(inv.due_at)}`}
+                          </span>
+                        </span>
                       </button>
                     </li>
                   );
@@ -2033,57 +2139,59 @@ export function BillingConsolePanel({
             )}
           </div>
 
-          <div className="bill-pane">
+          <div className="bill-pane bill-pane--detail">
             {selectedInvoice ? (
               <>
-                <div className="bill-card-head">
-                  <div>
-                    <h3 className="bill-card-title">
-                      {selectedInvoice.invoice_number} — {selectedInvoice.quoted_work_title}
-                    </h3>
-                    <div className="bill-meta-row">
-                      <span>Payer: {selectedInvoice.payer_display_name}</span>
-                      <span>Matter {selectedInvoice.matter_id}</span>
-                      <span>Quote rev {selectedInvoice.quote_revision}</span>
-                    </div>
+                <div className="bill-detail-head">
+                  <div className="bill-detail-heading">
+                    <h3>{selectedInvoice.invoice_number}</h3>
+                    <p className="bill-detail-sub">{selectedInvoice.quoted_work_title}</p>
                   </div>
-                  <div className="bill-meta-row">
-                    <span className="bill-amount bill-amount--lg">
+                  <div className="bill-detail-total">
+                    <span className="bill-amount bill-amount--lg num">
                       {formatMinorCurrency(selectedInvoice.total_minor, selectedInvoice.currency)}
                     </span>
-                    <span className={`bill-status bill-status--${selectedInvoice.status}`}>
-                      {invoiceStatusLabel(selectedInvoice.status)}
-                    </span>
-                    <span
-                      className={`bill-status bill-status--${selectedInvoice.work_hold_state}`}
-                    >
-                      Work: {selectedInvoice.work_hold_state}
+                    <span className="bill-pills">
+                      <span className={pillClass(invoiceStatusMeta(selectedInvoice).tone)}>
+                        {invoiceStatusMeta(selectedInvoice).label}
+                      </span>
+                      <span className={pillClass(workHoldMeta(selectedInvoice.work_hold_state).tone)}>
+                        {workHoldMeta(selectedInvoice.work_hold_state).label}
+                      </span>
                     </span>
                   </div>
                 </div>
 
-                <dl className="bill-dl">
+                <dl className="bill-facts">
+                  <div>
+                    <dt>Billed to</dt>
+                    <dd>{selectedInvoice.payer_display_name}</dd>
+                  </div>
                   <div>
                     <dt>Issued</dt>
-                    <dd>{formatDateTime(selectedInvoice.issued_at)}</dd>
+                    <dd>{formatDate(selectedInvoice.issued_at)}</dd>
                   </div>
                   <div>
                     <dt>Due</dt>
-                    <dd>{formatDateTime(selectedInvoice.due_at)}</dd>
+                    <dd>{formatDate(selectedInvoice.due_at)}</dd>
                   </div>
-                  <div>
-                    <dt>Paid</dt>
-                    <dd>{formatDateTime(selectedInvoice.paid_at)}</dd>
-                  </div>
-                  <div>
-                    <dt>Refunded</dt>
-                    <dd className="bill-amount">
-                      {formatMinorCurrency(
-                        selectedInvoice.refunded_total_minor,
-                        selectedInvoice.currency,
-                      )}
-                    </dd>
-                  </div>
+                  {selectedInvoice.paid_at && (
+                    <div>
+                      <dt>Paid</dt>
+                      <dd>{formatDate(selectedInvoice.paid_at)}</dd>
+                    </div>
+                  )}
+                  {selectedInvoice.refunded_total_minor > 0 && (
+                    <div>
+                      <dt>Refunded</dt>
+                      <dd className="num">
+                        {formatMinorCurrency(
+                          selectedInvoice.refunded_total_minor,
+                          selectedInvoice.currency,
+                        )}
+                      </dd>
+                    </div>
+                  )}
                 </dl>
 
                 <div className="bill-actions">
@@ -2093,16 +2201,16 @@ export function BillingConsolePanel({
                     disabled={busy}
                     onClick={() => void handleViewInvoiceDoc(selectedInvoice, "json")}
                   >
-                    <FileText size={14} aria-hidden="true" />
-                    View immutable invoice document
+                    <FileText size={16} aria-hidden="true" />
+                    View issued invoice
                   </button>
                   <button
                     type="button"
-                    className="secondary"
+                    className="link-btn"
                     disabled={busy}
                     onClick={() => void handleViewInvoiceDoc(selectedInvoice, "text")}
                   >
-                    Plain text view
+                    Plain text version
                   </button>
                   {selectedInvoice.payment !== null &&
                     (selectedInvoice.status === "paid" ||
@@ -2114,17 +2222,18 @@ export function BillingConsolePanel({
                         disabled={busy}
                         onClick={() => void handleDownloadReceipt(selectedInvoice)}
                       >
-                        <Download size={14} aria-hidden="true" />
+                        <Download size={16} aria-hidden="true" />
                         Download receipt
                       </button>
                     )}
                 </div>
 
                 {docPreview && (
-                  <div className="bill-doc-preview">
-                    <div className="bill-card-head">
+                  <div className="bill-doc-preview" role="region" aria-label="Issued invoice">
+                    <div className="bill-doc-head">
                       <strong>
-                        Immutable invoice {docPreview.invoice_number} ({docPreview.formatted_total})
+                        Invoice {docPreview.invoice_number} as issued ·{" "}
+                        <span className="num">{docPreview.formatted_total}</span>
                       </strong>
                       <button
                         type="button"
@@ -2134,15 +2243,22 @@ export function BillingConsolePanel({
                         Close
                       </button>
                     </div>
-                    <p className="plain-message">{docPreview.quoted_work_summary}</p>
-                    <code className="bill-hash">Quote hash: {docPreview.quote_hash}</code>
+                    <p className="muted small">This record cannot be changed after it is issued.</p>
+                    <p className="bill-prose plain-message">{docPreview.quoted_work_summary}</p>
+                    <details className="tech-details">
+                      <summary>Technical details</summary>
+                      <dl>
+                        <dt>Quote hash</dt>
+                        <dd>{docPreview.quote_hash}</dd>
+                      </dl>
+                    </details>
                   </div>
                 )}
 
                 {docTextPreview && (
-                  <div className="bill-doc-preview">
-                    <div className="bill-card-head">
-                      <strong>Immutable invoice text</strong>
+                  <div className="bill-doc-preview" role="region" aria-label="Invoice as plain text">
+                    <div className="bill-doc-head">
+                      <strong>Invoice as plain text</strong>
                       <button
                         type="button"
                         className="secondary"
@@ -2156,53 +2272,57 @@ export function BillingConsolePanel({
                 )}
 
                 {selectedInvoice.payment && (
-                  <div className="bill-banner bill-banner--success">
-                    <span className="bill-banner-title">Payment confirmed</span>
-                    <p>
-                      {formatMinorCurrency(
-                        selectedInvoice.payment.amount_minor,
-                        selectedInvoice.payment.currency,
-                      )}{" "}
-                      · Ref: <code>{selectedInvoice.payment.payment_reference}</code> · Recorded by{" "}
+                  <div className="bill-note bill-note--success">
+                    <CheckCircle2 size={16} aria-hidden="true" />
+                    <span>
+                      <strong>Payment confirmed: </strong>
+                      <span className="num">
+                        {formatMinorCurrency(
+                          selectedInvoice.payment.amount_minor,
+                          selectedInvoice.payment.currency,
+                        )}
+                      </span>
+                      , reference {selectedInvoice.payment.payment_reference}. Recorded by{" "}
                       {selectedInvoice.payment.recorded_by_display_name} on{" "}
-                      {formatDateTime(selectedInvoice.payment.recorded_at)}
-                    </p>
+                      {formatDateTime(selectedInvoice.payment.recorded_at)}.
+                    </span>
                   </div>
                 )}
 
-                {/* Confirm Manual Payment form (for issued / unpaid invoices) */}
                 {selectedInvoice.status === "issued" && (
                   <div className="bill-section">
-                    <h4 className="bill-section-title">Confirm Manual Payment</h4>
+                    <h4 className="bill-section-title">Confirm a payment you received</h4>
                     <form
                       className="bill-form"
                       onSubmit={(e) => void handleConfirmPayment(e, selectedInvoice)}
                     >
                       <p className="muted small">
-                        Expected invoice total:{" "}
-                        <strong>
+                        The client pays you directly. Once the money is in your account, record
+                        it here. Only the exact invoice total of{" "}
+                        <strong className="num">
                           {formatMinorCurrency(
                             selectedInvoice.total_minor,
                             selectedInvoice.currency,
                           )}
                         </strong>{" "}
-                        ({selectedInvoice.currency}). Only an exact match releases the work hold.
+                        releases the work hold.
                       </p>
 
                       <div className="bill-form-grid">
-                        <label className="bill-field">
-                          Received amount ({selectedInvoice.currency})
+                        <label className="field-label bill-field">
+                          Amount received ({selectedInvoice.currency})
                           <input
                             type="text"
                             inputMode="decimal"
                             required
+                            className="num"
                             value={payAmountInput}
                             onChange={(e) => setPayAmountInput(e.target.value)}
                             placeholder={formatMinorForInput(selectedInvoice.total_minor)}
                           />
                         </label>
-                        <label className="bill-field">
-                          Payment date
+                        <label className="field-label bill-field">
+                          Date received
                           <input
                             type="date"
                             value={payDate}
@@ -2211,7 +2331,7 @@ export function BillingConsolePanel({
                         </label>
                       </div>
 
-                      <label className="bill-field">
+                      <label className="field-label bill-field">
                         Payment reference
                         <input
                           type="text"
@@ -2224,7 +2344,7 @@ export function BillingConsolePanel({
 
                       {payAmountInput.trim() && parsedPaymentMinor === null && (
                         <div className="error" role="alert">
-                          Invalid received amount. Use up to 2 decimal places (no negative values).
+                          Enter the amount with up to 2 decimal places, and no negative values.
                         </div>
                       )}
 
@@ -2235,36 +2355,47 @@ export function BillingConsolePanel({
                         >
                           {paymentDelta.kind === "exact" && (
                             <>
-                              Exact match:{" "}
-                              {formatMinorCurrency(
-                                selectedInvoice.total_minor,
-                                selectedInvoice.currency,
-                              )}{" "}
-                              matches the invoice total.
+                              <CheckCircle2 size={16} aria-hidden="true" />
+                              <span>
+                                Exact match:{" "}
+                                <span className="num">
+                                  {formatMinorCurrency(
+                                    selectedInvoice.total_minor,
+                                    selectedInvoice.currency,
+                                  )}
+                                </span>{" "}
+                                matches the invoice total.
+                              </span>
                             </>
                           )}
                           {paymentDelta.kind === "underpaid" && (
                             <>
-                              <AlertTriangle size={14} aria-hidden="true" /> Underpaid by{" "}
-                              <strong>
-                                {formatMinorCurrency(
-                                  paymentDelta.diffMinor,
-                                  selectedInvoice.currency,
-                                )}
-                              </strong>
-                              . Confirming a mismatched amount will be refused and logged.
+                              <AlertTriangle size={16} aria-hidden="true" />
+                              <span>
+                                Underpaid by{" "}
+                                <strong className="num">
+                                  {formatMinorCurrency(
+                                    paymentDelta.diffMinor,
+                                    selectedInvoice.currency,
+                                  )}
+                                </strong>
+                                . A different amount will be refused and logged.
+                              </span>
                             </>
                           )}
                           {paymentDelta.kind === "overpaid" && (
                             <>
-                              <AlertTriangle size={14} aria-hidden="true" /> Overpaid by{" "}
-                              <strong>
-                                {formatMinorCurrency(
-                                  paymentDelta.diffMinor,
-                                  selectedInvoice.currency,
-                                )}
-                              </strong>
-                              . Confirming a mismatched amount will be refused and logged.
+                              <AlertTriangle size={16} aria-hidden="true" />
+                              <span>
+                                Overpaid by{" "}
+                                <strong className="num">
+                                  {formatMinorCurrency(
+                                    paymentDelta.diffMinor,
+                                    selectedInvoice.currency,
+                                  )}
+                                </strong>
+                                . A different amount will be refused and logged.
+                              </span>
                             </>
                           )}
                         </div>
@@ -2272,7 +2403,7 @@ export function BillingConsolePanel({
 
                       <div className="bill-actions">
                         <button type="submit" className="primary" disabled={busy}>
-                          <CheckCircle2 size={15} aria-hidden="true" />
+                          <CheckCircle2 size={16} aria-hidden="true" />
                           {busyAction === "invoice-confirm-payment"
                             ? "Confirming…"
                             : "Confirm manual payment"}
@@ -2281,9 +2412,10 @@ export function BillingConsolePanel({
                           type="button"
                           className="secondary danger"
                           disabled={busy}
+                          aria-expanded={showVoidForm}
                           onClick={() => setShowVoidForm((prev) => !prev)}
                         >
-                          <Ban size={14} aria-hidden="true" />
+                          <Ban size={16} aria-hidden="true" />
                           Void unpaid invoice
                         </button>
                       </div>
@@ -2291,11 +2423,11 @@ export function BillingConsolePanel({
 
                     {showVoidForm && (
                       <form
-                        className="bill-form"
+                        className="bill-form bill-inline-form"
                         onSubmit={(e) => void handleVoidInvoice(e, selectedInvoice)}
                       >
-                        <label className="bill-field">
-                          Void reason
+                        <label className="field-label bill-field">
+                          Why are you voiding this invoice?
                           <textarea
                             rows={2}
                             required
@@ -2310,22 +2442,24 @@ export function BillingConsolePanel({
                             checked={voidReissue}
                             onChange={(e) => setVoidReissue(e.target.checked)}
                           />
-                          <span>Immediately reissue replacement invoice</span>
+                          <span>Issue a replacement invoice straight away</span>
                         </label>
                         {voidReissue && (
-                          <label className="bill-field">
-                            New due days (1–365)
+                          <label className="field-label bill-field">
+                            Replacement payment due
                             <input
                               type="text"
                               inputMode="numeric"
+                              className="num"
                               value={voidNewDueDays}
                               onChange={(e) => setVoidNewDueDays(e.target.value)}
                             />
+                            <span className="bill-field-hint">Days after issue, 1 to 365.</span>
                           </label>
                         )}
                         <div className="bill-actions">
                           <button type="submit" className="secondary danger" disabled={busy}>
-                            Confirm void invoice
+                            Void invoice
                           </button>
                           <button
                             type="button"
@@ -2340,51 +2474,55 @@ export function BillingConsolePanel({
                   </div>
                 )}
 
-                {/* Record Refund section (for paid or partly_refunded invoices) */}
                 {(selectedInvoice.status === "paid" ||
                   selectedInvoice.status === "partly_refunded") && (
                   <div className="bill-section">
-                    <div className="bill-card-head">
+                    <div className="bill-section-head">
                       <h4 className="bill-section-title">Refunds</h4>
                       <button
                         type="button"
                         className="secondary"
                         disabled={busy}
+                        aria-expanded={showRefundForm}
                         onClick={() => setShowRefundForm((prev) => !prev)}
                       >
-                        <RotateCcw size={14} aria-hidden="true" />
+                        <RotateCcw size={16} aria-hidden="true" />
                         Record refund
                       </button>
                     </div>
                     <p className="muted small">
-                      Remaining refundable balance:{" "}
-                      <strong>
+                      Up to{" "}
+                      <strong className="num">
                         {formatMinorCurrency(remainingRefundableMinor, selectedInvoice.currency)}
-                      </strong>
+                      </strong>{" "}
+                      can still be refunded. Record a refund after you have sent the money back.
                     </p>
 
                     {showRefundForm && (
                       <form
-                        className="bill-form"
+                        className="bill-form bill-inline-form"
                         onSubmit={(e) => void handleRecordRefund(e, selectedInvoice)}
                       >
                         <div className="bill-form-grid">
-                          <label className="bill-field">
-                            Refund amount ({selectedInvoice.currency})
+                          <label className="field-label bill-field">
+                            Amount refunded ({selectedInvoice.currency})
                             <input
                               type="text"
                               inputMode="decimal"
                               required
+                              className="num"
                               value={refundAmountInput}
                               onChange={(e) => setRefundAmountInput(e.target.value)}
                               placeholder={formatMinorForInput(remainingRefundableMinor)}
                             />
                             {refundAmountInput.trim() && parsedRefundMinor === null && (
-                              <span className="error">Invalid refund amount.</span>
+                              <span className="bill-field-error">
+                                Enter an amount with up to 2 decimal places.
+                              </span>
                             )}
                           </label>
-                          <label className="bill-field">
-                            Reason code
+                          <label className="field-label bill-field">
+                            Reason
                             <select
                               value={refundReasonCode}
                               onChange={(e) => setRefundReasonCode(e.target.value)}
@@ -2397,7 +2535,7 @@ export function BillingConsolePanel({
                             </select>
                           </label>
                         </div>
-                        <label className="bill-field">
+                        <label className="field-label bill-field">
                           Refund reference
                           <input
                             type="text"
@@ -2407,8 +2545,8 @@ export function BillingConsolePanel({
                             placeholder="e.g. REFUND-2026-001"
                           />
                         </label>
-                        <label className="bill-field">
-                          Refund reason
+                        <label className="field-label bill-field">
+                          Note for the record
                           <textarea
                             rows={2}
                             required
@@ -2419,7 +2557,7 @@ export function BillingConsolePanel({
                         </label>
                         <div className="bill-actions">
                           <button type="submit" className="primary" disabled={busy}>
-                            Submit refund
+                            Record refund
                           </button>
                           <button
                             type="button"
@@ -2433,51 +2571,47 @@ export function BillingConsolePanel({
                     )}
 
                     {selectedInvoice.refunds.length > 0 && (
-                      <div className="bill-list">
+                      <ul className="bill-records">
                         {selectedInvoice.refunds.map((ref) => (
-                          <div key={ref.id} className="bill-refund-item">
-                            <div className="bill-card-head">
-                              <strong>
-                                {formatMinorCurrency(ref.amount_minor, ref.currency)} (
-                                {ref.refund_reference})
+                          <li key={ref.id}>
+                            <span className="bill-row">
+                              <strong className="num">
+                                {formatMinorCurrency(ref.amount_minor, ref.currency)}
                               </strong>
-                              <span className="muted small">
+                              <span className="bill-records-when">
                                 {formatDateTime(ref.recorded_at)}
                               </span>
-                            </div>
+                            </span>
                             <span>{ref.reason}</span>
-                          </div>
+                            <span className="bill-records-when">Reference {ref.refund_reference}</span>
+                          </li>
                         ))}
-                      </div>
+                      </ul>
                     )}
                   </div>
                 )}
 
-                {/* Disputes & Resolution section */}
                 <div className="bill-section">
-                  <h4 className="bill-section-title">
-                    Disputes ({selectedInvoice.disputes.length})
-                  </h4>
+                  <h4 className="bill-section-title">Disputes</h4>
                   {selectedInvoice.disputes.length === 0 ? (
-                    <p className="muted small">No billing disputes recorded on this invoice.</p>
+                    <p className="muted small">The client has not raised a dispute on this invoice.</p>
                   ) : (
-                    <div className="bill-list">
+                    <ul className="bill-records">
                       {selectedInvoice.disputes.map((dispute) => {
                         const actionable =
                           dispute.status === "open" || dispute.status === "acknowledged";
                         const targetStatus = disputeStatuses[dispute.id] ?? "resolved";
                         const noteValue = disputeNotes[dispute.id] ?? "";
+                        const meta = disputeMeta(dispute.status);
                         return (
-                          <div key={dispute.id} className="bill-dispute-item">
-                            <div className="bill-card-head">
-                              <span className={`bill-status bill-status--${dispute.status}`}>
-                                {dispute.status}
+                          <li key={dispute.id}>
+                            <span className="bill-row">
+                              <span className={pillClass(meta.tone)}>{meta.label}</span>
+                              <span className="bill-records-when">
+                                Raised {formatDateTime(dispute.created_at)}
                               </span>
-                              <span className="muted small">
-                                {formatDateTime(dispute.created_at)}
-                              </span>
-                            </div>
-                            <p className="plain-message">{dispute.reason}</p>
+                            </span>
+                            <p className="bill-prose plain-message">{dispute.reason}</p>
                             {dispute.resolution_note && (
                               <p className="muted small">
                                 Resolution: {dispute.resolution_note} (
@@ -2492,8 +2626,8 @@ export function BillingConsolePanel({
                                 }
                               >
                                 <div className="bill-form-grid">
-                                  <label className="bill-field">
-                                    Resolution status
+                                  <label className="field-label bill-field">
+                                    Mark as
                                     <select
                                       value={targetStatus}
                                       onChange={(e) =>
@@ -2508,8 +2642,8 @@ export function BillingConsolePanel({
                                       <option value="closed">Closed</option>
                                     </select>
                                   </label>
-                                  <label className="bill-field">
-                                    Resolution note
+                                  <label className="field-label bill-field">
+                                    What was done
                                     <input
                                       type="text"
                                       required
@@ -2525,25 +2659,233 @@ export function BillingConsolePanel({
                                   </label>
                                 </div>
                                 <div className="bill-actions">
-                                  <button type="submit" className="primary" disabled={busy}>
+                                  <button type="submit" className="secondary" disabled={busy}>
                                     {busyAction === `dispute:${dispute.id}`
                                       ? "Updating…"
-                                      : "Resolve dispute"}
+                                      : "Update dispute"}
                                   </button>
                                 </div>
                               </form>
                             )}
-                          </div>
+                          </li>
                         );
                       })}
-                    </div>
+                    </ul>
                   )}
                 </div>
+
+                <details className="tech-details">
+                  <summary>Technical details</summary>
+                  <dl>
+                    <dt>Matter</dt>
+                    <dd>{selectedInvoice.matter_id}</dd>
+                    <dt>Invoice</dt>
+                    <dd>{selectedInvoice.id}</dd>
+                    <dt>Quote</dt>
+                    <dd>
+                      {selectedInvoice.quote_id}, revision {selectedInvoice.quote_revision}
+                    </dd>
+                    <dt>Quote hash</dt>
+                    <dd>{selectedInvoice.quote_hash}</dd>
+                    {selectedInvoice.payment && (
+                      <>
+                        <dt>Payment</dt>
+                        <dd>{selectedInvoice.payment.id}</dd>
+                      </>
+                    )}
+                  </dl>
+                </details>
               </>
             ) : (
-              <p className="bill-empty">Select an invoice to view details and record actions.</p>
+              <EmptyState icon={<Receipt size={22} />} title="No invoice selected">
+                Choose an invoice to see it and record payments, refunds or disputes.
+              </EmptyState>
             )}
           </div>
+        </div>
+      )}
+
+      {/* =====================================================================
+          SETTINGS
+         ===================================================================== */}
+      {subTab === "settings" && (
+        <div
+          className="bill-pane bill-pane--settings"
+          role="tabpanel"
+          id={panelId("settings")}
+          aria-labelledby={tabId("settings")}
+        >
+          <div className="bill-pane-head">
+            <div>
+              <h3>Billing settings</h3>
+              <p className="muted small">
+                Billing is off until you turn it on. You approve every quote and confirm every
+                payment yourself.
+              </p>
+            </div>
+            {selectedAgentId && (
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label="Reload settings"
+                title="Reload settings"
+                disabled={settingsLoading}
+                onClick={() => void fetchSettings(selectedAgentId)}
+              >
+                <RefreshCw size={16} aria-hidden="true" />
+              </button>
+            )}
+          </div>
+
+          <label className="field-label bill-field bill-field--narrow">
+            Agent
+            {profiles.length > 0 ? (
+              <select
+                value={selectedAgentId}
+                onChange={(e) => setSelectedAgentId(e.target.value)}
+              >
+                {profiles.map((p) => (
+                  <option key={p.agent_id} value={p.agent_id}>
+                    {p.display_name}
+                    {p.handle ? ` (@${p.handle})` : ""}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                type="text"
+                value={selectedAgentId}
+                onChange={(e) => setSelectedAgentId(e.target.value)}
+                placeholder="Enter professional agent ID"
+              />
+            )}
+          </label>
+
+          {settingsLoading ? (
+            <Skeleton label="Loading billing settings" variant="lines" count={4} />
+          ) : (
+            <form className="bill-form" onSubmit={(e) => void handleSaveSettings(e)}>
+              <label className="bill-checkbox bill-checkbox--card">
+                <input
+                  type="checkbox"
+                  checked={settingsEnabled}
+                  onChange={(e) => setSettingsEnabled(e.target.checked)}
+                />
+                <span>
+                  <strong>Turn on billing for this agent</strong>
+                  <span className="bill-field-hint">
+                    Off by default. Needed before you can draft quotes.
+                  </span>
+                </span>
+              </label>
+
+              <fieldset className="bill-group">
+                <legend>Payments</legend>
+                <label className="field-label bill-field bill-field--narrow">
+                  How clients pay
+                  <select
+                    value={settingsPaymentStep}
+                    onChange={(e) => setSettingsPaymentStep(e.target.value)}
+                  >
+                    <option value="manual">Manual payment confirmation</option>
+                  </select>
+                  <span className="bill-field-hint">
+                    Clients pay your practice directly. Recourse only records your confirmation.
+                  </span>
+                </label>
+
+                <label className="field-label bill-field">
+                  Payment instructions
+                  <textarea
+                    rows={3}
+                    value={settingsInstructions}
+                    onChange={(e) => setSettingsInstructions(e.target.value)}
+                    placeholder="How clients should pay your firm directly (never enter card numbers, CVVs, or banking passwords)"
+                  />
+                </label>
+
+                <div className="bill-form-grid bill-form-grid--compact">
+                  <label className="field-label bill-field">
+                    Payment due
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      className="num"
+                      value={settingsDueDays}
+                      onChange={(e) => setSettingsDueDays(e.target.value)}
+                    />
+                    <span className="bill-field-hint">Days after the invoice, 1 to 365.</span>
+                  </label>
+                  <label className="field-label bill-field">
+                    Payment reminders
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      className="num"
+                      value={settingsMaxReminders}
+                      onChange={(e) => setSettingsMaxReminders(e.target.value)}
+                    />
+                    <span className="bill-field-hint">The most the client is sent, 0 to 10.</span>
+                  </label>
+                </div>
+              </fieldset>
+
+              <fieldset className="bill-group">
+                <legend>Default terms for new quotes</legend>
+                <label className="field-label bill-field">
+                  Quote terms
+                  <textarea
+                    rows={3}
+                    value={settingsTerms}
+                    onChange={(e) => setSettingsTerms(e.target.value)}
+                    placeholder="Standard fixed-price terms applied to new quotes"
+                  />
+                </label>
+
+                <label className="field-label bill-field">
+                  Cancellation terms
+                  <textarea
+                    rows={2}
+                    value={settingsCancelTerms}
+                    onChange={(e) => setSettingsCancelTerms(e.target.value)}
+                    placeholder="Cancellation and refund policy for quoted work"
+                  />
+                </label>
+
+                <label className="field-label bill-field bill-field--narrow">
+                  Terms version
+                  <input
+                    type="text"
+                    value={settingsTermsVersion}
+                    onChange={(e) => setSettingsTermsVersion(e.target.value)}
+                    placeholder="v1"
+                  />
+                </label>
+              </fieldset>
+
+              <div className="bill-actions">
+                <button
+                  type="submit"
+                  className="primary"
+                  disabled={settingsSaving || !selectedAgentId}
+                >
+                  {settingsSaving ? "Saving…" : "Save billing settings"}
+                </button>
+              </div>
+
+              {settings && (
+                <details className="tech-details">
+                  <summary>Technical details</summary>
+                  <dl>
+                    <dt>Agent</dt>
+                    <dd>{settings.agent_id}</dd>
+                    <dt>Settings revision</dt>
+                    <dd>{settings.revision}</dd>
+                  </dl>
+                </details>
+              )}
+            </form>
+          )}
         </div>
       )}
     </section>

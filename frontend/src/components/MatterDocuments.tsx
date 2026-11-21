@@ -308,14 +308,15 @@ export function MatterDocuments({
         </p>
       ) : (
         <ul className="doc-list">
-          {contractSets.map((cs) => (
+          {contractSets.map((cs, index) => (
             <li key={cs.id} className="doc-item" data-testid={`contract-set-${cs.id}`}>
               <span className="doc-text">
-                <span className="doc-name">
-                  Contract set {cs.id.slice(0, 8)} · rev {cs.revision}
+                <span className="doc-name" title={`Contract set ${cs.id}, revision ${cs.revision}`}>
+                  Contract set {index + 1}
+                  {cs.revision > 1 && <span className="muted small"> · version {cs.revision}</span>}
                 </span>
                 <span className={`doc-state doc-state-${cs.state === "confirmed" ? "ok" : "warn"}`}>
-                  {cs.state}
+                  {cs.state === "confirmed" ? "Confirmed" : cs.state === "unconfirmed" ? "Needs your confirmation" : cs.state.charAt(0).toUpperCase() + cs.state.slice(1).replaceAll("_", " ")}
                 </span>
                 <span className="muted small">
                   {cs.members.map((m) => `${m.role}${m.label ? ` (${m.label})` : ""}`).join(", ")}
@@ -738,10 +739,11 @@ function DocumentRow({
                   effectiveReadings.readings.map((r) => (
                     <div key={r.id} className="fact">
                       <span className="fact-value">
-                        {VIEW_LABELS[r.view] ?? r.view} · rev {r.revision}
+                        {VIEW_LABELS[r.view] ?? r.view}
+                        {r.revision > 1 && <span className="muted small"> · version {r.revision}</span>}
                       </span>
                       <span className={r.confirmed ? "badge verified" : "badge"}>
-                        {r.state}
+                        {r.confirmed ? "Confirmed" : r.state === "unconfirmed" ? "Needs your confirmation" : r.state.replaceAll("_", " ")}
                       </span>
                       {r.state === "unconfirmed" && r.unsupported_features.length === 0 && (
                         <button

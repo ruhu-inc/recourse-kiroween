@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { CalendarCheck } from "lucide-react";
+import { CalendarCheck, RefreshCw } from "lucide-react";
 import {
   api,
   type ConsultationDecisionRequest,
@@ -9,6 +9,7 @@ import {
 import { factLabel } from "../lib/factLabels";
 import { useToast } from "./Toast";
 import { EmptyState } from "./EmptyState";
+import { Skeleton } from "./Skeleton";
 import { consultationReasonLabel, consultationStateLabel } from "./ConsultationPanel";
 import "../styles/ux-consultation.css";
 
@@ -50,6 +51,25 @@ function payloadView(raw: Record<string, unknown>) {
     excerpts: list(raw.excerpt_ids).length,
   };
 }
+
+// Pill tone by what the state means for the lawyer, not for the client.
+function stateTone(state: string): "warning" | "success" | "info" | "danger" | "neutral" {
+  if (state === "delivered") return "warning";
+  if (state === "accepted_request") return "success";
+  if (state === "info_requested" || state === "approved") return "info";
+  if (state === "invalidated") return "danger";
+  return "neutral";
+}
+
+const pillClass = (state: string) => {
+  const tone = stateTone(state);
+  return tone === "neutral" ? "pill" : `pill pill--${tone}`;
+};
+const SUBMIT_LABELS: Record<Decision, string> = {
+  accept: "Accept request",
+  decline: "Decline request",
+  request_information: "Ask for more information",
+};
 
 const when = (iso: string | null | undefined) => iso
   ? new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
@@ -108,70 +128,94 @@ export function ConsultationInbox({ version = 0, client = api, onDecided }: Cons
   }
 
   return (
-    <section className="cx-panel cx-inbox" aria-label="Consultation requests">
-      <div className="cx-head">
-        <h2><CalendarCheck size={18} aria-hidden="true" /> Consultation requests</h2>
-        <button type="button" className="link-btn" disabled={busy} onClick={() => void load().catch((e) => setError(String(e)))}>
-          Refresh</button>
+    <section className="console-step ux-inbox-section cx-inbox" aria-label="Consultation requests">
+      <div className="console-step-head">
+        <h2>
+          Consultation requests
+          {items && items.length > 0 && <span className="num"> ({items.length})</span>}
+        </h2>
+        <button type="button" className="link-btn ux-refresh" aria-label="Refresh consultation requests"
+          disabled={busy} onClick={() => void load().catch((e) => setError(String(e)))}>
+          <RefreshCw size={14} aria-hidden="true" /> Refresh
+        </button>
       </div>
-      <p className="muted small">Accepting is not a booking or engagement; arrange that with the client directly.</p>
+      <p className="muted ux-section-lede">
+        Accepting tells them you could offer a consultation. It is not a booking or engagement; arrange that with them directly.
+      </p>
       {error && <p className="error" role="alert">{error}</p>}
-      {items === null && !error && <p className="muted small" role="status">Loading consultation requests…</p>}
+      {items === null && !error && <Skeleton label="Loading consultation requests" variant="cards" count={1} />}
       {items && items.length === 0 && <EmptyState icon={<CalendarCheck size={22} />} title="No consultation requests">
-        When a client asks one of your agents about a consultation, it appears here.
+        When someone asks one of your agents about a consultation, the request appears here.
       </EmptyState>}
-      {items && items.length > 0 && <ul className="cx-list">
-        {items.map((item) => {
-          const payload = payloadView(item.approved_payload ?? {});
-          const expanded = open === item.id;
-          return (
-            <li key={item.id} className="cx-item">
-              <div className="cx-item-head">
-                <span className="cx-item-title">{item.client_display_label} → {item.recipient_display_name}</span>
-                <span className="badge neutral">{item.state === "delivered" ? "Awaiting your decision" : consultationStateLabel(item.state)}</span>
-              </div>
-              <p className="muted small">
-                {when(item.delivered_at) ? `Received ${when(item.delivered_at)}` : "Not delivered yet"}
-                {item.decided_at && ` · decided ${when(item.decided_at)}`}
-                {item.decision_reason_code && ` · ${consultationReasonLabel(item.decision_reason_code)}`}
-              </p>
-              <button type="button" className="link-btn" aria-expanded={expanded}
-                onClick={() => { setOpen(expanded ? null : item.id); choose("accept"); }}>
-                {expanded ? "Hide" : "Review"}</button>
-              {expanded && <div className="cx-preview">
-                {payload.facts.length > 0 && <dl className="cx-payload">
-                  {payload.facts.map((f) => <div key={f.key}><dt>{factLabel(f.key)}</dt><dd>{String(f.value)}</dd></div>)}
-                </dl>}
-                {payload.questions.length > 0 && <>
-                  <p className="small"><b>Their questions</b></p>
-                  <ul className="cx-questions">{payload.questions.map((q, i) => <li key={i}>{q}</li>)}</ul>
-                </>}
-                {payload.summary && <p className="small"><b>Summary:</b> {payload.summary}</p>}
-                {(payload.files > 0 || payload.excerpts > 0) && <p className="muted small">
-                  Shared with it: {payload.files} files, {payload.excerpts} excerpts.</p>}
-                {item.state === "delivered" && <form className="cx-decide"
-                  onSubmit={(e) => { e.preventDefault(); void decide(item); }}>
-                  <fieldset disabled={busy} className="cx-decision-choice">
-                    <legend>Your answer</legend>
-                    {(Object.keys(DECISION_LABELS) as Decision[]).map((d) => (
-                      <label key={d} className="team-permission">
-                        <input type="radio" name={`decision-${item.id}`} checked={decision === d}
-                          onChange={() => choose(d)} />{DECISION_LABELS[d]}
-                      </label>
-                    ))}
-                  </fieldset>
-                  <label className="field-label">Reason
-                    <select value={reason} disabled={busy} onChange={(e) => setReason(e.target.value)}>
-                      {DECISION_REASONS[decision].map((r) => <option key={r} value={r}>{consultationReasonLabel(r)}</option>)}
-                    </select>
-                  </label>
-                  <button className="primary" disabled={busy}>{busy ? "Saving…" : `${DECISION_LABELS[decision]} request`}</button>
-                </form>}
-              </div>}
-            </li>
-          );
-        })}
-      </ul>}
+      {items && items.length > 0 && <>
+        <ul className="ux-row-list">
+          {items.map((item) => {
+            const payload = payloadView(item.approved_payload ?? {});
+            const expanded = open === item.id;
+            const received = when(item.delivered_at);
+            const awaiting = item.state === "delivered";
+            const formId = `cx-review-${item.id}`;
+            return (
+              <li key={item.id} className="ux-row" data-open={expanded || undefined}>
+                <div className="ux-row-head">
+                  <span className="ux-row-title">{item.client_display_label} → {item.recipient_display_name}</span>
+                  <span className={pillClass(item.state)}>
+                    {awaiting ? "Awaiting your decision" : consultationStateLabel(item.state)}
+                  </span>
+                </div>
+                <div className="ux-row-body">
+                  <p className="ux-row-meta">
+                    {received ? `Received ${received}` : "Not delivered yet"}
+                    {item.decided_at && ` · Decided ${when(item.decided_at)}`}
+                    {item.decision_reason_code && ` · ${consultationReasonLabel(item.decision_reason_code)}`}
+                  </p>
+                  <button type="button" className="secondary" aria-expanded={expanded} aria-controls={formId}
+                    onClick={() => { setOpen(expanded ? null : item.id); choose("accept"); }}>
+                    {expanded ? "Hide request" : awaiting ? "Review request" : "View request"}</button>
+                </div>
+                {expanded && <div className="cx-preview" id={formId}>
+                  {payload.facts.length > 0 && <>
+                    <h3 className="ux-subhead">What they shared</h3>
+                    <dl className="cx-payload">
+                      {payload.facts.map((f) => <div key={f.key}><dt>{factLabel(f.key)}</dt><dd>{String(f.value)}</dd></div>)}
+                    </dl>
+                  </>}
+                  {payload.questions.length > 0 && <>
+                    <h3 className="ux-subhead">Their questions</h3>
+                    <ul className="cx-questions">{payload.questions.map((q, i) => <li key={i}>{q}</li>)}</ul>
+                  </>}
+                  {payload.summary && <>
+                    <h3 className="ux-subhead">Their summary</h3>
+                    <p>{payload.summary}</p>
+                  </>}
+                  {(payload.files > 0 || payload.excerpts > 0) && <p className="muted small">
+                    Also shared: <span className="num">{payload.files}</span> files, <span className="num">{payload.excerpts}</span> excerpts.</p>}
+                  {awaiting && <form className="cx-decide"
+                    onSubmit={(e) => { e.preventDefault(); void decide(item); }}>
+                    <fieldset disabled={busy} className="cx-decision-choice">
+                      <legend>Your answer</legend>
+                      {(Object.keys(DECISION_LABELS) as Decision[]).map((d) => (
+                        <label key={d} className="team-permission">
+                          <input type="radio" name={`decision-${item.id}`} checked={decision === d}
+                            onChange={() => choose(d)} />{DECISION_LABELS[d]}
+                        </label>
+                      ))}
+                    </fieldset>
+                    <label className="field-label">Reason
+                      <select value={reason} disabled={busy} onChange={(e) => setReason(e.target.value)}>
+                        {DECISION_REASONS[decision].map((r) => <option key={r} value={r}>{consultationReasonLabel(r)}</option>)}
+                      </select>
+                    </label>
+                    <div className="review-actions">
+                      <button className="primary" disabled={busy}>{busy ? "Saving…" : SUBMIT_LABELS[decision]}</button>
+                    </div>
+                  </form>}
+                </div>}
+              </li>
+            );
+          })}
+        </ul>
+      </>}
     </section>
   );
 }

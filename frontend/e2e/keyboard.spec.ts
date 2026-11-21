@@ -22,15 +22,15 @@ test("console tabs move with arrow keys, Home and End", async ({ page }, info) =
   await expect(page.getByRole("tab", { name: /^Agent/ })).toHaveAttribute("tabindex", "-1");
 });
 
-test("the phone facts sheet keeps focus inside and returns it on close", async ({ page }, info) => {
+test("the phone inspector sheet keeps focus inside and returns it on close", async ({ page }, info) => {
   test.skip(info.project.name !== "phone", "The sheet exists only on narrow screens");
   await open(page, "client", "light");
   await openMatter(page);
-  const toggle = page.getByRole("button", { name: /Matter facts/ });
+  const toggle = page.getByRole("button", { name: /^Inspector/ });
   await toggle.click();
-  const sheet = page.getByRole("dialog", { name: "Matter facts" });
+  const sheet = page.getByRole("dialog", { name: "Matter inspector" });
   await expect(sheet).toBeVisible();
-  await expect(page.getByRole("button", { name: "Back to conversation" })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Close matter inspector" })).toBeFocused();
   for (let i = 0; i < 25; i += 1) {
     await page.keyboard.press(i % 7 === 6 ? "Shift+Tab" : "Tab");
     expect(await sheet.evaluate((el) => el.contains(document.activeElement))).toBe(true);

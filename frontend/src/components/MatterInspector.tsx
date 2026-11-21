@@ -227,6 +227,7 @@ export function MatterInspector({
   const [activityFilter, setActivityFilter] = useState<ActivityFilter>("all");
   const [researchView, setResearchView] = useState<ResearchViewFilter>("all");
   const panelRef = useRef<HTMLElement | null>(null);
+  const sheet = useNarrowViewport();
 
   useEffect(() => {
     if (!open || typeof window === "undefined") return;
@@ -236,6 +237,26 @@ export function MatterInspector({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [open, onClose]);
+
+  // On phones the inspector covers the conversation, so it behaves as a modal
+  // sheet: focus moves in when it opens and returns to the opener when it closes.
+  useEffect(() => {
+    if (!open || !sheet || typeof document === "undefined") return;
+    const opener = document.activeElement as HTMLElement | null;
+    panelRef.current?.querySelector<HTMLElement>(".inspector-close")?.focus();
+    return () => opener?.focus?.();
+  }, [open, sheet]);
+
+  function trapFocus(e: React.KeyboardEvent) {
+    if (!sheet || e.key !== "Tab" || !panelRef.current) return;
+    const focusable = Array.from(panelRef.current.querySelectorAll<HTMLElement>(
+      "button:not([disabled]), a[href], select:not([disabled]), input:not([disabled]), textarea:not([disabled]), summary, [tabindex='0']"))
+      .filter((el) => el.offsetParent !== null);
+    if (focusable.length === 0) return;
+    const first = focusable[0], last = focusable[focusable.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  }
 
   if (!open) return null;
 
@@ -270,6 +291,8 @@ export function MatterInspector({
         ref={panelRef}
         className="matter-inspector open"
         aria-label="Matter inspector"
+        onKeyDown={trapFocus}
+        {...(sheet ? { role: "dialog", "aria-modal": true } : {})}
       >
         <header className="inspector-header">
           <div className="inspector-title-group">
@@ -375,13 +398,12 @@ export function MatterInspector({
 
               {(researchView === "all" || researchView === "sourced") && (
                 <section
-                  aria-label="Official Verified Corpus Research and Assessments"
+                  aria-label="Official verified corpus research and assessments"
                   data-testid="inspector-sourced-research-section"
                 >
                   <p className="inspector-section-note">
-                    <strong>Official Verified Corpus Research &amp; Assessments</strong> — Validated
-                    legal assessments backed strictly by verified official-corpus snapshots and
-                    byte-range citations.
+                    <strong>Official verified corpus research &amp; assessments</strong>: checked
+                    against official legal sources, with an exact citation for every finding.
                   </p>
                   <SourcedResearchPanel
                     key={`sourced-${matterId}`}
@@ -395,13 +417,13 @@ export function MatterInspector({
               {(researchView === "all" || researchView === "grounded") && (
                 <section
                   className={researchView === "all" ? "inspector-subsection" : undefined}
-                  aria-label="Non-Binding Public APIs and Web Grounding"
+                  aria-label="Non-binding public APIs and web grounding"
                   data-testid="inspector-grounded-research-section"
                 >
                   <p className="inspector-section-note">
-                    <strong>Non-Binding Public APIs &amp; Google Search Grounding</strong> — EU, US,
-                    and UK public statutory APIs and web-grounded pointers for orientation only (not
-                    verified official corpus and not legal advice).
+                    <strong>Non-binding public APIs &amp; Google Search grounding</strong>: pointers
+                    from public UK, EU and US sources and the web, for orientation only. Not verified
+                    and not legal advice.
                   </p>
                   <GroundedResearchPanel
                     key={`grounded-${matterId}`}
@@ -559,4 +581,22 @@ export function MatterInspector({
       </aside>
     </>
   );
+}
+
+// Matches the 860px breakpoint where the inspector becomes a full-screen sheet.
+const SHEET_QUERY = "(max-width: 860px)";
+function useNarrowViewport(): boolean {
+  const query = () =>
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia(SHEET_QUERY)
+      : null;
+  const [narrow, setNarrow] = useState(() => query()?.matches ?? false);
+  useEffect(() => {
+    const mq = query();
+    if (!mq) return;
+    const onChange = () => setNarrow(mq.matches);
+    mq.addEventListener?.("change", onChange);
+    return () => mq.removeEventListener?.("change", onChange);
+  }, []);
+  return narrow;
 }
