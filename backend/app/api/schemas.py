@@ -10,6 +10,13 @@ from typing import Any, Literal
 from pydantic import AwareDatetime, BaseModel, Field, field_validator
 
 
+class BillingCapabilitiesSummary(BaseModel):
+    capabilities: dict[str, Literal["not_built", "disabled", "blocked", "available"]]
+    live_charging_enabled: bool = False
+    agent_money_actions_allowed: bool = False
+    note: str
+
+
 class CoverageResponse(BaseModel):
     jurisdictions: list[str]
     topics: list[str]
@@ -24,6 +31,8 @@ class CoverageResponse(BaseModel):
     # Strictly separated from `jurisdictions` (verified `open_alvary_official` corpus).
     public_api_jurisdictions: list[str] | None = None
     grounded_jurisdictions: list[str] | None = None
+    # Present when requested via `include_billing=true` or when live provider billing is enabled.
+    billing_capabilities: BillingCapabilitiesSummary | None = None
 
 
 class CreateInquiryRequest(BaseModel):

@@ -14,11 +14,14 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.schemas import BillingCapabilitiesSummary
 from app.core.auth import Principal, get_principal
+from app.core.config import Settings, get_settings
 from app.core.problem import Problem, not_found
 from app.db.session import get_session
 from app.models.billing import BillingSettings
 from app.services import billing as svc
+from app.services import billing_provider
 
 router = APIRouter(tags=["billing"])
 
@@ -176,6 +179,8 @@ def _caller_is_agent(x_agent_id: str | None) -> bool:
 def _problem(exc: svc.BillingError) -> Problem:
     if isinstance(exc, svc.BillingAccessError):
         return not_found()
+    if isinstance(exc, billing_provider.InvalidWebhookSignatureError):
+        return Problem(401, exc.code, str(exc))
     if isinstance(exc, svc.BillingUnavailableError):
         return Problem(503, exc.code, str(exc))
     if isinstance(exc, svc.PersonRequiredError):
@@ -192,7 +197,8 @@ def _problem(exc: svc.BillingError) -> Problem:
         | svc.OperationConflictError
         | svc.PaymentAmountMismatchError
         | svc.RefundExceedsPaidError
-        | svc.ReceiptUnavailableError,
+        | svc.ReceiptUnavailableError
+        | billing_provider.PaymentIdentityMismatchError,
     ):
         return Problem(409, exc.code, str(exc))
     return Problem(400, exc.code, str(exc))
@@ -210,6 +216,57 @@ def _serialize_settings(row: BillingSettings) -> dict[str, Any]:
         "default_due_days": row.default_due_days,
         "max_payment_reminders": row.max_payment_reminders,
         "revision": row.revision,
+    }
+
+
+# --- Capabilities & Provider Webhook (Groups 10.1, 11.1-11.2) ---
+
+
+@router.get("/v1/billing/capabilities", response_model=BillingCapabilitiesSummary)
+async def get_billing_capabilities_route(
+    settings: Settings = Depends(get_settings),
+) -> BillingCapabilitiesSummary:
+    report = billing_provider.build_billing_capabilities(settings)
+    return BillingCapabilitiesSummary(
+        capabilities=report["capabilities"],
+        live_charging_enabled=report["live_charging_enabled"],
+        agent_money_actions_allowed=report["agent_money_actions_allowed"],
+        note=report["note"],
+    )
+
+
+@router.post("/v1/billing/provider/webhook")
+async def provider_webhook_route(
+    request: Request,
+    x_billing_signature: str | None = Header(default=None, alias="X-Billing-Signature"),
+    x_billing_timestamp: str | None = Header(default=None, alias="X-Billing-Timestamp"),
+    settings: Settings = Depends(get_settings),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    raw_body = await request.body()
+    try:
+        outcome = await billing_provider.process_provider_webhook(
+            session,
+            raw_body=raw_body,
+            signature_header=x_billing_signature,
+            timestamp_header=x_billing_timestamp,
+            settings=settings,
+        )
+        await session.commit()
+    except svc.PaymentAmountMismatchError as exc:
+        # Preserve the content-free amount-mismatch audit event so both sides see the delta.
+        await session.commit()
+        raise _problem(exc) from exc
+    except svc.BillingError as exc:
+        await session.rollback()
+        raise _problem(exc) from exc
+    return {
+        "status": outcome.outcome,
+        "idempotent_replay": outcome.idempotent_replay,
+        "invoice_id": outcome.invoice.id,
+        "invoice_status": outcome.invoice.status,
+        "payment_identity": outcome.payment_identity,
+        "payment_id": outcome.payment.id if outcome.payment is not None else None,
     }
 
 

@@ -4,13 +4,14 @@ Flag off: the unactivated state is reported. Flag on: the adapter is called and
 its real jurisdictions are returned; a missing key or an upstream failure is an
 honest blocked/error state, never a placeholder.
 """
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 
-from app.api.schemas import CoverageResponse
+from app.api.schemas import BillingCapabilitiesSummary, CoverageResponse
 from app.core.config import Settings, get_settings
 from app.legal.open_alvary import build_adapter
 from app.legal.open_alvary.errors import OpenAlvaryError, RetryLater
 from app.research.jurisdictions import PUBLIC_API_JURISDICTIONS, SUPPORTED_GROUNDED_JURISDICTIONS
+from app.services.billing_provider import build_billing_capabilities
 
 router = APIRouter(prefix="/v1", tags=["coverage"])
 
@@ -25,9 +26,27 @@ def _external_jurisdiction_metadata(
     return public_api, grounded
 
 
+def _billing_capability_metadata(
+    settings: Settings, *, include_billing: bool
+) -> BillingCapabilitiesSummary | None:
+    if not include_billing and not settings.billing_live_provider_enabled:
+        return None
+    report = build_billing_capabilities(settings)
+    return BillingCapabilitiesSummary(
+        capabilities=report["capabilities"],
+        live_charging_enabled=report["live_charging_enabled"],
+        agent_money_actions_allowed=report["agent_money_actions_allowed"],
+        note=report["note"],
+    )
+
+
 @router.get("/coverage", response_model=CoverageResponse, response_model_exclude_none=True)
-async def coverage(settings: Settings = Depends(get_settings)) -> CoverageResponse:
+async def coverage(
+    include_billing: bool = Query(default=False),
+    settings: Settings = Depends(get_settings),
+) -> CoverageResponse:
     public_api_jurs, grounded_jurs = _external_jurisdiction_metadata(settings)
+    billing_caps = _billing_capability_metadata(settings, include_billing=include_billing)
     if not settings.live_legal_corpus_enabled:
         return CoverageResponse(
             jurisdictions=[], topics=[], languages=["en"],
@@ -36,6 +55,7 @@ async def coverage(settings: Settings = Depends(get_settings)) -> CoverageRespon
                   "until a reviewed corpus is approved."),
             public_api_jurisdictions=public_api_jurs,
             grounded_jurisdictions=grounded_jurs,
+            billing_capabilities=billing_caps,
         )
     handle = build_adapter(settings)
     if handle.client is None:
@@ -44,6 +64,7 @@ async def coverage(settings: Settings = Depends(get_settings)) -> CoverageRespon
             note="The legal corpus adapter is not configured; legal answers are unavailable.",
             public_api_jurisdictions=public_api_jurs,
             grounded_jurisdictions=grounded_jurs,
+            billing_capabilities=billing_caps,
         )
     try:
         async with handle.client as client:
@@ -71,4 +92,5 @@ async def coverage(settings: Settings = Depends(get_settings)) -> CoverageRespon
               or "Coverage as reported by Open Alvary; topic coverage is not reported."),
         public_api_jurisdictions=public_api_jurs,
         grounded_jurisdictions=grounded_jurs,
+        billing_capabilities=billing_caps,
     )

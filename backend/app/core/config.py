@@ -134,6 +134,11 @@ class Settings(BaseSettings):
     alvary_handoff_enabled: bool = False
     live_legal_corpus_enabled: bool = False
     autonomous_release_enabled: bool = False
+    # Billing live payment provider seam (billing Groups 10.1 & 11.1-11.2).
+    # Strictly False by default so no real client can be charged without an
+    # explicit owner decision, webhook secret, and verified live check.
+    billing_live_provider_enabled: bool = False
+    billing_provider_webhook_secret: str = ""
     # Multi-jurisdiction public-API legal adapters (EUR-Lex, eCFR, CourtListener,
     # legislation.gov.uk) and Vertex/Gemini Google Search Grounding.
     # Both default False (fail-closed) unless explicitly enabled via config.
