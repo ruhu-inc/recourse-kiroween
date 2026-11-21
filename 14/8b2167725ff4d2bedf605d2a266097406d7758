@@ -1,0 +1,20 @@
+backend/app/core/config.py
+  h_137cc690990511 41-44
+backend/app/documents/settings.py
+  h_137cc690990511 28-31
+backend/tests/conftest.py
+  h_137cc690990511 16
+backend/tests/test_p0_runtime_and_notifications.py
+  h_137cc690990511 216
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "148b2167725ff4d2bedf605d2a266097406d7758",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
