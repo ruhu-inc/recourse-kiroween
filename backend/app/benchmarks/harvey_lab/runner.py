@@ -74,7 +74,7 @@ _GROUNDED_CITATION_RULES = (
 
 _GROUNDING_WORK_TYPES = frozenset({"research", "analyze"})
 _SAFE_SLUG_RE = re.compile(r"[^a-zA-Z0-9._-]+")
-_MAX_DOC_CHARS_TOTAL = 160_000
+_MAX_DOC_CHARS_TOTAL = 600_000
 
 
 @dataclass(frozen=True)
@@ -238,7 +238,7 @@ class HarveyLabRunner:
         model_override: str | None = None,
         completion_fn: CompletionCallable | None = None,
         registry: JurisdictionRegistry | None = None,
-        max_output_tokens: int = 8192,
+        max_output_tokens: int = 24576,
     ) -> None:
         base_settings = settings or get_settings()
         if model_override and model_override.strip():
