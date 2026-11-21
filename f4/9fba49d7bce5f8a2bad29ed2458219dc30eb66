@@ -1,0 +1,40 @@
+backend/app/api/coverage.py
+  h_137cc690990511 13,18-27,30,37-38,45-46,72-73
+backend/app/api/grounded_research.py
+  h_137cc690990511 1-221
+backend/app/api/schemas.py
+  h_137cc690990511 23-26
+backend/app/core/config.py
+  h_137cc690990511 137-149,250-258
+backend/app/main.py
+  h_137cc690990511 20,87
+backend/app/research/jurisdictions/__init__.py
+  h_137cc690990511 1-60
+backend/app/research/jurisdictions/base.py
+  h_137cc690990511 1-401
+backend/app/research/jurisdictions/eu_eurlex.py
+  h_137cc690990511 1-381
+backend/app/research/jurisdictions/google_grounding.py
+  h_137cc690990511 1-241
+backend/app/research/jurisdictions/registry.py
+  h_137cc690990511 1-658
+backend/app/research/jurisdictions/uk_legislation.py
+  h_137cc690990511 1-250
+backend/app/research/jurisdictions/us_courtlistener.py
+  h_137cc690990511 1-171
+backend/app/research/jurisdictions/us_ecfr.py
+  h_137cc690990511 1-228
+backend/tests/test_jurisdiction_grounding.py
+  h_137cc690990511 1-808
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f49fba49d7bce5f8a2bad29ed2458219dc30eb66",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
