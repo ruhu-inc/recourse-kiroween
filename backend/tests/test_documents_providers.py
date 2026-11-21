@@ -104,6 +104,7 @@ async def test_clamd_instream_verdicts(reply, verdict):
     assert result.verdict == verdict
     assert received == [b"0123456789", b"0123456789"]
     assert result.result_id == again.result_id  # redelivery is a no-op upstream
+    assert len(result.result_id) <= 64  # must fit document_versions.scan_result_id (String(64))
 
 
 async def test_clamd_error_or_size_limit_is_never_clean():

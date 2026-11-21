@@ -152,8 +152,9 @@ class ClamdScanner:
             raise ScanUnavailable("scanner unreachable") from exc
         text = reply.rstrip(b"\0\n").decode("utf-8", "replace")
         digest = hashlib.sha256(data).hexdigest()
-        # Same bytes + same engine -> same result id, so redelivery is a no-op.
-        result_id = f"{self._engine}:{digest}"
+        # Same bytes + same engine -> same result id, bounded to fit scan_result_id (String(64)).
+        prefix = f"{self._engine}:"[:24]
+        result_id = f"{prefix}{digest[:64 - len(prefix)]}"
         if text.endswith("OK") and "FOUND" not in text:
             return ScanResult(result_id=result_id, verdict="clean")
         if text.endswith("FOUND"):

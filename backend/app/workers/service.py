@@ -174,6 +174,43 @@ async def process_outbox_request(
     settings: Settings,
     event_id: str,
 ) -> JSONResponse:
+    from app.models.durable import OutboxEvent
+    from app.services import consultations
+
+    event = await session.get(OutboxEvent, event_id, populate_existing=True)
+    if event is not None and event.type == consultations.OUTBOX_TYPE_CONSULTATION_DELIVER:
+        try:
+            outcome = await asyncio.wait_for(
+                consultations.deliver_consultation_via_outbox(
+                    session, outbox_event_id=event_id
+                ),
+                timeout=settings.worker_step_budget_seconds,
+            )
+            await session.commit()
+        except TimeoutError:
+            await session.rollback()
+            record_failure(
+                "outbox_dispatch_timeout",
+                TimeoutError("step budget exceeded"),
+                record_id=event_id,
+            )
+            return JSONResponse(
+                status_code=503,
+                content={
+                    "result": "retry",
+                    "event_id": event_id,
+                    "retryable": True,
+                    "error": "step budget exceeded",
+                },
+            )
+        return JSONResponse(
+            status_code=200,
+            content={
+                "result": outcome.get("outcome", "delivered"),
+                "event_id": event_id,
+                **outcome,
+            },
+        )
     try:
         res = await asyncio.wait_for(
             outbox_dispatch.process_outbox_event(session, event_id, registry),
@@ -208,6 +245,35 @@ async def process_outbox_request(
 async def _enqueue_followups(session: AsyncSession, limit: int) -> list[Any]:
     from app.services.delegation_followup import enqueue_due
     return list(await enqueue_due(session, limit=limit))
+
+
+async def _reconcile_consultation_deliveries(session: AsyncSession, limit: int) -> dict[str, int]:
+    from sqlalchemy import select
+
+    from app.models.durable import OutboxEvent
+    from app.services import consultations
+
+    expired = await consultations.expire_due_consultations(session, limit=limit)
+    pending_ids = (
+        await session.execute(
+            select(OutboxEvent.id)
+            .where(
+                OutboxEvent.type == consultations.OUTBOX_TYPE_CONSULTATION_DELIVER,
+                OutboxEvent.status == "pending",
+            )
+            .order_by(OutboxEvent.created_at)
+            .limit(limit)
+        )
+    ).scalars().all()
+    delivered = 0
+    cancelled = 0
+    for eid in pending_ids:
+        res = await consultations.deliver_consultation_via_outbox(session, outbox_event_id=eid)
+        if res.get("outcome") == "delivered":
+            delivered += 1
+        elif res.get("outcome") == "cancelled":
+            cancelled += 1
+    return {"expired": expired, "delivered": delivered, "cancelled": cancelled}
 async def isolated_pass(
     session: AsyncSession, name: str, errors: dict[str, str],
     run: Callable[[AsyncSession, int], Awaitable[Any]], limit: int,
@@ -353,6 +419,9 @@ def create_worker_app() -> FastAPI:
         outbox_rec = await isolated_pass(
             session, "outbox_reconcile", sweep_errors,
             lambda s, n: outbox_dispatch.reconcile_outbox_rows(s, registry, limit=n), limit)
+        consultation_rec = await isolated_pass(
+            session, "consultation_deliveries", sweep_errors,
+            _reconcile_consultation_deliveries, limit)
         research_report = await research_reconcile(
             session, settings, limit=(body.limit if body else None)
             or settings.worker_reconcile_batch_limit)
@@ -390,6 +459,7 @@ def create_worker_app() -> FastAPI:
             "sweep_errors": sweep_errors,
             "research": research_report,
             "purged_originals": purged_originals,
+            "consultations": consultation_rec,
             "outbox": {
                 "reconciled": (
                     {

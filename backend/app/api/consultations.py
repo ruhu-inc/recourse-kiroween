@@ -15,6 +15,7 @@ from app.core.auth import Principal, get_principal
 from app.core.problem import Problem, not_found
 from app.db.session import get_session
 from app.services import consultations as svc
+from app.workers import dispatch as dispatch_svc
 
 router = APIRouter(tags=["consultations"])
 
@@ -166,6 +167,7 @@ async def approve_consultation_package(
     request: Request,
     principal: Principal = Depends(get_principal),
     session: AsyncSession = Depends(get_session),
+    dispatcher: dispatch_svc.WorkerDispatcher | None = Depends(dispatch_svc.get_dispatcher),
 ) -> dict[str, Any]:
     body = await _parse(request, PackageApproveBody)
     try:
@@ -180,6 +182,7 @@ async def approve_consultation_package(
     except svc.ConsultationError as exc:
         await session.rollback()
         raise _problem(exc) from exc
+    await dispatch_svc.dispatch_outbox(session, dispatcher, outbox.id)
     return {
         "id": pkg.id,
         "state": pkg.state,
