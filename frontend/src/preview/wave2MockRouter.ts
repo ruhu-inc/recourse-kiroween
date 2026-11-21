@@ -4458,18 +4458,18 @@ export function createWave2MockHandler() {
       return jsonResponse(summary);
     }
 
-    // Conflict screening inbox (full ScreeningInbox preview)
+    // Conflict screening inbox (full ScreeningInbox preview matching ScreenerInboxItem & ScreenerScreeningDetail)
     if (method === "GET" && path === "/v1/conflict-screenings/inbox") {
       return jsonResponse({
         screenings: [
           {
             id: "scr-preview-1",
+            recipient_agent_id: "ag-prof-1",
             state: "requested",
             revision: 1,
-            created_at: "2026-11-20T14:10:00Z",
-            updated_at: "2026-11-20T14:10:00Z",
-            recipient_agent_id: "ag-prof-1",
-            package_hash: HASH_A,
+            party_count: 2,
+            requested_at: "2026-11-20T14:10:00Z",
+            expires_at: "2026-12-20T14:10:00Z",
           },
         ],
       });
@@ -4479,17 +4479,24 @@ export function createWave2MockHandler() {
       const screeningId = decodeURIComponent(scrDetailMatch[1]);
       return jsonResponse({
         id: screeningId,
-        state: "requested",
-        revision: 1,
+        role: "screener",
         recipient_agent_id: "ag-prof-1",
+        state: "requested",
+        effective_state: "requested",
+        revision: 1,
+        package: {
+          jurisdiction: "uk",
+          topic: "housing_deposit",
+          parties: [
+            { name: "Northgate Lettings Ltd (Preview)", role: "opposing_party" },
+            { name: "Jordan Ellis (Preview)", role: "prospective_client" },
+          ],
+        },
         package_hash: HASH_A,
-        created_at: "2026-11-20T14:10:00Z",
-        updated_at: "2026-11-20T14:10:00Z",
-        parties: [
-          { name: "Northgate Lettings Ltd (Preview)", role: "opposing_party" },
-          { name: "Jordan Ellis (Preview)", role: "prospective_client" },
-        ],
-        purpose: "conflict_check",
+        expires_at: "2026-12-20T14:10:00Z",
+        reason_code: null,
+        permitted_purpose: "consultation_request",
+        files_allowed: false,
       });
     }
     const scrDecideMatch = path.match(/^\/v1\/conflict-screenings\/([^/]+)\/decisions$/);
@@ -4508,9 +4515,12 @@ export function createWave2MockHandler() {
       return jsonResponse({
         id: screeningId,
         state: nextState,
+        effective_state: nextState,
         revision: Number(body.expected_revision ?? 1) + 1,
         decision,
         reason_code: body.reason_code ?? null,
+        permitted_purpose: body.permitted_purpose ?? "consultation_request",
+        files_allowed: Boolean(body.files_allowed ?? false),
       });
     }
 
