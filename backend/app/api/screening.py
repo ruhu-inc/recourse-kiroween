@@ -10,13 +10,18 @@ from typing import Any, TypeVar
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import Principal, get_principal
 from app.core.problem import Problem, not_found
 from app.db.session import get_session
-from app.models.screening import ConflictScreening
+from app.models.durable import OutboxEvent
+from app.models.identity import AgentIdentity
+from app.models.screening import ConflictScreening, HeldRequest
+from app.services import held_requests
 from app.services import screening as svc
+from app.workers import dispatch as dispatch_svc
 
 router = APIRouter(tags=["conflict-screening"])
 
@@ -197,10 +202,41 @@ async def withdraw_screening(
     return await svc.client_view(session, user_id=principal.user_id, screening_id=screening_id)
 
 
+async def _pending_held_release_outbox_ids(
+    session: AsyncSession, *, matter_id: str, recipient_agent_id: str
+) -> list[str]:
+    """Collect pending `held_request_release` outbox IDs queued in this transaction."""
+    ids: list[str] = [
+        obj.id
+        for obj in session.new
+        if isinstance(obj, OutboxEvent)
+        and obj.type == held_requests.OUTBOX_TYPE_HELD_RELEASE
+        and obj.status == "pending"
+    ]
+    rows = (
+        await session.execute(
+            select(OutboxEvent.id)
+            .join(HeldRequest, HeldRequest.release_outbox_id == OutboxEvent.id)
+            .where(
+                HeldRequest.matter_id == matter_id,
+                HeldRequest.recipient_agent_id == recipient_agent_id,
+                OutboxEvent.type == held_requests.OUTBOX_TYPE_HELD_RELEASE,
+                OutboxEvent.status == "pending",
+                OutboxEvent.dispatched_at.is_(None),
+            )
+        )
+    ).scalars().all()
+    for oid in rows:
+        if oid not in ids:
+            ids.append(oid)
+    return ids
+
+
 @router.post("/v1/conflict-screenings/{screening_id}/decisions")
 async def decide_screening(
     screening_id: str, request: Request, principal: Principal = Depends(get_principal),
     session: AsyncSession = Depends(get_session),
+    dispatcher: dispatch_svc.WorkerDispatcher | None = Depends(dispatch_svc.get_dispatcher),
 ) -> dict[str, Any]:
     body = await _parse(request, DecisionBody)
     try:
@@ -213,10 +249,15 @@ async def decide_screening(
             permitted_roles=body.permitted_roles,
             permitted_field_classes=body.permitted_field_classes,
             files_allowed=body.files_allowed)
+        outbox_ids = await _pending_held_release_outbox_ids(
+            session, matter_id=s.matter_id, recipient_agent_id=s.recipient_agent_id
+        )
         await session.commit()
     except svc.ScreeningError as exc:
         await session.rollback()
         raise _problem(exc) from exc
+    for oid in outbox_ids:
+        await dispatch_svc.dispatch_outbox(session, dispatcher, oid)
     return {"id": s.id, "state": s.state, "revision": s.revision,
             "expires_at": s.expires_at.isoformat() if s.expires_at else None}
 
@@ -254,6 +295,7 @@ async def create_substantive_consent(
     request: Request,
     principal: Principal = Depends(get_principal),
     session: AsyncSession = Depends(get_session),
+    dispatcher: dispatch_svc.WorkerDispatcher | None = Depends(dispatch_svc.get_dispatcher),
 ) -> dict[str, Any]:
     body = await _parse(request, SubstantiveConsentCreateBody)
     try:
@@ -274,10 +316,15 @@ async def create_substantive_consent(
             reply_scope=body.reply_scope,
             valid_days=body.valid_days,
         )
+        outbox_ids = await _pending_held_release_outbox_ids(
+            session, matter_id=record.matter_id, recipient_agent_id=record.recipient_agent_id
+        )
         await session.commit()
     except svc.ScreeningError as exc:
         await session.rollback()
         raise _problem(exc) from exc
+    for oid in outbox_ids:
+        await dispatch_svc.dispatch_outbox(session, dispatcher, oid)
     return {
         "id": record.id,
         "matter_id": record.matter_id,
@@ -319,14 +366,63 @@ async def revoke_substantive_consent(
     }
 
 
+@router.get("/v1/inquiries/{matter_id}/held-requests")
+async def list_held_requests(
+    matter_id: str,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    try:
+        await svc._matter(session, matter_id, principal.user_id, lock=False)
+    except svc.ScreeningError as exc:
+        raise _problem(exc) from exc
+    rows = list(
+        (
+            await session.execute(
+                select(HeldRequest)
+                .where(
+                    HeldRequest.matter_id == matter_id,
+                    HeldRequest.owner_user_id == principal.user_id,
+                )
+                .order_by(HeldRequest.created_at.desc(), HeldRequest.id.desc())
+                .limit(100)
+            )
+        ).scalars()
+    )
+    items: list[dict[str, Any]] = []
+    for row in rows:
+        recipient = await session.get(AgentIdentity, row.recipient_agent_id)
+        items.append(
+            {
+                "id": row.id,
+                "matter_id": row.matter_id,
+                "recipient_agent_id": row.recipient_agent_id,
+                "recipient_name": (
+                    recipient.display_name if recipient else row.recipient_agent_id
+                ),
+                "message_type": row.message_type,
+                "purpose": row.purpose,
+                "state": row.state,
+                "revision": row.revision,
+                "opaque_reference": row.opaque_reference,
+                "fact_keys": list(row.fact_keys or ()),
+                "file_ids": list(row.file_ids or ()),
+                "excerpt_ids": list(row.excerpt_ids or ()),
+                "released_message_id": row.released_message_id,
+                "terminal_reason": row.terminal_reason,
+                "expires_at": row.expires_at.isoformat() if row.expires_at else None,
+                "created_at": row.created_at.isoformat(),
+            }
+        )
+    return {"held_requests": items}
+
+
 @router.post("/v1/held-requests/{held_request_id}/withdraw")
 async def withdraw_held_request(
     held_request_id: str,
     principal: Principal = Depends(get_principal),
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
-    from app.services import held_requests
-
     try:
         held = await held_requests.mark_held_terminal(
             session,

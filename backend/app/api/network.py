@@ -31,6 +31,7 @@ from app.api.schemas import (
     JobStatusView,
     LawyerMatch,
     LawyerMatchResponse,
+    MandateListResponse,
     MandatePreviewResponse,
     MandateResponse,
     MessageView,
@@ -83,10 +84,16 @@ async def _owner_display_name(session: AsyncSession, agent: AgentIdentity) -> st
     return await people.owner_name(session, agent)
 
 
-async def _account(session: AsyncSession, user: User) -> AccountView:
+async def _account(
+    session: AsyncSession, user: User, *, is_operator: bool = False
+) -> AccountView:
     owns_profile = await session.scalar(
         select(LawyerProfile.id).where(LawyerProfile.owner_user_id == user.id).limit(1))
-    return AccountView(account_role=user.account_role, has_practice=owns_profile is not None)
+    return AccountView(
+        account_role=user.account_role,
+        has_practice=owns_profile is not None,
+        is_operator=is_operator,
+    )
 
 
 @router.get("/account", response_model=AccountView)
@@ -97,7 +104,7 @@ async def get_account(
     user = await session.get(User, principal.user_id)
     if user is None:
         raise not_found()
-    return await _account(session, user)
+    return await _account(session, user, is_operator=principal.is_operator)
 
 
 @router.put("/account/role", response_model=AccountView)
@@ -112,7 +119,7 @@ async def set_account_role(
         raise not_found()
     user.account_role = body.account_role
     await session.commit()
-    return await _account(session, user)
+    return await _account(session, user, is_operator=principal.is_operator)
 
 
 @router.get("/my-agent", response_model=MyAgentResponse)
@@ -375,6 +382,33 @@ async def grant_mandate(
             },
         )
     return _mandate_response(mandate)
+
+
+@router.get("/inquiries/{matter_id}/mandates", response_model=MandateListResponse)
+async def list_matter_mandates(
+    matter_id: str,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> MandateListResponse:
+    """List mandates granted on an owned active matter (owner-only; 404 otherwise)."""
+    try:
+        await inquiry_svc._load_owned(session, matter_id, principal.user_id)
+    except inquiry_svc.OwnershipError as exc:
+        raise not_found() from exc
+    rows = list(
+        (
+            await session.execute(
+                select(AgentMandate)
+                .where(
+                    AgentMandate.matter_id == matter_id,
+                    AgentMandate.grantor_user_id == principal.user_id,
+                )
+                .order_by(AgentMandate.created_at.desc(), AgentMandate.id.desc())
+                .limit(100)
+            )
+        ).scalars()
+    )
+    return MandateListResponse(mandates=[_mandate_response(m) for m in rows])
 
 
 @router.post("/mandates/{mandate_id}/revoke", response_model=MandateResponse)

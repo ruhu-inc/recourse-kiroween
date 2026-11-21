@@ -323,9 +323,19 @@ async def test_client_approval_gate_gives_receiving_lawyer_404_until_approved(re
         ).scalars()
     )
     assert len(b_notifs_after) == 1
-    assert b_notifs_after[0].status_code == "consultation_delivered"
+    assert b_notifs_after[0].object_type == "referral"
+    assert b_notifs_after[0].status_code == "referral_awaiting_lawyer"
     assert "lease_termination" not in b_notifs_after[0].dedup_key
     assert "Ada" not in b_notifs_after[0].dedup_key
+
+    b_notif_http = await http.get("/v1/notifications", headers=b[0])
+    assert b_notif_http.status_code == 200
+    assert any(
+        n["object_type"] == "referral"
+        and n["object_id"] == ref_id
+        and n["status_code"] == "referral_awaiting_lawyer"
+        for n in b_notif_http.json()["notifications"]
+    )
 
     b_inbox = await http.get("/v1/referrals?role=incoming", headers=b[0])
     assert b_inbox.status_code == 200
@@ -915,8 +925,8 @@ async def test_zero_client_pii_in_connection_records_and_notifications(request, 
     c_notifs = await http.get("/v1/notifications", headers=client_hdrs)
     assert c_notifs.status_code == 200
     codes = {item["status_code"] for item in c_notifs.json()["notifications"]}
-    assert "consent_required" in codes
-    assert "consultation_decided" in codes
+    assert "referral_pending_client" in codes
+    assert "referral_accepted" in codes
     for forbidden in (sensitive_fact, sensitive_summary, "Ada"):
         assert forbidden not in c_notifs.text
 

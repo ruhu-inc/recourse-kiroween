@@ -77,9 +77,10 @@ from app.models.billing import (
 from app.models.documents import DocumentFact
 from app.models.identity import AgentIdentity, Membership
 from app.models.inquiry import Fact, Inquiry
+from app.models.notification import CONSULTATION_UPDATE, OBJ_BILLING
 from app.models.professional import AgentHandle, LawyerProfile
 from app.models.screening import ConflictScreening
-from app.services import authority, people, professional_service
+from app.services import authority, notifications, people, professional_service
 from app.services.task_service import database_time
 
 # Dedicated billing permissions (billing Req 15, Open question 5).
@@ -1572,6 +1573,15 @@ async def approve_quote(
             actor_user_id=user_id,
             now=now,
         )
+        await notifications.create_notification(
+            session,
+            principal_id=quote.client_user_id,
+            notification_type=CONSULTATION_UPDATE,
+            object_type=OBJ_BILLING,
+            object_id=quote.id,
+            status_code="quote_sent",
+            revision=f"sent_{rev.revision}",
+        )
 
     await session.flush()
     return quote, approval
@@ -1663,6 +1673,15 @@ async def send_quote(
         operation_hash=op_hash,
         result_json={"quote_id": quote.id, "sent_revision": rev.revision},
         now=now,
+    )
+    await notifications.create_notification(
+        session,
+        principal_id=quote.client_user_id,
+        notification_type=CONSULTATION_UPDATE,
+        object_type=OBJ_BILLING,
+        object_id=quote.id,
+        status_code="quote_sent",
+        revision=f"sent_{rev.revision}",
     )
     await session.flush()
     return quote
@@ -2076,6 +2095,25 @@ async def accept_quote(
         actor_user_id=user_id,
         now=now,
     )
+    await notifications.notify_agent_principals_any(
+        session,
+        agent_id=quote.payee_agent_id,
+        permissions=_PAYEE_READ_PERMS,
+        notification_type=CONSULTATION_UPDATE,
+        object_type=OBJ_BILLING,
+        object_id=quote.id,
+        status_code="quote_accepted",
+        revision=f"accepted_{rev.revision}",
+    )
+    await notifications.create_notification(
+        session,
+        principal_id=invoice.payer_user_id,
+        notification_type=CONSULTATION_UPDATE,
+        object_type=OBJ_BILLING,
+        object_id=invoice.id,
+        status_code="invoice_issued",
+        revision="issued",
+    )
     await session.flush()
     return quote, acceptance, invoice
 
@@ -2150,6 +2188,16 @@ async def decline_quote(
         operation_hash=op_hash,
         result_json={"quote_id": quote.id, "status": QUOTE_DECLINED},
         now=now,
+    )
+    await notifications.notify_agent_principals_any(
+        session,
+        agent_id=quote.payee_agent_id,
+        permissions=_PAYEE_READ_PERMS,
+        notification_type=CONSULTATION_UPDATE,
+        object_type=OBJ_BILLING,
+        object_id=quote.id,
+        status_code="quote_declined",
+        revision=f"declined_{quote.current_revision}",
     )
     await session.flush()
     return quote
@@ -2858,6 +2906,15 @@ async def confirm_payment(
             now=now,
         )
 
+    await notifications.create_notification(
+        session,
+        principal_id=invoice.payer_user_id,
+        notification_type=CONSULTATION_UPDATE,
+        object_type=OBJ_BILLING,
+        object_id=invoice.id,
+        status_code="invoice_paid",
+        revision="paid",
+    )
     await session.flush()
     return invoice, payment
 
@@ -3626,6 +3683,16 @@ async def open_dispute(
         event_kind="dispute_raised",
         actor_user_id=user_id,
         now=now,
+    )
+    await notifications.notify_agent_principals_any(
+        session,
+        agent_id=invoice.payee_agent_id,
+        permissions=_PAYEE_READ_PERMS,
+        notification_type=CONSULTATION_UPDATE,
+        object_type=OBJ_BILLING,
+        object_id=invoice.id,
+        status_code="invoice_disputed",
+        revision=f"dispute_{dispute.id}",
     )
     await session.flush()
     return dispute

@@ -21,6 +21,7 @@ step's database writes are uncommitted until the guarded completion succeeds.
 from __future__ import annotations
 
 import asyncio
+import json
 from collections.abc import Awaitable, Callable
 from functools import lru_cache
 from typing import Any
@@ -168,16 +169,143 @@ async def process_job_request(
                else "failed", outcome=outcome.get("outcome"))
 
 
+async def deliver_held_request_outbox(
+    session: AsyncSession,
+    *,
+    event_id: str,
+) -> dict[str, Any]:
+    """Process one `held_request_release` outbox row inside the caller's transaction.
+
+    Marks the outbox row delivered (or cancelled if terminal/gate closed) and
+    returns any newly created `job_id` so the caller can commit and wake it.
+    """
+    from sqlalchemy import select
+
+    from app.models.durable import OutboxEvent
+    from app.services import held_requests
+
+    event = (
+        await session.execute(
+            select(OutboxEvent)
+            .where(OutboxEvent.id == event_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one_or_none()
+    if event is None:
+        return {"outcome": "unknown_event", "event_id": event_id}
+    if event.status in ("delivered", "cancelled", "failed"):
+        return {"outcome": "already_completed", "status": event.status, "event_id": event_id}
+    try:
+        payload = json.loads(event.payload or "{}")
+    except (TypeError, ValueError):
+        event.status = "cancelled"
+        event.last_error = "invalid_payload"
+        await session.flush()
+        return {"outcome": "cancelled", "reason": "invalid_payload", "event_id": event_id}
+    held_request_id = payload.get("held_request_id") if isinstance(payload, dict) else None
+    if not isinstance(held_request_id, str) or not held_request_id:
+        event.status = "cancelled"
+        event.last_error = "missing_held_request_id"
+        await session.flush()
+        return {"outcome": "cancelled", "reason": "missing_held_request_id", "event_id": event_id}
+
+    try:
+        msg, created = await held_requests.release_held_request(
+            session, held_request_id=held_request_id
+        )
+    except held_requests.HeldRequestTerminalError as exc:
+        event.status = "cancelled"
+        event.last_error = str(exc)[:500]
+        await session.flush()
+        return {
+            "outcome": "cancelled",
+            "held_request_id": held_request_id,
+            "reason": "terminal",
+        }
+    except held_requests.HeldRequestGateClosedError as exc:
+        event.status = "cancelled"
+        event.last_error = str(exc)[:500]
+        await session.flush()
+        return {
+            "outcome": "gate_closed",
+            "held_request_id": held_request_id,
+            "reason": "gate_closed",
+        }
+    except held_requests.HeldRequestError as exc:
+        event.status = "cancelled"
+        event.last_error = str(exc)[:500]
+        await session.flush()
+        return {
+            "outcome": "cancelled",
+            "held_request_id": held_request_id,
+            "reason": "not_found",
+        }
+
+    event.status = "delivered"
+    await session.flush()
+    job_id = await session.scalar(
+        select(ProcessingJob.id)
+        .where(ProcessingJob.message_id == msg.id)
+        .order_by(ProcessingJob.created_at.desc(), ProcessingJob.id.desc())
+        .limit(1)
+    )
+    return {
+        "outcome": "released" if created else "already_released",
+        "held_request_id": held_request_id,
+        "message_id": msg.id,
+        "job_id": job_id,
+        "created": created,
+    }
+
+
 async def process_outbox_request(
     session: AsyncSession,
     registry: outbox_dispatch.DestinationRegistry,
     settings: Settings,
     event_id: str,
+    dispatcher: dispatch_svc.WorkerDispatcher | None = None,
 ) -> JSONResponse:
     from app.models.durable import OutboxEvent
-    from app.services import consultations
+    from app.services import consultations, held_requests
 
     event = await session.get(OutboxEvent, event_id, populate_existing=True)
+    if event is not None and event.type == held_requests.OUTBOX_TYPE_HELD_RELEASE:
+        try:
+            outcome = await asyncio.wait_for(
+                deliver_held_request_outbox(session, event_id=event_id),
+                timeout=settings.worker_step_budget_seconds,
+            )
+            await session.commit()
+        except TimeoutError:
+            await session.rollback()
+            record_failure(
+                "outbox_dispatch_timeout",
+                TimeoutError("step budget exceeded"),
+                record_id=event_id,
+            )
+            return JSONResponse(
+                status_code=503,
+                content={
+                    "result": "retry",
+                    "event_id": event_id,
+                    "retryable": True,
+                    "error": "step budget exceeded",
+                },
+            )
+        job_id = outcome.get("job_id")
+        if isinstance(job_id, str) and job_id:
+            outcome["dispatch_outcome"] = await dispatch_svc.dispatch_job(
+                session, dispatcher, job_id
+            )
+        return JSONResponse(
+            status_code=200,
+            content={
+                "result": outcome.get("outcome", "released"),
+                "event_id": event_id,
+                **outcome,
+            },
+        )
     if event is not None and event.type == consultations.OUTBOX_TYPE_CONSULTATION_DELIVER:
         try:
             outcome = await asyncio.wait_for(
@@ -247,6 +375,120 @@ async def _enqueue_followups(session: AsyncSession, limit: int) -> list[Any]:
     return list(await enqueue_due(session, limit=limit))
 
 
+async def _reconcile_held_requests(session: AsyncSession, limit: int) -> Any:
+    from app.services import held_requests
+
+    report = await held_requests.reconcile_held_requests(session, limit=limit)
+    await session.commit()
+    return report
+
+
+async def _reconcile_held_request_releases(
+    session: AsyncSession,
+    limit: int,
+    *,
+    dispatcher: dispatch_svc.WorkerDispatcher | None,
+) -> dict[str, int]:
+    from sqlalchemy import select
+
+    from app.models.durable import OutboxEvent
+    from app.services import held_requests
+
+    pending_ids = (
+        await session.execute(
+            select(OutboxEvent.id)
+            .where(
+                OutboxEvent.type == held_requests.OUTBOX_TYPE_HELD_RELEASE,
+                OutboxEvent.status == "pending",
+            )
+            .order_by(OutboxEvent.created_at, OutboxEvent.id)
+            .limit(limit)
+        )
+    ).scalars().all()
+    released = 0
+    already_released = 0
+    cancelled = 0
+    gate_closed = 0
+    job_ids: list[str] = []
+    for eid in pending_ids:
+        res = await deliver_held_request_outbox(session, event_id=eid)
+        outcome = res.get("outcome")
+        if outcome == "released":
+            released += 1
+        elif outcome == "already_released":
+            already_released += 1
+        elif outcome == "gate_closed":
+            gate_closed += 1
+        elif outcome == "cancelled":
+            cancelled += 1
+        job_id = res.get("job_id")
+        if isinstance(job_id, str) and job_id:
+            job_ids.append(job_id)
+    await session.commit()
+    jobs_dispatched = 0
+    if dispatcher is not None:
+        for job_id in job_ids:
+            wake_res = await dispatch_svc.dispatch_job(session, dispatcher, job_id)
+            if wake_res in ("dispatched", "duplicate"):
+                jobs_dispatched += 1
+    return {
+        "examined": len(pending_ids),
+        "released": released,
+        "already_released": already_released,
+        "cancelled": cancelled,
+        "gate_closed": gate_closed,
+        "jobs_dispatched": jobs_dispatched,
+    }
+
+
+async def _expire_overdue_unpaid_invoices(session: AsyncSession, _limit: int) -> int:
+    from app.services import billing
+
+    expired_ids = await billing.expire_overdue_unpaid_invoices(session)
+    await session.commit()
+    return len(expired_ids)
+
+
+async def _expire_overdue_quotes(session: AsyncSession, _limit: int) -> int:
+    from app.services import billing
+
+    expired_ids = await billing.expire_overdue_quotes(session)
+    await session.commit()
+    return len(expired_ids)
+
+
+async def _reconcile_matter_deletions(session: AsyncSession, limit: int) -> dict[str, int]:
+    from sqlalchemy import select
+
+    from app.documents import jobs as document_jobs
+    from app.models.matter_lifecycle import MatterDeletionRequest
+    from app.services import matter_lifecycle
+
+    rows = (
+        await session.execute(
+            select(MatterDeletionRequest.matter_id)
+            .where(MatterDeletionRequest.state == "pending")
+            .order_by(MatterDeletionRequest.committed_at, MatterDeletionRequest.id)
+            .limit(limit)
+        )
+    ).scalars().all()
+    matter_ids = list(dict.fromkeys(rows))
+    if not matter_ids:
+        return {"examined": 0, "completed": 0, "pending": 0}
+    storage = document_jobs.build_providers().storage
+    completed = 0
+    pending = 0
+    for mid in matter_ids:
+        req = await matter_lifecycle.reconcile_matter_deletion(
+            session, storage, inquiry_id=mid
+        )
+        if req.state == "completed":
+            completed += 1
+        else:
+            pending += 1
+    return {"examined": len(matter_ids), "completed": completed, "pending": pending}
+
+
 async def _reconcile_consultation_deliveries(session: AsyncSession, limit: int) -> dict[str, int]:
     from sqlalchemy import select
 
@@ -273,6 +515,7 @@ async def _reconcile_consultation_deliveries(session: AsyncSession, limit: int) 
             delivered += 1
         elif res.get("outcome") == "cancelled":
             cancelled += 1
+    await session.commit()
     return {"expired": expired, "delivered": delivered, "cancelled": cancelled}
 async def isolated_pass(
     session: AsyncSession, name: str, errors: dict[str, str],
@@ -297,7 +540,13 @@ async def research_reconcile(
     from app.research import adapter, changes
     from app.research import service as research_service
 
-    report: dict[str, object] = {"resumed": 0, "rechecked": 0, "changes": None, "error": None}
+    report: dict[str, object] = {
+        "resumed": 0,
+        "rechecked": 0,
+        "changes": None,
+        "held_reviews": None,
+        "error": None,
+    }
     try:
         now = await task_service.database_time(session)
         report["resumed"] = len(await research_service.resume_due(session, now=now, limit=limit))
@@ -313,6 +562,16 @@ async def research_reconcile(
                     "events": feed.events, "stale": feed.stale, "withdrawn": feed.withdrawn,
                     "assessments_marked": feed.assessments_marked,
                     "bootstrapped": feed.bootstrapped}
+        import importlib
+        import importlib.util
+
+        if importlib.util.find_spec("app.research.reconcile") is not None:
+            research_reconcile_mod = importlib.import_module("app.research.reconcile")
+            reconcile_fn = getattr(research_reconcile_mod, "reconcile_held_reviews", None)
+            if reconcile_fn is not None:
+                report["held_reviews"] = await reconcile_fn(
+                    session, now=await task_service.database_time(session), limit=limit
+                )
     except Exception as exc:  # noqa: BLE001 - recorded; the dispatch sweep must still run
         await session.rollback()
         record_failure("worker_step", exc, record_id="research_reconcile")
@@ -348,6 +607,10 @@ def create_worker_app() -> FastAPI:
     async def _problem_handler(_: Request, exc: Problem) -> JSONResponse:
         return JSONResponse(status_code=exc.status_code, content=exc.detail)
 
+    @app.get("/healthz")
+    async def healthz() -> dict[str, str]:
+        return {"status": "ok"}
+
     @app.post("/tasks/process-job")
     async def process_job(
         body: ProcessJobRequest,
@@ -376,6 +639,7 @@ def create_worker_app() -> FastAPI:
         session: AsyncSession = Depends(get_session),
         registry: outbox_dispatch.DestinationRegistry = Depends(get_outbox_registry),
         settings: Settings = Depends(get_settings),
+        dispatcher: dispatch_svc.WorkerDispatcher | None = Depends(dispatch_svc.get_dispatcher),
         x_cloudtasks_queuename: str | None = Header(default=None),
         x_cloudtasks_taskname: str | None = Header(default=None),
     ) -> JSONResponse:
@@ -385,7 +649,9 @@ def create_worker_app() -> FastAPI:
         if (x_cloudtasks_taskname is not None
                 and not x_cloudtasks_taskname.startswith(f"outbox-{body.event_id}-")):
             raise Problem(403, "forbidden", "wake name does not match the outbox event")
-        return await process_outbox_request(session, registry, settings, body.event_id)
+        return await process_outbox_request(
+            session, registry, settings, body.event_id, dispatcher=dispatcher
+        )
 
     @app.post("/tasks/reconcile")
     async def reconcile(
@@ -403,16 +669,25 @@ def create_worker_app() -> FastAPI:
         expired_tasks = await isolated_pass(
             session, "expire_due_tasks", sweep_errors,
             lambda s, n: task_service.expire_due_tasks(s, limit=n), limit)
-        from app.services import firm_domains, held_requests, screening
+        from app.services import firm_domains, screening
         expired_screenings = await isolated_pass(
             session, "expire_due_screenings", sweep_errors,
             lambda s, n: screening.expire_due(s, limit=n), limit)
         held_reconcile = await isolated_pass(
             session, "reconcile_held_requests", sweep_errors,
-            lambda s, n: held_requests.reconcile_held_requests(s, limit=n), limit)
+            _reconcile_held_requests, limit)
+        held_release_rec = await isolated_pass(
+            session, "held_request_releases", sweep_errors,
+            lambda s, n: _reconcile_held_request_releases(s, n, dispatcher=dispatcher), limit)
         domain_checks = await isolated_pass(
             session, "domain_recheck", sweep_errors,
             lambda s, n: firm_domains.recheck_due(s, limit=n), limit)
+        expired_invoices = await isolated_pass(
+            session, "expire_overdue_unpaid_invoices", sweep_errors,
+            _expire_overdue_unpaid_invoices, limit)
+        expired_quotes = await isolated_pass(
+            session, "expire_overdue_quotes", sweep_errors,
+            _expire_overdue_quotes, limit)
         projected_steps = await task_projection.reconcile(
             session, limit=(body.limit if body else None) or settings.worker_reconcile_batch_limit,
         )
@@ -428,6 +703,9 @@ def create_worker_app() -> FastAPI:
         purged_originals = await purge_deleted_originals(
             session, limit=(body.limit if body else None)
             or settings.worker_reconcile_batch_limit)
+        matter_deletions = await isolated_pass(
+            session, "reconcile_matter_deletions", sweep_errors,
+            _reconcile_matter_deletions, limit)
         if dispatcher is None:
             cap = dispatch_svc.dispatch_capability(settings)
             raise Problem(503, "dispatch_not_configured", cap.detail)
@@ -453,12 +731,16 @@ def create_worker_app() -> FastAPI:
                 if held_reconcile is not None
                 else None
             ),
+            "held_request_releases": held_release_rec,
             "domain_checks": domain_checks,
+            "expired_invoices": expired_invoices,
+            "expired_quotes": expired_quotes,
             "projected_steps": projected_steps,
             "scheduled_jobs": len(scheduled_jobs) if scheduled_jobs is not None else None,
             "sweep_errors": sweep_errors,
             "research": research_report,
             "purged_originals": purged_originals,
+            "matter_deletions": matter_deletions,
             "consultations": consultation_rec,
             "outbox": {
                 "reconciled": (

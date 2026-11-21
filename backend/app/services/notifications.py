@@ -26,6 +26,7 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.billing import Invoice, Quote
 from app.models.consultation import ConsultationPackage
 from app.models.durable import DurableTask
 from app.models.identity import AgentIdentity, Membership, Organisation
@@ -35,9 +36,11 @@ from app.models.notification import (
     CONSULTATION_UPDATE,
     EXACT_CONSENT_REQUESTED,
     NOTIFICATION_TYPES,
+    OBJ_BILLING,
     OBJ_CONSULTATION,
     OBJ_DISCLOSURE_REQUEST,
     OBJ_MATTER,
+    OBJ_REFERRAL,
     OBJ_REVIEW,
     OBJ_SCREENING,
     OBJ_TASK,
@@ -49,6 +52,8 @@ from app.models.notification import (
     SCREENING_UPDATED,
     InAppNotification,
 )
+from app.models.professional import LawyerProfile
+from app.models.referrals import REF_DRAFT, MatterReferral
 from app.models.screening import (
     EXPIRED,
     WITHDRAWN,
@@ -57,10 +62,21 @@ from app.models.screening import (
     ScreeningConsent,
 )
 from app.services.authority import (
+    PERM_CONNECT,
+    PERM_EDIT,
+    PERM_PUBLISH,
     PERM_REVIEW,
     PERM_SCREEN,
     PROFESSIONAL_TYPES,
     can_act_for_agent,
+)
+
+_BILLING_READ_PERMS: tuple[str, ...] = (
+    "bill_approve",
+    "bill_confirm",
+    PERM_EDIT,
+    PERM_REVIEW,
+    PERM_PUBLISH,
 )
 
 _SAFE_CODE_RE = re.compile(r"^[a-z0-9_]{1,48}$")
@@ -89,6 +105,17 @@ SAFE_STATUS_LABELS: dict[str, str] = {
     "consultation_updated": "Consultation state updated",
     "consultation_delivered": "Consultation request delivered",
     "consultation_decided": "Consultation decision recorded",
+    "referral_pending_client": "Referral awaiting client approval",
+    "referral_awaiting_lawyer": "Referral awaiting receiving lawyer",
+    "referral_accepted": "Referral accepted",
+    "referral_declined": "Referral declined",
+    "referral_withdrawn": "Referral withdrawn",
+    "quote_sent": "Quote sent for review",
+    "quote_accepted": "Quote accepted",
+    "quote_declined": "Quote declined",
+    "invoice_issued": "Invoice issued",
+    "invoice_paid": "Invoice payment confirmed",
+    "invoice_disputed": "Billing dispute opened",
     "task_waiting": "Task waiting for your decision",
     "task_updated": "Task state updated",
 }
@@ -207,6 +234,13 @@ async def _principals_for_agent(
     session: AsyncSession, agent_id: str, permission: str
 ) -> list[str]:
     """Return user IDs currently authorised to act for `agent_id` with `permission`."""
+    return await _principals_for_agent_any(session, agent_id, (permission,))
+
+
+async def _principals_for_agent_any(
+    session: AsyncSession, agent_id: str, permissions: tuple[str, ...]
+) -> list[str]:
+    """Return user IDs currently authorised to act for `agent_id` with any of `permissions`."""
     agent = await session.get(AgentIdentity, agent_id)
     if agent is None or agent.status != "active" or agent.agent_type not in PROFESSIONAL_TYPES:
         return []
@@ -225,10 +259,11 @@ async def _principals_for_agent(
             )
         )
     ).scalars().all()
+    wanted = set(permissions)
     recipients: list[str] = []
     for m in memberships:
         perms = {p.strip() for p in m.permissions.split(",") if p.strip()}
-        if permission in perms:
+        if perms & wanted:
             recipients.append(m.user_id)
     return sorted(set(recipients))
 
@@ -245,7 +280,31 @@ async def notify_agent_principals(
     revision: int | str = 1,
 ) -> list[InAppNotification]:
     """Emit one deduplicated notification per authorised principal of an agent."""
-    principals = await _principals_for_agent(session, agent_id, permission)
+    return await notify_agent_principals_any(
+        session,
+        agent_id=agent_id,
+        permissions=(permission,),
+        notification_type=notification_type,
+        object_type=object_type,
+        object_id=object_id,
+        status_code=status_code,
+        revision=revision,
+    )
+
+
+async def notify_agent_principals_any(
+    session: AsyncSession,
+    *,
+    agent_id: str,
+    permissions: tuple[str, ...],
+    notification_type: str,
+    object_type: str,
+    object_id: str,
+    status_code: str,
+    revision: int | str = 1,
+) -> list[InAppNotification]:
+    """Emit one deduplicated notification per principal holding any of `permissions`."""
+    principals = await _principals_for_agent_any(session, agent_id, permissions)
     created: list[InAppNotification] = []
     for pid in principals:
         created.append(
@@ -377,6 +436,62 @@ async def authorize_notification_object(
             session, user_id, agent, PERM_REVIEW, lock=False
         ):
             return AuthorisedObject()
+        return None
+
+    if object_type == OBJ_REFERRAL:
+        referral = await session.get(MatterReferral, object_id)
+        if referral is None:
+            return None
+        if referral.client_user_id == user_id:
+            if referral.state == REF_DRAFT:
+                return None
+            if not await _matter_owned_and_active(session, referral.matter_id, user_id):
+                return None
+            return AuthorisedObject(matter_id=referral.matter_id)
+        ref_profile = await session.get(LawyerProfile, referral.referring_profile_id)
+        if ref_profile is not None:
+            ref_agent = await session.get(AgentIdentity, ref_profile.agent_id)
+            if ref_agent is not None and await can_act_for_agent(
+                session, user_id, ref_agent, PERM_CONNECT, lock=False
+            ):
+                return AuthorisedObject()
+        if referral.client_approved_at is not None:
+            recv_profile = await session.get(LawyerProfile, referral.receiving_profile_id)
+            if recv_profile is not None:
+                recv_agent = await session.get(AgentIdentity, recv_profile.agent_id)
+                if recv_agent is not None and await can_act_for_agent(
+                    session, user_id, recv_agent, PERM_REVIEW, lock=False
+                ):
+                    return AuthorisedObject()
+        return None
+
+    if object_type == OBJ_BILLING:
+        quote = await session.get(Quote, object_id)
+        if quote is not None:
+            if quote.client_user_id == user_id:
+                if quote.sent_at is None:
+                    return None
+                if not await _matter_owned_and_active(session, quote.matter_id, user_id):
+                    return None
+                return AuthorisedObject(matter_id=quote.matter_id)
+            payee_agent = await session.get(AgentIdentity, quote.payee_agent_id)
+            if payee_agent is not None:
+                for perm in _BILLING_READ_PERMS:
+                    if await can_act_for_agent(session, user_id, payee_agent, perm, lock=False):
+                        return AuthorisedObject()
+            return None
+        invoice = await session.get(Invoice, object_id)
+        if invoice is not None:
+            if invoice.payer_user_id == user_id:
+                if not await _matter_owned_and_active(session, invoice.matter_id, user_id):
+                    return None
+                return AuthorisedObject(matter_id=invoice.matter_id)
+            payee_agent = await session.get(AgentIdentity, invoice.payee_agent_id)
+            if payee_agent is not None:
+                for perm in _BILLING_READ_PERMS:
+                    if await can_act_for_agent(session, user_id, payee_agent, perm, lock=False):
+                        return AuthorisedObject()
+            return None
         return None
 
     return None

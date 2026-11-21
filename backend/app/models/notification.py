@@ -45,6 +45,8 @@ OBJ_DISCLOSURE_REQUEST = "disclosure_request"
 OBJ_REVIEW = "review"
 OBJ_THREAD = "thread"
 OBJ_CONSULTATION = "consultation"
+OBJ_REFERRAL = "referral"
+OBJ_BILLING = "billing"
 
 OBJECT_TYPES = (
     OBJ_MATTER,
@@ -54,6 +56,8 @@ OBJECT_TYPES = (
     OBJ_REVIEW,
     OBJ_THREAD,
     OBJ_CONSULTATION,
+    OBJ_REFERRAL,
+    OBJ_BILLING,
 )
 
 
@@ -72,7 +76,7 @@ class InAppNotification(Base, IdMixin):
         ),
         CheckConstraint(
             "object_type IN ('matter','task','screening','disclosure_request',"
-            "'review','thread','consultation')",
+            "'review','thread','consultation','referral','billing')",
             name="ck_in_app_notifications_object_type",
         ),
     )

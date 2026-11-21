@@ -122,6 +122,8 @@ class AccountView(BaseModel):
     account_role: str | None
     # Whether the person owns a professional profile (and so has a practice).
     has_practice: bool
+    # Server-derived platform operator flag (configured via OPERATOR_SUBJECTS).
+    is_operator: bool = False
 
 
 class AccountRoleUpdate(BaseModel):
@@ -215,6 +217,10 @@ class MandateResponse(BaseModel):
     allowed_message_types: list[str]
     shareable_fact_keys: list[str]
     max_messages: int
+
+
+class MandateListResponse(BaseModel):
+    mandates: list[MandateResponse]
 
 
 class CreateTaskRequest(BaseModel):

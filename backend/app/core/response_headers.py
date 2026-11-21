@@ -22,6 +22,8 @@ class PrivateResponseHeaders:
                 if not public:
                     headers["Cache-Control"] = "no-store, private"
                 headers["X-Content-Type-Options"] = "nosniff"
+                headers["Referrer-Policy"] = "no-referrer"
+                headers["X-Frame-Options"] = "DENY"
             await send(message)
 
         await self.app(scope, receive, send_private)

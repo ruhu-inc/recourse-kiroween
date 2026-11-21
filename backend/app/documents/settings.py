@@ -1,8 +1,9 @@
 """Document ingestion settings (kept apart from core/config.py)."""
 from __future__ import annotations
 
+import os
 from functools import lru_cache
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -18,9 +19,15 @@ ALLOWED_TYPES: dict[str, str] = {
 
 class DocumentSettings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_prefix="DOCUMENTS_", env_file=".env", env_file_encoding="utf-8",
+        env_prefix="DOCUMENTS_", env_file=(".env", ".env.local"), env_file_encoding="utf-8",
         extra="ignore", hide_input_in_errors=True,
     )
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        if "_env_file" not in kwargs:
+            if os.environ.get("ENVIRONMENT", "").strip().lower() == "production":
+                kwargs["_env_file"] = None
+        super().__init__(*args, **kwargs)
 
     max_file_bytes: int = Field(default=20 * MIB, ge=1, le=100 * MIB)
     max_pages_per_file: int = Field(default=100, ge=1, le=1000)

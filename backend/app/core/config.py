@@ -3,8 +3,9 @@
 All settings load from environment variables. Secrets stay server-side and are
 never committed. Model strings and region are config-driven per the stack steering.
 """
+import os
 from functools import lru_cache
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import AliasChoices, AwareDatetime, BaseModel, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -30,9 +31,16 @@ class Settings(BaseSettings):
     message_user_daily_max_messages: int = Field(default=200, ge=0, le=1000000)
     message_organisation_daily_max_messages: int = Field(default=1000, ge=0, le=1000000)
     model_config = SettingsConfigDict(
-        env_file=".env", env_file_encoding="utf-8", extra="ignore", populate_by_name=True,
-        hide_input_in_errors=True,
+        env_file=(".env", ".env.local"), env_file_encoding="utf-8", extra="ignore",
+        populate_by_name=True, hide_input_in_errors=True,
     )
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        if "_env_file" not in kwargs:
+            env = kwargs.get("environment") or os.environ.get("ENVIRONMENT", "")
+            if str(env).strip().lower() == "production":
+                kwargs["_env_file"] = None
+        super().__init__(*args, **kwargs)
 
     # No "demo" environment (D33/D34): there is one real application.
     environment: Literal["development", "staging", "production"] = "development"

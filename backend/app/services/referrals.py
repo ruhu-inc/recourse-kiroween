@@ -38,7 +38,7 @@ from app.models.network import NetworkThread
 from app.models.notification import (
     CONSULTATION_UPDATE,
     EXACT_CONSENT_REQUESTED,
-    OBJ_MATTER,
+    OBJ_REFERRAL,
 )
 from app.models.professional import LawyerProfile
 from app.models.referrals import (
@@ -569,9 +569,9 @@ async def create_referral(
             session,
             principal_id=referral.client_user_id,
             notification_type=EXACT_CONSENT_REQUESTED,
-            object_type=OBJ_MATTER,
-            object_id=referral.matter_id,
-            status_code="consent_required",
+            object_type=OBJ_REFERRAL,
+            object_id=referral.id,
+            status_code="referral_pending_client",
             dedup_key=f"referral_consent:{referral.id}:r{referral.revision}:{referral.client_user_id}",
         )
 
@@ -655,9 +655,9 @@ async def submit_draft_referral(
         session,
         principal_id=referral.client_user_id,
         notification_type=EXACT_CONSENT_REQUESTED,
-        object_type=OBJ_MATTER,
-        object_id=referral.matter_id,
-        status_code="consent_required",
+        object_type=OBJ_REFERRAL,
+        object_id=referral.id,
+        status_code="referral_pending_client",
         dedup_key=f"referral_consent:{referral.id}:r{referral.revision}:{referral.client_user_id}",
     )
 
@@ -964,9 +964,9 @@ async def client_approve(
         agent_id=receiving_profile.agent_id,
         permission=PERM_REVIEW,
         notification_type=CONSULTATION_UPDATE,
-        object_type=OBJ_MATTER,
+        object_type=OBJ_REFERRAL,
         object_id=referral.id,
-        status_code="consultation_delivered",
+        status_code="referral_awaiting_lawyer",
         revision=referral.revision,
     )
 
@@ -1066,9 +1066,9 @@ async def client_decline(
             agent_id=referring_profile.agent_id,
             permission=PERM_CONNECT,
             notification_type=CONSULTATION_UPDATE,
-            object_type=OBJ_MATTER,
+            object_type=OBJ_REFERRAL,
             object_id=referral.id,
-            status_code="consultation_decided",
+            status_code="referral_declined",
             revision=referral.revision,
         )
 
@@ -1176,13 +1176,14 @@ async def decide_referral(
     session.add(event)
     await session.flush()
 
+    decision_status = "referral_accepted" if decision == "accept" else "referral_declined"
     await notifications.create_notification(
         session,
         principal_id=referral.client_user_id,
         notification_type=CONSULTATION_UPDATE,
-        object_type=OBJ_MATTER,
-        object_id=referral.matter_id,
-        status_code="consultation_decided",
+        object_type=OBJ_REFERRAL,
+        object_id=referral.id,
+        status_code=decision_status,
         dedup_key=f"referral_decided:{referral.id}:r{referral.revision}:{referral.client_user_id}",
     )
     referring_profile = await session.get(
@@ -1194,9 +1195,9 @@ async def decide_referral(
             agent_id=referring_profile.agent_id,
             permission=PERM_CONNECT,
             notification_type=CONSULTATION_UPDATE,
-            object_type=OBJ_MATTER,
+            object_type=OBJ_REFERRAL,
             object_id=referral.id,
-            status_code="consultation_decided",
+            status_code=decision_status,
             revision=referral.revision,
         )
 
@@ -1299,6 +1300,47 @@ async def withdraw_referral(
     )
     session.add(event)
     await session.flush()
+
+    if actor_kind == "client":
+        referring_profile = await session.get(
+            LawyerProfile, referral.referring_profile_id, populate_existing=True
+        )
+        if referring_profile is not None:
+            await notifications.notify_agent_principals(
+                session,
+                agent_id=referring_profile.agent_id,
+                permission=PERM_CONNECT,
+                notification_type=CONSULTATION_UPDATE,
+                object_type=OBJ_REFERRAL,
+                object_id=referral.id,
+                status_code="referral_withdrawn",
+                revision=referral.revision,
+            )
+    elif from_state != REF_DRAFT:
+        await notifications.create_notification(
+            session,
+            principal_id=referral.client_user_id,
+            notification_type=CONSULTATION_UPDATE,
+            object_type=OBJ_REFERRAL,
+            object_id=referral.id,
+            status_code="referral_withdrawn",
+            revision=referral.revision,
+        )
+    if referral.client_approved_at is not None:
+        receiving_profile = await session.get(
+            LawyerProfile, referral.receiving_profile_id, populate_existing=True
+        )
+        if receiving_profile is not None:
+            await notifications.notify_agent_principals(
+                session,
+                agent_id=receiving_profile.agent_id,
+                permission=PERM_REVIEW,
+                notification_type=CONSULTATION_UPDATE,
+                object_type=OBJ_REFERRAL,
+                object_id=referral.id,
+                status_code="referral_withdrawn",
+                revision=referral.revision,
+            )
 
     events = await _load_events(session, referral.id)
     return await _serialize_referral(
