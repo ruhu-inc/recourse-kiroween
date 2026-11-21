@@ -1,0 +1,22 @@
+frontend/src/components/LegalAgentsPanel.tsx
+  h_137cc690990511 45,231,618-628,632-676,678-680,1515-1516
+frontend/src/components/LegalAgentsPhasesPanel.tsx
+  h_137cc690990511 1-3820
+frontend/src/lib/legalAgentsPhasesApi.ts
+  h_137cc690990511 1-1453
+frontend/src/preview/wave2MockRouter.ts
+  h_137cc690990511 23-35,759-1076,1086-1091,1891-2650
+frontend/tests/legalAgentsPhases.test.mjs
+  h_137cc690990511 1-1275
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "78a4208e895b472848f165183536b9e2191d77ee",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
