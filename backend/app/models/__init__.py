@@ -69,6 +69,14 @@ from app.models.durable import (
 from app.models.held_review import HeldAssessmentReviewRequest
 from app.models.identity import AgentIdentity, Membership, Organisation, User
 from app.models.inquiry import Fact, Inquiry
+from app.models.legal_agents import (
+    LegalAgentCapabilityVersion,
+    LegalAgentInstance,
+    LegalTaskTypeVersion,
+    LegalWorkOrder,
+    LegalWorkOrderRevision,
+    LegalWorkProduct,
+)
 from app.models.matter_lifecycle import (
                                 MatterDeletionIntent,
                                 MatterDeletionRequest,
@@ -177,4 +185,6 @@ __all__ = [
     "PrivateDocument", "PrivateDocumentVersion", "ExtractionVersion",
     "PrivateDocumentAnchor", "DocumentFact", "ReviewScope",
     "DocumentReadingVersion", "ContractSetVersion", "ContractSetMember",
+    "LegalAgentCapabilityVersion", "LegalTaskTypeVersion", "LegalAgentInstance",
+    "LegalWorkOrder", "LegalWorkOrderRevision", "LegalWorkProduct",
 ]
