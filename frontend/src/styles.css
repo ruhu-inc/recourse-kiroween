@@ -1010,6 +1010,7 @@ textarea.composer-input:focus { box-shadow: none; }
   position: relative;
   display: inline-flex;
   align-items: center;
+  flex-shrink: 0;
   gap: var(--space-2);
   min-height: var(--control-md);
   padding: 0 var(--space-3);

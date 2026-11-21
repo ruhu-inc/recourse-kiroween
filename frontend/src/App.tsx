@@ -1072,6 +1072,8 @@ export function App() {
           activeTab={inspectorTab}
           onTabChange={setInspectorTab}
           matterId={summary.inquiry.id}
+          defaultJurisdiction={summary.inquiry.jurisdiction}
+          defaultTopic={summary.inquiry.topic}
           facts={{
             confirmed: summary.confirmed_facts,
             candidates: summary.open_questions,

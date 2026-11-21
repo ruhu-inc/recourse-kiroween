@@ -4,18 +4,22 @@ import { useEffect, useState } from "react";
 import { ProfessionalBuilder } from "./ProfessionalBuilder";
 import { HumanConversation } from "./HumanConversation";
 import { ConnectionsPanel } from "./ConnectionsPanel";
+import { LegalAgentsPanel } from "./LegalAgentsPanel";
+import { BillingConsolePanel } from "./BillingConsolePanel";
+import { ProfessionalReferralsPanel } from "./ReferralsPanel";
 import { Avatar } from "./Avatar";
 import { EmptyState } from "./EmptyState";
 import { MessageContent } from "./MessageContent";
 import { Tabs } from "./Tabs";
 import { useToast } from "./Toast";
-import { Bot, CheckCircle2, Handshake, Inbox, MessageSquareText, MessagesSquare, Users } from "lucide-react";
+import { Bot, CheckCircle2, Handshake, Inbox, MessageSquareText, MessagesSquare, Receipt, Scale, Send, Users } from "lucide-react";
 import {
   api,
   REPLY_SCOPES,
   SUBSTANTIVE_UNAVAILABLE,
   type ConversationListItem,
   type PrivateDraftItem,
+  type Profile,
   type ReviewItem,
 } from "../lib/api";
 
@@ -114,6 +118,8 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
   onChanged?: () => void;
 } = {}) {
   const [inboxVersion, setInboxVersion] = useState(0);
+  const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [activeProfileId, setActiveProfileId] = useState<string>("");
   const [reviews, setReviews] = useState<ReviewItem[]>([]);
   const [privateDrafts, setPrivateDrafts] = useState<PrivateDraftItem[]>([]);
   const [humanConversations, setHumanConversations] = useState<Array<ConversationListItem & { review_id: string | null }>>([]);
@@ -132,13 +138,20 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
 
   async function refreshInbox() {
     try {
-      const [r, held, threads] = await Promise.all([
+      const [r, held, threads, loadedProfiles] = await Promise.all([
         api.reviewInbox(),
         api.humanConversations(),
         api.professionalConversations(),
+        typeof api.myProfiles === "function"
+          ? api.myProfiles().catch(() => [] as Profile[])
+          : Promise.resolve([] as Profile[]),
       ]);
       const nextPrivateDrafts = r.private_drafts ?? [];
       setInboxVersion((value) => value + 1);
+      setProfiles(loadedProfiles);
+      setActiveProfileId((prev) =>
+        loadedProfiles.some((p) => p.id === prev) ? prev : (loadedProfiles[0]?.id ?? ""),
+      );
       setReviews(r.reviews);
       setPrivateDrafts(nextPrivateDrafts);
       setHumanConversations(held.conversations);
@@ -534,13 +547,39 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
     </div>
   );
 
+  const activeProfile = profiles.find((p) => p.id === activeProfileId) ?? profiles[0] ?? null;
+  const activeFirmId = activeProfile?.organisation_id ?? undefined;
+  const referralsPanel = (
+    <div className="ux-console">
+      {profiles.length > 1 && (
+        <div className="console-step">
+          <label className="field-label" htmlFor="console-referrals-profile">
+            Acting for
+          </label>
+          <select
+            id="console-referrals-profile"
+            value={activeProfile?.id ?? ""}
+            onChange={(e) => setActiveProfileId(e.target.value)}
+          >
+            {profiles.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.display_name}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+      <ProfessionalReferralsPanel profileId={activeProfile?.id ?? ""} />
+    </div>
+  );
+
   return (
     <div className="console">
       <header className="console-header">
         <h1>Your practice</h1>
         <p className="muted">
           Create agents that act for you or your firm by talking them through your work,
-          review what they prepare, and manage your team.
+          review what they prepare, manage referrals and billing, and organize your team.
         </p>
       </header>
       <Tabs
@@ -563,6 +602,18 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
             panel: <ProfessionalBuilder show="agent" />,
           },
           {
+            id: "legal_agents",
+            label: "Legal Agents",
+            icon: <Scale size={16} aria-hidden="true" />,
+            panel: (
+              <LegalAgentsPanel
+                firmId={activeFirmId}
+                profileId={activeProfile?.id}
+                onChanged={refreshInbox}
+              />
+            ),
+          },
+          {
             id: "conversations",
             label: "Conversations",
             icon: <MessagesSquare size={16} aria-hidden="true" />,
@@ -575,6 +626,23 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
             label: "Connections",
             icon: <Handshake size={16} aria-hidden="true" />,
             panel: <ConnectionsPanel />,
+          },
+          {
+            id: "referrals",
+            label: "Referrals",
+            icon: <Send size={16} aria-hidden="true" />,
+            panel: referralsPanel,
+          },
+          {
+            id: "billing",
+            label: "Billing",
+            icon: <Receipt size={16} aria-hidden="true" />,
+            panel: (
+              <BillingConsolePanel
+                profiles={profiles.length > 0 ? profiles : undefined}
+                onChanged={refreshInbox}
+              />
+            ),
           },
           {
             id: "team",

@@ -3,7 +3,7 @@
 // the agents that act for them. On phones this is a drawer opened from the top
 // bar, and behaves as a modal dialog while open.
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
-import { Bell, Bot, Brain, Briefcase, Handshake, Inbox, MessageSquare, MessagesSquare, SquarePen, UserSearch, Users, X } from "lucide-react";
+import { Bell, Bot, Brain, Briefcase, Handshake, Inbox, MessageSquare, MessagesSquare, Receipt, Scale, Send, SquarePen, UserSearch, Users, X } from "lucide-react";
 import type { AccountRole } from "../lib/accountRole";
 import { BrandMark } from "./BrandMark";
 import { ThemeToggle } from "./ThemeToggle";
@@ -14,8 +14,11 @@ export type AppView = "chat" | "practice" | "directory" | "notifications" | "mem
 const PRACTICE_NAV = [
   { id: "inbox", label: "Inbox", icon: Inbox },
   { id: "agent", label: "Agents", icon: Bot },
+  { id: "legal_agents", label: "Legal Agents", icon: Scale },
   { id: "conversations", label: "Conversations", icon: MessagesSquare },
   { id: "connections", label: "Connections", icon: Handshake },
+  { id: "referrals", label: "Referrals", icon: Send },
+  { id: "billing", label: "Billing", icon: Receipt },
   { id: "team", label: "Team", icon: Users },
 ];
 

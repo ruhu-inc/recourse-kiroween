@@ -30,6 +30,35 @@ function inspectorResolver(id) {
         }, "Lawyer work stub"),
     };
   }
+  if (id === "./GroundedResearchPanel") {
+    return {
+      GroundedResearchPanel: ({ matterId, defaultJurisdiction, defaultTopic }) =>
+        React.createElement("div", {
+          "data-testid": "grounded-research",
+          "data-matter": matterId,
+          "data-jurisdiction": defaultJurisdiction ?? "",
+          "data-topic": defaultTopic ?? "",
+        }, "Grounded research stub"),
+    };
+  }
+  if (id === "./ClientBillingPanel") {
+    return {
+      ClientBillingPanel: ({ matterId }) =>
+        React.createElement("div", {
+          "data-testid": "client-billing",
+          "data-matter": matterId,
+        }, "Client billing stub"),
+    };
+  }
+  if (id === "./ReferralsPanel") {
+    return {
+      ClientReferralsPanel: ({ matterId }) =>
+        React.createElement("div", {
+          "data-testid": "client-referrals",
+          "data-matter": matterId,
+        }, "Client referrals stub"),
+    };
+  }
   if (id === "./MatterManage") {
     return {
       MatterManage: ({ matterId, matterTitle, onDeleted }) =>
@@ -154,7 +183,7 @@ function renderInspector(overrides = {}) {
   return view;
 }
 
-test("MatterInspector renders nothing when closed and renders all 7 tabs with badges when open", () => {
+test("MatterInspector renders nothing when closed and renders all 9 tabs with badges when open", () => {
   const closed = renderInspector({ open: false });
   try {
     assert.equal(closed.toJSON(), null);
@@ -172,7 +201,9 @@ test("MatterInspector renders nothing when closed and renders all 7 tabs with ba
       [
         "inspector-tab-facts",
         "inspector-tab-docs",
+        "inspector-tab-research",
         "inspector-tab-lawyers",
+        "inspector-tab-billing",
         "inspector-tab-sharing",
         "inspector-tab-notices",
         "inspector-tab-activity",

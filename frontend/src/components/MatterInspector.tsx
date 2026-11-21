@@ -1,23 +1,35 @@
 // Unified right-hand tabbed Matter Inspector drawer:
-// Facts · Docs · Sharing · Notices · Activity (with All / Security / Firms filter).
+// Facts · Docs · Research · Lawyers · Billing · Sharing · Notices · Activity · Manage.
 // Collapsible on desktop (⌘. / Ctrl+.) and opens as a slide-over sheet on mobile
-// so clients can confirm facts, review documents, manage disclosures, and inspect
-// matter activity on any screen size.
+// so clients can confirm facts, review documents, run grounded research, manage
+// lawyer work, referrals, billing, disclosures, and inspect matter activity on any screen size.
 import React, { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import type { FactView, MatterDocument } from "../lib/api";
 import type { SafeNotificationView } from "../lib/notifications";
+import { ClientBillingPanel } from "./ClientBillingPanel";
 import { ClientDisclosures } from "./Disclosures";
 import { FactsPanel } from "./FactsPanel";
+import { GroundedResearchPanel } from "./GroundedResearchPanel";
 import { LawyerWork } from "./LawyerWork";
 import { MatterManage } from "./MatterManage";
 import { MatterDocuments, type PendingUpload } from "./MatterDocuments";
 import { messageTime, type TimelineItem } from "./MatterTimeline";
 import { MessageContent } from "./MessageContent";
 import { NotificationsPanel } from "./NotificationsPanel";
+import { ClientReferralsPanel } from "./ReferralsPanel";
 import "../styles/ux-inspector.css";
 
-export type InspectorTab = "facts" | "docs" | "lawyers" | "sharing" | "notices" | "activity" | "manage";
+export type InspectorTab =
+  | "facts"
+  | "docs"
+  | "research"
+  | "lawyers"
+  | "billing"
+  | "sharing"
+  | "notices"
+  | "activity"
+  | "manage";
 export type ActivityFilter = "all" | "security" | "firms";
 export type ActivityCategory = "security" | "firms" | "matter";
 
@@ -131,7 +143,9 @@ export function matchWorkspaceShortcut(event: {
 const TABS: { id: InspectorTab; label: string }[] = [
   { id: "facts", label: "Facts" },
   { id: "docs", label: "Docs" },
+  { id: "research", label: "Research" },
   { id: "lawyers", label: "Lawyers" },
+  { id: "billing", label: "Billing" },
   { id: "sharing", label: "Sharing" },
   { id: "notices", label: "Notices" },
   { id: "activity", label: "Activity" },
@@ -150,6 +164,8 @@ export interface MatterInspectorProps {
   activeTab: InspectorTab;
   onTabChange: (tab: InspectorTab) => void;
   matterId: string;
+  defaultJurisdiction?: string | null;
+  defaultTopic?: string | null;
   facts: {
     confirmed: FactView[];
     candidates: FactView[];
@@ -190,6 +206,8 @@ export function MatterInspector({
   activeTab,
   onTabChange,
   matterId,
+  defaultJurisdiction,
+  defaultTopic,
   facts,
   docs,
   sharing,
@@ -325,6 +343,22 @@ export function MatterInspector({
             </div>
           )}
 
+          {activeTab === "research" && (
+            <div
+              id="inspector-panel-research"
+              role="tabpanel"
+              aria-labelledby="inspector-tab-research"
+              className="inspector-panel"
+            >
+              <GroundedResearchPanel
+                key={matterId}
+                matterId={matterId}
+                defaultJurisdiction={defaultJurisdiction}
+                defaultTopic={defaultTopic}
+              />
+            </div>
+          )}
+
           {activeTab === "lawyers" && (
             <div
               id="inspector-panel-lawyers"
@@ -338,6 +372,26 @@ export function MatterInspector({
                 jurisdictionConfirmed={lawyers?.jurisdictionConfirmed ?? false}
                 confirmedFacts={facts.confirmed}
                 documents={docs.documents}
+              />
+              <div className="inspector-subsection" aria-label="Referrals">
+                <ClientReferralsPanel
+                  key={`referrals-${matterId}`}
+                  matterId={matterId}
+                />
+              </div>
+            </div>
+          )}
+
+          {activeTab === "billing" && (
+            <div
+              id="inspector-panel-billing"
+              role="tabpanel"
+              aria-labelledby="inspector-tab-billing"
+              className="inspector-panel"
+            >
+              <ClientBillingPanel
+                key={matterId}
+                matterId={matterId}
               />
             </div>
           )}

@@ -7,6 +7,7 @@ import type {
   FirmDomain, TimelineTurn,
 } from "../lib/api";
 import { api } from "../lib/api";
+import { installWave2PreviewRouter } from "./wave2MockRouter";
 
 const delay = <T,>(value: T, ms = 120) =>
   new Promise<T>((resolve) => setTimeout(() => resolve(structuredClone(value)), ms));
@@ -389,6 +390,7 @@ export function installFixtures() {
     ], after: null }),
   });
   installLaterFixtures();
+  installWave2PreviewRouter();
 }
 
 // Memory, matter lifecycle, lawyer work and consultations (added with their UI).
