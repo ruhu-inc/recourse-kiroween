@@ -148,7 +148,7 @@
 .ux-legal-subtab[aria-selected="true"] {
   color: var(--color-text);
   font-weight: var(--weight-semibold);
-  border-bottom-color: var(--color-primary);
+  border-bottom-color: var(--color-selected);
 }
 
 /* -- Banners ----------------------------------------------------------------- */
@@ -182,7 +182,7 @@
 .ux-legal-banner--success {
   background: var(--color-success-bg);
   border-color: var(--color-success-border);
-  color: var(--color-success-text);
+  color: var(--color-text);
 }
 .ux-legal-banner--info {
   background: var(--color-info-bg);
@@ -393,9 +393,9 @@
 .ux-legal-filter-btn:hover { background: var(--color-surface-hover); color: var(--color-text); }
 .ux-legal-filter-btn[data-empty="true"] { color: var(--color-text-subtle); }
 .ux-legal-filter-btn[aria-pressed="true"] {
-  background: var(--color-primary-subtle);
-  border-color: var(--color-primary-subtle-border);
-  color: var(--color-primary-subtle-text);
+  background: var(--color-highlight);
+  border-color: var(--color-highlight-border);
+  color: var(--color-highlight-text);
   font-weight: var(--weight-semibold);
 }
 
@@ -419,7 +419,7 @@
 }
 .ux-legal-order-card > .tech-details { margin-top: calc(var(--space-1) * -1); }
 .ux-legal-order-card[data-selected="true"] {
-  border-color: var(--color-primary-subtle-border);
+  border-color: var(--color-highlight-border);
   background: var(--color-surface-selected);
 }
 

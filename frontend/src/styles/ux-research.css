@@ -165,9 +165,9 @@
 }
 
 .gr-chip[aria-pressed="true"] {
-  background: var(--color-primary-subtle);
-  border-color: var(--color-primary);
-  color: var(--color-primary-subtle-text);
+  background: var(--color-highlight);
+  border-color: var(--color-selected);
+  color: var(--color-highlight-text);
   font-weight: var(--weight-semibold);
 }
 
@@ -457,7 +457,7 @@
 
 .gr-select-card[aria-current="true"] {
   background: var(--color-surface-selected);
-  border-color: var(--color-primary);
+  border-color: var(--color-selected);
 }
 
 .gr-hit-title {
@@ -683,7 +683,7 @@
 .gr-quote {
   margin: 0;
   padding-left: var(--space-3);
-  border-left: var(--border-width-strong) solid var(--color-success-text);
+  border-left: var(--border-width-strong) solid var(--color-border-strong);
   font-family: var(--font-serif);
   font-style: italic;
   font-size: var(--text-md);

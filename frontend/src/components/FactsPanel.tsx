@@ -108,7 +108,7 @@ export function FactsPanel({
               <span className="fact-key">
                 {factLabel(f.key)}
                 {!f.controlled_key && (
-                  <span className="badge" title="Not a standard field name">
+                  <span className="badge neutral" title="Not a standard field name">
                     custom
                   </span>
                 )}

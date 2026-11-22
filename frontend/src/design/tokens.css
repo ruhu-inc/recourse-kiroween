@@ -28,6 +28,7 @@
   --ink-0: #ffffff;
   --ink-25: #f8f7f4;
   --ink-50: #f2f0eb;
+  --ink-75: #ebe7e0;
   --ink-100: #e5e2dc;
   --ink-150: #dad6cf;
   --ink-200: #cfcac2;
@@ -192,7 +193,7 @@
   --color-surface-raised: light-dark(var(--ink-0), var(--ink-850));
   --color-surface-sunken: light-dark(var(--ink-50), var(--ink-925));
   --color-surface-hover: light-dark(var(--ink-50), var(--ink-800));
-  --color-surface-selected: light-dark(var(--blue-50), var(--blue-950));
+  --color-surface-selected: light-dark(var(--ink-75), var(--ink-800));
   --color-backdrop: light-dark(rgb(15 20 30 / 0.4), rgb(0 0 0 / 0.6));
   --color-field: light-dark(var(--ink-0), var(--ink-925));
   --color-scrim: light-dark(rgb(20 26 36 / 0.32), rgb(0 0 0 / 0.56));
@@ -221,14 +222,22 @@
   --color-on-action: light-dark(var(--ink-0), var(--ink-950));
   --color-brand: light-dark(var(--clay-500), var(--clay-400-dark));
   --color-primary-text: light-dark(var(--blue-600), var(--blue-350));
-  --color-primary-subtle: light-dark(var(--blue-50), var(--blue-950));
-  --color-primary-subtle-border: light-dark(var(--blue-200), var(--blue-900));
-  --color-primary-subtle-text: light-dark(var(--blue-700), var(--blue-300));
+  /* A quiet emphasis (a count on the open tab, the hero icon, an info note):
+     warm grey, never blue. Blue is kept for links and focus alone. */
+  --color-highlight: light-dark(var(--ink-50), var(--ink-850));
+  --color-highlight-border: light-dark(var(--ink-200), var(--ink-700));
+  --color-highlight-text: var(--color-text);
+  /* The outline or underline of the selected item in a list, tab row or
+     choice: ink, the same as the main action. */
+  --color-selected: var(--color-action);
   --color-focus-ring: light-dark(rgb(51 80 214 / 0.35), rgb(159 179 255 / 0.45));
 
   /* Status — each has a subtle background, a border and an AA text color. */
-  --color-success-bg: light-dark(var(--green-50), var(--green-900-dark));
-  --color-success-border: light-dark(var(--green-200), var(--green-800-dark));
+  /* Good news gets no fill: a neutral surface, with green kept to the small
+     mark (the dot, tick or word) so it never competes with the teal of a
+     firm's agent. */
+  --color-success-bg: var(--color-surface-sunken);
+  --color-success-border: var(--color-border);
   --color-success-text: light-dark(var(--green-700), var(--green-300-dark));
 
   --color-warning-bg: light-dark(var(--amber-50), var(--amber-900-dark));
@@ -239,9 +248,9 @@
   --color-danger-border: light-dark(var(--red-200), var(--red-800-dark));
   --color-danger-text: light-dark(var(--red-700), var(--red-300-dark));
 
-  --color-info-bg: var(--color-primary-subtle);
-  --color-info-border: var(--color-primary-subtle-border);
-  --color-info-text: var(--color-primary-subtle-text);
+  --color-info-bg: var(--color-highlight);
+  --color-info-border: var(--color-highlight-border);
+  --color-info-text: var(--color-text);
 
   /* Professional (peer) agents */
   --color-peer-bg: light-dark(var(--teal-50), var(--teal-900-dark));
@@ -274,8 +283,8 @@
 
   /* Agent presence (avatar ring and state label) */
   --presence-idle: var(--color-text-subtle);
-  --presence-thinking: var(--color-primary-text);
-  --presence-working: var(--color-primary-text);
+  --presence-thinking: var(--color-text-muted);
+  --presence-working: var(--color-text-muted);
   --presence-waiting: var(--color-warning-text);
   --presence-blocked: var(--color-danger-text);
   --presence-done: var(--color-success-text);
@@ -298,6 +307,10 @@
   --avatar-6-fg: light-dark(var(--hue-olive-fg), var(--hue-olive-fg-dark));
   --avatar-7-bg: light-dark(var(--hue-cyan-bg), var(--hue-cyan-bg-dark));
   --avatar-7-fg: light-dark(var(--hue-cyan-fg), var(--hue-cyan-fg-dark));
+  /* Your own agent's default look, "Recourse blue": identity, not an action. */
+  --avatar-own-bg: light-dark(var(--blue-50), var(--blue-950));
+  --avatar-own-fg: light-dark(var(--blue-700), var(--blue-300));
+  --avatar-own-border: light-dark(var(--blue-200), var(--blue-900));
   --avatar-xs: 1.25rem;
   --avatar-sm: 1.75rem;
   --avatar-md: 2.25rem;

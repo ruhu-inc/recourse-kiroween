@@ -115,9 +115,9 @@
 }
 
 .bill-seg-btn[aria-selected="true"] .bill-seg-count {
-  background: var(--color-primary-subtle);
-  border-color: var(--color-primary-subtle-border);
-  color: var(--color-primary-subtle-text);
+  background: var(--color-highlight);
+  border-color: var(--color-highlight-border);
+  color: var(--color-highlight-text);
 }
 
 /* One quiet line about what billing can and cannot do. */
@@ -180,7 +180,7 @@
 .bill-note--success {
   background: var(--color-success-bg);
   border-color: var(--color-success-border);
-  color: var(--color-success-text);
+  color: var(--color-text);
 }
 
 .bill-note--warning {
@@ -329,8 +329,8 @@
 
 .bill-list-btn[aria-current="true"] {
   background: var(--color-surface-selected);
-  border-color: var(--color-primary-subtle-border);
-  box-shadow: inset var(--border-width-strong) 0 0 var(--color-primary);
+  border-color: var(--color-highlight-border);
+  box-shadow: inset var(--border-width-strong) 0 0 var(--color-selected);
 }
 
 .bill-row {

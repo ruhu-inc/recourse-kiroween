@@ -367,7 +367,7 @@ export function DirectChatPanel({ matterId, recipient, confirmedFacts, documents
       {ended.length > 0 && <details className="dc-ended">
         <summary className="small">Earlier chats with {recipient.display_name} ({ended.length})</summary>
         <ul>{ended.map((g) => <li key={g.grant_id} className="small">
-          {g.purpose} · <span className="badge">{g.state}</span> · {g.messages_used} messages
+          {g.purpose} · <span className="badge neutral">{g.state}</span> · {g.messages_used} messages
         </li>)}</ul>
       </details>}
     </section>

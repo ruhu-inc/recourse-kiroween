@@ -227,22 +227,14 @@
 }
 
 /* Crisp provenance & exact-scope badges on peer replies */
-.provenance-tag.provenance-automated {
-  background: var(--color-info-bg);
-  border: var(--border-width) solid var(--color-info-border);
-  color: var(--color-info-text);
-}
-
-.provenance-tag.provenance-human-reviewed {
-  background: var(--color-success-bg);
-  border: var(--border-width) solid var(--color-success-border);
-  color: var(--color-success-text);
-}
-
+/* Provenance tags are words, not colours: all three share one neutral
+   outline so the teal of the firm's name stays the only identity colour. */
+.provenance-tag.provenance-automated,
+.provenance-tag.provenance-human-reviewed,
 .provenance-tag.provenance-human-authored {
-  background: var(--color-peer-bg);
-  border: var(--border-width) solid var(--color-peer-border);
-  color: var(--color-peer-text);
+  background: var(--color-surface);
+  border: var(--border-width) solid var(--color-border-strong);
+  color: var(--color-text-muted);
 }
 
 .provenance-tag.provenance-scope {

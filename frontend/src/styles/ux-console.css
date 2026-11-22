@@ -116,7 +116,7 @@
 
 .ux-inbox-item[aria-current="true"] {
   background: var(--color-surface-selected);
-  border-color: var(--color-primary);
+  border-color: var(--color-selected);
 }
 
 .ux-inbox-item-top {
