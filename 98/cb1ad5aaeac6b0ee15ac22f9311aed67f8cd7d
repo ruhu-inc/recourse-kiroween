@@ -1,0 +1,137 @@
+frontend/src/lib/errors.ts
+  s_aa9e8372c89c67::t_1c4aec463a0ef9 1-30
+frontend/src/components/ReferralsPanel.tsx
+  s_aa9e8372c89c67::t_4afc1438253f3a 1,164,199,227,254,533,601,626
+backend/app/api/schemas.py
+  s_aa9e8372c89c67::t_bc8849e079fe9b 133-135,139-149,155-156
+  s_aa9e8372c89c67::t_e38915152513c9 136-138
+frontend/e2e/accessibility.spec.ts
+  s_aa9e8372c89c67::t_d8455e97a888b2 39,51
+frontend/src/components/UsageBudgetsPanel.tsx
+  s_aa9e8372c89c67::t_4afc1438253f3a 1,294,392,447,466,487
+frontend/src/components/MatterTimeline.tsx
+  s_aa9e8372c89c67::t_d1907fff747d7e 206-213,216-217,219,224-239,242-243
+  s_aa9e8372c89c67::t_ac3a9477c233f0 4
+frontend/src/components/FreeformBuilder.tsx
+  s_aa9e8372c89c67::t_be6da751857037 1,116,119,143,172
+frontend/src/components/AgentPresence.tsx
+  s_aa9e8372c89c67::t_3d103766a12c7b 1,64,69-70,81-86
+frontend/src/styles/ux-console.css
+  s_aa9e8372c89c67::t_6492bf1a40ab6d 366-373
+frontend/e2e/keyboard.spec.ts
+  s_aa9e8372c89c67::t_d8455e97a888b2 122,138
+frontend/src/App.tsx
+  s_aa9e8372c89c67::t_be6da751857037 3,216,249,319,370,395,403,420,435,462,483,525,593-594,630,1149,1152
+  s_aa9e8372c89c67::t_df9cccea6c1941 762-777,837-841
+  s_aa9e8372c89c67::t_b716be097b10ed 940-943
+  s_aa9e8372c89c67::t_3d103766a12c7b 1-2,145-146,208-211,826
+  s_aa9e8372c89c67::t_072c6982cb3742 137-143
+frontend/src/components/ProfessionalConsole.tsx
+  s_aa9e8372c89c67::t_ff8ccef06302bd 65-66,325-327
+  s_aa9e8372c89c67::t_4afc1438253f3a 1,167,198,231,258,668,697
+backend/app/db/migrations/versions/e7a2c9d41f30_agent_appearance.py
+  s_aa9e8372c89c67::t_e38915152513c9 8,11,14-16
+  s_aa9e8372c89c67::t_f7e0f4b2a6c4fd 1-7,9-10,12-13,17-30
+frontend/src/components/ConsultationPanel.tsx
+  s_aa9e8372c89c67::t_be6da751857037 1,105
+frontend/src/lib/billingApi.ts
+  s_aa9e8372c89c67::t_af81d922b53f8e 21-34
+frontend/src/components/ConnectionsPanel.tsx
+  s_aa9e8372c89c67::t_be6da751857037 1,39,70,98,121
+backend/tests/test_agent_appearance_migration.py
+  s_aa9e8372c89c67::t_ef840439b3731d 1-18,20,26-32
+  s_aa9e8372c89c67::t_ed56cb6414611c 19,21-25
+backend/tests/test_research_held_review_and_admission.py
+  s_aa9e8372c89c67::t_e55e3e9fcab13c 236-239
+frontend/src/components/GroundedResearchPanel.tsx
+  s_aa9e8372c89c67::t_4afc1438253f3a 1,239
+frontend/src/components/Avatar.tsx
+  s_aa9e8372c89c67::t_96ac7f2afbf459 12
+  s_aa9e8372c89c67::t_9828608d4bcfaf 8-9,43,53-54,56-57,59,64-69,75,79
+frontend/src/design/tokens.css
+  s_aa9e8372c89c67::t_96ac7f2afbf459 294
+backend/tests/test_api_network.py
+  s_aa9e8372c89c67::t_ef840439b3731d 85-106
+frontend/src/components/OperatorConsole.tsx
+  s_aa9e8372c89c67::t_4afc1438253f3a 1,191,502,543,909,938,960,996,1024,1051,1080,1616,1657,1708,1724,1758,1782,1812,1828,1875,2553
+frontend/src/components/AgentFace.tsx
+  s_aa9e8372c89c67::t_b8ab4064c38e58 1-35
+backend/app/api/network.py
+  s_aa9e8372c89c67::t_f7e0f4b2a6c4fd 24-25
+  s_aa9e8372c89c67::t_e38915152513c9 28
+  s_aa9e8372c89c67::t_bc8849e079fe9b 151-154,158,162-189
+  s_aa9e8372c89c67::t_652ca549c80b65 190-191
+frontend/tests/p0p1UiHardening.test.mjs
+  s_aa9e8372c89c67::t_14f38fd37f4d5b 1096-1103
+frontend/src/lib/api.ts
+  s_aa9e8372c89c67::t_97e4d42c2615fc 10-11,530-531
+  s_aa9e8372c89c67::t_7f9675a45a4b7b 345
+backend/app/models/identity.py
+  s_aa9e8372c89c67::t_bc8849e079fe9b 94-97
+frontend/src/preview/fixtures.ts
+  s_aa9e8372c89c67::t_cc4cbaea3bb99a 223-224,229-236
+frontend/src/components/ClientBillingPanel.tsx
+  s_aa9e8372c89c67::t_af81d922b53f8e 18,461
+backend/app/research/held_review.py
+  s_aa9e8372c89c67::t_568324162e05f2 593-595,600-607
+  s_aa9e8372c89c67::t_b90c1417e22663 608-612
+  s_aa9e8372c89c67::t_fc625eae476c44 613-614
+frontend/src/preview/wave2MockRouter.ts
+  s_aa9e8372c89c67::t_6492bf1a40ab6d 3727-3729,3731
+  s_aa9e8372c89c67::t_b90c1417e22663 3730,4562-4569
+  s_aa9e8372c89c67::t_e10f48e38f0377 4570
+frontend/src/components/AgentLookDialog.tsx
+  s_aa9e8372c89c67::t_78aa34f7fefc23 1-25,27-150
+  s_aa9e8372c89c67::t_52850a142b0a86 26
+frontend/src/components/FirmPresence.tsx
+  s_aa9e8372c89c67::t_be6da751857037 4,48,105,116
+frontend/src/components/Disclosures.tsx
+  s_aa9e8372c89c67::t_be6da751857037 1,29,50,86
+frontend/src/components/ReviewScopePicker.tsx
+  s_aa9e8372c89c67::t_4afc1438253f3a 4,107,134
+frontend/src/styles.css
+  s_aa9e8372c89c67::t_96ac7f2afbf459 417,928,1942-1949,1952-1983,1985-1986
+  s_aa9e8372c89c67::t_ac3a9477c233f0 616-618
+  s_aa9e8372c89c67::t_3dfdf565a964be 1950-1951,1984
+  s_aa9e8372c89c67::t_97e4d42c2615fc 425-430
+  s_aa9e8372c89c67::t_a3d81dbce509d7 919,925-927
+  s_aa9e8372c89c67::t_b716be097b10ed 1812-1813
+frontend/tests/agent-look.test.mjs
+  s_aa9e8372c89c67::t_7b1aefa3f0ac7a 1-14,17-97
+  s_aa9e8372c89c67::t_8cd006b096cc08 15-16
+frontend/src/components/HumanConversation.tsx
+  s_aa9e8372c89c67::t_be6da751857037 1,42,61,100,171
+frontend/src/components/LawyerDirectory.tsx
+  s_aa9e8372c89c67::t_be6da751857037 7,38
+frontend/src/components/NotificationsPanel.tsx
+  s_aa9e8372c89c67::t_b716be097b10ed 23,32-33,94-96
+frontend/src/components/DisclosurePreview.tsx
+  s_aa9e8372c89c67::t_fbe740851e42be 263-272
+frontend/src/components/ConsultationInbox.tsx
+  s_aa9e8372c89c67::t_be6da751857037 1,97,126,139
+frontend/src/components/ProfessionalBuilder.tsx
+  s_aa9e8372c89c67::t_4afc1438253f3a 1,62,86,249,279,288,299,306,453,463,471
+frontend/src/components/SourcedResearchPanel.tsx
+  s_aa9e8372c89c67::t_4afc1438253f3a 1,225,247,284,345,367,402
+frontend/src/lib/agentAppearance.ts
+  s_aa9e8372c89c67::t_b8ab4064c38e58 1-4,6-51
+  s_aa9e8372c89c67::t_97e4d42c2615fc 5,52-74
+docs/design-system.md
+  s_aa9e8372c89c67::t_ed7040d817033b 114-115
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "98cb1ad5aaeac6b0ee15ac22f9311aed67f8cd7d",
+  "prompts": {},
+  "sessions": {
+    "s_aa9e8372c89c67": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b50acc8e-1f6c-4e96-9f2f-e9bc4eb87484",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
