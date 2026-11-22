@@ -1,0 +1,43 @@
+frontend/src/components/JurisdictionConfirmation.tsx
+  s_aa9e8372c89c67::t_216a74e93599dd 4-6,10-13,26-40
+frontend/src/styles/ux-cards.css
+  s_aa9e8372c89c67::t_400fe34fc9eaa9 11-17,60-62,74,259-268
+  s_aa9e8372c89c67::t_6da899261b98bf 269-271
+frontend/src/preview/fixtures.ts
+  s_aa9e8372c89c67::t_9567e5be62153e 251-254,259-262,266
+  s_aa9e8372c89c67::t_5342240d49cfea 272-286
+  s_aa9e8372c89c67::t_add5ea55029d0c 325-328
+frontend/src/App.tsx
+  s_aa9e8372c89c67::t_216a74e93599dd 1026-1028
+frontend/tests/wave4Wiring.test.mjs
+  s_aa9e8372c89c67::t_b8ddbfb50e4e8b 479-481
+frontend/src/styles.css
+  s_aa9e8372c89c67::t_5664d5244c8b72 1503-1513
+frontend/src/components/ProfessionalConsole.tsx
+  s_aa9e8372c89c67::t_b8ddbfb50e4e8b 284,385-406,423-433
+frontend/src/preview/main.tsx
+  s_aa9e8372c89c67::t_e55d318635389b 27-31
+  s_aa9e8372c89c67::t_bff027d25cad14 26
+frontend/tests/jurisdiction-confirmation.test.mjs
+  s_aa9e8372c89c67::t_159eda907dfebd 34,36,38-39,46-47,49-54
+  s_aa9e8372c89c67::t_81ae904957463d 48
+frontend/src/components/DisclosurePreview.tsx
+  s_aa9e8372c89c67::t_875d641652e185 167-172,206-259
+  s_aa9e8372c89c67::t_8000fd953ee74f 260-261
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a67a04d578f2a16e6e5095b9a90a656b6dacee4c",
+  "prompts": {},
+  "sessions": {
+    "s_aa9e8372c89c67": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b50acc8e-1f6c-4e96-9f2f-e9bc4eb87484",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
