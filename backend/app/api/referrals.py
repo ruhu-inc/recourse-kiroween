@@ -141,6 +141,24 @@ async def list_referrals(
         raise _problem(exc) from exc
 
 
+# Declared before "/{referral_id}" so the literal path is not read as an id.
+@router.get("/referable-matters")
+async def list_referable_matters(
+    referring_profile_id: str = Query(min_length=32, max_length=32),
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    """Matters the profile may refer, described only by what it was already shown."""
+    try:
+        return await svc.list_referable_matters(
+            session,
+            user_id=principal.user_id,
+            referring_profile_id=referring_profile_id,
+        )
+    except svc.ReferralError as exc:
+        raise _problem(exc) from exc
+
+
 @router.get("/{referral_id}")
 async def get_referral(
     referral_id: str,

@@ -1,4 +1,5 @@
 import { req } from "./api";
+import { formatJurisdictionLabel } from "./groundedResearchApi";
 
 export type ReferralState =
   | "draft"
@@ -299,6 +300,76 @@ export function listReferrals(
     undefined,
     signal,
   );
+}
+
+export type ReferableMatterSource = "consultation" | "conversation" | "direct_chat" | "referral";
+
+/** A matter this profile may refer, described only by what it was already shown. */
+export interface ReferableMatter {
+  matter_id: string;
+  sources: ReferableMatterSource[];
+  last_activity_at: string | null;
+  /** Present only when a delivered consultation brief already disclosed it. */
+  jurisdiction: string | null;
+  topic: string | null;
+  /** Fact keys (never values) the client has already shared with this professional. */
+  shared_fact_keys: string[];
+}
+
+export function listReferableMatters(
+  referringProfileId: string,
+  signal?: AbortSignal,
+): Promise<{ matters: ReferableMatter[] }> {
+  const query = new URLSearchParams({ referring_profile_id: referringProfileId.trim() });
+  return req<{ matters: ReferableMatter[] }>(
+    "GET",
+    `/v1/referrals/referable-matters?${query.toString()}`,
+    undefined,
+    undefined,
+    signal,
+  );
+}
+
+const SOURCE_LABELS: Record<ReferableMatterSource, string> = {
+  consultation: "Consultation",
+  conversation: "Conversation",
+  direct_chat: "Direct chat",
+  referral: "Referral you accepted",
+};
+
+function jurisdictionName(code: string): string {
+  const known = formatJurisdictionLabel(code);
+  if (known !== code.trim().toUpperCase()) return known;
+  // Already readable ("England & Wales"), or a snake_case code ("england_and_wales")
+  // turned into a place name: each word capitalised except joining words.
+  if (/[A-Z ]/.test(code)) return code.trim();
+  return code
+    .trim()
+    .split(/[_-]+/)
+    .filter(Boolean)
+    .map((word, i) =>
+      i > 0 && ["and", "of", "the"].includes(word) ? word : word.charAt(0).toUpperCase() + word.slice(1))
+    .join(" ");
+}
+
+/**
+ * A plain label for a referable matter, built only from what the lawyer has
+ * already seen: how they know it, what a consultation brief disclosed, when
+ * it was last active, and a short reference to tell similar matters apart.
+ */
+export function referableMatterLabel(matter: ReferableMatter, locale?: string): string {
+  const source = SOURCE_LABELS[matter.sources[0]] ?? "Matter";
+  const topic = matter.topic ? formatReasonCode(matter.topic) : "";
+  const parts = [topic ? `${source}: ${topic}` : source];
+  if (matter.jurisdiction) parts.push(jurisdictionName(matter.jurisdiction));
+  if (matter.last_activity_at) {
+    const when = new Date(matter.last_activity_at);
+    if (!Number.isNaN(when.getTime())) {
+      parts.push(when.toLocaleDateString(locale, { day: "numeric", month: "short" }));
+    }
+  }
+  parts.push(`ref …${matter.matter_id.slice(-4)}`);
+  return parts.join(" · ");
 }
 
 export function getReferral(

@@ -26,11 +26,14 @@ import {
   createReferral,
   decideReferral,
   formatReasonCode,
+  listReferableMatters,
   listReferrals,
   parseFactKeysInput,
+  referableMatterLabel,
   referralStatusMeta,
   shortHash,
   withdrawReferral,
+  type ReferableMatter,
   type ReferralRecord,
 } from "../lib/referralsApi";
 
@@ -451,6 +454,10 @@ export function ProfessionalReferralsPanel({
   // Draft form state
   const [selectedConnectionId, setSelectedConnectionId] = useState("");
   const [matterIdInput, setMatterIdInput] = useState("");
+  // Matters this profile may refer. null while loading; "unavailable" when the
+  // server cannot list them (the form then falls back to a typed reference).
+  const [referable, setReferable] = useState<ReferableMatter[] | null | "unavailable">(null);
+  const [checkedFactKeys, setCheckedFactKeys] = useState<string[]>([]);
   const [reasonInput, setReasonInput] = useState("");
   const [summaryInput, setSummaryInput] = useState("");
   const [factKeysRaw, setFactKeysRaw] = useState("");
@@ -480,12 +487,26 @@ export function ProfessionalReferralsPanel({
     setLoading(true);
     setError(null);
     try {
-      const [connRes, outRes, inRes] = await Promise.all([
+      const [connRes, outRes, inRes, referableRes] = await Promise.all([
         api.connections(profileId),
         listReferrals({ role: "outgoing" }),
         listReferrals({ role: "incoming" }),
+        // Optional: an older server without the picker endpoint keeps the typed field.
+        Promise.resolve()
+          .then(() => listReferableMatters(profileId))
+          .catch(() => null),
       ]);
       if (!mountedRef.current || runId !== runRef.current) return;
+
+      const matters = Array.isArray(referableRes?.matters) ? referableRes.matters : null;
+      setReferable(matters ?? "unavailable");
+      if (matters) {
+        setMatterIdInput((prev) =>
+          matters.some((m) => m.matter_id === prev)
+            ? prev
+            : matters.length === 1 ? matters[0].matter_id : "",
+        );
+      }
 
       const accepted = connRes.connections.filter(
         (c) => c.state === "accepted" && !c.blocked_by_you,
@@ -526,7 +547,14 @@ export function ProfessionalReferralsPanel({
     };
   }, [loadAll]);
 
-  const parsedFactKeys = parseFactKeysInput(factKeysRaw);
+  const picker = Array.isArray(referable) ? referable : null;
+  const pickedMatter = picker?.find((m) => m.matter_id === matterIdInput.trim()) ?? null;
+  const sharedKeys = pickedMatter?.shared_fact_keys ?? [];
+  // Checked shared facts first, then any extra keys typed by name, without repeats.
+  const parsedFactKeys = [
+    ...checkedFactKeys.filter((k) => sharedKeys.includes(k)),
+    ...parseFactKeysInput(factKeysRaw),
+  ].filter((key, index, all) => all.indexOf(key) === index).slice(0, 50);
   const selectedConnection = connections.find(
     (c) => c.id === selectedConnectionId,
   );
@@ -560,7 +588,8 @@ export function ProfessionalReferralsPanel({
         created,
         ...prev.filter((item) => item.id !== created.id),
       ]);
-      setMatterIdInput("");
+      setMatterIdInput(picker?.length === 1 ? picker[0].matter_id : "");
+      setCheckedFactKeys([]);
       setReasonInput("");
       setSummaryInput("");
       setFactKeysRaw("");
@@ -642,7 +671,7 @@ export function ProfessionalReferralsPanel({
 
   const missing: string[] = [];
   if (!selectedConnection) missing.push("who to refer to");
-  if (matterIdClean.length !== 32) missing.push("the matter reference");
+  if (matterIdClean.length !== 32) missing.push(picker ? "a matter" : "the matter reference");
   if (!reasonInput.trim()) missing.push("a reason");
   if (!summaryInput.trim()) missing.push("a summary");
   const missingText =
@@ -703,24 +732,59 @@ export function ProfessionalReferralsPanel({
             </div>
 
             <div className="rf-field">
-              <label htmlFor={matterInputId}>Matter reference</label>
-              <input
-                id={matterInputId}
-                type="text"
-                maxLength={32}
-                value={matterIdInput}
-                disabled={busyKey !== null}
-                placeholder="32 letters and numbers"
-                autoComplete="off"
-                spellCheck={false}
-                aria-describedby={`${matterInputId}-hint`}
-                onChange={(e) => setMatterIdInput(e.target.value)}
-              />
-              <span className="rf-field-hint" id={`${matterInputId}-hint`}>
-                {matterIdClean.length > 0 && matterIdClean.length < 32
-                  ? `${matterIdClean.length} of 32 characters so far.`
-                  : "Copy it from the matter's technical details. It must be an active matter you act on."}
-              </span>
+              <label htmlFor={matterInputId}>{picker ? "Matter" : "Matter reference"}</label>
+              {referable === null ? (
+                <p className="rf-field-hint" role="status">Loading the matters you can refer…</p>
+              ) : picker && picker.length === 0 ? (
+                <p className="rf-field-hint" role="status" id={matterInputId}>
+                  No matters to refer yet. A matter appears here once a client has contacted you
+                  about it.
+                </p>
+              ) : picker ? (
+                <>
+                  <select
+                    id={matterInputId}
+                    value={matterIdInput}
+                    disabled={busyKey !== null}
+                    aria-describedby={`${matterInputId}-hint`}
+                    onChange={(e) => {
+                      setMatterIdInput(e.target.value);
+                      setCheckedFactKeys([]);
+                    }}
+                  >
+                    {picker.length > 1 && <option value="">Choose a matter…</option>}
+                    {picker.map((m) => (
+                      <option key={m.matter_id} value={m.matter_id}>
+                        {referableMatterLabel(m)}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="rf-field-hint" id={`${matterInputId}-hint`}>
+                    Matters a client contacted you about, or that were referred to you. Only
+                    what was already shared with you is shown.
+                  </span>
+                </>
+              ) : (
+                <>
+                  <input
+                    id={matterInputId}
+                    type="text"
+                    maxLength={32}
+                    value={matterIdInput}
+                    disabled={busyKey !== null}
+                    placeholder="32 letters and numbers"
+                    autoComplete="off"
+                    spellCheck={false}
+                    aria-describedby={`${matterInputId}-hint`}
+                    onChange={(e) => setMatterIdInput(e.target.value)}
+                  />
+                  <span className="rf-field-hint" id={`${matterInputId}-hint`}>
+                    {matterIdClean.length > 0 && matterIdClean.length < 32
+                      ? `${matterIdClean.length} of 32 characters so far.`
+                      : "Copy it from the matter's technical details. It must be an active matter you act on."}
+                  </span>
+                </>
+              )}
             </div>
           </div>
 
@@ -755,33 +819,102 @@ export function ProfessionalReferralsPanel({
             </span>
           </div>
 
-          <div className="rf-field">
-            <label htmlFor={factKeysInputId}>Facts to share (optional)</label>
-            <input
-              id={factKeysInputId}
-              type="text"
-              value={factKeysRaw}
-              disabled={busyKey !== null}
-              placeholder="e.g. jurisdiction, termination_date, unpaid_wages"
-              autoComplete="off"
-              spellCheck={false}
-              aria-describedby={`${factKeysInputId}-hint`}
-              onChange={(e) => setFactKeysRaw(e.target.value)}
-            />
-            <span className="rf-field-hint" id={`${factKeysInputId}-hint`}>
-              Name the facts as they appear on the matter, separated by commas. Only facts the
-              client has confirmed are shared; unconfirmed or deleted facts never are.
-            </span>
-            {parsedFactKeys.length > 0 && (
-              <ul className="rf-key-chips" aria-label="Facts that will be shared">
-                {parsedFactKeys.map((key) => (
-                  <li className="rf-key-chip" key={key}>
-                    {factLabel(key)}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
+          {picker ? (
+            <fieldset className="rf-field rf-facts" disabled={busyKey !== null || !pickedMatter}>
+              <legend>Facts to share (optional)</legend>
+              {!pickedMatter ? (
+                <span className="rf-field-hint">Choose a matter to see the facts you can include.</span>
+              ) : sharedKeys.length === 0 ? (
+                <span className="rf-field-hint">
+                  The client hasn't shared any facts with you on this matter. You can still name
+                  one below; the client decides whether to include it.
+                </span>
+              ) : (
+                <>
+                  <span className="rf-field-hint">
+                    Facts this client already shared with you. Tick only what the other lawyer
+                    needs; the client sees the current values and approves them first.
+                  </span>
+                  <ul className="rf-fact-options">
+                    {sharedKeys.map((key) => (
+                      <li key={key}>
+                        <label className="rf-checkbox-row">
+                          <input
+                            type="checkbox"
+                            checked={checkedFactKeys.includes(key)}
+                            onChange={(e) =>
+                              setCheckedFactKeys((prev) =>
+                                e.target.checked
+                                  ? [...prev, key]
+                                  : prev.filter((k) => k !== key),
+                              )
+                            }
+                          />
+                          <span>{factLabel(key)}</span>
+                        </label>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+              {pickedMatter && (
+                <details className="tech-details rf-fact-extra">
+                  <summary>Add another fact by name</summary>
+                  <input
+                    id={factKeysInputId}
+                    type="text"
+                    value={factKeysRaw}
+                    placeholder="e.g. termination_date, unpaid_wages"
+                    autoComplete="off"
+                    spellCheck={false}
+                    aria-label="Other facts to request, by name"
+                    aria-describedby={`${factKeysInputId}-hint`}
+                    onChange={(e) => setFactKeysRaw(e.target.value)}
+                  />
+                  <span className="rf-field-hint" id={`${factKeysInputId}-hint`}>
+                    Separate names with commas. Only facts the client has confirmed are included.
+                  </span>
+                </details>
+              )}
+              {parsedFactKeys.length > 0 && (
+                <ul className="rf-key-chips" aria-label="Facts that will be shared">
+                  {parsedFactKeys.map((key) => (
+                    <li className="rf-key-chip" key={key}>
+                      {factLabel(key)}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </fieldset>
+          ) : (
+            <div className="rf-field">
+              <label htmlFor={factKeysInputId}>Facts to share (optional)</label>
+              <input
+                id={factKeysInputId}
+                type="text"
+                value={factKeysRaw}
+                disabled={busyKey !== null}
+                placeholder="e.g. jurisdiction, termination_date, unpaid_wages"
+                autoComplete="off"
+                spellCheck={false}
+                aria-describedby={`${factKeysInputId}-hint`}
+                onChange={(e) => setFactKeysRaw(e.target.value)}
+              />
+              <span className="rf-field-hint" id={`${factKeysInputId}-hint`}>
+                Name the facts as they appear on the matter, separated by commas. Only facts the
+                client has confirmed are shared; unconfirmed or deleted facts never are.
+              </span>
+              {parsedFactKeys.length > 0 && (
+                <ul className="rf-key-chips" aria-label="Facts that will be shared">
+                  {parsedFactKeys.map((key) => (
+                    <li className="rf-key-chip" key={key}>
+                      {factLabel(key)}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
 
           <label className="rf-checkbox-row" htmlFor={draftCheckId}>
             <input

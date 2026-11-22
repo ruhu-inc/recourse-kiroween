@@ -731,3 +731,144 @@ test("ProfessionalReferralsPanel drafts referral over accepted connection and de
     await TestRenderer.act(async () => view.unmount());
   }
 });
+
+test("referable matters: one GET, and labels built only from what the lawyer was shown", async () => {
+  const calls = [];
+  const lib = loadReferralsApi(async (method, path) => {
+    calls.push({ method, path });
+    return { matters: [] };
+  });
+  await lib.listReferableMatters(PROFILE_A);
+  assert.deepEqual(calls, [
+    { method: "GET", path: `/v1/referrals/referable-matters?referring_profile_id=${PROFILE_A}` },
+  ]);
+
+  const consult = lib.referableMatterLabel({
+    matter_id: MATTER_ID.slice(0, 28) + "9f3a",
+    sources: ["consultation"],
+    last_activity_at: "2026-11-19T10:00:00Z",
+    jurisdiction: "england_and_wales",
+    topic: "tenancy_deposit",
+    shared_fact_keys: [],
+  }, "en-GB");
+  assert.equal(consult, "Consultation: Tenancy deposit · England and Wales · 19 Nov · ref …9f3a");
+  const bare = lib.referableMatterLabel({
+    matter_id: MATTER_ID, sources: ["conversation"], last_activity_at: null,
+    jurisdiction: null, topic: null, shared_fact_keys: [],
+  });
+  assert.equal(bare, "Conversation · ref …1111");
+  // The full id never appears in a label.
+  assert.equal(bare.includes(MATTER_ID), false);
+});
+
+test("ProfessionalReferralsPanel picks a matter and shared facts instead of typed ids", async () => {
+  const calls = [];
+  let matters = [
+    {
+      matter_id: MATTER_ID,
+      sources: ["consultation"],
+      last_activity_at: "2026-11-20T10:00:00Z",
+      jurisdiction: null,
+      topic: "employment_dispute",
+      shared_fact_keys: ["jurisdiction", "termination_date"],
+    },
+    {
+      matter_id: "22222222222222222222222222222222",
+      sources: ["conversation"],
+      last_activity_at: "2026-11-18T10:00:00Z",
+      jurisdiction: null,
+      topic: null,
+      shared_fact_keys: [],
+    },
+  ];
+  const referralsApiStub = loadReferralsApi(async (method, path, body) => {
+    calls.push({ method, path, body });
+    if (method === "GET" && path.startsWith("/v1/referrals/referable-matters")) return { matters };
+    if (method === "GET") {
+      return { client_referrals: [], outgoing_referrals: [], incoming_referrals: [], referrals: [] };
+    }
+    return {
+      id: "ref-new", referring_profile_id: PROFILE_A, receiving_profile_id: PROFILE_B,
+      matter_id: body.matter_id, state: "awaiting_client_approval", revision: 1,
+      package_hash: SAMPLE_HASH, approved_payload: { confirmed_fact_keys: body.fact_keys,
+        summary: body.summary, reason: body.reason },
+      client_approved_at: null, sent_at: null, decided_at: null, decision_reason_code: null,
+      withdrawn_at: null, expires_at: null, created_at: "2026-11-21T00:00:00Z",
+      updated_at: "2026-11-21T00:00:00Z", viewer_role: "referring_lawyer", replayed: false,
+      is_engagement: false,
+    };
+  });
+  const apiStub = {
+    connections: async () => ({
+      connections: [{
+        id: "conn-1", revision: 1, state: "accepted", peer_profile_id: PROFILE_B,
+        peer_display_name: "Bob Specialist", direction: "outgoing", blocked_by_you: false,
+        can_request: false, can_respond: false,
+      }],
+      before: null,
+    }),
+  };
+  const { ProfessionalReferralsPanel } = loadSource("../src/components/ReferralsPanel.tsx", (id) => {
+    if (id === "../lib/referralsApi") return referralsApiStub;
+    if (id === "../lib/api") return { api: apiStub, ApiError: FakeApiError };
+    return require(id);
+  });
+  const textOf = (node) =>
+    typeof node === "string" ? node : (node?.children ?? []).map(textOf).join("");
+
+  let view;
+  await TestRenderer.act(async () => {
+    view = TestRenderer.create(React.createElement(ProfessionalReferralsPanel, { profileId: PROFILE_A }));
+  });
+  try {
+    // No 32-character text field: the matter is chosen from a list.
+    assert.equal(view.root.findAllByType("input").some((el) => el.props.maxLength === 32), false);
+    const selects = view.root.findAllByType("select");
+    const matterSelect = selects.find((s) =>
+      s.findAllByType("option").some((o) => o.props.value === MATTER_ID));
+    assert.ok(matterSelect);
+    assert.equal(matterSelect.props.value, "", "two matters: nothing is preselected");
+
+    await TestRenderer.act(async () => {
+      matterSelect.props.onChange({ target: { value: MATTER_ID } });
+    });
+    const factBoxes = view.root.findAllByProps({ className: "rf-fact-options" })[0]
+      .findAllByType("input");
+    assert.equal(factBoxes.length, 2);
+    assert.ok(factBoxes.every((b) => b.props.checked === false), "nothing is shared by default");
+
+    const termination = factBoxes[1];
+    await TestRenderer.act(async () => {
+      termination.props.onChange({ target: { checked: true } });
+    });
+    const inputs = view.root.findAllByType("input");
+    const reasonInput = inputs.find((el) => el.props.maxLength === 256);
+    const extra = inputs.find((el) => el.props["aria-label"] === "Other facts to request, by name");
+    await TestRenderer.act(async () => {
+      reasonInput.props.onChange({ target: { value: "Employment litigation specialist" } });
+      view.root.findByType("textarea").props.onChange({ target: { value: "Dismissal claim." } });
+      extra.props.onChange({ target: { value: "unpaid_wages, termination_date" } });
+    });
+    await TestRenderer.act(async () => {
+      await view.root.findByType("form").props.onSubmit({ preventDefault() {} });
+    });
+    const create = calls.find((c) => c.method === "POST" && c.path === "/v1/referrals");
+    assert.ok(create);
+    assert.equal(create.body.matter_id, MATTER_ID);
+    assert.deepEqual(create.body.fact_keys, ["termination_date", "unpaid_wages"]);
+  } finally {
+    await TestRenderer.act(async () => view.unmount());
+  }
+
+  // With no referable matters the form explains why, and offers no field to type into.
+  matters = [];
+  await TestRenderer.act(async () => {
+    view = TestRenderer.create(React.createElement(ProfessionalReferralsPanel, { profileId: PROFILE_A }));
+  });
+  try {
+    assert.match(textOf(view.toJSON()), /No matters to refer yet/);
+    assert.equal(view.root.findAllByType("input").some((el) => el.props.maxLength === 32), false);
+  } finally {
+    await TestRenderer.act(async () => view.unmount());
+  }
+});

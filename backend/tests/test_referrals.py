@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from app.models.connection import ConnectionCommand, ProfessionalConnection
 from app.models.identity import AgentIdentity, User
 from app.models.inquiry import Fact, Inquiry
-from app.models.network import NetworkThread
+from app.models.network import AgentMandate, NetworkThread
 from app.models.notification import InAppNotification
 from app.models.referrals import MatterReferral, ReferralEvent
 from app.services import inquiry_service as inquiry_svc
@@ -1019,6 +1019,66 @@ async def test_org_membership_permissions_and_chain_referral_requires_fresh_clie
     assert chain.status_code == 201
     # C still gets 404 until the client explicitly approves the new referral to C.
     assert (await http.get(f"/v1/referrals/{chain.json()['id']}", headers=c[0])).status_code == 404
+
+
+async def test_referable_matters_list_only_what_the_lawyer_was_already_shown(request, session):
+    """The referral form's matter picker: same access rule as create, no client data."""
+    http = request.getfixturevalue("client")
+    a, b, outsider = await credentials(session, await parties(session, 3))
+    client_hdrs, client_user_id, matter_id = await _setup_client_matter(
+        session,
+        referring_agent_id=a[2],
+        confirmed_facts={"dispute_type": "lease_termination", "amount_ngn": "2500000"},
+        candidate_facts={"draft_only": "must_never_leak"},
+    )
+    # A second matter the lawyer can see, later deleted, must drop out of the list.
+    _, _, deleted_matter_id = await _setup_client_matter(session, referring_agent_id=a[2])
+    deleted = await session.get(Inquiry, deleted_matter_id)
+    deleted.status = "deleted"
+    # The client's agent sent messages under a mandate sharing dispute_type: that
+    # key was disclosed. An unused mandate disclosed nothing, so its key is absent.
+    session.add(AgentMandate(
+        grantor_user_id=client_user_id, grantee_agent_id=a[2], matter_id=matter_id,
+        goal="Ask about representation", shareable_fact_keys="dispute_type",
+        messages_used=1,
+    ))
+    session.add(AgentMandate(
+        grantor_user_id=client_user_id, grantee_agent_id=a[2], matter_id=matter_id,
+        goal="Unused", shareable_fact_keys="amount_ngn", messages_used=0,
+    ))
+    await session.commit()
+    url = "/v1/referrals/referable-matters"
+
+    listed = await http.get(url, headers=a[0], params={"referring_profile_id": a[1]})
+    assert listed.status_code == 200, listed.text
+    body = listed.json()
+    assert [m["matter_id"] for m in body["matters"]] == [matter_id]
+    entry = body["matters"][0]
+    assert entry["sources"] == ["conversation"]
+    assert entry["shared_fact_keys"] == ["dispute_type"]
+    assert entry["last_activity_at"]
+    # A network thread discloses neither jurisdiction nor topic.
+    assert entry["jurisdiction"] is None and entry["topic"] is None
+    text = json.dumps(body)
+    for private in ("must_never_leak", "lease_termination", "2500000", "draft_only",
+                    "Confidential Client Ada", client_user_id, "amount_ngn", "lagos"):
+        assert private not in text
+
+    # A connected professional with no link to the matter sees nothing; acting
+    # for someone else's profile is a 404, like every other referral access failure.
+    await connect_http(http, a, b)
+    other = await http.get(url, headers=b[0], params={"referring_profile_id": b[1]})
+    assert other.status_code == 200 and other.json() == {"matters": []}
+    foreign = await http.get(url, headers=outsider[0], params={"referring_profile_id": a[1]})
+    assert foreign.status_code == 404
+    assert (await http.get(url, headers=a[0])).status_code == 422
+
+    # Every listed matter is one create_referral accepts.
+    created = await http.post(
+        "/v1/referrals", headers=a[0],
+        json=_create_payload(a[1], b[1], matter_id, fact_keys=entry["shared_fact_keys"]),
+    )
+    assert created.status_code == 201, created.text
 
 
 def test_referral_alembic_migration_roundtrip(request):

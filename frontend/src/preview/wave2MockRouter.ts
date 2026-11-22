@@ -2061,6 +2061,31 @@ export function createWave2MockHandler() {
       });
     }
 
+    // Declared before the "/v1/referrals/{id}" matcher, as in the API.
+    if (method === "GET" && path === "/v1/referrals/referable-matters") {
+      const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
+      return jsonResponse({
+        matters: [
+          {
+            matter_id: "8c2f61d0a94e4b7f9e13c5a2d6b80f41",
+            sources: ["consultation"],
+            last_activity_at: hoursAgo(5),
+            jurisdiction: "England & Wales",
+            topic: "tenancy_deposit",
+            shared_fact_keys: ["deposit_amount", "jurisdiction", "tenancy_type"],
+          },
+          {
+            matter_id: "3b9e07c4f1d24a6c8b5e2f9d0a7c1e63",
+            sources: ["conversation"],
+            last_activity_at: hoursAgo(52),
+            jurisdiction: null,
+            topic: null,
+            shared_fact_keys: ["jurisdiction"],
+          },
+        ],
+      });
+    }
+
     if (method === "POST" && path === "/v1/referrals") {
       const body = parseBody(init);
       const nowIso = new Date().toISOString();

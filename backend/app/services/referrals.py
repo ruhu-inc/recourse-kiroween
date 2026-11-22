@@ -22,6 +22,7 @@ Rules enforced here:
 """
 from __future__ import annotations
 
+import json
 import re
 from datetime import UTC, timedelta
 from typing import Any
@@ -34,7 +35,7 @@ from app.models.consultation import ConsultationInboxItem
 from app.models.direct_chat import DirectChatGrant
 from app.models.identity import AgentIdentity
 from app.models.inquiry import Inquiry
-from app.models.network import NetworkThread
+from app.models.network import AgentMandate, NetworkThread
 from app.models.notification import (
     CONSULTATION_UPDATE,
     EXACT_CONSENT_REQUESTED,
@@ -665,6 +666,147 @@ async def submit_draft_referral(
     return await _serialize_referral(
         session, referral, role="referring_lawyer", events=events, replayed=False
     )
+
+
+_REFERABLE_SOURCES = ("consultation", "conversation", "direct_chat", "referral")
+_MAX_REFERABLE_MATTERS = 100
+
+
+def _clean_keys(raw: Any) -> set[str]:
+    """Keep only well-formed fact keys from a stored list (JSON, list or CSV)."""
+    if isinstance(raw, str):
+        text = raw.strip()
+        if text.startswith("["):
+            try:
+                raw = json.loads(text)
+            except ValueError:
+                return set()
+        else:
+            raw = text.split(",")
+    if not isinstance(raw, list):
+        return set()
+    return {
+        key.strip()
+        for key in raw
+        if isinstance(key, str) and _SAFE_KEY_RE.match(key.strip())
+    }
+
+
+async def list_referable_matters(
+    session: AsyncSession,
+    *,
+    user_id: str,
+    referring_profile_id: str,
+) -> dict[str, Any]:
+    """Matters this profile may refer, described only by what it was already shown.
+
+    A matter is referable on exactly the terms ``create_referral`` enforces: it is
+    active and the referring profile already has an authorised link to it (a
+    network thread, a delivered consultation request, an active direct-chat grant,
+    or a referral it accepted). Nothing here comes from the client's private
+    matter record: no client identity, no fact values, no candidate facts. The
+    jurisdiction and topic appear only when a delivered consultation brief already
+    disclosed them, and ``shared_fact_keys`` lists only
+    keys this professional has already received (keys, never values). Choosing a
+    matter grants nothing: the client still previews and approves the exact package.
+    """
+    profile = await _can_act_for_profile(session, user_id, referring_profile_id, PERM_CONNECT)
+    if profile is None:
+        raise ReferralAccessError("referring profile is not accessible")
+    agent_id = profile.agent_id
+    found: dict[str, dict[str, Any]] = {}
+
+    def note(matter_id: str | None, source: str, at: Any, keys: set[str] = frozenset(),
+             jurisdiction: str | None = None, topic: str | None = None) -> None:
+        if not matter_id:
+            return
+        entry = found.setdefault(matter_id, {
+            "sources": set(), "last_activity_at": None, "keys": set(),
+            "jurisdiction": None, "topic": None,
+        })
+        entry["sources"].add(source)
+        entry["keys"] |= keys
+        if at is not None and (entry["last_activity_at"] is None or at > entry["last_activity_at"]):
+            entry["last_activity_at"] = at
+        if jurisdiction and not entry["jurisdiction"]:
+            entry["jurisdiction"] = jurisdiction
+        if topic and not entry["topic"]:
+            entry["topic"] = topic
+
+    threads = (await session.execute(
+        select(NetworkThread.matter_id, NetworkThread.updated_at)
+        .where(NetworkThread.recipient_agent_id == agent_id, NetworkThread.matter_id.is_not(None))
+    )).all()
+    for matter_id, updated_at in threads:
+        note(matter_id, "conversation", updated_at)
+    # Keys a client's agent actually sent under a mandate (messages_used > 0).
+    mandates = (await session.execute(
+        select(AgentMandate.matter_id, AgentMandate.shareable_fact_keys)
+        .where(
+            AgentMandate.grantee_agent_id == agent_id,
+            AgentMandate.matter_id.is_not(None),
+            AgentMandate.messages_used > 0,
+        )
+    )).all()
+    for matter_id, keys in mandates:
+        if matter_id in found:
+            found[matter_id]["keys"] |= _clean_keys(keys)
+
+    inbox = (await session.execute(
+        select(ConsultationInboxItem.matter_id, ConsultationInboxItem.delivered_at,
+               ConsultationInboxItem.approved_payload)
+        .where(ConsultationInboxItem.recipient_agent_id == agent_id)
+    )).all()
+    for matter_id, delivered_at, payload in inbox:
+        payload = payload if isinstance(payload, dict) else {}
+        note(matter_id, "consultation", delivered_at, _clean_keys(payload.get("fact_keys", [])),
+             payload.get("jurisdiction"), payload.get("topic"))
+
+    grants = (await session.execute(
+        select(DirectChatGrant.matter_id, DirectChatGrant.updated_at,
+               DirectChatGrant.permitted_fact_keys)
+        .where(DirectChatGrant.recipient_agent_id == agent_id, DirectChatGrant.state == "active")
+    )).all()
+    for matter_id, updated_at, keys in grants:
+        note(matter_id, "direct_chat", updated_at, _clean_keys(keys))
+
+    accepted = (await session.execute(
+        select(MatterReferral.matter_id, MatterReferral.decided_at, MatterReferral.approved_payload)
+        .where(
+            MatterReferral.receiving_profile_id == profile.id,
+            MatterReferral.state == REF_ACCEPTED,
+        )
+    )).all()
+    for matter_id, decided_at, payload in accepted:
+        payload = payload if isinstance(payload, dict) else {}
+        note(matter_id, "referral", decided_at, _clean_keys(payload.get("confirmed_fact_keys", [])))
+
+    if not found:
+        return {"matters": []}
+    active = set((await session.execute(
+        select(Inquiry.id).where(
+            Inquiry.id.in_(list(found)),
+            Inquiry.status != "deleted",
+            Inquiry.deletion_generation == 0,
+        )
+    )).scalars())
+    matters = [
+        {
+            "matter_id": matter_id,
+            "sources": [s for s in _REFERABLE_SOURCES if s in entry["sources"]],
+            "last_activity_at": (
+                entry["last_activity_at"].astimezone(UTC).isoformat()
+                if entry["last_activity_at"] is not None else None
+            ),
+            "jurisdiction": entry["jurisdiction"],
+            "topic": entry["topic"],
+            "shared_fact_keys": sorted(entry["keys"]),
+        }
+        for matter_id, entry in found.items()
+        if matter_id in active
+    ]
+    matters.sort(key=lambda m: (m["last_activity_at"] or "", m["matter_id"]), reverse=True)
+    return {"matters": matters[:_MAX_REFERABLE_MATTERS]}
 
 
 async def _profiles_for_permission(

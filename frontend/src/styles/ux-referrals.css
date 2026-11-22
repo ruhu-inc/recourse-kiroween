@@ -358,6 +358,45 @@
   cursor: pointer;
 }
 
+/* Facts to share: a checklist of keys the client already shared with this
+   lawyer, plus a folded "add another fact by name" field. */
+.rf-facts {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.rf-facts > legend {
+  padding: 0;
+  margin-bottom: var(--space-1-5);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--color-text);
+}
+.rf-facts:disabled .rf-checkbox-row {
+  cursor: default;
+}
+.rf-fact-options {
+  list-style: none;
+  margin: var(--space-1) 0 0;
+  padding: var(--space-2) var(--space-3);
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  gap: var(--space-2) var(--space-4);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+}
+.rf-fact-options .rf-checkbox-row {
+  min-height: var(--control-sm);
+}
+.rf-fact-extra > input {
+  margin-top: var(--space-1-5);
+}
+.rf-fact-extra > .rf-field-hint {
+  display: block;
+  margin-top: var(--space-1);
+}
+
 .rf-submit-row {
   display: flex;
   flex-wrap: wrap;
