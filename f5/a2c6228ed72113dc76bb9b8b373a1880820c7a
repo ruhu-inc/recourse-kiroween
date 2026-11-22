@@ -1,0 +1,44 @@
+backend/tests/test_referrals.py
+  s_aa9e8372c89c67::t_358df4d54b8c39 21,1024-1081
+  s_aa9e8372c89c67::t_258b99425b038d 1082-1083
+backend/app/services/referrals.py
+  s_aa9e8372c89c67::t_8389b7a3721c53 25,38
+  s_aa9e8372c89c67::t_2590b9dfd73b3b 671-707,710-766,768-769,772-774,779-811
+  s_aa9e8372c89c67::t_36267b0864a0a2 708-709,767,770-771
+  s_aa9e8372c89c67::t_37838af5ca6f67 775-778
+backend/app/api/referrals.py
+  s_aa9e8372c89c67::t_54dfbb12f8642a 144-161
+frontend/src/preview/wave2MockRouter.ts
+  s_aa9e8372c89c67::t_c3f2aa57d2b7a6 2064-2088
+docs/design-system.md
+  s_aa9e8372c89c67::t_3aed06d128fcd4 170,220
+frontend/src/components/ReferralsPanel.tsx
+  s_aa9e8372c89c67::t_05141f107acc66 763-764
+  s_aa9e8372c89c67::t_b15f0a51bfa7fa 29,32,36,457-460,490,494-497,501-510,550-557,591-592,674,735-762,765-787,822-917
+frontend/src/lib/referralsApi.ts
+  s_aa9e8372c89c67::t_05141f107acc66 334
+  s_aa9e8372c89c67::t_a06a8c7ed59f68 2,340-342,353-354,364
+  s_aa9e8372c89c67::t_ee0de916e2688a 305-333,335-339,355-363,365-374
+  s_aa9e8372c89c67::t_1ce395af0022f0 343-352
+frontend/tests/groundedResearchAndReferrals.test.mjs
+  s_aa9e8372c89c67::t_20abf5eebe076f 734-753,755-874
+  s_aa9e8372c89c67::t_05141f107acc66 754
+frontend/src/styles/ux-referrals.css
+  s_aa9e8372c89c67::t_23eae62763d941 361-399
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f5a2c6228ed72113dc76bb9b8b373a1880820c7a",
+  "prompts": {},
+  "sessions": {
+    "s_aa9e8372c89c67": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b50acc8e-1f6c-4e96-9f2f-e9bc4eb87484",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
