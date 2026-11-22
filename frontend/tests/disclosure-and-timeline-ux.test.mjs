@@ -107,7 +107,7 @@ test("DisclosurePreview: two-column diff keeps confirmed facts default-unchecked
   });
   const updatedText = textOf(renderer.toJSON());
   assert.match(updatedText, /1 selected/);
-  assert.match(updatedText, /Tenancy start/);
+  assert.match(updatedText, /Tenancy Start/);
   assert.match(updatedText, /Unconfirmed/);
 });
 

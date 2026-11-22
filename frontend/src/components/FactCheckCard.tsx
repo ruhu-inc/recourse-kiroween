@@ -3,6 +3,7 @@
 // Each answer uses the same confirm/reject actions as Matter facts; "Not sure
 // yet" leaves the detail pending there. Number keys pick an option and
 // Ctrl/⌘+Enter continues. Nothing is used or shared until you confirm.
+import { titleCase } from "../lib/titleCase";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { X } from "lucide-react";
 import type { FactView } from "../lib/api";
@@ -121,7 +122,7 @@ export function FactCheckCard({ facts, agentName, onConfirm, onReject }: {
         </button>
       </header>
       <div className="fact-check-fact">
-        <span className="fact-key">{factLabel(fact.key)}</span>
+        <span className="fact-key">{titleCase(factLabel(fact.key))}</span>
         <span className="fact-check-value">{fact.value}</span>
         {fact.source_quote && <span className="fact-quote">You wrote: &ldquo;{fact.source_quote}&rdquo;</span>}
       </div>

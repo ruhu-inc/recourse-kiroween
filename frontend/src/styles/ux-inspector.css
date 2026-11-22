@@ -380,8 +380,6 @@
   background: var(--color-surface-sunken);
   color: var(--color-text-muted);
   font-weight: var(--weight-semibold);
-  text-transform: uppercase;
-  letter-spacing: var(--tracking-overline);
 }
 
 .inspector-activity-tag-security {

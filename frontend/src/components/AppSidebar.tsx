@@ -88,7 +88,7 @@ export function AppSidebar({
 
       {role === "professional" && <>
       <nav className="sidebar-section" aria-label="Your practice">
-        <h2 className="sidebar-heading">Your practice</h2>
+        <h2 className="sidebar-heading">Your Practice</h2>
         <ul className="nav-list">
           {PRACTICE_NAV.map(({ id, label, icon: Icon }) => (
             <li key={id}>
@@ -108,7 +108,7 @@ export function AppSidebar({
       </nav>
       </>}
       <nav className="sidebar-section" aria-label="Your chats">
-        <h2 className="sidebar-heading">{role === "professional" ? "My own chats" : "Chats"}</h2>
+        <h2 className="sidebar-heading">{role === "professional" ? "My Own Chats" : "Chats"}</h2>
         {matters === null && <div className="nav-skeleton" role="status">
           <span className="sr-only">Loading your chats</span>
           <span aria-hidden="true" /><span aria-hidden="true" /><span aria-hidden="true" />

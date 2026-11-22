@@ -1,3 +1,4 @@
+import { titleCase } from "../lib/titleCase";
 import { friendlyError } from "../lib/errors";
 import { useEffect, useRef, useState } from "react";
 import { api, type BuilderView } from "../lib/api";
@@ -151,7 +152,7 @@ export function FreeformBuilder({profileId,draft,parentBusy=false,onDraft,onErro
       <h3>Proposed changes · not applied</h3><p>{proposal.message}</p>
       {Object.entries(proposal.config).filter(([,value])=>value!==null).length > 0 && <dl className="before-after">
         {Object.entries(proposal.config).filter(([,value])=>value!==null).map(([key,value])=><div key={key}>
-          <dt>{fieldLabels[key]??key}</dt><dd><span className="muted">Now: {draft.values[key]??"Not set"}</span><br />Proposed: {modeLabels[value!]??value}</dd>
+          <dt>{titleCase(fieldLabels[key]??key)}</dt><dd><span className="muted">Now: {draft.values[key]??"Not set"}</span><br />Proposed: {modeLabels[value!]??value}</dd>
         </div>)}
       </dl>}
       <WorkflowSummary value={{policy:proposal.policy,workflow:proposal.workflow}} />

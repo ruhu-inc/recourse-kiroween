@@ -63,6 +63,6 @@ test("facts awaiting confirmation come before confirmed facts, with readable nam
   try {
     const keys = view.root.findAll((n) => n.props.className === "fact-key")
       .map((n) => n.children.filter((c) => typeof c === "string").join(""));
-    assert.deepEqual(keys, ["Role", "Tenancy end date"]);
+    assert.deepEqual(keys, ["Role", "Tenancy End Date"], "fact names are labels, in Title Case");
   } finally { TestRenderer.act(() => view.unmount()); }
 });

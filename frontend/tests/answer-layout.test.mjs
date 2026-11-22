@@ -65,3 +65,15 @@ test("the composer is one card: field on top, then attach, context chips and sen
   assert.match(html, /aria-describedby="[^"]+ [^"]+"/);
   assert.match(html, /<span class="composer-chip" title="Only you and Ada see this chat.">Private<\/span>/);
 });
+
+test("labels use Title Case: small words stay lowercase, acronyms and handles are kept", () => {
+  const { titleCase } = loadSource("../src/lib/titleCase.ts");
+  assert.equal(titleCase("Confirmed facts to share"), "Confirmed Facts to Share");
+  assert.equal(titleCase("What happens when you confirm"), "What Happens When You Confirm");
+  assert.equal(titleCase("Date of birth"), "Date of Birth");
+  assert.equal(titleCase("ID number"), "ID Number");
+  assert.equal(titleCase("Non-binding research adapters"), "Non-Binding Research Adapters");
+  assert.equal(titleCase("Operate intake (reserved)"), "Operate Intake (reserved)");
+  assert.equal(titleCase("of mice and men"), "Of Mice and Men");
+  assert.equal(titleCase("what it is for"), "What It Is For");
+});

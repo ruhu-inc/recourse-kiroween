@@ -297,7 +297,7 @@ export function MatterDocuments({
     </ul>
 
     <section className="contract-sets-panel" aria-label="Contract sets">
-      <div className="panel-subtitle">Contract sets</div>
+      <div className="panel-subtitle">Contract Sets</div>
       {contractSetError && <p className="error small" role="alert">{contractSetError}</p>}
 
       {contractSets.length === 0 ? (

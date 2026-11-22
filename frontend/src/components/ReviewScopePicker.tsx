@@ -139,7 +139,7 @@ export function ReviewScopePicker({
 
   return (
     <section className="review-scope-picker" aria-label="Document review scope">
-      <div className="panel-subtitle">Review scope</div>
+      <div className="panel-subtitle">Review Scope</div>
       <p className="muted small">
         Choose the documents your agent may read for a scoped research check.
       </p>

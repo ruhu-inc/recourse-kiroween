@@ -4,6 +4,7 @@
 // part of the previewed, hashed package so they consent to exactly what is
 // sent. Facts are strictly opt-in (nothing pre-ticked); candidate/unconfirmed
 // facts are kept private and cannot be shared until confirmed.
+import { titleCase } from "../lib/titleCase";
 import type { MandatePreview } from "../lib/api";
 import { factLabel } from "../lib/factLabels";
 import { Avatar } from "./Avatar";
@@ -103,7 +104,7 @@ export function DisclosurePreview({
         />
       </section>
       <section className="disclosure-block">
-        <div className="disclosure-label">Your question</div>
+        <div className="disclosure-label">Your Question</div>
         <textarea
           className="disclosure-input disclosure-question"
           aria-label="Your question"
@@ -117,7 +118,7 @@ export function DisclosurePreview({
         )}
       </section>
       <section className="disclosure-block" aria-label="Disclosure boundary diff">
-        <div className="disclosure-label">Confirmed facts to share</div>
+        <div className="disclosure-label">Confirmed Facts to Share</div>
         <div className="disclosure-diff-grid">
           <div
             className="disclosure-diff-col disclosure-diff-col-shared"
@@ -142,7 +143,7 @@ export function DisclosurePreview({
                     checked={sharedKeys.has(f.key)}
                     onChange={() => onToggleFact(f.key)}
                   />
-                  <span className="fact-key">{factLabel(f.key)}</span>
+                  <span className="fact-key">{titleCase(factLabel(f.key))}</span>
                   <span className="fact-value">{f.value}</span>
                 </label>
               ))
@@ -173,7 +174,7 @@ export function DisclosurePreview({
                 {unselectedFacts.map((f) => (
                   <div key={`priv-${f.key}`} className="disclosure-private-row">
                     <div className="disclosure-private-row-meta">
-                      <span className="fact-key">{factLabel(f.key)}</span>
+                      <span className="fact-key">{titleCase(factLabel(f.key))}</span>
                       <span className="disclosure-private-row-value">
                         Not selected · stays in your vault
                       </span>
@@ -184,7 +185,7 @@ export function DisclosurePreview({
                 {candidateFacts.map((f) => (
                   <div key={`cand-${f.key}`} className="disclosure-private-row">
                     <div className="disclosure-private-row-meta">
-                      <span className="fact-key">{factLabel(f.key)}</span>
+                      <span className="fact-key">{titleCase(factLabel(f.key))}</span>
                       <span className="disclosure-private-row-value">
                         Unconfirmed · private and unshareable
                       </span>
@@ -204,7 +205,7 @@ export function DisclosurePreview({
       </section>
 
       <section className="disclosure-block">
-        <div className="disclosure-label">What happens when you confirm</div>
+        <div className="disclosure-label">What Happens When You Confirm</div>
         <ul className="disclosure-plain">
           <li>
             Your agent asks your question to{" "}

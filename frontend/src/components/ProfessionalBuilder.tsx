@@ -1,3 +1,4 @@
+import { titleCase } from "../lib/titleCase";
 import { friendlyError } from "../lib/errors";
 import { useEffect, useRef, useState } from "react";
 import { Copy, Plus } from "lucide-react";
@@ -390,7 +391,7 @@ export function AgentConversation({ profile, onChanged }: { profile: Profile; on
           <p className="small muted">Acts in {draft.scope.jurisdictions.join(", ")} · {draft.scope.topics.map(topic => topic.replaceAll("_", " ")).join(", ")}</p>
           <dl className="draft-values">
             {Object.keys(labels).map(key => <div key={key} className={draft.values[key] ? "draft-value" : "draft-value missing"}>
-              <dt>{labels[key]}</dt><dd>{draft.values[key]?.replaceAll("_", " ") ?? "Not confirmed"}</dd>
+              <dt>{titleCase(labels[key])}</dt><dd>{draft.values[key]?.replaceAll("_", " ") ?? "Not confirmed"}</dd>
             </div>)}
           </dl>
           {draft.missing.length > 0 && <p className="muted small">Still needed: {draft.missing.map(key => labels[key]).join(", ")}</p>}

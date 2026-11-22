@@ -8,6 +8,7 @@
 // room for it beside the conversation, so it is a sheet the user opens from the
 // header (`open` / `onClose`): confirming and correcting facts must be possible
 // on a phone, since only confirmed facts can ever be shared.
+import { titleCase } from "../lib/titleCase";
 import React, { useEffect, useRef, useState, type ReactNode } from "react";
 import type { FactView } from "../lib/api";
 import { factLabel } from "../lib/factLabels";
@@ -99,14 +100,14 @@ export function FactsPanel({
       {/* Facts that need a decision come first. */}
       {candidates.length > 0 && (
         <>
-          <div className="panel-subtitle">Awaiting your confirmation</div>
+          <div className="panel-subtitle">Awaiting Your Confirmation</div>
           <p className="muted">
             Proposed from what you wrote. Not used or shared until you confirm.
           </p>
           {candidates.map((f) => (
             <div key={f.id} className="fact candidate">
               <span className="fact-key">
-                {factLabel(f.key)}
+                {titleCase(factLabel(f.key))}
                 {!f.controlled_key && (
                   <span className="badge neutral" title="Not a standard field name">
                     custom
@@ -141,7 +142,7 @@ export function FactsPanel({
       {confirmed.length === 0 && <p className="muted">No confirmed facts yet.</p>}
       {confirmed.map((f) => (
         <div key={f.id} className="fact">
-          <span className="fact-key">{factLabel(f.key)}</span>
+          <span className="fact-key">{titleCase(factLabel(f.key))}</span>
           {editingId === f.id ? (
             <>
               <input
