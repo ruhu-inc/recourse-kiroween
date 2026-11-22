@@ -29,6 +29,8 @@ import {
   type InspectorTab,
 } from "./components/MatterInspector";
 import { JurisdictionConfirmation } from "./components/JurisdictionConfirmation";
+import { FactCheckCard } from "./components/FactCheckCard";
+import { SetupChecklist } from "./components/SetupChecklist";
 import { MatterTimeline, type TimelineItem } from "./components/MatterTimeline";
 import { NotificationsPanel } from "./components/NotificationsPanel";
 import { OperatorConsole } from "./components/OperatorConsole";
@@ -1017,6 +1019,18 @@ export function App() {
             {matters && matters.length > 0 && <p className="muted small chat-home-recent">
               Or pick up where you left off in <b>Chats</b>.
             </p>}
+            {matters && agent && (() => {
+              const unplaced = matters.find((m) => !m.jurisdiction);
+              return <SetupChecklist title="Get started" steps={[
+                { id: "describe", label: `Tell ${agentName} what happened`, done: matters.length > 0,
+                  onStart: () => document.querySelector<HTMLTextAreaElement>(".chat-home .composer-input")?.focus() },
+                { id: "jurisdiction", label: "Confirm where it's happening", done: matters.some((m) => m.jurisdiction),
+                  onStart: unplaced ? () => void openMatter(unplaced.id) : undefined,
+                  waiting: "After your first message" },
+                { id: "look", label: `Choose how ${agentName} looks`, done: Boolean(agent.appearance),
+                  onStart: () => setLookOpen(true) },
+              ]} />;
+            })()}
           </div>
         ) : (
           <>
@@ -1075,9 +1089,9 @@ export function App() {
                 </button>
               )}
             </div>
-            {needsJurisdiction && <JurisdictionConfirmation
+            {needsJurisdiction && !summary.open_questions.some((f) => f.key === "jurisdiction") && <JurisdictionConfirmation
               key={summary.inquiry.id}
-              candidates={summary.open_questions.filter((f) => f.key === "jurisdiction")}
+              candidates={[]}
               onConfirm={confirmFact}
               onReject={rejectFact}
               agentName={agentName}
@@ -1159,6 +1173,13 @@ export function App() {
               </div>
             ) : (
               <div className="composer">
+                {summary.open_questions.length > 0 && <FactCheckCard
+                  key={summary.inquiry.id}
+                  facts={summary.open_questions}
+                  agentName={agentName}
+                  onConfirm={confirmFact}
+                  onReject={rejectFact}
+                />}
                 {conversation.pending && <div className="composer-status" role="status" aria-live="polite">
                   <p>{conversation.pending.state === "paused" ? "Response paused." :
                     conversation.pending.state === "running" ?

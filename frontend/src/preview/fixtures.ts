@@ -55,6 +55,23 @@ summaries["m-new"] = {
   confirmed_facts: [], open_questions: [],
 };
 
+// Like the server: a decided candidate leaves the open questions; a confirmed
+// one joins the confirmed facts (and a confirmed jurisdiction sets the matter's).
+function decideFact(id: string, confirm: boolean): FactView {
+  for (const summary of Object.values(summaries)) {
+    const candidate = summary.open_questions.find((f) => f.id === id);
+    if (!candidate) continue;
+    summary.open_questions = summary.open_questions.filter((f) => f.id !== id);
+    const decided = { ...candidate, confirmation_state: confirm ? "confirmed" : "rejected" };
+    if (confirm) {
+      summary.confirmed_facts = [...summary.confirmed_facts, decided];
+      if (candidate.key === "jurisdiction") summary.inquiry = { ...summary.inquiry, jurisdiction: candidate.value };
+    }
+    return decided;
+  }
+  return fact(id, "x", "x", confirm);
+}
+
 const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
 
 const turns: Record<string, TimelineTurn[]> = {
@@ -247,8 +264,8 @@ export function installFixtures() {
     timeline: (id: string) => delay({ turns: turns[id] ?? [] }),
     conversationRequests: (id: string) => delay(requests[id] ?? []),
     ask,
-    confirmFact: (id: string) => delay(fact(id, "x", "x", true)),
-    rejectFact: (id: string) => delay(fact(id, "x", "x", false)),
+    confirmFact: (id: string) => delay(decideFact(id, true)),
+    rejectFact: (id: string) => delay(decideFact(id, false)),
     agentRegistry: () => delay({ agents: [
       { agent_id: "r1", display_name: "Hale & Okafor Housing Desk", profile_id: "p1", owner_display_name: "Hale & Okafor LLP",
         jurisdictions: ["England & Wales"], practice_areas: ["Housing"], verified: true , agent_type: "firm" },
