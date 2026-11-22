@@ -1,0 +1,49 @@
+frontend/src/components/FactCheckCard.tsx
+  s_aa9e8372c89c67::t_29760c95a7d339 6,125
+frontend/src/components/PublicLanding.tsx
+  s_aa9e8372c89c67::t_29760c95a7d339 160,163
+frontend/src/components/MatterDocuments.tsx
+  s_aa9e8372c89c67::t_29760c95a7d339 300
+frontend/src/components/FreeformBuilder.tsx
+  s_aa9e8372c89c67::t_29760c95a7d339 1,155
+frontend/src/components/AppSidebar.tsx
+  s_aa9e8372c89c67::t_29760c95a7d339 91,111
+frontend/tests/disclosure-and-timeline-ux.test.mjs
+  s_aa9e8372c89c67::t_c8dca59a6d1044 110
+docs/design-system.md
+  s_aa9e8372c89c67::t_1a2ec78d9b4eb8 91-97
+  s_aa9e8372c89c67::t_2d88702981e8da 87
+frontend/tests/answer-layout.test.mjs
+  s_aa9e8372c89c67::t_c8dca59a6d1044 68-79
+frontend/src/components/FactsPanel.tsx
+  s_aa9e8372c89c67::t_29760c95a7d339 11,103,145
+  s_aa9e8372c89c67::t_48cb1184717448 110
+frontend/src/styles.css
+  s_aa9e8372c89c67::t_cecbb6067cfbe4 349,488,525,672,1097,1198,1223,1317,1649,1652,2007
+frontend/tests/facts-panel.test.mjs
+  s_aa9e8372c89c67::t_c8dca59a6d1044 66
+frontend/src/components/DisclosurePreview.tsx
+  s_aa9e8372c89c67::t_29760c95a7d339 7,107,121,146,177,188,208
+frontend/src/components/ReviewScopePicker.tsx
+  s_aa9e8372c89c67::t_29760c95a7d339 142
+frontend/src/components/ProfessionalBuilder.tsx
+  s_aa9e8372c89c67::t_29760c95a7d339 1,394
+frontend/src/lib/titleCase.ts
+  s_aa9e8372c89c67::t_3a7400e30bd3f4 1-25
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9b4e182d0e47faff3f4fef5f5d41a00fb5f4eee5",
+  "prompts": {},
+  "sessions": {
+    "s_aa9e8372c89c67": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b50acc8e-1f6c-4e96-9f2f-e9bc4eb87484",
+        "model": "unknown"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
