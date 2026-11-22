@@ -1,0 +1,36 @@
+frontend/src/components/ChatSettingsDialog.tsx
+  s_aa9e8372c89c67::t_8bfd0a689db646 1-51
+frontend/src/components/MatterInspector.tsx
+  s_aa9e8372c89c67::t_e5c86ba18b00d1 1-7,25-27,36-43,161,163,165,167-172,272-275,277,283-289,327,343,353,372,388,449,456-471,473-475,477-501,505,518-519,524-534,536-546
+frontend/tests/p1Wiring.test.mjs
+  s_aa9e8372c89c67::t_94a8d7835341ce 131-132,134,136
+docs/design-system.md
+  s_aa9e8372c89c67::t_c14cbe7daaa6a0 129-130
+frontend/src/App.tsx
+  s_aa9e8372c89c67::t_f834aa2cc00ad5 8,34,149,1057-1060,1270-1280
+frontend/src/styles/ux-inspector.css
+  s_aa9e8372c89c67::t_0e5e0b3ba3161c 106-107,109-111,126-127,163,172-174,510-517
+  s_aa9e8372c89c67::t_10e8466490b353 113-114,128
+  s_aa9e8372c89c67::t_02b2561a92b8a0 389-391
+  s_aa9e8372c89c67::t_1be8196a74debb 518-525
+frontend/tests/matter-inspector.test.mjs
+  s_aa9e8372c89c67::t_752f208a0da453 178,215,355-379
+  s_aa9e8372c89c67::t_0d379b23ff5afa 197,200,202-203,207-208,229,261-262,264-268,270,273,276
+  s_aa9e8372c89c67::t_1c71f705695f18 380
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "65cadd6bc859e4dcd75214d7fe221e8cf6346e92",
+  "prompts": {},
+  "sessions": {
+    "s_aa9e8372c89c67": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b50acc8e-1f6c-4e96-9f2f-e9bc4eb87484",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
