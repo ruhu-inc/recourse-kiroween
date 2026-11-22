@@ -1,0 +1,37 @@
+frontend/tests/answer-layout.test.mjs
+  s_aa9e8372c89c67::t_55a09de8c31333 1-67
+frontend/src/design/tokens.css
+  s_aa9e8372c89c67::t_6afa2a6fb01be5 27,29-46,216-221,264-266,268-273
+frontend/src/styles.css
+  s_aa9e8372c89c67::t_e69ecc6259173e 588
+  s_aa9e8372c89c67::t_18adf334f77100 94-95,99-100,267-270,272,585-587,589-591,593-600,602,604-617,619-638,640-641,643-649,658,686,787-788,790,794-796,800,803,806-808,810,1518-1525,1527-1532,1541
+  s_aa9e8372c89c67::t_b832da813bdba9 618,642,1526
+frontend/src/App.tsx
+  s_aa9e8372c89c67::t_244c94d424feeb 8,13,695-714,1002,1193
+frontend/src/components/Composer.tsx
+  s_aa9e8372c89c67::t_5864ed0922cbc5 1-5,9-18,21,36-37,45,70,81-101
+frontend/src/components/MatterTimeline.tsx
+  s_aa9e8372c89c67::t_e8ed83f2a40a0c 5,7,248,259-263,266-269,271-321,334-335,337-341,343-346,357-359,361-385,387
+  s_aa9e8372c89c67::t_92c13db6741324 4,264-265,270
+docs/design-system.md
+  s_aa9e8372c89c67::t_9fb56685578721 15-19,22-24,49-54,56-57,70-71,109-111,153-156
+frontend/src/lib/sources.ts
+  s_aa9e8372c89c67::t_7bcd9509deec64 1-25,27-34
+  s_aa9e8372c89c67::t_8db98b025c251f 26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "171e1defb81fb7e33bd6ae1b65670de3924f23e4",
+  "prompts": {},
+  "sessions": {
+    "s_aa9e8372c89c67": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b50acc8e-1f6c-4e96-9f2f-e9bc4eb87484",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
