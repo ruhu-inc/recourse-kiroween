@@ -1,8 +1,10 @@
-// Unified right-hand tabbed Matter Inspector drawer:
-// Facts · Docs · Research · Lawyers · Billing · Sharing · Notices · Activity · Manage.
-// Collapsible on desktop (⌘. / Ctrl+.) and opens as a slide-over sheet on mobile
-// so clients can confirm facts, review documents, run grounded research, manage
-// lawyer work, referrals, billing, disclosures, and inspect matter activity on any screen size.
+// Unified right-hand Matter Inspector drawer, five tabs on one row:
+// Facts · Documents · Lawyers · Research · Activity.
+// Lawyers holds working with a lawyer, what each can see (Sharing) and their
+// invoices (Billing); Activity holds the feed and this chat's notices. A badge
+// on a tab only ever means "this needs you". Collapsible on desktop (⌘. /
+// Ctrl+.) and a slide-over sheet on mobile. Export, memory and deletion are
+// actions on the chat, so they live in Chat settings, not here.
 import React, { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import type { FactView, MatterDocument } from "../lib/api";
@@ -12,7 +14,6 @@ import { ClientDisclosures } from "./Disclosures";
 import { FactsPanel } from "./FactsPanel";
 import { GroundedResearchPanel } from "./GroundedResearchPanel";
 import { LawyerWork } from "./LawyerWork";
-import { MatterManage } from "./MatterManage";
 import { MatterDocuments, type PendingUpload } from "./MatterDocuments";
 import { messageTime, type TimelineItem } from "./MatterTimeline";
 import { MessageContent } from "./MessageContent";
@@ -21,6 +22,9 @@ import { ClientReferralsPanel } from "./ReferralsPanel";
 import { SourcedResearchPanel } from "./SourcedResearchPanel";
 import "../styles/ux-inspector.css";
 
+// Where the inspector can open. The five sections are tabs; "billing" and
+// "sharing" open a part of Lawyers, and "notices" a part of Activity, so links
+// from notifications land in the right place.
 export type InspectorTab =
   | "facts"
   | "docs"
@@ -29,8 +33,14 @@ export type InspectorTab =
   | "billing"
   | "sharing"
   | "notices"
-  | "activity"
-  | "manage";
+  | "activity";
+export type InspectorSection = "facts" | "docs" | "lawyers" | "research" | "activity";
+
+export function sectionOf(tab: InspectorTab): InspectorSection {
+  if (tab === "billing" || tab === "sharing") return "lawyers";
+  if (tab === "notices") return "activity";
+  return tab;
+}
 export type ActivityFilter = "all" | "security" | "firms";
 export type ActivityCategory = "security" | "firms" | "matter";
 export type ResearchViewFilter = "all" | "sourced" | "grounded";
@@ -148,16 +158,18 @@ export function matchWorkspaceShortcut(event: {
   return null;
 }
 
-const TABS: { id: InspectorTab; label: string }[] = [
+const TABS: { id: InspectorSection; label: string }[] = [
   { id: "facts", label: "Facts" },
-  { id: "docs", label: "Docs" },
-  { id: "research", label: "Research" },
+  { id: "docs", label: "Documents" },
   { id: "lawyers", label: "Lawyers" },
-  { id: "billing", label: "Billing" },
-  { id: "sharing", label: "Sharing" },
-  { id: "notices", label: "Notices" },
+  { id: "research", label: "Research" },
   { id: "activity", label: "Activity" },
-  { id: "manage", label: "Manage" },
+];
+
+const LAWYER_VIEWS: { id: "lawyers" | "sharing" | "billing"; label: string }[] = [
+  { id: "lawyers", label: "Your lawyers" },
+  { id: "sharing", label: "Sharing" },
+  { id: "billing", label: "Billing" },
 ];
 
 const ACTIVITY_FILTERS: { id: ActivityFilter; label: string }[] = [
@@ -204,8 +216,6 @@ export interface MatterInspectorProps {
   timelineItems: TimelineItem[];
   // Working with one lawyer: conflict check, files, direct chat, consultation.
   lawyers?: { jurisdictionConfirmed: boolean };
-  // Export, long-term memory and deletion of this matter.
-  manage?: { title: string; onDeleted: () => void };
 }
 
 export function MatterInspector({
@@ -222,7 +232,6 @@ export function MatterInspector({
   notices,
   timelineItems,
   lawyers,
-  manage,
 }: MatterInspectorProps) {
   const [activityFilter, setActivityFilter] = useState<ActivityFilter>("all");
   const [researchView, setResearchView] = useState<ResearchViewFilter>("all");
@@ -260,23 +269,24 @@ export function MatterInspector({
 
   if (!open) return null;
 
-  const docCount = docs.documents.length + docs.uploads.length;
-  const badges: Partial<Record<InspectorTab, number>> = {
+  const section = sectionOf(activeTab);
+  // Only what needs you: details to confirm, and notices you haven't read.
+  // (A count of documents is a list, not a task, so Documents has no badge.)
+  const badges: Partial<Record<InspectorSection, number>> = {
     facts: facts.candidates.length,
-    docs: docCount,
-    notices: notices.unreadCount,
+    activity: notices.unreadCount,
   };
 
   const filteredActivity = filterActivityItems(timelineItems, activityFilter);
 
   function handleTabKeyDown(e: React.KeyboardEvent, index: number) {
-    if (e.key === "ArrowRight") {
-      e.preventDefault();
-      onTabChange(TABS[(index + 1) % TABS.length].id);
-    } else if (e.key === "ArrowLeft") {
-      e.preventDefault();
-      onTabChange(TABS[(index - 1 + TABS.length) % TABS.length].id);
-    }
+    const to = e.key === "ArrowRight" ? (index + 1) % TABS.length
+      : e.key === "ArrowLeft" ? (index - 1 + TABS.length) % TABS.length
+        : e.key === "Home" ? 0 : e.key === "End" ? TABS.length - 1 : null;
+    if (to === null) return;
+    e.preventDefault();
+    onTabChange(TABS[to].id);
+    panelRef.current?.querySelector<HTMLElement>(`#inspector-tab-${TABS[to].id}`)?.focus();
   }
 
   return (
@@ -314,7 +324,7 @@ export function MatterInspector({
         <div className="inspector-tabs" role="tablist" aria-label="Matter inspector sections">
           {TABS.map((tab, index) => {
             const count = badges[tab.id] ?? 0;
-            const selected = activeTab === tab.id;
+            const selected = section === tab.id;
             return (
               <button
                 key={tab.id}
@@ -330,7 +340,7 @@ export function MatterInspector({
               >
                 <span>{tab.label}</span>
                 {count > 0 && (
-                  <span className="inspector-tab-badge" aria-label={`${count} ${tab.label.toLowerCase()}`}>
+                  <span className="inspector-tab-badge" aria-label={`${count} need${count === 1 ? "s" : ""} you`}>
                     {count}
                   </span>
                 )}
@@ -340,7 +350,7 @@ export function MatterInspector({
         </div>
 
         <div className="inspector-body">
-          {activeTab === "facts" && (
+          {section === "facts" && (
             <div
               id="inspector-panel-facts"
               role="tabpanel"
@@ -359,7 +369,7 @@ export function MatterInspector({
             </div>
           )}
 
-          {activeTab === "docs" && (
+          {section === "docs" && (
             <div
               id="inspector-panel-docs"
               role="tabpanel"
@@ -375,7 +385,7 @@ export function MatterInspector({
             </div>
           )}
 
-          {activeTab === "research" && (
+          {section === "research" && (
             <div
               id="inspector-panel-research"
               role="tabpanel"
@@ -436,99 +446,63 @@ export function MatterInspector({
             </div>
           )}
 
-          {activeTab === "lawyers" && (
+          {section === "lawyers" && (
             <div
               id="inspector-panel-lawyers"
               role="tabpanel"
               aria-labelledby="inspector-tab-lawyers"
               className="inspector-panel"
             >
-              <LawyerWork
-                key={matterId}
-                matterId={matterId}
-                jurisdictionConfirmed={lawyers?.jurisdictionConfirmed ?? false}
-                confirmedFacts={facts.confirmed}
-                documents={docs.documents}
-              />
-              <div className="inspector-subsection" aria-label="Referrals">
-                <ClientReferralsPanel
-                  key={`referrals-${matterId}`}
+              <div className="inspector-activity-filters" role="group" aria-label="Lawyers sections">
+                {LAWYER_VIEWS.map((view) => (
+                  <button
+                    key={view.id}
+                    type="button"
+                    className="inspector-filter-pill"
+                    aria-pressed={activeTab === view.id}
+                    onClick={() => onTabChange(view.id)}
+                  >
+                    {view.label}
+                  </button>
+                ))}
+              </div>
+              {activeTab === "lawyers" && <>
+                <LawyerWork
+                  key={matterId}
+                  matterId={matterId}
+                  jurisdictionConfirmed={lawyers?.jurisdictionConfirmed ?? false}
+                  confirmedFacts={facts.confirmed}
+                  documents={docs.documents}
+                />
+                <div className="inspector-subsection" aria-label="Referrals">
+                  <ClientReferralsPanel
+                    key={`referrals-${matterId}`}
+                    matterId={matterId}
+                  />
+                </div>
+              </>}
+              {activeTab === "sharing" && <>
+                <p className="inspector-section-note">
+                  What each lawyer can see: private requests, conflict checks and the permissions
+                  you've given. Nothing is sent without your approval.
+                </p>
+                <ClientDisclosures
+                  key={matterId}
+                  matter={matterId}
+                  version={sharing.version}
+                  onSent={sharing.onSent}
+                />
+              </>}
+              {activeTab === "billing" && (
+                <ClientBillingPanel
+                  key={matterId}
                   matterId={matterId}
                 />
-              </div>
+              )}
             </div>
           )}
 
-          {activeTab === "billing" && (
-            <div
-              id="inspector-panel-billing"
-              role="tabpanel"
-              aria-labelledby="inspector-tab-billing"
-              className="inspector-panel"
-            >
-              <ClientBillingPanel
-                key={matterId}
-                matterId={matterId}
-              />
-            </div>
-          )}
-
-          {activeTab === "manage" && (
-            <div
-              id="inspector-panel-manage"
-              role="tabpanel"
-              aria-labelledby="inspector-tab-manage"
-              className="inspector-panel"
-            >
-              <MatterManage
-                key={matterId}
-                matterId={matterId}
-                matterTitle={manage?.title ?? "this chat"}
-                onDeleted={() => manage?.onDeleted()}
-              />
-            </div>
-          )}
-
-          {activeTab === "sharing" && (
-            <div
-              id="inspector-panel-sharing"
-              role="tabpanel"
-              aria-labelledby="inspector-tab-sharing"
-              className="inspector-panel"
-            >
-              <p className="inspector-section-note">
-                Private requests, conflict checks, and active disclosure permissions for this matter.
-                Nothing is sent without your explicit approval.
-              </p>
-              <ClientDisclosures
-                key={matterId}
-                matter={matterId}
-                version={sharing.version}
-                onSent={sharing.onSent}
-              />
-            </div>
-          )}
-
-          {activeTab === "notices" && (
-            <div
-              id="inspector-panel-notices"
-              role="tabpanel"
-              aria-labelledby="inspector-tab-notices"
-              className="inspector-panel"
-            >
-              <NotificationsPanel
-                notifications={notices.notifications}
-                unreadCount={notices.unreadCount}
-                loading={notices.loading}
-                error={notices.error}
-                onRefresh={notices.onRefresh}
-                onMarkRead={notices.onMarkRead}
-                onOpenNotice={notices.onOpenNotice}
-              />
-            </div>
-          )}
-
-          {activeTab === "activity" && (
+          {section === "activity" && (
             <div
               id="inspector-panel-activity"
               role="tabpanel"
@@ -541,14 +515,35 @@ export function MatterInspector({
                     key={filter.id}
                     type="button"
                     className="inspector-filter-pill"
-                    aria-pressed={activityFilter === filter.id}
-                    onClick={() => setActivityFilter(filter.id)}
+                    aria-pressed={activeTab === "activity" && activityFilter === filter.id}
+                    onClick={() => { setActivityFilter(filter.id); onTabChange("activity"); }}
                   >
                     {filter.label}
                   </button>
                 ))}
+                <button
+                  type="button"
+                  className="inspector-filter-pill"
+                  aria-pressed={activeTab === "notices"}
+                  onClick={() => onTabChange("notices")}
+                >
+                  Notices
+                  {notices.unreadCount > 0 && <span className="inspector-pill-count" aria-label={`${notices.unreadCount} unread`}>
+                    {notices.unreadCount}
+                  </span>}
+                </button>
               </div>
-              {filteredActivity.length === 0 ? (
+              {activeTab === "notices" ? (
+                <NotificationsPanel
+                  notifications={notices.notifications}
+                  unreadCount={notices.unreadCount}
+                  loading={notices.loading}
+                  error={notices.error}
+                  onRefresh={notices.onRefresh}
+                  onMarkRead={notices.onMarkRead}
+                  onOpenNotice={notices.onOpenNotice}
+                />
+              ) : filteredActivity.length === 0 ? (
                 <p className="inspector-empty">
                   {activityFilter === "all"
                     ? "No matter activity yet."

@@ -103,12 +103,15 @@
 
 /* Tab strip — compact flex-wrap so all 9 tabs stay visible without clipping */
 .inspector-tabs {
+  /* Five tabs on one row; never wrapped onto a second line. If the panel is
+     ever too narrow, the row scrolls sideways instead. */
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
   align-items: center;
-  row-gap: var(--space-1);
-  column-gap: var(--space-1);
-  padding: var(--space-1-5) var(--space-2);
+  column-gap: 0;
+  padding: var(--space-1-5) var(--space-1);
   border-bottom: var(--border-width) solid var(--color-divider);
   background: var(--color-surface-sunken);
   flex-shrink: 0;
@@ -120,10 +123,9 @@
   align-items: center;
   justify-content: center;
   gap: var(--space-1);
-  flex: 0 1 auto;
-  max-width: 100%;
-  min-height: 1.65rem;
-  padding: var(--space-0-5) var(--space-2);
+  flex: 1 0 auto;
+  min-height: 1.75rem;
+  padding: var(--space-0-5) var(--space-1-5);
   border: var(--border-width) solid transparent;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -158,6 +160,7 @@
   font-weight: var(--weight-semibold);
 }
 
+/* A tab's count always means "this needs you", so it is amber. */
 .inspector-tab-badge {
   display: inline-flex;
   align-items: center;
@@ -166,9 +169,9 @@
   height: 1.15rem;
   padding: 0 var(--space-1);
   border-radius: var(--radius-full);
-  background: var(--color-highlight);
-  border: var(--border-width) solid var(--color-highlight-border);
-  color: var(--color-highlight-text);
+  background: var(--color-warning-bg);
+  border: var(--border-width) solid var(--color-warning-border);
+  color: var(--color-warning-text);
   font-size: var(--text-2xs);
   font-weight: var(--weight-semibold);
   line-height: 1;
@@ -383,9 +386,9 @@
 }
 
 .inspector-activity-tag-security {
-  background: var(--color-warning-bg);
-  border-color: var(--color-warning-border);
-  color: var(--color-warning-text);
+  /* A record, not a request: neutral like other tags (amber means "your turn"). */
+  border-color: var(--color-border-strong);
+  color: var(--color-text);
 }
 
 .inspector-activity-tag-firms {
@@ -503,4 +506,20 @@
     box-shadow: var(--shadow-lg);
     animation: rise var(--duration-slow) var(--ease-emphasized);
   }
+}
+
+/* The unread count on the Notices filter inside Activity. */
+.inspector-pill-count {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 1.1rem; height: 1.1rem; padding: 0 var(--space-1);
+  border-radius: var(--radius-full);
+  background: var(--color-warning-bg); border: var(--border-width) solid var(--color-warning-border);
+  color: var(--color-warning-text); font-size: var(--text-2xs); font-weight: var(--weight-semibold);
+}
+
+/* The Inspector button's count is the sum of the tabs' "needs you" counts. */
+.inspector-toggle .tab-count {
+  background: var(--color-warning-bg);
+  border-color: var(--color-warning-border);
+  color: var(--color-warning-text);
 }

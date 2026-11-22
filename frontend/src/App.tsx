@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { AgentPresence, type Presence } from "./components/AgentPresence";
 import { Avatar } from "./components/Avatar";
 import { BrandMark } from "./components/BrandMark";
-import { ArrowDown, FileText, Lock, MapPin, Menu, PanelRight, RefreshCw, Scale, SquarePen, UserSearch } from "lucide-react";
+import { ArrowDown, FileText, Lock, MapPin, Menu, PanelRight, RefreshCw, Scale, Settings2, SquarePen, UserSearch } from "lucide-react";
 import { AppSidebar, type AppView } from "./components/AppSidebar";
 import { LawyerDirectory } from "./components/LawyerDirectory";
 import { Onboarding } from "./components/Onboarding";
@@ -31,6 +31,7 @@ import {
 import { JurisdictionConfirmation } from "./components/JurisdictionConfirmation";
 import { FactCheckCard } from "./components/FactCheckCard";
 import { SetupChecklist } from "./components/SetupChecklist";
+import { ChatSettingsDialog } from "./components/ChatSettingsDialog";
 import { MatterTimeline, type TimelineItem } from "./components/MatterTimeline";
 import { NotificationsPanel } from "./components/NotificationsPanel";
 import { OperatorConsole } from "./components/OperatorConsole";
@@ -145,6 +146,7 @@ export function App() {
       : false);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>("facts");
   const [lookOpen, setLookOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const look = useAgentAppearance();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const timelineShellRef = useRef<HTMLDivElement | null>(null);
@@ -1052,6 +1054,10 @@ export function App() {
                   onClick={() => openMatter(summary.inquiry.id)}>
                   <RefreshCw size={16} aria-hidden="true" />
                 </button>
+                <button className="icon-btn" aria-label="Chat settings" title="Chat settings: export, memory, delete"
+                  aria-haspopup="dialog" onClick={() => setSettingsOpen(true)}>
+                  <Settings2 size={16} aria-hidden="true" />
+                </button>
                 <button
                   type="button"
                   className="secondary inspector-toggle"
@@ -1261,12 +1267,17 @@ export function App() {
           }}
           timelineItems={items}
           lawyers={{ jurisdictionConfirmed: !needsJurisdiction }}
-          manage={{
-            title: matterTitle(summary.inquiry),
-            onDeleted: () => {
-              newChat();
-              void reloadMatters();
-            },
+        />
+      )}
+      {summary && settingsOpen && (
+        <ChatSettingsDialog
+          matterId={summary.inquiry.id}
+          title={matterTitle(summary.inquiry)}
+          agentName={agentName}
+          onClose={() => setSettingsOpen(false)}
+          onDeleted={() => {
+            newChat();
+            void reloadMatters();
           }}
         />
       )}

@@ -59,14 +59,6 @@ function inspectorResolver(id) {
         }, "Client referrals stub"),
     };
   }
-  if (id === "./MatterManage") {
-    return {
-      MatterManage: ({ matterId, matterTitle, onDeleted }) =>
-        React.createElement("button", {
-          "data-testid": "matter-manage", "data-matter": matterId, "data-title": matterTitle, onClick: onDeleted,
-        }, "Manage stub"),
-    };
-  }
   if (id === "./MatterDocuments") {
     return {
       MatterDocuments: ({ matterId, documents, uploads }) =>
@@ -183,7 +175,7 @@ function renderInspector(overrides = {}) {
   return view;
 }
 
-test("MatterInspector renders nothing when closed and renders all 9 tabs with badges when open", () => {
+test("MatterInspector renders nothing when closed and five tabs with needs-you badges when open", () => {
   const closed = renderInspector({ open: false });
   try {
     assert.equal(closed.toJSON(), null);
@@ -201,26 +193,26 @@ test("MatterInspector renders nothing when closed and renders all 9 tabs with ba
       [
         "inspector-tab-facts",
         "inspector-tab-docs",
-        "inspector-tab-research",
         "inspector-tab-lawyers",
-        "inspector-tab-billing",
-        "inspector-tab-sharing",
-        "inspector-tab-notices",
+        "inspector-tab-research",
         "inspector-tab-activity",
-        "inspector-tab-manage",
       ],
+      "five tabs on one row",
     );
+    assert.deepEqual(tabs.map((t) => t.children.find((c) => c?.type === "span")?.children.join("")),
+      ["Facts", "Documents", "Lawyers", "Research", "Activity"]);
     const badges = open.root.findAllByProps({ className: "inspector-tab-badge" });
     assert.deepEqual(
       badges.map((b) => b.children.join("")),
-      ["1", "2", "1"],
+      ["1", "1"],
+      "only what needs you: a detail to confirm (Facts) and an unread notice (Activity); no count on Documents",
     );
   } finally {
     TestRenderer.act(() => open.unmount());
   }
 });
 
-test("MatterInspector switches across Facts, Docs, Sharing, Notices, and Activity tabs and supports keyboard arrow navigation", () => {
+test("MatterInspector opens each section, lands Billing, Sharing and Notices inside their tabs, and moves with arrow keys", () => {
   const switched = [];
   const view = renderInspector({
     activeTab: "facts",
@@ -234,7 +226,7 @@ test("MatterInspector switches across Facts, Docs, Sharing, Notices, and Activit
       factsTab.props.onKeyDown({ key: "ArrowRight", preventDefault: () => {} });
       factsTab.props.onKeyDown({ key: "ArrowLeft", preventDefault: () => {} });
     });
-    assert.deepEqual(switched, ["docs", "manage"]);
+    assert.deepEqual(switched, ["docs", "activity"]);
   } finally {
     TestRenderer.act(() => view.unmount());
   }
@@ -266,19 +258,22 @@ test("MatterInspector switches across Facts, Docs, Sharing, Notices, and Activit
     TestRenderer.act(() => lawyersView.unmount());
   }
 
-  const deleted = [];
-  const manageView = renderInspector({ activeTab: "manage", manage: { title: "Deposit", onDeleted: () => deleted.push(1) } });
+  // Billing and Sharing open inside Lawyers, with that section's filter pressed.
+  const billingView = renderInspector({ activeTab: "billing" });
   try {
-    const node = manageView.root.findByProps({ "data-testid": "matter-manage" });
-    assert.equal(node.props["data-title"], "Deposit");
-    TestRenderer.act(() => node.props.onClick());
-    assert.deepEqual(deleted, [1]);
+    assert.equal(billingView.root.findByProps({ id: "inspector-tab-lawyers" }).props["aria-selected"], true);
+    assert.ok(billingView.root.findByProps({ "data-testid": "client-billing" }));
+    const pressed = billingView.root.findAllByProps({ className: "inspector-filter-pill" })
+      .filter((b) => b.props["aria-pressed"]).map((b) => b.children.join(""));
+    assert.deepEqual(pressed, ["Billing"]);
   } finally {
-    TestRenderer.act(() => manageView.unmount());
+    TestRenderer.act(() => billingView.unmount());
   }
 
+  // Notices open inside Activity.
   const noticesView = renderInspector({ activeTab: "notices" });
   try {
+    assert.equal(noticesView.root.findByProps({ id: "inspector-tab-activity" }).props["aria-selected"], true);
     const section = noticesView.root.findByProps({ "aria-label": "Notifications" });
     assert.ok(section);
   } finally {
@@ -356,4 +351,30 @@ test("ux-inspector.css uses only semantic tokens and supports mobile drawer and 
   assert.match(css, /\.new-activity-pill\s*\{/);
   assert.match(css, /@media\s*\(max-width:\s*860px\)/);
   assert.match(css, /\.matter-inspector\s*\{[^}]*position:\s*fixed/);
+});
+
+test("Chat settings holds export, memory and delete, and closes before a deleted chat is left", () => {
+  const { ChatSettingsDialog } = loadSource("../src/components/ChatSettingsDialog.tsx", (id) =>
+    id === "./MatterManage"
+      ? { MatterManage: ({ matterId, matterTitle, onDeleted }) => React.createElement("button", {
+          "data-testid": "matter-manage", "data-matter": matterId, "data-title": matterTitle, onClick: onDeleted,
+        }, "Manage stub") }
+      : require(id));
+  const events = [];
+  let view;
+  TestRenderer.act(() => {
+    view = TestRenderer.create(React.createElement(ChatSettingsDialog, {
+      matterId: "m-1", title: "Deposit", agentName: "Ada",
+      onClose: () => events.push("close"), onDeleted: () => events.push("deleted"),
+    }));
+  });
+  const dialog = view.root.findByProps({ role: "dialog" });
+  assert.equal(dialog.props["aria-modal"], "true");
+  const manage = view.root.findByProps({ "data-testid": "matter-manage" });
+  assert.equal(manage.props["data-title"], "Deposit");
+  TestRenderer.act(() => manage.props.onClick());
+  assert.deepEqual(events, ["close", "deleted"]);
+  TestRenderer.act(() => dialog.props.onKeyDown({ key: "Escape", preventDefault() {} }));
+  assert.deepEqual(events, ["close", "deleted", "close"]);
+  view.unmount();
 });

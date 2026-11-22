@@ -128,16 +128,13 @@ test("MatterInspector mounts GroundedResearchPanel, ClientBillingPanel, and Clie
     const tabLabels = view.root
       .findAllByProps({ role: "tab" })
       .map((t) => textContent(t.children));
-    assert.deepEqual(tabLabels, [
+    // Billing and Sharing are sections of Lawyers; Notices of Activity.
+    assert.deepEqual(tabLabels.map((label) => label.replace(/\d+$/, "")), [
       "Facts",
-      "Docs",
-      "Research",
+      "Documents",
       "Lawyers",
-      "Billing",
-      "Sharing",
-      "Notices",
+      "Research",
       "Activity",
-      "Manage",
     ]);
 
     const researchPanel = view.root.findByProps({ "data-testid": "grounded-research-panel" });
