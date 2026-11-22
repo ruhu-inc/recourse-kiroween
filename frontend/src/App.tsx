@@ -5,12 +5,12 @@ import { useEffect, useRef, useState } from "react";
 import { AgentPresence, type Presence } from "./components/AgentPresence";
 import { Avatar } from "./components/Avatar";
 import { BrandMark } from "./components/BrandMark";
-import { ArrowDown, FileText, Menu, PanelRight, RefreshCw, Scale, SquarePen, UserSearch } from "lucide-react";
+import { ArrowDown, FileText, Lock, MapPin, Menu, PanelRight, RefreshCw, Scale, SquarePen, UserSearch } from "lucide-react";
 import { AppSidebar, type AppView } from "./components/AppSidebar";
 import { LawyerDirectory } from "./components/LawyerDirectory";
 import { Onboarding } from "./components/Onboarding";
 import { accountRole, saveRole, savedRole, type AccountRole } from "./lib/accountRole";
-import { Composer } from "./components/Composer";
+import { Composer, ComposerChip } from "./components/Composer";
 import { EmptyState } from "./components/EmptyState";
 import { type PendingUpload } from "./components/MatterDocuments";
 import { useToast } from "./components/Toast";
@@ -692,7 +692,26 @@ export function App() {
   const items = [...serverItems, ...localNotes];
   const busy = loadingMatter || selectedMatter.current !== (summary?.inquiry.id ?? null) || Boolean(conversation.pending) || presence === "working";
   const agentName = agent?.display_name ?? "Your agent";
-  const composerHint = "Enter to send · Shift + Enter for a new line · Your agent can make mistakes, so check important points.";
+  const composerHint = `${agentName} can make mistakes, so check important points.`;
+  // What applies to the next message: who can see it, and which law the agent uses.
+  const privacyChip = (
+    <ComposerChip icon={<Lock size={13} aria-hidden="true" />}
+      title={`Only you and ${agentName} see this chat. Nothing is shared with a lawyer until you approve it.`}>
+      Private
+    </ComposerChip>
+  );
+  const chatTools = summary && <>
+    {summary.inquiry.jurisdiction
+      ? <ComposerChip icon={<MapPin size={13} aria-hidden="true" />}
+          title={`${agentName} applies the law of ${summary.inquiry.jurisdiction} in this chat.`}>
+          {summary.inquiry.jurisdiction}
+        </ComposerChip>
+      : <ComposerChip tone="warning" icon={<MapPin size={13} aria-hidden="true" />}
+          title="Confirm where this happened so the right law is used.">
+          Jurisdiction not confirmed
+        </ComposerChip>}
+    {privacyChip}
+  </>;
 
   // Workspace keyboard shortcuts: ⌘./Ctrl+. toggles the inspector, ⌘\/Ctrl+\ toggles the sidebar.
   useEffect(() => {
@@ -980,6 +999,7 @@ export function App() {
               label="Message your agent"
               placeholder="Ask a legal question or describe what happened…"
               hint={composerHint}
+              tools={privacyChip}
               autoFocus
             />
             {pendingRecipient && <div className="home-notice" role="status">
@@ -1170,6 +1190,7 @@ export function App() {
                   label="Message your agent"
                   placeholder={`Message ${agentName}…`}
                   hint={composerHint}
+                  tools={chatTools}
                 />
                 {needsJurisdiction && (
                   <p className="muted small">

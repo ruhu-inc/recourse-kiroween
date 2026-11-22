@@ -1,12 +1,24 @@
-// The message box used everywhere a person talks to an agent: a growing text
-// field, an optional attach button for documents, and a send button. Enter
-// sends; Shift+Enter starts a new line; nothing is sent mid-composition (IMEs).
+// The message box used everywhere a person talks to an agent: one card holding
+// a growing text field and, under it, a toolbar with an optional attach button,
+// optional context chips (what the agent will apply, who can see the chat) and
+// the send button. Enter sends; Shift+Enter starts a new line; nothing is sent
+// mid-composition (IMEs).
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { ArrowUp, Paperclip } from "lucide-react";
 
+// A quiet label inside the composer saying what applies to this message,
+// e.g. the jurisdiction or who can see the chat. Not a button.
+export function ComposerChip({ icon, children, title, tone }: {
+  icon?: ReactNode; children: ReactNode; title?: string; tone?: "warning";
+}) {
+  return <span className={tone ? `composer-chip composer-chip-${tone}` : "composer-chip"} title={title}>
+    {icon}{children}
+  </span>;
+}
+
 export function Composer({
   value, onChange, onSend, onAttach, accept, disabled = false, sendDisabled = false,
-  placeholder, label, hint, footer, autoFocus = false, size = "md", maxLength,
+  placeholder, label, hint, footer, tools, autoFocus = false, size = "md", maxLength,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -21,6 +33,8 @@ export function Composer({
   hint?: ReactNode;
   // Extra controls under the field, beside the hint (a budget, a topic picker).
   footer?: ReactNode;
+  // Context chips inside the box, between attach and send.
+  tools?: ReactNode;
   autoFocus?: boolean;
   size?: "md" | "lg";
   maxLength?: number;
@@ -28,6 +42,7 @@ export function Composer({
   const field = useRef<HTMLTextAreaElement | null>(null);
   const picker = useRef<HTMLInputElement | null>(null);
   const hintId = useId();
+  const keysId = useId();
 
   // Browsers without `field-sizing: content` grow the field here instead.
   useEffect(() => {
@@ -45,19 +60,6 @@ export function Composer({
   return (
     <div className={`composer-box composer-${size}`}>
       <div className="composer-field">
-        {onAttach && <>
-          <button type="button" className="composer-attach" aria-label="Attach a document"
-            title="Attach a contract, letter or photo of a document" disabled={disabled}
-            onClick={() => picker.current?.click()}>
-            <Paperclip size={18} aria-hidden="true" />
-          </button>
-          <input ref={picker} type="file" accept={accept} multiple hidden tabIndex={-1}
-            onChange={(e) => {
-              const files = Array.from(e.target.files ?? []);
-              e.target.value = "";
-              if (files.length) onAttach(files);
-            }} />
-        </>}
         <textarea
           ref={field}
           className="composer-input"
@@ -65,7 +67,7 @@ export function Composer({
           value={value}
           maxLength={maxLength}
           aria-label={label}
-          aria-describedby={hint ? hintId : undefined}
+          aria-describedby={hint ? `${keysId} ${hintId}` : keysId}
           disabled={disabled}
           placeholder={placeholder}
           onChange={(e) => onChange(e.target.value)}
@@ -76,10 +78,27 @@ export function Composer({
             }
           }}
         />
-        <button type="button" className="primary composer-send" aria-label="Send"
-          disabled={!canSend} onClick={onSend}>
-          <ArrowUp size={18} strokeWidth={2.25} aria-hidden="true" />
-        </button>
+        <span id={keysId} className="sr-only">Enter sends. Shift and Enter starts a new line.</span>
+        <div className="composer-toolbar">
+          {onAttach && <>
+            <button type="button" className="composer-attach" aria-label="Attach a document"
+              title="Attach a contract, letter or photo of a document" disabled={disabled}
+              onClick={() => picker.current?.click()}>
+              <Paperclip size={17} aria-hidden="true" />
+            </button>
+            <input ref={picker} type="file" accept={accept} multiple hidden tabIndex={-1}
+              onChange={(e) => {
+                const files = Array.from(e.target.files ?? []);
+                e.target.value = "";
+                if (files.length) onAttach(files);
+              }} />
+          </>}
+          {tools && <div className="composer-tools">{tools}</div>}
+          <button type="button" className="primary composer-send" aria-label="Send"
+            title="Send (Enter)" disabled={!canSend} onClick={onSend}>
+            <ArrowUp size={18} strokeWidth={2.25} aria-hidden="true" />
+          </button>
+        </div>
       </div>
       {(hint || footer) && <div className="composer-foot">
         {hint && <p id={hintId} className="composer-hint">{hint}</p>}

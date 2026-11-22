@@ -24,26 +24,26 @@
 
 /* -- 1. Primitives ---------------------------------------------------------- */
 :root {
-  /* Ink — cool neutral, slightly blue, for text, surfaces and borders. */
+  /* Ink — warm paper neutral, for text, surfaces and borders. */
   --ink-0: #ffffff;
-  --ink-25: #f6f7f9;
-  --ink-50: #f1f3f6;
-  --ink-100: #e3e7ed;
-  --ink-150: #d8dde5;
-  --ink-200: #cfd5de;
-  --ink-400: #8b95a5; /* 4.77:1 or better on every dark surface */
-  --ink-500: #5b6575; /* 4.75:1 or better on every light surface */
-  --ink-600: #535d6e;
-  --ink-700: #313a47;
-  --ink-750: #232a35;
-  --ink-800: #1b212b;
-  --ink-850: #171c24;
-  --ink-900: #12161d;
-  --ink-925: #0e1218;
-  --ink-950: #0b0e13;
-  --ink-text: #141a24;
-  --ink-text-dark: #e8ebf0;
-  --ink-muted-dark: #a3acba;
+  --ink-25: #f8f7f4;
+  --ink-50: #f2f0eb;
+  --ink-100: #e5e2dc;
+  --ink-150: #dad6cf;
+  --ink-200: #cfcac2;
+  --ink-400: #969189; /* 4.6:1 or better on every dark surface */
+  --ink-500: #5c5852; /* 5.4:1 or better on every light surface */
+  --ink-600: #545049;
+  --ink-700: #37342f;
+  --ink-750: #2b2926;
+  --ink-800: #22201e;
+  --ink-850: #1c1b19;
+  --ink-900: #181715;
+  --ink-925: #131210;
+  --ink-950: #0e0d0c;
+  --ink-text: #1a1916;
+  --ink-text-dark: #ede9e3;
+  --ink-muted-dark: #aea89f;
 
   /* Counsel blue — the brand and the single interactive color. */
   --blue-50: #eef2ff;
@@ -213,6 +213,12 @@
   --color-primary-hover: light-dark(var(--blue-700), var(--blue-550));
   --color-primary-active: light-dark(var(--blue-800), var(--blue-600));
   --color-on-primary: var(--ink-0);
+  /* The main action of a view (Send, Save, Continue): ink, not blue, so blue
+     keeps meaning "link, focus or selection" and the page stays quiet. */
+  --color-action: light-dark(var(--ink-text), var(--ink-text-dark));
+  --color-action-hover: light-dark(var(--ink-700), #d8d3cb);
+  --color-action-active: light-dark(var(--ink-800), #c4beb5);
+  --color-on-action: light-dark(var(--ink-0), var(--ink-950));
   --color-brand: light-dark(var(--clay-500), var(--clay-400-dark));
   --color-primary-text: light-dark(var(--blue-600), var(--blue-350));
   --color-primary-subtle: light-dark(var(--blue-50), var(--blue-950));
@@ -255,11 +261,16 @@
 /* -- 3. Component tokens ---------------------------------------------------- */
 :root {
   /* Conversation */
-  --bubble-user-bg: var(--color-primary);
-  --bubble-user-text: var(--color-on-primary);
-  --bubble-agent-bg: var(--color-surface);
-  --bubble-agent-border: var(--color-border);
+  /* Your own messages sit in a quiet pill; replies are plain text on the page. */
+  --bubble-user-bg: light-dark(#eeebe5, var(--ink-800));
+  --bubble-user-text: var(--color-text);
   --bubble-radius: var(--radius-xl);
+  --answer-font: var(--font-serif);
+  --answer-size: 1.0625rem; /* 17 — long-form reading */
+  /* Source chips after a sentence. */
+  --source-chip-bg: light-dark(var(--ink-50), var(--ink-800));
+  --source-chip-hover: light-dark(var(--ink-100), var(--ink-750));
+  --source-chip-text: var(--color-text-muted);
 
   /* Agent presence (avatar ring and state label) */
   --presence-idle: var(--color-text-subtle);

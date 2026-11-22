@@ -1,8 +1,10 @@
 // Heterogeneous transcript: conversation, system events, and inline visual
 // trust cards share one timeline. Each item is typed so we can render
 // agent/user/system/review/trust-card events distinctly in one stream.
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { Check, Copy } from "lucide-react";
 import { Avatar, type AvatarKind } from "./Avatar";
+import { answerSources } from "../lib/sources";
 import type { Presence } from "./AgentPresence";
 import { MessageContent } from "./MessageContent";
 
@@ -243,12 +245,75 @@ export function MatterTimeline({
       {fresh}
       {working && (
         <div className="msg-row msg-row-start msg-working">
-          <Avatar kind="own-agent" name={agentName} size="md" presence="working" />
+          <Avatar kind="own-agent" name={agentName} size="sm" presence="working" />
           <div className="msg msg-agent typing" role="status" aria-live="polite">
             <span className="typing-dots" aria-hidden="true"><i /><i /><i /></span>
             <span className="sr-only">{working}</span>
           </div>
         </div>
+      )}
+    </div>
+  );
+}
+
+function AnswerTime({ at }: { at?: string | null }) {
+  const time = messageTime(at);
+  return time ? <time className="answer-time" dateTime={at ?? undefined}>{time}</time> : null;
+}
+
+// Under an answer: the pages it cites (listed in place; each opens in a new
+// tab) and a copy button. Sources come only from links in the answer itself.
+function AnswerActions({ text }: { text: string }) {
+  const sources = answerSources(text);
+  const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const listId = useId();
+  const canCopy = typeof navigator !== "undefined" && Boolean(navigator.clipboard?.writeText);
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Clipboard access refused: nothing to undo; the text stays selectable.
+    }
+  }
+
+  if (sources.length === 0 && !canCopy) return null;
+  return (
+    <div className="answer-actions">
+      {sources.length > 0 && (
+        <button type="button" className="source-toggle" aria-expanded={open} aria-controls={listId}
+          onClick={() => setOpen((v) => !v)}>
+          <span className="source-stack" aria-hidden="true">
+            {sources.slice(0, 3).map((source) => (
+              <span key={source.url} className="source-dot">{source.site.charAt(0).toUpperCase()}</span>
+            ))}
+          </span>
+          {sources.length === 1 ? "1 source" : `${sources.length} sources`}
+        </button>
+      )}
+      {canCopy && (
+        <button type="button" className="answer-icon-btn" onClick={() => void copy()}
+          aria-label={copied ? "Copied" : "Copy this reply"} title={copied ? "Copied" : "Copy"}>
+          {copied ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
+        </button>
+      )}
+      {sources.length > 0 && open && (
+        <ol id={listId} className="answer-sources">
+          {sources.map((source) => (
+            <li key={source.url}>
+              <a href={source.url} target="_blank" rel="noopener noreferrer">
+                <span className="source-site">
+                  <span className="source-dot" aria-hidden="true">{source.site.charAt(0).toUpperCase()}</span>
+                  {source.site}
+                </span>
+                <span className="source-title">{source.title}</span>
+              </a>
+            </li>
+          ))}
+        </ol>
       )}
     </div>
   );
@@ -266,15 +331,19 @@ function renderItem(item: TimelineItem, i: number, agentName: string) {
         </div>
       );
     case "agent":
+      // An answer reads like a page, not a chat bubble: a one-line header,
+      // the text, then its sources and a copy button.
       return (
-        <div key={i} className="msg-row msg-row-start">
-          <Avatar kind="own-agent" name={agentName} size="md" />
-          <div className="msg-stack">
-            <div className="msg msg-agent">
-              <MessageContent text={item.text} />
-            </div>
-            <Meta name={agentName} at={item.at} />
+        <div key={i} className="msg-row answer-row">
+          <div className="answer-head">
+            <Avatar kind="own-agent" name={agentName} size="sm" />
+            <span className="answer-name">{agentName}</span>
+            <AnswerTime at={item.at} />
           </div>
+          <div className="msg msg-agent answer-body">
+            <MessageContent text={item.text} />
+          </div>
+          <AnswerActions text={item.text} />
         </div>
       );
     case "peer": {
@@ -285,33 +354,37 @@ function renderItem(item: TimelineItem, i: number, agentName: string) {
         item.replyScope && SUBSTANTIVE_SCOPES.has(item.replyScope)
           ? "provenance-tag provenance-scope provenance-scope-substantive"
           : "provenance-tag provenance-scope";
+      // A firm's reply keeps a teal rule down its side and always says it is
+      // an AI agent (or a named lawyer) and whose, so it is never mistaken for
+      // your own agent.
       return (
-        <div key={i} className="msg-row msg-row-start">
-          {human
-            ? <Avatar kind="person" name={item.authorDisplayName ?? item.ownerDisplayName}
-                seed={item.authorDisplayName ?? item.ownerDisplayName} size="md" />
-            : <Avatar kind="agent" name={item.sender} seed={item.senderId ?? item.sender} size="md" />}
-          <div className="msg-stack">
-            <div className="msg msg-peer">
-              <div className="msg-peer-head">
-                <span className="msg-peer-name">{item.sender}</span>
-                {item.senderHandle && <span className="agent-handle">@{item.senderHandle}</span>}
-                <span className="msg-peer-ai">{human
-                  ? `${item.authorDisplayName ?? "Professional"} for ${item.ownerDisplayName}`
-                  : `AI agent for ${item.ownerDisplayName}`}</span>
-                {label && <span className={provenanceClass(item.provenance)}>{label}</span>}
-                {scopeText && (
-                  <span className={scopeClass} data-reply-scope={item.replyScope ?? undefined}>
-                    {scopeText}
-                  </span>
-                )}
-              </div>
-              {human
-                ? <div className="plain-message">{item.text}</div>
-                : <MessageContent text={item.text} />}
-            </div>
-            <Meta at={item.at} />
+        <div key={i} className="msg-row answer-row answer-peer">
+          <div className="answer-head msg-peer-head">
+            {human
+              ? <Avatar kind="person" name={item.authorDisplayName ?? item.ownerDisplayName}
+                  seed={item.authorDisplayName ?? item.ownerDisplayName} size="sm" />
+              : <Avatar kind="agent" name={item.sender} seed={item.senderId ?? item.sender} size="sm" />}
+            <span className="msg-peer-name">{item.sender}</span>
+            {item.senderHandle && <span className="agent-handle">@{item.senderHandle}</span>}
+            <span className="msg-peer-ai">{human
+              ? `${item.authorDisplayName ?? "Professional"} for ${item.ownerDisplayName}`
+              : `AI agent for ${item.ownerDisplayName}`}</span>
+            <AnswerTime at={item.at} />
           </div>
+          <div className="msg msg-peer answer-body">
+            {(label || scopeText) && <div className="answer-tags">
+              {label && <span className={provenanceClass(item.provenance)}>{label}</span>}
+              {scopeText && (
+                <span className={scopeClass} data-reply-scope={item.replyScope ?? undefined}>
+                  {scopeText}
+                </span>
+              )}
+            </div>}
+            {human
+              ? <div className="plain-message">{item.text}</div>
+              : <MessageContent text={item.text} />}
+          </div>
+          <AnswerActions text={item.text} />
         </div>
       );
     }
