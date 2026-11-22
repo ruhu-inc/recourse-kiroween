@@ -476,8 +476,9 @@ test("ProfessionalConsole Held Assessments stays quiet on 404 and supports Reche
     const findBtn = (label) =>
       heldSection.findAllByType("button").find((b) => textContent(b).trim() === label);
 
-    // Inspect loads detail
-    await TestRenderer.act(async () => findBtn("Inspect").props.onClick());
+    // Approval is not offered until the lawyer has opened the exact reply.
+    assert.equal(findBtn("Approve assessment"), undefined);
+    await TestRenderer.act(async () => findBtn("Read the assessment").props.onClick());
     assert.match(textContent(heldSection), /Exact verified reply text for counsel review/);
 
     // Recheck calls POST /v1/reviews/held-assessments/har-1/recheck

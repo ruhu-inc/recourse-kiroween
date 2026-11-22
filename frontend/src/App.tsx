@@ -1023,6 +1023,9 @@ export function App() {
               candidates={summary.open_questions.filter((f) => f.key === "jurisdiction")}
               onConfirm={confirmFact}
               onReject={rejectFact}
+              agentName={agentName}
+              covered={coverage?.jurisdictions ?? []}
+              onSuggest={setInput}
             />}
             {preview ? (
               <DisclosurePreview

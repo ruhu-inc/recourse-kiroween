@@ -281,7 +281,7 @@ function HeldAssessmentsSection({
       </div>
       <p className="muted ux-section-lede">
         Legal assessments drawn from official sources wait here until a qualified lawyer approves
-        them. Recheck the cited sources, then approve the exact reply or reject it.
+        them. Read the exact reply and its sources, recheck them, then approve or reject it.
       </p>
 
       {notice && (
@@ -382,14 +382,28 @@ function HeldAssessmentsSection({
               <div className="review-actions ux-held-actions">
                 {isPending && (
                   <>
-                    <button
-                      type="button"
-                      className="primary"
-                      disabled={busy || liveInvalid}
-                      onClick={() => void handleApprove(item)}
-                    >
-                      Approve assessment
-                    </button>
+                    {/* A lawyer approves only what they have read: the approve
+                        action appears once the exact reply and sources are open. */}
+                    {expanded && detail ? (
+                      <button
+                        type="button"
+                        className="primary"
+                        disabled={busy || liveInvalid}
+                        onClick={() => void handleApprove(item)}
+                      >
+                        Approve assessment
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="primary"
+                        disabled={busy}
+                        aria-expanded={false}
+                        onClick={() => void handleInspect(item.review_id)}
+                      >
+                        Read the assessment
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="secondary danger"
@@ -406,15 +420,17 @@ function HeldAssessmentsSection({
                   </>
                 )}
                 <span className="ux-quiet-actions">
-                  <button
-                    type="button"
-                    className="link-btn"
-                    disabled={busy}
-                    aria-expanded={expanded}
-                    onClick={() => void handleInspect(item.review_id)}
-                  >
-                    {expanded ? "Hide details" : "Inspect"}
-                  </button>
+                  {(expanded || !isPending) && (
+                    <button
+                      type="button"
+                      className="link-btn"
+                      disabled={busy}
+                      aria-expanded={expanded}
+                      onClick={() => void handleInspect(item.review_id)}
+                    >
+                      {expanded ? "Hide details" : "Inspect"}
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="link-btn"

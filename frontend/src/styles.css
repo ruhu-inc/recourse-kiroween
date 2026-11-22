@@ -1500,6 +1500,17 @@ details li { margin: var(--space-1) 0; }
 .chat-meta { margin: var(--space-0-5) 0 0; display: flex; align-items: center; gap: var(--space-1); font-size: var(--text-xs); color: var(--color-text-subtle); }
 .chat-header-actions { display: flex; align-items: center; gap: var(--space-2); }
 .chat-header-actions .secondary { gap: var(--space-1-5); white-space: nowrap; }
+.chat-header-actions .secondary > svg { flex: none; }
+/* The conversation column can be narrow on a wide screen (sidebar and inspector
+   open), so the header responds to the column, not the window: below ~34rem the
+   actions move to their own row instead of covering the title. */
+.matter { container: matter / inline-size; }
+@container matter (max-width: 34rem) {
+  .chat-header { flex-wrap: wrap; padding-inline: var(--space-4); }
+  .chat-header-text { flex: 1 1 100%; }
+  .chat-header-actions { flex-basis: 100%; min-width: 0; }
+  .chat-header-actions .secondary { flex: 1 1 0; min-width: 0; padding-inline: var(--space-2); }
+}
 
 /* Documents on a matter */
 .doc-list { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }

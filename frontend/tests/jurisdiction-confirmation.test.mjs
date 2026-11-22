@@ -31,16 +31,26 @@ test("jurisdiction is proposed with its quote and saved only by explicit confirm
   view.unmount();
 });
 
-test("rejecting a jurisdiction never confirms it and no candidate means no prompt", async () => {
+test("rejecting a jurisdiction never confirms it; with no candidate the person is asked where, not stuck", async () => {
   const rejected = [];
+  const suggested = [];
   const props = { candidates: [fact], onConfirm: async () => assert.fail("must not confirm"),
-    onReject: async (f) => rejected.push(f.id) };
+    onReject: async (f) => rejected.push(f.id), agentName: "Ada",
+    covered: ["England & Wales"], onSuggest: (text) => suggested.push(text) };
   const view = TestRenderer.create(React.createElement(JurisdictionConfirmation, props));
   await TestRenderer.act(async () => view.root.findAllByType("button")[1].props.onClick());
   assert.deepEqual(rejected, [fact.id]);
   await TestRenderer.act(async () => view.update(React.createElement(
     JurisdictionConfirmation, { ...props, candidates: [] },
   )));
-  assert.equal(view.toJSON(), null);
+  const text = JSON.stringify(view.toJSON());
+  assert.match(text, /Where is this happening/);
+  assert.match(text, /Tell ","Ada"," in your message/);
+  // Nothing can be confirmed until a jurisdiction is proposed; a covered place
+  // only fills the message box.
+  const buttons = view.root.findAllByType("button");
+  assert.equal(buttons.some((b) => JSON.stringify(b.props.children).includes("Confirm")), false);
+  await TestRenderer.act(async () => buttons[0].props.onClick());
+  assert.deepEqual(suggested, ["This is happening in England & Wales."]);
   view.unmount();
 });

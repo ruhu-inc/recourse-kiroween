@@ -116,40 +116,6 @@ export function DisclosurePreview({
           <p className="muted">A question is required before you can send.</p>
         )}
       </section>
-      <section className="disclosure-block">
-        <div className="disclosure-label">Request</div>
-        <div>
-          Message type: {preview.message_types.join(", ")} · up to{" "}
-          {preview.max_messages} message(s)
-        </div>
-        <div className="muted">
-          Jurisdiction (from your matter): {preview.jurisdiction}
-        </div>
-        {preview.preview_hash && (
-          <div className="disclosure-hash-note">
-            Package hash: <code>{preview.preview_hash}</code>
-          </div>
-        )}
-        {budgetsAvailable ? (
-          <div className="muted">
-            Model budget: up to {preview.max_model_calls.toLocaleString()} model call(s),{" "}
-            {preview.max_tokens.toLocaleString()} tokens and{" "}
-            {(preview.max_cost_usd_nanos / 1_000_000_000).toLocaleString(undefined, {
-              style: "currency",
-              currency: "USD",
-              maximumFractionDigits: 9,
-            })}{" "}
-            of model usage at the approved rate ceiling. This is a usage limit,
-            not a payment or a quote for legal services.{" "}
-            Call limits count attempts, including requests without a recovered reply.
-          </div>
-        ) : (
-          <p role="alert">
-            Model limits couldn’t be loaded. Reload and review them before sending.
-          </p>
-        )}
-      </section>
-
       <section className="disclosure-block" aria-label="Disclosure boundary diff">
         <div className="disclosure-label">Confirmed facts to share</div>
         <div className="disclosure-diff-grid">
@@ -198,7 +164,12 @@ export function DisclosurePreview({
                 Uncheck any fact on the left to keep it private.
               </p>
             ) : (
-              <div className="disclosure-private-list">
+              <div
+                className="disclosure-private-list"
+                // Reserve room for every row, so ticking a fact never shrinks the
+                // panel and moves what is under the pointer.
+                style={{ "--rows": preview.shared_facts.length + candidateFacts.length } as React.CSSProperties}
+              >
                 {unselectedFacts.map((f) => (
                   <div key={`priv-${f.key}`} className="disclosure-private-row">
                     <div className="disclosure-private-row-meta">
@@ -230,6 +201,62 @@ export function DisclosurePreview({
             </div>
           </div>
         </div>
+      </section>
+
+      <section className="disclosure-block">
+        <div className="disclosure-label">What happens when you confirm</div>
+        <ul className="disclosure-plain">
+          <li>
+            Your agent asks your question to{" "}
+            {preview.recipients.length === 1
+              ? preview.recipients[0].display_name
+              : `${preview.recipients.length} professionals`}
+            , in at most {preview.max_messages}{" "}
+            {preview.max_messages === 1 ? "message" : "messages"}.
+          </li>
+          <li>They see the jurisdiction ({preview.jurisdiction}) and only the facts you tick.</li>
+          {budgetsAvailable && (
+            <li>
+              The AI work for this request is capped at{" "}
+              {(preview.max_cost_usd_nanos / 1_000_000_000).toLocaleString(undefined, {
+                style: "currency",
+                currency: "USD",
+                maximumFractionDigits: 2,
+              })}
+              . This is a usage limit, not a payment or a quote for legal services.
+            </li>
+          )}
+        </ul>
+        {!budgetsAvailable && (
+          <p role="alert">
+            Model limits couldn’t be loaded. Reload and review them before sending.
+          </p>
+        )}
+        <details className="tech-details">
+          <summary>Technical details</summary>
+          <dl>
+            <dt>Message type</dt>
+            <dd>{preview.message_types.join(", ")}</dd>
+            {preview.preview_hash && (<>
+              <dt>Package hash</dt>
+              <dd>{preview.preview_hash}</dd>
+            </>)}
+            {budgetsAvailable && (<>
+              <dt>Model budget:</dt>
+              <dd>
+                up to {preview.max_model_calls.toLocaleString()} model call(s),{" "}
+                {preview.max_tokens.toLocaleString()} tokens,{" "}
+                {(preview.max_cost_usd_nanos / 1_000_000_000).toLocaleString(undefined, {
+                  style: "currency",
+                  currency: "USD",
+                  maximumFractionDigits: 9,
+                })}{" "}
+                at the approved rate ceiling. Call limits count attempts, including
+                requests without a recovered reply.
+              </dd>
+            </>)}
+          </dl>
+        </details>
       </section>
 
       <div className="disclosure-actions">

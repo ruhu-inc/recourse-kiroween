@@ -23,6 +23,12 @@ if (START === "new" || START === "personal") {
   Object.assign(api, {
     myProfiles: async () => [],
     account: async () => ({ account_role: null, has_practice: false }),
+    // Saving the choice must not report a practice this account does not have.
+    // Records what was saved, so browser tests can check it reached the account.
+    setAccountRole: async (role: "personal" | "professional") => {
+      (globalThis as { __savedAccountRole?: string }).__savedAccountRole = role;
+      return { account_role: role, has_practice: false };
+    },
   });
   if (START === "new") Object.assign(api, { listMatters: async () => ({ matters: [] }) });
   try { localStorage.removeItem("recourse-account-role"); } catch { /* preview only */ }

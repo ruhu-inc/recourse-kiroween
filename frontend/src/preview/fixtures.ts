@@ -248,21 +248,42 @@ export function installFixtures() {
       { agent_id: "r3", display_name: "Westbrook Legal Intake", profile_id: "p3", owner_display_name: "Westbrook Legal",
         jurisdictions: ["England & Wales", "Scotland"], practice_areas: ["Consumer"], verified: false , agent_type: "firm" },
     ] }),
-    previewMandate: (body: { recipient_agent_ids?: string[]; question?: string; shareable_fact_keys?: string[] }) => {
+    previewMandate: (body: {
+      recipient_agent_ids?: string[]; question?: string; goal?: string;
+      requested_fact_keys?: string[]; shareable_fact_keys?: string[];
+    }) => {
       const ids = body?.recipient_agent_ids;
       const recipients = ids?.length
         ? preview.recipients.filter((r) => ids.includes(r.agent_id))
         : preview.recipients;
-      const sharedFacts = body?.shareable_fact_keys
-        ? preview.shared_facts.filter((f) => body.shareable_fact_keys!.includes(f.key))
+      // Like the server: the package holds exactly the facts asked for.
+      const keys = body?.requested_fact_keys ?? body?.shareable_fact_keys;
+      const sharedFacts = keys
+        ? preview.shared_facts.filter((f) => keys.includes(f.key))
         : preview.shared_facts;
       return delay({
         ...preview,
+        goal: body?.goal || preview.goal,
         question: body?.question || preview.question,
         recipients: recipients.length ? recipients : preview.recipients,
         shared_facts: sharedFacts,
       });
     },
+    // The rest of "Confirm and send": grant, open a thread, send, and a job that
+    // finishes waiting for the lawyer's review (so the preview never calls a server).
+    grantMandate: () => delay({
+      id: "mandate-preview", goal: preview.goal, state: "active",
+      allowed_recipient_agent_ids: preview.recipients.map((r) => r.agent_id),
+      allowed_message_types: preview.message_types, shareable_fact_keys: [], max_messages: 1,
+    }),
+    openThread: (initiator: string, recipient: string) =>
+      delay({ thread_id: `thread-${recipient}`, initiator_agent_id: initiator, recipient_agent_id: recipient }),
+    sendMessage: (_agent: string, body: { recipient_agent_id: string }) =>
+      delay({ message_id: `msg-${body.recipient_agent_id}`, job_id: `job-${body.recipient_agent_id}`, state: "accepted" }),
+    jobStatus: (jobId: string) => delay({
+      job_id: jobId, state: "done", outcome: "review_opened", reply_message_id: null,
+      review_opened: true, waiting_for_review: true, reply_text: null,
+    }),
     account: () => delay({ account_role: null, has_practice: true, is_operator: true }),
     // Records what was saved, so browser tests can check it reached the account.
     setAccountRole: (role: "personal" | "professional") => {
@@ -301,6 +322,10 @@ export function installFixtures() {
       return delay({ document: doc, deduplicated: false }, 400);
     },
     // Professional console
+    // Approving or rejecting a draft in the preview never reaches a server.
+    approveReview: (reviewId: string) =>
+      delay({ review_id: reviewId, state: "approved", sent_message_id: `msg-${reviewId}` }),
+    rejectReview: (reviewId: string) => delay({ review_id: reviewId, state: "rejected" }),
     reviewInbox: () => delay({
       reviews: [{
         review_id: "rv1", reviewer_agent_id: "a", recipient_agent_id: "b", content_hash: "h", content_available: true,
