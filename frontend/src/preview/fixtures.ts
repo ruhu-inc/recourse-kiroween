@@ -220,11 +220,20 @@ const firmDomains: FirmDomain[] = [
     message: "No TXT record found yet. DNS changes can take a while to appear." },
 ];
 
+let previewLook: { style: string; color: string } | null = null;
+
 export function installFixtures() {
   Object.assign(api, {
     disclosures: () => delay({ disclosures: [] }),
     screeningInbox: () => delay({ screenings: [] }),
-    myAgent: () => delay({ agent_id: "agent-me", agent_type: "personal", display_name: "Ada", status: "active" }),
+    myAgent: () => delay({ agent_id: "agent-me", agent_type: "personal", display_name: "Ada", status: "active",
+      appearance: previewLook }),
+    // The look is kept for this page session, like the server keeps it on the agent.
+    setAgentAppearance: (look: { style: string; color: string }) => {
+      previewLook = look;
+      return delay({ agent_id: "agent-me", agent_type: "personal", display_name: "Ada", status: "active",
+        appearance: look });
+    },
     coverage: () => delay({
       jurisdictions: ["England & Wales"], topics: ["housing", "consumer"], languages: ["en"],
       note: "Reviewed guidance covers England & Wales housing and consumer matters. Elsewhere, your agent helps you prepare.",

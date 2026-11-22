@@ -233,6 +233,10 @@ async def test_held_assessment_reviewer_api_and_cross_firm_404_isolation(api_env
     list_a = await http.get("/v1/reviews/held-assessments?state=pending", headers=headers_a)
     assert list_a.status_code == 200
     items_a = list_a.json()["items"]
+    # Each row is labelled by the opening of the exact reply the reviewer may read.
+    preview = items_a[0]["reply_preview"]
+    assert preview and len(preview) <= 140
+    assert " ".join(exact_reply.split()).startswith(preview.rstrip("…"))
     assert [i["review_id"] for i in items_a] == [review_req.id]
     assert items_a[0]["assessment_revision"] == row.revision
 

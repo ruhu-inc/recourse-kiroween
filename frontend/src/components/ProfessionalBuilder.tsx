@@ -1,3 +1,4 @@
+import { friendlyError } from "../lib/errors";
 import { useEffect, useRef, useState } from "react";
 import { Copy, Plus } from "lucide-react";
 import { FreeformBuilder, WorkflowSummary, type AdvancedWorkflow } from "./FreeformBuilder";
@@ -58,7 +59,7 @@ export function ProfessionalBuilder({ show = "all" }: { show?: "all" | "agent" |
   }
   useEffect(() => {
     mounted.current = true;
-    refresh().catch(e => mounted.current && setError(String(e)));
+    refresh().catch(e => mounted.current && setError(friendlyError(e)));
     return () => { mounted.current = false; };
   }, []);
   async function create() {
@@ -82,7 +83,7 @@ export function ProfessionalBuilder({ show = "all" }: { show?: "all" | "agent" |
       }
       await refresh(); setSelected(profile.id); setShowCreate(false);
       setName(""); setJurisdictions(""); setTopics(""); setHandle(""); setHandleEdited(false);
-    } catch (e) { setError(String(e)); } finally { creating.current = false; setBusy(false); }
+    } catch (e) { setError(friendlyError(e)); } finally { creating.current = false; setBusy(false); }
   }
   const profile = profiles.find(p => p.id === selected);
   const firm = firms.find(f => f.id === (teamFirm || profile?.organisation_id)) ?? firms[0];
@@ -245,7 +246,7 @@ export function AgentConversation({ profile, onChanged }: { profile: Profile; on
   useEffect(() => {
     live.current = true;
     api.builder(profile.id).then(value => { if (live.current) { setDraft(value); setField(value.missing[0] ?? "purpose"); } })
-      .catch(e => live.current && setError(String(e)));
+      .catch(e => live.current && setError(friendlyError(e)));
     return () => { live.current = false; };
   }, [profile.id]);
   useEffect(() => {
@@ -275,7 +276,7 @@ export function AgentConversation({ profile, onChanged }: { profile: Profile; on
       setField(updated.missing[0] ?? field);
     } catch (e) {
       if (!live.current) return;
-      setError(String(e));
+      setError(friendlyError(e));
       // Retain the same operation identity after uncertain network outcomes.
       if (typeof e === "object" && e && "status" in e) pending.current = null;
     } finally { if (live.current) setBusy(false); }
@@ -284,7 +285,7 @@ export function AgentConversation({ profile, onChanged }: { profile: Profile; on
     setBusy(true);
     try { const current = await api.builder(profile.id); if (live.current) {
       pending.current = null; setDraft(current); setError(""); setReview(false);
-    } } catch (e) { if (live.current) setError(String(e)); }
+    } } catch (e) { if (live.current) setError(friendlyError(e)); }
     finally { if (live.current) setBusy(false); }
   }
   // Owner pause of the whole agent (not a builder revision): the profile changes.
@@ -295,14 +296,14 @@ export function AgentConversation({ profile, onChanged }: { profile: Profile; on
       if (live.current) setNotice(pause ? "Agent paused. Nothing it was configured to do will run until you resume it."
         : "Agent resumed.");
       await onChanged();
-    } catch (e) { if (live.current) setError(String(e)); }
+    } catch (e) { if (live.current) setError(friendlyError(e)); }
     finally { if (live.current) setBusy(false); }
   }
   async function submitEvidence() {
     setBusy(true); setError("");
     try { await api.submitVerificationEvidence(profile.id, evidence.trim());
       if (live.current) { setNotice("Evidence submitted for operator review. This does not verify your profile."); setEvidence(""); await onChanged(); }
-    } catch (e) { if (live.current) setError(String(e)); }
+    } catch (e) { if (live.current) setError(friendlyError(e)); }
     finally { if (live.current) setBusy(false); }
   }
   const freeform = draft?.interpretation === "budgeted_freeform_proposals";
@@ -449,7 +450,7 @@ export function FirmTeam({firm, userId, onChanged, open = false}: {firm: Firm; u
   const manager = firm.permissions.includes("manage_team");
   useEffect(() => {
     live.current = true;
-    api.team(firm.id).then(result => live.current && setMembers(result.members)).catch(e => live.current && setError(String(e)));
+    api.team(firm.id).then(result => live.current && setMembers(result.members)).catch(e => live.current && setError(friendlyError(e)));
     return () => {live.current = false;};
   }, [firm.id]);
   async function save() {
@@ -459,7 +460,7 @@ export function FirmTeam({firm, userId, onChanged, open = false}: {firm: Firm; u
         revision: members.find(m => m.user_id === target.trim())?.revision ?? 0});
       const updated = await api.team(firm.id);
       if (live.current) {setMembers(updated.members); setTarget(""); setPermissions([]); setActive(true); await onChanged();}
-    } catch(e) {if (live.current) setError(String(e));} finally {if (live.current) setBusy(false);}
+    } catch(e) {if (live.current) setError(friendlyError(e));} finally {if (live.current) setBusy(false);}
   }
   return <details className="firm-team" open={open}><summary>{firm.name} · Team permissions</summary>
     <p className="muted small">Colleagues sign in first and share their Recourse member ID. Grants take effect when saved. Membership gives no automatic access to anyone's matters.</p>
@@ -467,7 +468,7 @@ export function FirmTeam({firm, userId, onChanged, open = false}: {firm: Firm; u
     <button className="link-btn" disabled={busy} onClick={async () => {
       setBusy(true); setError("");
       try { const current = await api.team(firm.id); if (live.current) setMembers(current.members); }
-      catch(e) { if (live.current) setError(String(e)); }
+      catch(e) { if (live.current) setError(friendlyError(e)); }
       finally { if (live.current) setBusy(false); }
     }}>Reload team</button>
     <ul className="team-members">{members.map(m => <li key={m.user_id} className="team-member">

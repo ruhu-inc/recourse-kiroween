@@ -3724,7 +3724,11 @@ export function createWave2MockHandler() {
       const stateFilter = url.searchParams.get("state");
       const items = state.heldAssessments
         .filter((h) => !stateFilter || stateFilter === "all" || h.state === stateFilter)
-        .map(({ exact_reply_text: _t, citations: _c, live_recheck: _l, ...summary }) => summary);
+        .map(({ exact_reply_text: text, citations: _c, live_recheck: _l, ...summary }) => ({
+          ...summary,
+          // Like the server: the opening sentence of the exact reply.
+          reply_preview: previewOf(text),
+        }));
       return jsonResponse({ items: structuredClone(items) });
     }
 
@@ -4554,6 +4558,15 @@ export function createWave2MockHandler() {
 }
 
 let originalFetch: typeof fetch | null = null;
+
+// Like the server's held-assessment list: the reply's first sentence, at most
+// 140 characters, ending on a whole word with an ellipsis when cut.
+function previewOf(text: string): string {
+  const first = text.replace(/\s+/g, " ").trim().split(/(?<=[.?!]) /)[0];
+  if (first.length <= 140) return first;
+  const cut = first.slice(0, 139);
+  return `${(cut.includes(" ") ? cut.slice(0, cut.lastIndexOf(" ")) : cut).replace(/[ ,;:]+$/, "")}…`;
+}
 
 export function installWave2PreviewRouter() {
   setTokenProvider(async () => "preview-only-token");

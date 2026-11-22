@@ -1,3 +1,4 @@
+import { friendlyError } from "../lib/errors";
 import { useEffect, useRef, useState } from "react";
 import { api, type BuilderView } from "../lib/api";
 import { Composer } from "./Composer";
@@ -112,10 +113,10 @@ export function FreeformBuilder({profileId,draft,parentBusy=false,onDraft,onErro
             if(stopped || !live.current) return;
             callbacks.current.onDraft(updated);
             if(status.reason) callbacks.current.onError(status.reason);
-          } catch(e) {if(!stopped && live.current) callbacks.current.onError(String(e));}
+          } catch(e) {if(!stopped && live.current) callbacks.current.onError(friendlyError(e));}
         } else timer=setTimeout(poll,1200);
       } catch(e) {if(!stopped && live.current) {
-        callbacks.current.onError(String(e));
+        callbacks.current.onError(friendlyError(e));
         const status=typeof e==="object" && e && "status" in e ? Number(e.status) : 0;
         if(![401,403,404].includes(status)) timer=setTimeout(poll,3000);
       }}
@@ -139,7 +140,7 @@ export function FreeformBuilder({profileId,draft,parentBusy=false,onDraft,onErro
       callbacks.current.onDraft({...draft,generation:{generation_id:queued.generation_id,job_id:queued.job_id,state:queued.state}});
     } catch(e) {
       if(!live.current) return;
-      onError(String(e));
+      onError(friendlyError(e));
       if(typeof e==="object" && e && "status" in e) {request.current=null;setPending(false);}
     } finally {if(live.current){setBusy(false);onBusy(false);}}
   }
@@ -168,7 +169,7 @@ export function FreeformBuilder({profileId,draft,parentBusy=false,onDraft,onErro
         setBusy(true);onBusy(true);
         try {await api.cancelBuilderGeneration(profileId,generationId);
           const latest=await api.builder(profileId); if(live.current){request.current=null;setPending(false);onDraft(latest);}}
-        catch(e){if(live.current)onError(String(e));}
+        catch(e){if(live.current)onError(friendlyError(e));}
         finally{if(live.current){setBusy(false);onBusy(false);}}
       }}>Cancel proposal generation</button>
     </div>}

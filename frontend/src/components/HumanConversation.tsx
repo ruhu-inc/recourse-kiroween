@@ -1,3 +1,4 @@
+import { friendlyError } from "../lib/errors";
 import { useEffect, useRef, useState } from "react";
 import { MessageContent } from "./MessageContent";
 import { Avatar } from "./Avatar";
@@ -38,7 +39,7 @@ export function HumanConversation({ reviewId, threadId, onChanged }: {
 
   useEffect(() => {
     mounted.current = true;
-    refresh().catch((e) => { if (mounted.current) setError(String(e)); });
+    refresh().catch((e) => { if (mounted.current) setError(friendlyError(e)); });
     return () => { mounted.current = false; };
   }, [reviewId, threadId]);
 
@@ -57,7 +58,7 @@ export function HumanConversation({ reviewId, threadId, onChanged }: {
           messages: [...older.messages, ...conversation.messages] });
       }
     } catch (e) {
-      if (mounted.current) setError(String(e));
+      if (mounted.current) setError(friendlyError(e));
     } finally {
       inFlight.current = false;
       if (mounted.current) setBusy(false);
@@ -96,7 +97,7 @@ export function HumanConversation({ reviewId, threadId, onChanged }: {
         setPending(null);
         await refresh().catch(() => {});
       }
-      setError(String(e));
+      setError(friendlyError(e));
     } finally {
       inFlight.current = false;
       if (mounted.current) setBusy(false);
@@ -167,6 +168,6 @@ export function HumanConversation({ reviewId, threadId, onChanged }: {
         onClick={() => act("resume")}>Return to assistant</button>
     </>}
     <button className="link-btn" disabled={locked}
-      onClick={() => refresh().catch((e) => setError(String(e)))}>Refresh conversation</button>
+      onClick={() => refresh().catch((e) => setError(friendlyError(e)))}>Refresh conversation</button>
   </section>;
 }

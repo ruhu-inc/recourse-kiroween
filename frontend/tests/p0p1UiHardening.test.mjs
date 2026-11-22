@@ -1093,12 +1093,14 @@ test("P1.6: BillingConsolePanel and ClientBillingPanel fetch GET /v1/billing/cap
     const clientBanner = textOf(
       clientRenderer.root.findByProps({ "data-testid": "billing-capabilities-banner" }).children,
     );
-    for (const banner of [consoleBanner, clientBanner]) {
-      assert.match(
-        banner,
-        /Manual payment confirmation available · Automated provider charging disabled · Agents cannot move money/,
-      );
-    }
+    // The firm sees the payment settings; the client sees what they mean for them.
+    assert.match(
+      consoleBanner,
+      /Manual payment confirmation available · Automated provider charging disabled · Agents cannot move money/,
+    );
+    assert.match(clientBanner, /You pay the firm directly/);
+    assert.match(clientBanner, /No agent can take or move your money/);
+    assert.doesNotMatch(clientBanner, /provider charging/);
   } finally {
     await act(async () => consoleRenderer.unmount());
     await act(async () => clientRenderer.unmount());

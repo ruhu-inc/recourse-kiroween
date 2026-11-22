@@ -1,3 +1,4 @@
+import { friendlyError } from "../lib/errors";
 import { ScreeningInbox } from "./Disclosures";
 import { PageHeader } from "./PageHeader";
 import { ConsultationInbox } from "./ConsultationInbox";
@@ -61,6 +62,8 @@ interface HeldAssessmentReviewSummary {
   deadline_at?: string | null;
   invalidation_reason?: string | null;
   created_at?: string | null;
+  /** Opening words of the exact reply, so the row says what it is about. */
+  reply_preview?: string | null;
 }
 
 interface HeldAssessmentReviewDetail extends HeldAssessmentReviewSummary {
@@ -161,7 +164,7 @@ function HeldAssessmentsSection({
       await ensureDetail(reviewId);
       setExpandedId(reviewId);
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : "Could not load this assessment.");
+      setActionError(err instanceof Error ? friendlyError(err) : "Could not load this assessment.");
     } finally {
       setBusyId(null);
     }
@@ -192,7 +195,7 @@ function HeldAssessmentsSection({
       await loadList();
       onChanged?.();
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : "Could not recheck held assessment.");
+      setActionError(err instanceof Error ? friendlyError(err) : "Could not recheck held assessment.");
     } finally {
       setBusyId(null);
     }
@@ -225,7 +228,7 @@ function HeldAssessmentsSection({
       await loadList();
       onChanged?.();
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : "Could not approve held assessment.");
+      setActionError(err instanceof Error ? friendlyError(err) : "Could not approve held assessment.");
     } finally {
       setBusyId(null);
     }
@@ -252,7 +255,7 @@ function HeldAssessmentsSection({
       await loadList();
       onChanged?.();
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : "Could not reject held assessment.");
+      setActionError(err instanceof Error ? friendlyError(err) : "Could not reject held assessment.");
     } finally {
       setBusyId(null);
     }
@@ -319,6 +322,9 @@ function HeldAssessmentsSection({
                   {state.label}
                 </span>
               </div>
+              {item.reply_preview && !expanded && (
+                <p className="ux-row-preview">“{item.reply_preview}”</p>
+              )}
               <p className="ux-row-meta">
                 {deadline ? (
                   <strong className="ux-row-due">
@@ -659,7 +665,7 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
       );
       onChanged?.();
     } catch (e) {
-      setError(String(e));
+      setError(friendlyError(e));
     }
   }
 
@@ -688,7 +694,7 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
       }
       await refreshInbox();
     } catch (e) {
-      setError(String(e));
+      setError(friendlyError(e));
     }
   }
 

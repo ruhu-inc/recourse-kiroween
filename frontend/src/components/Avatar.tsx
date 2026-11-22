@@ -5,9 +5,11 @@
 // Colour comes from a stable hash of the seed (agent id, else name), so the
 // same agent always looks the same. A presence ring shows live state.
 import type { Presence } from "./AgentPresence";
+import { AgentFace } from "./AgentFace";
+import { colorHue, useAgentAppearance, type AgentAppearance } from "../lib/agentAppearance";
 
 export type AvatarKind = "own-agent" | "agent" | "person";
-export type AvatarSize = "xs" | "sm" | "md" | "lg";
+export type AvatarSize = "xs" | "sm" | "md" | "lg" | "xl";
 
 const HUES = 8;
 const STOP_WORDS = new Set(["and", "&", "of", "the", "llp", "ltd", "llc", "inc", "plc", "for"]);
@@ -38,6 +40,7 @@ export function Avatar({
   size = "md",
   presence,
   label,
+  appearance,
 }: {
   name: string;
   kind: AvatarKind;
@@ -47,25 +50,33 @@ export function Avatar({
   // When set, the avatar is announced on its own; otherwise it is decorative
   // because the name is already written next to it.
   label?: string;
+  // Your own agent's look; defaults to the one you chose (see agentAppearance).
+  appearance?: AgentAppearance;
 }) {
+  const chosen = useAgentAppearance();
+  const look = appearance ?? chosen;
   const hue = avatarHue(seed || name);
+  const ownHue = kind === "own-agent" ? colorHue(look.color) : null;
   const classes = [
     "avatar", `avatar-${kind}`, `avatar-${size}`,
     presence ? `presence-${presence}` : "",
   ].filter(Boolean).join(" ");
-  const style = kind === "own-agent" ? undefined : {
-    background: `var(--avatar-${hue}-bg)`,
-    color: `var(--avatar-${hue}-fg)`,
+  // Your agent in Recourse blue keeps the brand style from CSS; any other
+  // colour, and every professional or person, uses an identity hue.
+  const shownHue = kind === "own-agent" ? ownHue : hue;
+  const style = shownHue === null ? undefined : {
+    background: `var(--avatar-${shownHue}-bg)`,
+    color: `var(--avatar-${shownHue}-fg)`,
   };
   return (
     <span
       className={classes}
       style={style}
-      data-hue={kind === "own-agent" ? undefined : hue}
+      data-hue={shownHue ?? undefined}
       {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })}
     >
       {kind === "own-agent"
-        ? <span className="avatar-eyes" />
+        ? <AgentFace style={look.style} />
         : <span className="avatar-initials">{initials(name)}</span>}
       {kind === "agent" && <span className="avatar-ai-badge"><span className="avatar-eyes" /></span>}
     </span>

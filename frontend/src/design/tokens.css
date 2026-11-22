@@ -291,4 +291,5 @@
   --avatar-sm: 1.75rem;
   --avatar-md: 2.25rem;
   --avatar-lg: 2.75rem;
+  --avatar-xl: 6rem;      /* the large preview when choosing your agent's look */
 }

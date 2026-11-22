@@ -1,3 +1,4 @@
+import { friendlyError } from "../lib/errors";
 import { useEffect, useRef, useState } from "react";
 import { CalendarCheck, RefreshCw } from "lucide-react";
 import {
@@ -93,7 +94,7 @@ export function ConsultationInbox({ version = 0, client = api, onDecided }: Cons
   }
   useEffect(() => {
     live.current = true;
-    load().catch((e) => live.current && setError(String(e).replace(/^Error: /, "")));
+    load().catch((e) => live.current && setError(friendlyError(e)));
     return () => { live.current = false; };
   }, [version]);
 
@@ -122,7 +123,7 @@ export function ConsultationInbox({ version = 0, client = api, onDecided }: Cons
         setError("This request changed or was withdrawn since you opened it. The latest is shown; nothing was recorded.");
         await load().catch(() => undefined);
       } else {
-        setError(String(e).replace(/^Error: /, ""));
+        setError(friendlyError(e));
       }
     } finally { if (live.current) setBusy(false); }
   }
@@ -135,7 +136,7 @@ export function ConsultationInbox({ version = 0, client = api, onDecided }: Cons
           {items && items.length > 0 && <span className="num"> ({items.length})</span>}
         </h2>
         <button type="button" className="link-btn ux-refresh" aria-label="Refresh consultation requests"
-          disabled={busy} onClick={() => void load().catch((e) => setError(String(e)))}>
+          disabled={busy} onClick={() => void load().catch((e) => setError(friendlyError(e)))}>
           <RefreshCw size={14} aria-hidden="true" /> Refresh
         </button>
       </div>

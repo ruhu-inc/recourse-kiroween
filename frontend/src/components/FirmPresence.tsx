@@ -1,6 +1,7 @@
 // A firm's own handle and the website domains it has shown it controls
 // (professional-presence Requirements 34 to 37). Members see both; only those
 // who manage the team can change them, and the server checks that again.
+import { friendlyError } from "../lib/errors";
 import { useEffect, useRef, useState } from "react";
 import { Copy, Globe, RefreshCw, Trash2 } from "lucide-react";
 import { api, type Firm, type FirmDomain } from "../lib/api";
@@ -44,7 +45,7 @@ function FirmHandle({ firm, manager, onChanged }: { firm: Firm; manager: boolean
       await api.claimFirmHandle(firm.id, normalizeHandle(value), firm.handle_revision ?? 0);
       await onChanged();
       setEditing(false);
-    } catch (e) { setError(String(e).replace(/^Error: /, "")); }
+    } catch (e) { setError(friendlyError(e)); }
     finally { setBusy(false); }
   }
   return <div className="firm-presence-part">
@@ -101,7 +102,7 @@ function FirmDomains({ firm, manager }: { firm: Firm; manager: boolean }) {
   useEffect(() => {
     live.current = true;
     api.firmDomains(firm.id).then(r => live.current && setDomains(r.domains))
-      .catch(e => live.current && setError(String(e)));
+      .catch(e => live.current && setError(friendlyError(e)));
     return () => { live.current = false; };
   }, [firm.id]);
   async function act(key: string, run: () => Promise<unknown>) {
@@ -112,7 +113,7 @@ function FirmDomains({ firm, manager }: { firm: Firm; manager: boolean }) {
       if (live.current) setDomains(r.domains);
     } catch (e) {
       if (live.current) {
-        setError(String(e).replace(/^Error: /, ""));
+        setError(friendlyError(e));
         const r = await api.firmDomains(firm.id).catch(() => null);
         if (r && live.current) setDomains(r.domains);
       }

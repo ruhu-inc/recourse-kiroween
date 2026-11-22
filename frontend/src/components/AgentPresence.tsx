@@ -1,3 +1,4 @@
+import { Palette } from "lucide-react";
 import { Avatar } from "./Avatar";
 
 // Presence as interface (Grok Bot pattern): the agent's state is shown through
@@ -60,10 +61,13 @@ export function AgentPresence({
   name,
   presence,
   detail,
+  onChangeLook,
 }: {
   name: string;
   presence: Presence;
   detail?: string;
+  /** Opens the picker for how your agent looks (only shown for your own agent). */
+  onChangeLook?: () => void;
 }) {
   return (
     <div className="agent-presence" title={detail ?? PRESENCE_LABEL[presence]}>
@@ -74,6 +78,12 @@ export function AgentPresence({
           {PRESENCE_LABEL[presence]}
         </div>
       </div>
+      {onChangeLook && (
+        <button type="button" className="icon-btn agent-look-btn" onClick={onChangeLook}
+          aria-label={`Change how ${name} looks`} title={`Change how ${name} looks`}>
+          <Palette size={16} aria-hidden="true" />
+        </button>
+      )}
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { friendlyError } from "../lib/errors";
 import { useEffect, useRef, useState } from "react";
 import { CalendarCheck } from "lucide-react";
 import {
@@ -101,7 +102,7 @@ export function consultationErrorText(e: unknown): string {
     if (status === 422) return "Nothing was sent. The request is not valid; check what you chose.";
     if (status === 404) return "Nothing was sent. This matter or request is no longer available.";
   }
-  return `Nothing was sent. ${String(e).replace(/^Error: /, "")}`;
+  return `Nothing was sent. ${friendlyError(e)}`;
 }
 
 // Pill tone by meaning for the person who asked: done, needs them, in flight, or closed.

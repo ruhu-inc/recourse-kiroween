@@ -1,3 +1,4 @@
+import { friendlyError } from "../lib/errors";
 import { useEffect, useState } from "react";
 import { ApiError, api, type HeldDisclosure } from "../lib/api";
 import {
@@ -25,8 +26,7 @@ function isMissingEndpointError(err: unknown): boolean {
 }
 
 function errorText(err: unknown): string {
-  if (err instanceof Error && err.message) return err.message;
-  return String(err);
+  return friendlyError(err);
 }
 
 // Server states and codes ("awaiting_conflict_screening") in plain sentence case.
@@ -47,7 +47,7 @@ function PrivateRequest({ matter, row, refresh }: {
   async function act(action: () => Promise<unknown>) {
     setBusy(true); setError("");
     try { await action(); await refresh(); }
-    catch (e) { setError(String(e)); }
+    catch (e) { setError(friendlyError(e)); }
     finally { setBusy(false); }
   }
   const parties = [{ role: "client", name: client }, ...(other.trim() ? [{ role: "counterparty", name: other }] : [])];
@@ -83,7 +83,7 @@ function PrivateRequest({ matter, row, refresh }: {
           setPreview(await api.previewScreening(matter, row.recipient_agent_id, parties)))}>Preview conflict check</button>
       </>}
     </> : <p role="status">Conflict check · {row.status.replaceAll("_", " ")}</p>}
-    <button disabled={busy} onClick={() => refresh().catch(e => setError(String(e)))}>Refresh status</button>
+    <button disabled={busy} onClick={() => refresh().catch(e => setError(friendlyError(e)))}>Refresh status</button>
     <button disabled={busy} onClick={() => act(() => api.revokeDisclosure(row.id))}>Discard private request</button>
     {error && <p role="alert">{error}</p>}
   </section>;

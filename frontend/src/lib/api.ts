@@ -7,6 +7,8 @@ export interface MyAgent {
   agent_type: string;
   display_name: string;
   status: string;
+  // How the person chose their agent to look; null until they pick one.
+  appearance?: { style: string; color: string } | null;
 }
 export interface Inquiry {
   id: string;
@@ -340,7 +342,7 @@ export const REPLY_SCOPES: Array<{ id: string; label: string }> = [
   { id: "intake_question", label: "Intake question" },
 ];
 export const SUBSTANTIVE_UNAVAILABLE =
-  "Access needs fresh screening or consent. A substantive reply requires current conflict clearance and exact client disclosure consent.";
+  "You can approve information, scheduling and intake replies here. Legal advice needs a cleared conflict check and the client's exact consent first.";
 
 // Token provider: a component inside ClerkProvider registers a function that
 // returns the current Clerk session token (or null when signed out). The API
@@ -525,6 +527,8 @@ export const api = {
     `/v1/professional/profiles/${id}/builder`, body),
   coverage: () => req<Coverage>("GET", "/v1/coverage"),
   myAgent: () => req<MyAgent>("GET", "/v1/my-agent"),
+  setAgentAppearance: (appearance: { style: string; color: string }) =>
+    req<MyAgent>("PUT", "/v1/my-agent/appearance", appearance),
   createInquiry: (body: Partial<Inquiry>) => req<Inquiry>("POST", "/v1/inquiries", body),
   summary: (id: string) => req<InquirySummary>("GET", `/v1/inquiries/${id}/summary`),
   addFact: (id: string, key: string, value: string, origin = "user_assertion") =>

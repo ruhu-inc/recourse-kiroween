@@ -119,7 +119,7 @@ test("choosing a handle explains look-alikes and offers alternatives", async ({ 
   const menu = page.getByRole("button", { name: "Open menu" });
   if (await menu.isVisible()) await menu.click();
   await page.getByRole("button", { name: "Agents", exact: true }).click();
-  await page.getByRole("button", { name: "Change" }).click();
+  await page.getByRole("button", { name: "Change", exact: true }).click();
   const field = page.getByRole("textbox", { name: "New handle" });
   await field.fill("ha1e-okafor");
   await expect(page.getByRole("status").filter({ hasText: "Too similar to @hale-okafor." })).toBeVisible();
@@ -135,7 +135,7 @@ test("a firm manages its handle and proves its website domain", async ({ page })
   await openNav(page);
   await page.getByRole("button", { name: "Team", exact: true }).click();
   // Another firm's prefix is refused with the reason, and an alternative.
-  await page.getByRole("button", { name: "Change" }).click();
+  await page.getByRole("button", { name: "Change", exact: true }).click();
   const field = page.getByRole("textbox", { name: "New firm handle" });
   await field.fill("northgate-legal");
   await expect(page.getByRole("status").filter({ hasText: "belong to Northgate Tenant Law" })).toBeVisible();

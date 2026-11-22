@@ -36,7 +36,7 @@ for (const theme of ["light", "dark"] as Theme[]) {
       const menu = page.getByRole("button", { name: "Open menu" });
       if (await menu.isVisible()) await menu.click();
       await page.getByRole("button", { name: "Agents", exact: true }).click();
-      await page.getByRole("button", { name: "Change" }).click();
+      await page.getByRole("button", { name: "Change", exact: true }).click();
       await page.getByRole("textbox", { name: "New handle" }).fill("ha1e-okafor");
       await expect(page.getByText("Too similar to @hale-okafor.")).toBeVisible();
       await scan(page);
@@ -48,7 +48,7 @@ for (const theme of ["light", "dark"] as Theme[]) {
       await page.getByRole("button", { name: "Team", exact: true }).click();
       await expect(page.getByRole("heading", { name: "Website domains" })).toBeVisible();
       await expect(page.getByText("_recourse.hale-okafor.co.uk")).toBeVisible();
-      await page.getByRole("button", { name: "Change" }).click();
+      await page.getByRole("button", { name: "Change", exact: true }).click();
       await page.getByRole("textbox", { name: "New firm handle" }).fill("northgate-legal");
       await expect(page.getByText(/belong to Northgate Tenant Law/)).toBeVisible();
       await scan(page);

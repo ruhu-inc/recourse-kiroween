@@ -590,8 +590,26 @@ async def list_held_assessment_reviews(
             "decided_at": req.decided_at.isoformat() if req.decided_at else None,
             "invalidation_reason": req.invalidation_reason,
             "created_at": req.created_at.isoformat(),
+            # The reviewer may already read the exact reply (detail endpoint), so
+            # its opening words label the row; approval still needs the full text.
+            "reply_preview": _reply_preview(req.exact_reply_text),
         })
     return items
+
+
+def _reply_preview(text: str | None, limit: int = 140) -> str:
+    """First sentence of the exact reply, trimmed to ``limit`` characters."""
+    clean = " ".join((text or "").split())
+    if not clean:
+        return ""
+    end = min((i for i in (clean.find(". "), clean.find("? "), clean.find("! ")) if i >= 0),
+              default=-1)
+    first = clean[: end + 1] if 0 <= end < limit else clean
+    if len(first) <= limit:
+        return first
+    cut = first[: limit - 1]
+    # End on a whole word where there is one, so the preview never stops mid-word.
+    return (cut.rsplit(" ", 1)[0] if " " in cut else cut).rstrip(" ,;:") + "…"
 
 
 async def get_held_assessment_review_detail(

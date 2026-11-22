@@ -260,6 +260,16 @@ export function DisclosurePreview({
       </section>
 
       <div className="disclosure-actions">
+        {/* The decision in one line, beside the button that makes it. */}
+        <p className="disclosure-summary" aria-live="polite">
+          {preview.recipients.length === 1
+            ? `To ${preview.recipients[0].display_name}: `
+            : `To ${preview.recipients.length} professionals: `}
+          your question
+          {selectedCount === 0
+            ? " and the jurisdiction only."
+            : `, the jurisdiction and ${selectedCount} ${selectedCount === 1 ? "fact" : "facts"}.`}
+        </p>
         <button className="secondary" onClick={onCancel} disabled={busy}>
           Cancel
         </button>

@@ -1,6 +1,7 @@
 // Review scope picker: choose model-eligible documents, optional confirmed
 // readings and contract set, create an immutable scope, and start research
 // with that scope (private-documents Requirement 22, 32.4; task 9.6).
+import { friendlyError } from "../lib/errors";
 import { useRef, useState } from "react";
 import { api, type MatterDocument, type ReviewScope } from "../lib/api";
 import { documentName, documentTypeLabel } from "../lib/documentNames";
@@ -103,7 +104,7 @@ export function ReviewScopePicker({
       setScope(res.review_scope);
       onScopeCreated?.(res.review_scope);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not create review scope.");
+      setError(err instanceof Error ? friendlyError(err) : "Could not create review scope.");
     } finally {
       setBusy(false);
     }
@@ -130,7 +131,7 @@ export function ReviewScopePicker({
         });
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not start research with this scope.");
+      setError(err instanceof Error ? friendlyError(err) : "Could not start research with this scope.");
     } finally {
       setStartingResearch(false);
     }

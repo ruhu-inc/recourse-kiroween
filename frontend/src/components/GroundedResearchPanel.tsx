@@ -1,3 +1,4 @@
+import { friendlyError } from "../lib/errors";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import {
   AlertTriangle,
@@ -235,7 +236,7 @@ export function GroundedResearchPanel({
     } catch (err) {
       if (!mountedRef.current || runId !== searchRunRef.current) return;
       setSearchError(
-        err instanceof Error ? err.message : "Grounded research request failed.",
+        err instanceof Error ? friendlyError(err) : "Grounded research request failed.",
       );
     } finally {
       if (mountedRef.current && runId === searchRunRef.current) {

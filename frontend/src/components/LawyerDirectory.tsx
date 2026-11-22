@@ -4,6 +4,7 @@
 // one fits. You can also describe what you need in your own words. Searching
 // shares nothing with anyone; contacting a lawyer goes through your agent and
 // you approve exactly what is shared.
+import { friendlyError } from "../lib/errors";
 import { useEffect, useState } from "react";
 import { Check, Search, UserSearch } from "lucide-react";
 import { Avatar } from "./Avatar";
@@ -34,7 +35,7 @@ export function LawyerDirectory({ matters, currentMatterId, onAsk, initialQuery 
   useEffect(() => {
     let live = true;
     setResult(null); setError(null);
-    api.lawyerMatches(basis, query).then((r) => live && setResult(r)).catch((e) => live && setError(String(e)));
+    api.lawyerMatches(basis, query).then((r) => live && setResult(r)).catch((e) => live && setError(friendlyError(e)));
     return () => { live = false; };
   }, [basis, query]);
 

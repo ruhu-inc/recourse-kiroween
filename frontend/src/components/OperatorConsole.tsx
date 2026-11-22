@@ -1,3 +1,4 @@
+import { friendlyError } from "../lib/errors";
 import {
   useCallback,
   useEffect,
@@ -187,7 +188,7 @@ function CapabilitiesTab() {
       if (err instanceof ApiError && err.status === 404) {
         setUnavailable(true);
       } else {
-        setError(err instanceof Error ? err.message : "Could not load capabilities report.");
+        setError(err instanceof Error ? friendlyError(err) : "Could not load capabilities report.");
       }
     } finally {
       if (mountedRef.current && !signal?.aborted) setLoading(false);
@@ -498,7 +499,7 @@ function VerificationsSuspensionsTab() {
       setVerResult(record);
       setConfirmReject(false);
     } catch (err) {
-      setVerError(err instanceof Error ? err.message : "Could not record verification decision.");
+      setVerError(err instanceof Error ? friendlyError(err) : "Could not record verification decision.");
     } finally {
       setVerBusy(false);
     }
@@ -539,7 +540,7 @@ function VerificationsSuspensionsTab() {
       setProfResult(updated);
       setConfirmSuspend(false);
     } catch (err) {
-      setProfError(err instanceof Error ? err.message : "Profile moderation action failed.");
+      setProfError(err instanceof Error ? friendlyError(err) : "Profile moderation action failed.");
     } finally {
       setProfBusy(false);
     }
@@ -905,7 +906,7 @@ function AdvisoryCategoriesTab() {
         setCategories(res.categories);
       } catch (err) {
         if (!mountedRef.current || signal?.aborted) return;
-        setError(err instanceof Error ? err.message : "Could not load advisory categories.");
+        setError(err instanceof Error ? friendlyError(err) : "Could not load advisory categories.");
       } finally {
         if (mountedRef.current && !signal?.aborted) setLoading(false);
       }
@@ -934,7 +935,7 @@ function AdvisoryCategoriesTab() {
       if (mountedRef.current) setDetail(data);
     } catch (err) {
       if (mountedRef.current) {
-        setError(err instanceof Error ? err.message : "Could not load category detail.");
+        setError(err instanceof Error ? friendlyError(err) : "Could not load category detail.");
       }
     } finally {
       if (mountedRef.current) setDetailLoading(false);
@@ -956,7 +957,7 @@ function AdvisoryCategoriesTab() {
       await loadList();
     } catch (err) {
       if (mountedRef.current) {
-        setError(err instanceof Error ? err.message : "Could not load notice-options template.");
+        setError(err instanceof Error ? friendlyError(err) : "Could not load notice-options template.");
       }
     } finally {
       if (mountedRef.current) setCreating(false);
@@ -992,7 +993,7 @@ function AdvisoryCategoriesTab() {
       await loadList();
     } catch (err) {
       if (mountedRef.current) {
-        setError(err instanceof Error ? err.message : "Could not create draft category.");
+        setError(err instanceof Error ? friendlyError(err) : "Could not create draft category.");
       }
     } finally {
       if (mountedRef.current) setCreating(false);
@@ -1020,7 +1021,7 @@ function AdvisoryCategoriesTab() {
       await selectCategory(detail.id);
     } catch (err) {
       if (mountedRef.current) {
-        setError(err instanceof Error ? err.message : "Could not record qualified approval.");
+        setError(err instanceof Error ? friendlyError(err) : "Could not record qualified approval.");
       }
     } finally {
       if (mountedRef.current) setApproving(false);
@@ -1047,7 +1048,7 @@ function AdvisoryCategoriesTab() {
       await loadList();
     } catch (err) {
       if (mountedRef.current) {
-        setError(err instanceof Error ? err.message : "Could not transition advisory category.");
+        setError(err instanceof Error ? friendlyError(err) : "Could not transition advisory category.");
       }
     } finally {
       if (mountedRef.current) setTransitioning(false);
@@ -1076,7 +1077,7 @@ function AdvisoryCategoriesTab() {
     } catch (err) {
       if (mountedRef.current) {
         setAdmission(null);
-        setError(err instanceof Error ? err.message : "Could not load admission decision.");
+        setError(err instanceof Error ? friendlyError(err) : "Could not load admission decision.");
       }
     } finally {
       if (mountedRef.current) setAdmissionBusy(false);
@@ -1612,7 +1613,7 @@ function ModelUsageTab() {
       setNextAfterId(res.next_after_id);
     } catch (err) {
       if (!mountedRef.current || signal?.aborted) return;
-      setError(err instanceof Error ? err.message : "Could not load pending model usage.");
+      setError(err instanceof Error ? friendlyError(err) : "Could not load pending model usage.");
     } finally {
       if (mountedRef.current && !signal?.aborted) setLoading(false);
     }
@@ -1653,7 +1654,7 @@ function ModelUsageTab() {
       setDisputeHistory(dispHist.decisions);
     } catch (err) {
       if (mountedRef.current) {
-        setError(err instanceof Error ? err.message : "Could not inspect model call record.");
+        setError(err instanceof Error ? friendlyError(err) : "Could not inspect model call record.");
       }
     } finally {
       if (mountedRef.current) setDetailLoading(false);
@@ -1704,7 +1705,7 @@ function ModelUsageTab() {
       await inspectCall(selectedCall.id);
     } catch (err) {
       if (mountedRef.current) {
-        setError(err instanceof Error ? err.message : "Could not reconcile model usage.");
+        setError(err instanceof Error ? friendlyError(err) : "Could not reconcile model usage.");
       }
     } finally {
       if (mountedRef.current) setActionBusy(false);
@@ -1720,7 +1721,7 @@ function ModelUsageTab() {
       if (mountedRef.current) setAllocationInfo(info);
     } catch (err) {
       if (mountedRef.current) {
-        setError(err instanceof Error ? err.message : "Could not inspect allocation.");
+        setError(err instanceof Error ? friendlyError(err) : "Could not inspect allocation.");
       }
     } finally {
       if (mountedRef.current) setActionBusy(false);
@@ -1754,7 +1755,7 @@ function ModelUsageTab() {
       await inspectCall(selectedCall.id);
     } catch (err) {
       if (mountedRef.current) {
-        setError(err instanceof Error ? err.message : "Could not reconstruct allocation.");
+        setError(err instanceof Error ? friendlyError(err) : "Could not reconstruct allocation.");
       }
     } finally {
       if (mountedRef.current) setActionBusy(false);
@@ -1778,7 +1779,7 @@ function ModelUsageTab() {
       if (mountedRef.current) setRepairPreview(preview);
     } catch (err) {
       if (mountedRef.current) {
-        setError(err instanceof Error ? err.message : "Could not preview accounting repair.");
+        setError(err instanceof Error ? friendlyError(err) : "Could not preview accounting repair.");
       }
     } finally {
       if (mountedRef.current) setActionBusy(false);
@@ -1808,7 +1809,7 @@ function ModelUsageTab() {
       await inspectCall(selectedCall.id);
     } catch (err) {
       if (mountedRef.current) {
-        setError(err instanceof Error ? err.message : "Could not apply accounting repair.");
+        setError(err instanceof Error ? friendlyError(err) : "Could not apply accounting repair.");
       }
     } finally {
       if (mountedRef.current) setActionBusy(false);
@@ -1824,7 +1825,7 @@ function ModelUsageTab() {
       if (mountedRef.current) setDisputeInfo(info);
     } catch (err) {
       if (mountedRef.current) {
-        setError(err instanceof Error ? err.message : "Could not inspect usage dispute.");
+        setError(err instanceof Error ? friendlyError(err) : "Could not inspect usage dispute.");
       }
     } finally {
       if (mountedRef.current) setActionBusy(false);
@@ -1871,7 +1872,7 @@ function ModelUsageTab() {
       await inspectCall(selectedCall.id);
     } catch (err) {
       if (mountedRef.current) {
-        setError(err instanceof Error ? err.message : "Could not submit dispute review.");
+        setError(err instanceof Error ? friendlyError(err) : "Could not submit dispute review.");
       }
     } finally {
       if (mountedRef.current) setActionBusy(false);
@@ -2549,7 +2550,7 @@ function LegalAgentCapabilitiesTab() {
       setSummary(res);
       setConfirming(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not suspend capability.");
+      setError(err instanceof Error ? friendlyError(err) : "Could not suspend capability.");
     } finally {
       setBusy(false);
     }

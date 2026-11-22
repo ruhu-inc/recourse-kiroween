@@ -15,7 +15,7 @@ import { Skeleton } from "./Skeleton";
 import {
   ApiError,
   billingApi,
-  formatBillingCapabilitiesBanner,
+  formatClientPaymentNote,
   formatMinorCurrency,
   sanitizeClientQuoteView,
   type BillingCapabilitiesSummary,
@@ -458,7 +458,7 @@ export function ClientBillingPanel({
         <p>{QUOTE_ACCEPTANCE_SCOPE_BANNER}</p>
         <p className="bill-note-meta" data-testid="billing-capabilities-banner">
           <Lock size={12} aria-hidden="true" />
-          <span>{formatBillingCapabilitiesBanner(capabilities)}</span>
+          <span>{formatClientPaymentNote(capabilities)}</span>
         </p>
       </div>
 

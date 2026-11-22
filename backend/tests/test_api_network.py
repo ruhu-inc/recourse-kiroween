@@ -82,6 +82,28 @@ async def test_my_agent_provisions_personal_agent(client):
     assert r2.json()["agent_id"] == r.json()["agent_id"]
 
 
+async def test_agent_appearance_is_chosen_per_person_and_validated(client):
+    owner = "u_" + uuid.uuid4().hex
+    other = "u_" + uuid.uuid4().hex
+    first = (await client.get("/v1/my-agent", headers=_auth(owner))).json()
+    assert first["appearance"] is None  # default look until chosen
+
+    chosen = await client.put(
+        "/v1/my-agent/appearance", json={"style": "owl", "color": "violet"}, headers=_auth(owner))
+    assert chosen.status_code == 200
+    assert chosen.json()["appearance"] == {"style": "owl", "color": "violet"}
+    again = (await client.get("/v1/my-agent", headers=_auth(owner))).json()
+    assert again["appearance"] == {"style": "owl", "color": "violet"}
+    assert again["agent_id"] == first["agent_id"]
+
+    # Only the listed looks are accepted, and one person's choice is theirs alone.
+    for bad in ({"style": "robot", "color": "violet"}, {"style": "owl", "color": "#ff0000"},
+                {"style": "owl"}):
+        r = await client.put("/v1/my-agent/appearance", json=bad, headers=_auth(owner))
+        assert r.status_code == 422
+    assert (await client.get("/v1/my-agent", headers=_auth(other))).json()["appearance"] is None
+
+
 async def test_concurrent_first_login_provisions_one_personal_agent(client):
     sub = "u_" + uuid.uuid4().hex
     responses = await asyncio.gather(*(

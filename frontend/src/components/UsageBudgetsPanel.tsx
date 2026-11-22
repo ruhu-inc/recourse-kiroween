@@ -1,3 +1,4 @@
+import { friendlyError } from "../lib/errors";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { AlertTriangle, CheckCircle2, Gauge, RefreshCw, ShieldCheck } from "lucide-react";
 import "../styles/ux-budgets.css";
@@ -290,7 +291,7 @@ export function UsageBudgetsPanel({
               : "Usage budget controls are unavailable for this account.",
           );
         } else {
-          setLoadError(err instanceof Error ? err.message : "Could not load usage budgets.");
+          setLoadError(err instanceof Error ? friendlyError(err) : "Could not load usage budgets.");
         }
       } finally {
         if (mountedRef.current && !signal?.aborted) {
@@ -388,7 +389,7 @@ export function UsageBudgetsPanel({
       if (err instanceof ApiError && err.status === 409) {
         setModelConflict(true);
       }
-      setModelError(err instanceof Error ? err.message : "Could not save model budget.");
+      setModelError(err instanceof Error ? friendlyError(err) : "Could not save model budget.");
     } finally {
       if (mountedRef.current) setModelSaving(false);
     }
@@ -443,7 +444,7 @@ export function UsageBudgetsPanel({
       if (err instanceof ApiError && err.status === 409) {
         setMessageConflict(true);
       }
-      setMessageError(err instanceof Error ? err.message : "Could not save message budget.");
+      setMessageError(err instanceof Error ? friendlyError(err) : "Could not save message budget.");
     } finally {
       if (mountedRef.current) setMessageSaving(false);
     }
@@ -462,7 +463,7 @@ export function UsageBudgetsPanel({
       setModelNextRevision(next.next_after_revision);
     } catch (err) {
       if (mountedRef.current) {
-        setModelError(err instanceof Error ? err.message : "Could not load older model revisions.");
+        setModelError(err instanceof Error ? friendlyError(err) : "Could not load older model revisions.");
       }
     } finally {
       if (mountedRef.current) setLoadingMoreModelVersions(false);
@@ -483,7 +484,7 @@ export function UsageBudgetsPanel({
     } catch (err) {
       if (mountedRef.current) {
         setMessageError(
-          err instanceof Error ? err.message : "Could not load older message revisions.",
+          err instanceof Error ? friendlyError(err) : "Could not load older message revisions.",
         );
       }
     } finally {

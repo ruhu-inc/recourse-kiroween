@@ -1,3 +1,4 @@
+import { friendlyError } from "../lib/errors";
 import {
   Fragment,
   useCallback,
@@ -221,7 +222,7 @@ export function SourcedResearchPanel({
       } catch (err) {
         if (!mountedRef.current || signal?.aborted) return;
         setAssessmentsError(
-          err instanceof Error ? err.message : "Could not load legal assessments.",
+          err instanceof Error ? friendlyError(err) : "Could not load legal assessments.",
         );
       } finally {
         if (mountedRef.current && !signal?.aborted) setAssessmentsLoading(false);
@@ -243,7 +244,7 @@ export function SourcedResearchPanel({
       } catch (err) {
         if (!mountedRef.current) return;
         setAssessmentsError(
-          err instanceof Error ? err.message : "Could not load legal assessment revision.",
+          err instanceof Error ? friendlyError(err) : "Could not load legal assessment revision.",
         );
       } finally {
         if (mountedRef.current) setDetailLoading(false);
@@ -280,7 +281,7 @@ export function SourcedResearchPanel({
       } catch (err) {
         if (!mountedRef.current || signal?.aborted) return;
         setPlanPollingError(
-          err instanceof Error ? err.message : "Could not refresh research plan status.",
+          err instanceof Error ? friendlyError(err) : "Could not refresh research plan status.",
         );
       }
     },
@@ -341,7 +342,7 @@ export function SourcedResearchPanel({
     } catch (err) {
       if (!mountedRef.current) return;
       setStartError(
-        err instanceof Error ? err.message : "Could not start sourced legal research.",
+        err instanceof Error ? friendlyError(err) : "Could not start sourced legal research.",
       );
     } finally {
       if (mountedRef.current) setStarting(false);
@@ -363,7 +364,7 @@ export function SourcedResearchPanel({
     } catch (err) {
       if (!mountedRef.current) return;
       setPlanPollingError(
-        err instanceof Error ? err.message : "Could not trigger research plan recheck.",
+        err instanceof Error ? friendlyError(err) : "Could not trigger research plan recheck.",
       );
     } finally {
       if (mountedRef.current) setRecheckingPlan(false);
@@ -398,7 +399,7 @@ export function SourcedResearchPanel({
     } catch (err) {
       if (!mountedRef.current) return;
       setAssessmentsError(
-        err instanceof Error ? err.message : "Could not recheck assessment currentness.",
+        err instanceof Error ? friendlyError(err) : "Could not recheck assessment currentness.",
       );
     } finally {
       if (mountedRef.current) setRecheckingAssessment(false);

@@ -1,3 +1,4 @@
+import { friendlyError } from "../lib/errors";
 import { useEffect, useRef, useState } from "react";
 import { Avatar } from "./Avatar";
 import { Skeleton } from "./Skeleton";
@@ -35,7 +36,7 @@ export function ConnectionsPanel() {
       if (!active || !mounted.current || run !== profileReads.current) return;
       setProfiles(items); setProfileId(items[0]?.id ?? "");
       if (!items.length) setBusy(false);
-    }).catch((e) => { if (active && mounted.current) { setError(String(e)); setBusy(false); } });
+    }).catch((e) => { if (active && mounted.current) { setError(friendlyError(e)); setBusy(false); } });
     return () => {
       active = false; mounted.current = false; generation.current++; profileReads.current++;
     };
@@ -66,7 +67,7 @@ export function ConnectionsPanel() {
       }
     } catch (e) {
       if (mounted.current && run === generation.current && selected.current === target) {
-        setConnections([]); setDirectory([]); setBefore(null); setAfter(null); setError(String(e));
+        setConnections([]); setDirectory([]); setBefore(null); setAfter(null); setError(friendlyError(e));
       }
     } finally {
       if (mounted.current && run === generation.current) setBusy(false);
@@ -94,7 +95,7 @@ export function ConnectionsPanel() {
         setBefore(null); setAfter(null); setBusy(false);
       }
     } catch (e) {
-      if (mounted.current && run === profileReads.current) { setError(String(e)); setBusy(false); }
+      if (mounted.current && run === profileReads.current) { setError(friendlyError(e)); setBusy(false); }
     }
   }
 
@@ -117,7 +118,7 @@ export function ConnectionsPanel() {
       if (e instanceof ApiError && [400, 403, 404, 409, 422, 429].includes(e.status)) {
         currentCommand.current = null; setPending(null); await load();
       }
-      setError(String(e));
+      setError(friendlyError(e));
     } finally { inFlight.current = false; if (mounted.current) setBusy(false); }
   }
 

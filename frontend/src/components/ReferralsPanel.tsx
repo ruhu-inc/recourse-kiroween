@@ -1,3 +1,4 @@
+import { friendlyError } from "../lib/errors";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import {
   ArrowRight,
@@ -160,7 +161,7 @@ export function ClientReferralsPanel({ matterId }: ClientReferralsPanelProps) {
     } catch (err) {
       if (!mountedRef.current || runId !== runRef.current) return;
       setError(
-        err instanceof Error ? err.message : "Could not load matter referrals.",
+        err instanceof Error ? friendlyError(err) : "Could not load matter referrals.",
       );
     } finally {
       if (mountedRef.current && runId === runRef.current) {
@@ -195,7 +196,7 @@ export function ClientReferralsPanel({ matterId }: ClientReferralsPanelProps) {
     } catch (err) {
       if (!mountedRef.current) return;
       setError(
-        err instanceof Error ? err.message : "Could not approve referral.",
+        err instanceof Error ? friendlyError(err) : "Could not approve referral.",
       );
       if (err instanceof ApiError && err.status === 409) {
         await load();
@@ -223,7 +224,7 @@ export function ClientReferralsPanel({ matterId }: ClientReferralsPanelProps) {
     } catch (err) {
       if (!mountedRef.current) return;
       setError(
-        err instanceof Error ? err.message : "Could not decline referral.",
+        err instanceof Error ? friendlyError(err) : "Could not decline referral.",
       );
       if (err instanceof ApiError && err.status === 409) {
         await load();
@@ -250,7 +251,7 @@ export function ClientReferralsPanel({ matterId }: ClientReferralsPanelProps) {
     } catch (err) {
       if (!mountedRef.current) return;
       setError(
-        err instanceof Error ? err.message : "Could not withdraw referral.",
+        err instanceof Error ? friendlyError(err) : "Could not withdraw referral.",
       );
       if (err instanceof ApiError && err.status === 409) {
         await load();
@@ -529,7 +530,7 @@ export function ProfessionalReferralsPanel({
     } catch (err) {
       if (!mountedRef.current || runId !== runRef.current) return;
       setError(
-        err instanceof Error ? err.message : "Could not load referrals.",
+        err instanceof Error ? friendlyError(err) : "Could not load referrals.",
       );
     } finally {
       if (mountedRef.current && runId === runRef.current) {
@@ -597,7 +598,7 @@ export function ProfessionalReferralsPanel({
     } catch (err) {
       if (!mountedRef.current) return;
       setError(
-        err instanceof Error ? err.message : "Could not create referral.",
+        err instanceof Error ? friendlyError(err) : "Could not create referral.",
       );
     } finally {
       if (mountedRef.current) setBusyKey(null);
@@ -622,7 +623,7 @@ export function ProfessionalReferralsPanel({
     } catch (err) {
       if (!mountedRef.current) return;
       setError(
-        err instanceof Error ? err.message : "Could not withdraw referral.",
+        err instanceof Error ? friendlyError(err) : "Could not withdraw referral.",
       );
       if (err instanceof ApiError && err.status === 409) {
         await loadAll();

@@ -20,6 +20,7 @@ export function NotificationsPanel({
   onRefresh,
   onMarkRead,
   onOpenNotice,
+  matterName,
 }: {
   notifications: SafeNotificationView[];
   unreadCount: number;
@@ -28,6 +29,8 @@ export function NotificationsPanel({
   onRefresh: () => void;
   onMarkRead: (id: string) => void;
   onOpenNotice: (notice: SafeNotificationView) => void;
+  /** The person's own name for a matter, so each notice says what it is about. */
+  matterName?: (matterId: string) => string | null;
 }) {
   return (
     <section className="notifications-view" aria-label="Notifications">
@@ -88,6 +91,9 @@ export function NotificationsPanel({
                 <div className="notification-main">
                   <div className="notification-meta">
                     <span className="notification-type">{notice.typeLabel}</span>
+                    {notice.matterId && matterName?.(notice.matterId) && (
+                      <span className="notification-matter">{matterName(notice.matterId)}</span>
+                    )}
                     <span className="sr-only">
                       {notice.isUnread ? "Unread" : "Read"}
                     </span>

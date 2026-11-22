@@ -1,3 +1,6 @@
+import { AgentLookDialog } from "./components/AgentLookDialog";
+import { normaliseAppearance, setAgentAppearance, useAgentAppearance, type AgentAppearance } from "./lib/agentAppearance";
+import { friendlyError } from "./lib/errors";
 import { useEffect, useRef, useState } from "react";
 import { AgentPresence, type Presence } from "./components/AgentPresence";
 import { Avatar } from "./components/Avatar";
@@ -131,9 +134,16 @@ export function App() {
     typeof window !== "undefined" &&
     typeof window.matchMedia === "function" &&
     window.matchMedia("(max-width: 860px)").matches;
-  // Unified right-hand Matter Inspector (open by default on desktop, drawer on mobile).
-  const [inspectorOpen, setInspectorOpen] = useState(() => !isNarrowViewport());
+  // Unified right-hand Matter Inspector. It starts open only when the window has
+  // room for the sidebar, a full reading column and the inspector; on laptops and
+  // phones it starts closed so the conversation is not squeezed (one click away).
+  const [inspectorOpen, setInspectorOpen] = useState(() =>
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia("(min-width: 1280px)").matches
+      : false);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>("facts");
+  const [lookOpen, setLookOpen] = useState(false);
+  const look = useAgentAppearance();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const timelineShellRef = useRef<HTMLDivElement | null>(null);
   const nearBottomRef = useRef(true);
@@ -195,12 +205,15 @@ export function App() {
   // On load: the persistent agent, coverage, and the user's existing matters so
   // they can resume where they left off (nothing lives only in React state).
   useEffect(() => {
-    api.myAgent().then(setAgent).catch((e) => setError(String(e)));
+    api.myAgent().then((a) => {
+      setAgent(a);
+      setAgentAppearance(normaliseAppearance(a.appearance));
+    }).catch((e) => setError(friendlyError(e)));
     api.coverage().then(setCoverage).catch(() => undefined);
     api
       .listMatters()
       .then((r) => setMatters(r.matters))
-      .catch((e) => setError(String(e)));
+      .catch((e) => setError(friendlyError(e)));
     loadPractice();
     loadAccount();
   }, []);
@@ -233,7 +246,7 @@ export function App() {
   }
 
   async function reloadMatters() {
-    try { setMatters((await api.listMatters()).matters); } catch (e) { setError(String(e)); }
+    try { setMatters((await api.listMatters()).matters); } catch (e) { setError(friendlyError(e)); }
   }
 
   // Documents on the open matter. While one is being scanned or read, check
@@ -303,7 +316,7 @@ export function App() {
       await refreshMatter(id);
       if (selectionVersion.current === version) void loadDocuments(id);
     } catch (e) {
-      if (selectionVersion.current === version) setError(String(e));
+      if (selectionVersion.current === version) setError(friendlyError(e));
     } finally {
       if (selectionVersion.current === version) { setPresence("idle"); setLoadingMatter(false); }
     }
@@ -354,7 +367,7 @@ export function App() {
       await refreshMatter(id);
       void reloadMatters();
     } catch (e) {
-      if (!id || selectedMatter.current === id) { setInput(text); setError(String(e)); }
+      if (!id || selectedMatter.current === id) { setInput(text); setError(friendlyError(e)); }
     } finally {
       if (!id || selectedMatter.current === id) setPresence("idle");
     }
@@ -379,7 +392,7 @@ export function App() {
             : `You added ${file.name}. It is checked for safety and read before your agent uses it.` });
           notify({ tone: "success", message: `${file.name} added to this matter.` });
         } catch (e) {
-          notify({ tone: "error", title: `${file.name} was not added`, message: String(e).replace(/^Error: /, "") });
+          notify({ tone: "error", title: `${file.name} was not added`, message: friendlyError(e) });
         } finally {
           setUploads((u) => u.filter((x) => x.key !== pending[i].key));
         }
@@ -387,7 +400,7 @@ export function App() {
       await loadDocuments(id);
     } catch (e) {
       setUploads((u) => u.filter((x) => !pending.some((p) => p.key === x.key)));
-      setError(String(e));
+      setError(friendlyError(e));
     }
   }
 
@@ -404,7 +417,7 @@ export function App() {
         await refreshMatter(id);
       }
     } catch (e) {
-      if (selectedMatter.current === id) setError(String(e));
+      if (selectedMatter.current === id) setError(friendlyError(e));
     }
   }
 
@@ -419,7 +432,7 @@ export function App() {
         await refreshMatter(id);
       }
     } catch (e) {
-      if (selectedMatter.current === id) setError(String(e));
+      if (selectedMatter.current === id) setError(friendlyError(e));
     }
   }
 
@@ -446,7 +459,7 @@ export function App() {
         );
         throw e;
       }
-      setError(String(e));
+      setError(friendlyError(e));
       throw e;
     }
   }
@@ -467,7 +480,7 @@ export function App() {
       }
       setPendingRecipient(null);
     } catch (e) {
-      if (selectionVersion.current === version) setError(String(e));
+      if (selectionVersion.current === version) setError(friendlyError(e));
     } finally {
       if (selectionVersion.current === version) setPresence("idle");
     }
@@ -509,7 +522,7 @@ export function App() {
       setQuestionInput(suggestedQuestion);
       setSharedKeys(new Set()); // nothing pre-ticked (minimal by default)
     } catch (e) {
-      if (selectionVersion.current === version) setError(String(e));
+      if (selectionVersion.current === version) setError(friendlyError(e));
     } finally {
       if (selectionVersion.current === version) setPresence("idle");
     }
@@ -577,8 +590,8 @@ export function App() {
       }
       const sent = sentCount(sendAttempt.current);
       setError(sent > 0
-        ? `${String(e)} — ${sent} of ${total} requests were sent. Confirm again to send the rest; nothing is sent twice.`
-        : String(e));
+        ? `${friendlyError(e)} — ${sent} of ${total} requests were sent. Confirm again to send the rest; nothing is sent twice.`
+        : friendlyError(e));
       // Show what did go out, so the next step is not a guess.
       if (sent > 0) refreshMatter(matterId).catch(() => undefined);
     } finally {
@@ -614,7 +627,7 @@ export function App() {
       resetContactFlow();
       setError(
         "Nothing was sent. The details changed after the preview was opened and it " +
-        `could not be rebuilt: ${String(e)}`
+        `could not be rebuilt: ${friendlyError(e)}`
       );
     }
   }
@@ -746,7 +759,22 @@ export function App() {
 
   const isOperator = account?.is_operator === true;
 
-  const sidebar = (
+  // Saving a new look: shown at once, then saved to the agent; put back if saving fails.
+  async function saveLook(next: AgentAppearance) {
+    const before = look;
+    setAgentAppearance(next);
+    try {
+      const saved = await api.setAgentAppearance(next);
+      setAgent(saved);
+      setAgentAppearance(normaliseAppearance(saved.appearance));
+      notify({ tone: "success", message: `${saved.display_name}'s new look is saved.` });
+    } catch (e) {
+      setAgentAppearance(before);
+      throw new Error(friendlyError(e));
+    }
+  }
+
+  const sidebar = (<>
     <AppSidebar
       matters={matters}
       selectedId={summary?.inquiry.id ?? null}
@@ -795,6 +823,7 @@ export function App() {
           presence={conversation.pending?.state === "running" ? "working" :
             conversation.pending ? "waiting" : presence}
           detail="Your personal legal agent"
+          onChangeLook={() => setLookOpen(true)}
         />
       )}
       coverage={coverage && <details className="coverage-note">
@@ -805,7 +834,11 @@ export function App() {
         <p>{coverage.note}</p>
       </details>}
     />
-  );
+    {lookOpen && agent && (
+      <AgentLookDialog name={agent.display_name} current={look} onSave={saveLook}
+        onClose={() => setLookOpen(false)} />
+    )}
+  </>);
   const mobileBar = (
     <header className="mobile-bar">
       <button className="icon-btn" aria-label="Open menu" aria-expanded={navOpen} aria-controls="app-sidebar"
@@ -904,6 +937,10 @@ export function App() {
             onRefresh={() => void notifications.refresh()}
             onMarkRead={(id) => void notifications.markRead(id)}
             onOpenNotice={openNotificationTarget}
+            matterName={(id) => {
+              const m = matters?.find((item) => item.id === id);
+              return m ? matterTitle(m) : null;
+            }}
           />
         </main>
       </div>
@@ -1109,10 +1146,10 @@ export function App() {
                       "Your message is saved and waiting to be processed. You can leave and return."}</p>
                   <button className="link-btn" onClick={() => conversation.control(
                     conversation.pending?.state === "paused" ? "resume" : "pause"
-                  ).catch((e) => setError(String(e)))}>
+                  ).catch((e) => setError(friendlyError(e)))}>
                     {conversation.pending.state === "paused" ? "Resume response" : "Pause response"}
                   </button>
-                  <button className="link-btn" onClick={() => conversation.control("cancel").catch((e) => setError(String(e)))}>
+                  <button className="link-btn" onClick={() => conversation.control("cancel").catch((e) => setError(friendlyError(e)))}>
                     Cancel response
                   </button>
                 </div>}

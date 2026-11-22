@@ -1,7 +1,7 @@
 // Heterogeneous transcript: conversation, system events, and inline visual
 // trust cards share one timeline. Each item is typed so we can render
 // agent/user/system/review/trust-card events distinctly in one stream.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Avatar, type AvatarKind } from "./Avatar";
 import type { Presence } from "./AgentPresence";
 import { MessageContent } from "./MessageContent";
@@ -203,27 +203,44 @@ export function MatterTimeline({
   working?: string | null;
 }) {
   const scroller = useRef<HTMLDivElement | null>(null);
+  // Messages already there when a chat opens are history: they appear at once,
+  // scrolled to the newest, instead of animating in one by one while the view
+  // smooth-scrolls past them (which looked like an empty chat). Only messages
+  // that arrive afterwards rise in.
+  const historyCount = useRef<number | null>(null);
+  if (items.length === 0) historyCount.current = null;
+  else if (historyCount.current === null) historyCount.current = items.length;
+  const shownBefore = useRef(0);
   useEffect(() => {
     const el = scroller.current;
+    const opening = shownBefore.current === 0;
+    shownBefore.current = items.length;
     if (el && typeof el.scrollTo === "function") {
-      el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+      el.scrollTo({ top: el.scrollHeight, behavior: opening ? "auto" : "smooth" });
     }
   }, [items.length, working]);
 
   let lastDay: string | null = null;
+  const history: ReactNode[] = [];
+  const fresh: ReactNode[] = [];
+  items.forEach((item, i) => {
+    const date = validDate(item.at);
+    const day = date ? date.toDateString() : null;
+    const into = i < (historyCount.current ?? 0) ? history : fresh;
+    if (day && day !== lastDay) {
+      into.push(
+        <div key={`day-${i}`} className="timeline-day" role="separator">
+          <span>{dayLabel(item.at as string)}</span>
+        </div>,
+      );
+    }
+    if (day) lastDay = day;
+    into.push(renderItem(item, i, agentName));
+  });
   return (
     <div className="timeline" ref={scroller}>
-      {items.flatMap((item, i) => {
-        const date = validDate(item.at);
-        const day = date ? date.toDateString() : null;
-        const separator = day && day !== lastDay
-          ? <div key={`day-${i}`} className="timeline-day" role="separator">
-              <span>{dayLabel(item.at as string)}</span>
-            </div>
-          : null;
-        if (day) lastDay = day;
-        return separator ? [separator, renderItem(item, i, agentName)] : [renderItem(item, i, agentName)];
-      })}
+      {history.length > 0 && <div className="timeline-history">{history}</div>}
+      {fresh}
       {working && (
         <div className="msg-row msg-row-start msg-working">
           <Avatar kind="own-agent" name={agentName} size="md" presence="working" />

@@ -130,11 +130,30 @@ class AccountRoleUpdate(BaseModel):
     account_role: Literal["personal", "professional"]
 
 
+# The looks a person can choose for their own agent. Every style is a circular
+# face with eyes, so "your agent" never looks like a professional's agent.
+AGENT_AVATAR_STYLES = ("classic", "smile", "calm", "wink", "owl", "specs", "spark", "sprout")
+AGENT_AVATAR_COLORS = (
+    "blue", "indigo", "violet", "plum", "rose", "orange", "gold", "olive", "cyan",
+)
+AgentAvatarStyle = Literal["classic", "smile", "calm", "wink", "owl", "specs", "spark", "sprout"]
+AgentAvatarColor = Literal[
+    "blue", "indigo", "violet", "plum", "rose", "orange", "gold", "olive", "cyan",
+]
+
+
+class AgentAppearance(BaseModel):
+    style: AgentAvatarStyle
+    color: AgentAvatarColor
+
+
 class MyAgentResponse(BaseModel):
     agent_id: str
     agent_type: str
     display_name: str
     status: str
+    # Null until the person picks a look; the app then shows the default.
+    appearance: AgentAppearance | None = None
 
 
 class GrantMandateRequest(BaseModel):

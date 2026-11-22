@@ -18,6 +18,20 @@ export interface BillingCapabilitiesSummary {
 export const DEFAULT_BILLING_CAPABILITIES_BANNER =
   "Manual payment confirmation available · Automated provider charging disabled · Agents cannot move money";
 
+/**
+ * The same facts as the capabilities banner, worded for the client: how paying
+ * works and that no agent can take or move their money.
+ */
+export function formatClientPaymentNote(
+  summary: BillingCapabilitiesSummary | null | undefined,
+): string {
+  const agents = "No agent can take or move your money.";
+  if (summary?.live_charging_enabled) {
+    return `You pay securely through Recourse's payment provider. ${agents}`;
+  }
+  return `You pay the firm directly; they confirm here once it arrives. Recourse doesn't take payments. ${agents}`;
+}
+
 export function formatBillingCapabilitiesBanner(
   summary: BillingCapabilitiesSummary | null | undefined,
 ): string {
