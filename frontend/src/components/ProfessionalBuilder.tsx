@@ -11,7 +11,7 @@ import { FirmPresence } from "./FirmPresence";
 import { LiveAgentControls } from "./LiveAgentControls";
 import { useToast } from "./Toast";
 import { handleFromName, normalizeHandle, profileLink } from "../lib/handles";
-import { api, type BuilderAction, type BuilderView, type Firm, type Profile, type TeamMember } from "../lib/api";
+import { api, type BuilderAction, type BuilderView, type Firm, type FirmInvitation, type Profile, type TeamMember } from "../lib/api";
 
 const labels: Record<string, string> = {
   purpose: "Purpose", services: "Approved services", intake: "Intake questions",
@@ -170,7 +170,6 @@ export function ProfessionalBuilder({ show = "all" }: { show?: "all" | "agent" |
     {show === "team" && loaded && firms.length === 0 && <p className="muted">
       You're not part of a firm yet. Create a firm agent from the Agents tab to manage a team.
     </p>}
-    {userId && <p className="muted small">Your Recourse member ID: <code>{userId}</code></p>}
     </>}
   </section>;
 }
@@ -545,43 +544,130 @@ const roleLabel = (permissions: readonly string[]) => {
   return id === "none" ? "No permissions" : id === "custom" ? "Custom" : TEAM_ROLES.find((r) => r.id === id)!.label;
 };
 
+// When an invitation went out, in plain words.
+export function sentAgo(iso: string | null, now = new Date()): string | null {
+  if (!iso) return null;
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return null;
+  const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((day(now) - day(at)) / 86_400_000);
+  return days <= 0 ? "sent today" : days === 1 ? "sent yesterday" : `sent ${days} days ago`;
+}
+
+const EMAIL_PROBLEM: Record<string, string> = {
+  email_not_configured: "Not emailed: email isn't set up yet. Copy the link and send it yourself.",
+  email_refused: "The email was refused. Check the address, or copy the link.",
+  email_failed: "The email couldn't be sent. Resend it, or copy the link.",
+  not_sent: "Not emailed yet. Resend it, or copy the link.",
+};
+
 export function FirmTeam({firm, userId, onChanged, open = false}: {firm: Firm; userId: string; onChanged: () => Promise<void>; open?: boolean}) {
   const [members, setMembers] = useState<TeamMember[]>([]);
-  const [target, setTarget] = useState("");
-  const [editing, setEditing] = useState(false);
+  const [pending, setPending] = useState<FirmInvitation[]>([]);
+  const [list, setList] = useState<"members" | "pending">("members");
+  const [email, setEmail] = useState("");
+  // The member whose role is being changed; null while inviting.
+  const [editing, setEditing] = useState<string | null>(null);
   const [permissions, setPermissions] = useState<string[]>([]);
   const [active, setActive] = useState(true);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const live = useRef(true);
+  const notify = useToast();
   const manager = firm.permissions.includes("manage_team");
+  async function load() {
+    const [team, invites] = await Promise.all([api.team(firm.id),
+      // Pending invitations are a manager's view; a failure leaves the members shown.
+      manager ? (async () => api.firmInvitations(firm.id))().catch(() => null) : Promise.resolve(null)]);
+    if (!live.current) return;
+    setMembers(team.members);
+    if (invites) setPending(invites.invitations);
+  }
   useEffect(() => {
     live.current = true;
-    api.team(firm.id).then(result => live.current && setMembers(result.members)).catch(e => live.current && setError(friendlyError(e)));
+    load().catch(e => live.current && setError(friendlyError(e)));
     return () => {live.current = false;};
   }, [firm.id]);
-  async function save() {
-    setBusy(true); setError("");
-    try {
-      await api.setTeamMember(firm.id, {user_id: target.trim(), permissions, active,
-        revision: members.find(m => m.user_id === target.trim())?.revision ?? 0});
-      const updated = await api.team(firm.id);
-      if (live.current) {setMembers(updated.members); setTarget(""); setEditing(false); setPermissions([]); setActive(true); await onChanged();}
-    } catch(e) {if (live.current) setError(friendlyError(e));} finally {if (live.current) setBusy(false);}
+  function reset() { setEditing(null); setEmail(""); setPermissions([]); setActive(true); }
+  async function run(work: () => Promise<void>) {
+    setBusy(true); setError(""); setNotice("");
+    try { await work(); } catch (e) { if (live.current) setError(friendlyError(e)); }
+    finally { if (live.current) setBusy(false); }
+  }
+  const saveRole = () => run(async () => {
+    const member = members.find(m => m.user_id === editing);
+    if (!member) return;
+    await api.setTeamMember(firm.id, {user_id: member.user_id, permissions, active, revision: member.revision});
+    await load(); if (live.current) { reset(); await onChanged(); }
+  });
+  const invite = () => run(async () => {
+    const sent = await api.inviteColleague(firm.id, {email: email.trim(), permissions});
+    await load();
+    if (!live.current) return;
+    reset(); setList("pending");
+    setNotice(sent.email_status === "sent" ? `Invitation sent to ${sent.email}.`
+      : `${sent.email} is invited. ${EMAIL_PROBLEM[sent.email_status] ?? ""}`);
+  });
+  const resend = (inv: FirmInvitation) => run(async () => {
+    const sent = await api.resendInvitation(firm.id, inv.id);
+    await load();
+    if (live.current) setNotice(sent.email_status === "sent" ? `Sent again to ${sent.email}.` : EMAIL_PROBLEM[sent.email_status] ?? "");
+  });
+  const revoke = (inv: FirmInvitation) => run(async () => {
+    await api.revokeInvitation(firm.id, inv.id);
+    await load();
+    if (live.current) setNotice(`The invitation to ${inv.email} was withdrawn.`);
+  });
+  async function copy(inv: FirmInvitation) {
+    if (!inv.link) return;
+    try { await navigator.clipboard.writeText(inv.link); notify({ tone: "success", message: `Link for ${inv.email} copied. It works only for that email.` }); }
+    catch { notify({ tone: "error", message: "Couldn't copy the link. Select it and copy it instead." }); }
   }
   const role = roleOf(permissions);
-  const editingMember = editing ? members.find(m => m.user_id === target) : undefined;
+  const editingMember = members.find(m => m.user_id === editing);
   const nameOf = (m: TeamMember) => m.user_id === userId ? "You" : m.display_name || "Team member";
+  const rolePicker = <>
+    <fieldset className="team-roles" disabled={busy}><legend>Role</legend>
+      {TEAM_ROLES.map(r => <label key={r.id} className={role === r.id ? "team-role selected" : "team-role"}>
+        <input type="radio" name={`role-${firm.id}`} checked={role === r.id} onChange={() => setPermissions([...r.permissions])} />
+        <span><strong>{r.label}</strong><span className="muted small">{r.detail}</span></span>
+      </label>)}
+    </fieldset>
+    <details className="team-custom" open={role === "custom"}>
+      <summary>Choose permissions one by one{role === "custom" ? " · Custom" : ""}</summary>
+      <fieldset disabled={busy}><legend className="sr-only">Grant permissions explicitly</legend>
+        {Object.entries(permissionLabels).map(([key,label]) => <label className="team-permission" key={key}>
+          <input type="checkbox" checked={permissions.includes(key)} onChange={e => setPermissions(current => e.target.checked ? [...current,key] : current.filter(p => p !== key))} />{label}
+        </label>)}
+      </fieldset>
+    </details>
+  </>;
   return <details className="firm-team" open={open}><summary>{firm.name} · Team</summary>
     <p className="muted small">Membership gives no automatic access to anyone's matters. Changes take effect when saved.</p>
     {error && <p className="error" role="alert">{error}</p>}
-    <button className="link-btn" disabled={busy} onClick={async () => {
-      setBusy(true); setError("");
-      try { const current = await api.team(firm.id); if (live.current) setMembers(current.members); }
-      catch(e) { if (live.current) setError(friendlyError(e)); }
-      finally { if (live.current) setBusy(false); }
-    }}>Reload team</button>
-    <ul className="team-members">{members.map(m => <li key={m.user_id} className="team-member">
+    {notice && <p className="team-notice" role="status">{notice}</p>}
+    {manager && !editingMember && <form className="team-form" onSubmit={e => {e.preventDefault(); invite();}}>
+      <h4 className="team-form-title">Invite a Colleague</h4>
+      <label className="field-label">Their work email
+        <input type="email" value={email} required maxLength={320} autoComplete="off"
+          placeholder="name@yourfirm.com" onChange={e => setEmail(e.target.value)} />
+        <span className="muted small">They join by signing in with this email. The invitation works only for this address.</span>
+      </label>
+      {rolePicker}
+      <div className="builder-actions">
+        <button className="primary" disabled={busy || !email.trim() || permissions.length === 0}>
+          {busy ? "Sending…" : "Send Invite"}</button>
+      </div>
+    </form>}
+    <div className="team-lists">
+      <div className="builder-mode" role="group" aria-label="Team lists">
+        <button type="button" aria-pressed={list === "members"} onClick={() => setList("members")}>Members {members.length}</button>
+        {manager && <button type="button" aria-pressed={list === "pending"} onClick={() => setList("pending")}>Pending {pending.length}</button>}
+      </div>
+      <button className="link-btn" disabled={busy} onClick={() => run(load)}>Reload team</button>
+    </div>
+    {list === "members" && <ul className="team-members">{members.map(m => <li key={m.user_id} className="team-member">
       <Avatar kind="person" name={nameOf(m)} seed={m.user_id} size="md" />
       <span className="team-member-text">
         <span className="team-member-name">
@@ -591,33 +677,30 @@ export function FirmTeam({firm, userId, onChanged, open = false}: {firm: Firm; u
         <span className="muted small">{roleLabel(m.permissions)}{roleOf(m.permissions) === "custom"
           ? ` · ${m.permissions.map(p => permissionLabels[p] ?? p).join(", ")}` : ""}</span>
       </span>
-      {manager && <button className="link-btn" disabled={busy} onClick={() => {setTarget(m.user_id); setEditing(true); setPermissions(m.permissions); setActive(m.active);}}>Edit permissions</button>}
-    </li>)}</ul>
-    {manager && <form className="team-form" onSubmit={e => {e.preventDefault(); save();}}>
-      <h4 className="team-form-title">{editingMember ? `Change ${nameOf(editingMember)}'s Role` : "Add a Colleague"}</h4>
-      {!editingMember && <label className="field-label">Their Recourse member ID
-        <input value={target} required maxLength={32} onChange={e => {setTarget(e.target.value); setPermissions([]);}} />
-        <span className="muted small">They sign in first, then find it on their Agents page under “Your Recourse member ID”.</span>
-      </label>}
-      <fieldset className="team-roles" disabled={busy}><legend>Role</legend>
-        {TEAM_ROLES.map(r => <label key={r.id} className={role === r.id ? "team-role selected" : "team-role"}>
-          <input type="radio" name={`role-${firm.id}`} checked={role === r.id} onChange={() => setPermissions([...r.permissions])} />
-          <span><strong>{r.label}</strong><span className="muted small">{r.detail}</span></span>
-        </label>)}
-      </fieldset>
-      <details className="team-custom" open={role === "custom"}>
-        <summary>Choose permissions one by one{role === "custom" ? " · Custom" : ""}</summary>
-        <fieldset disabled={busy}><legend className="sr-only">Grant permissions explicitly</legend>
-          {Object.entries(permissionLabels).map(([key,label]) => <label className="team-permission" key={key}>
-            <input type="checkbox" checked={permissions.includes(key)} onChange={e => setPermissions(current => e.target.checked ? [...current,key] : current.filter(p => p !== key))} />{label}
-          </label>)}
-        </fieldset>
-      </details>
+      {manager && <button className="link-btn" disabled={busy} onClick={() => {setEditing(m.user_id); setPermissions(m.permissions); setActive(m.active);}}>Edit permissions</button>}
+    </li>)}</ul>}
+    {list === "pending" && manager && (pending.length === 0
+      ? <p className="muted small">No invitations waiting.</p>
+      : <ul className="team-members">{pending.map(inv => <li key={inv.id} className="team-member">
+        <span className="team-member-text">
+          <span className="team-member-name">{inv.email}</span>
+          <span className="muted small">{inv.role} · {inv.expired ? "expired"
+            : inv.email_status === "sent" ? sentAgo(inv.sent_at) : "not emailed"}</span>
+          {inv.email_status !== "sent" && <span className="muted small">{EMAIL_PROBLEM[inv.email_status]}</span>}
+        </span>
+        <span className="team-invite-actions">
+          <button className="link-btn" disabled={busy} onClick={() => resend(inv)}>Resend</button>
+          {inv.link && <button className="link-btn" disabled={busy} onClick={() => void copy(inv)}>Copy link</button>}
+          <button className="link-btn" disabled={busy} onClick={() => revoke(inv)}>Revoke</button>
+        </span>
+      </li>)}</ul>)}
+    {manager && editingMember && <form className="team-form" onSubmit={e => {e.preventDefault(); saveRole();}}>
+      <h4 className="team-form-title">Change {nameOf(editingMember)}'s Role</h4>
+      {rolePicker}
       <label className="team-permission"><input type="checkbox" checked={active} disabled={busy} onChange={e => setActive(e.target.checked)} />Active member</label>
       <div className="builder-actions">
-        <button className="primary" disabled={busy || !target.trim() || (permissions.length === 0 && active && !editingMember)}>Save team permissions</button>
-        {editingMember && <button type="button" className="secondary" disabled={busy}
-          onClick={() => {setTarget(""); setEditing(false); setPermissions([]); setActive(true);}}>Cancel</button>}
+        <button className="primary" disabled={busy}>Save team permissions</button>
+        <button type="button" className="secondary" disabled={busy} onClick={reset}>Cancel</button>
       </div>
     </form>}
   </details>;

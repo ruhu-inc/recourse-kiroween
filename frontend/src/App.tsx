@@ -20,6 +20,7 @@ import { agentFromLink } from "./lib/handles";
 import { entryFromLink } from "./lib/entry";
 import { rememberDocumentName } from "./lib/documentNames";
 import { ContactStepper } from "./components/ContactStepper";
+import { InvitationPrompt } from "./components/InvitationPrompt";
 import {
   DocumentPane,
   DocumentPaneContext,
@@ -170,13 +171,16 @@ export function App() {
   const [agentLink] = useState(() => agentFromLink(window.location.search));
   // The way in a visitor chose on the signed-out page (`?start=`).
   const [entry] = useState(() => entryFromLink(window.location.search));
+  // An emailed firm invitation opens the app at `?invite=<id>`.
+  const [inviteLink] = useState(() => new URLSearchParams(window.location.search).get("invite"));
   const [view, setView] = useState<AppView>(
     agentLink || entry === "directory" ? "directory" : entry === "practice" ? "practice" : "chat");
   useEffect(() => {
-    if (!agentLink && !entry) return;
+    if (!agentLink && !entry && !inviteLink) return;
     const url = new URL(window.location.href);
     url.searchParams.delete("agent");
     url.searchParams.delete("start");
+    url.searchParams.delete("invite");
     window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
   }, [agentLink, entry]);
   const [practiceTab, setPracticeTab] = useState(entry === "practice" ? "agent" : "inbox");
@@ -928,6 +932,14 @@ export function App() {
     return <Onboarding onChoose={chooseRole} />;
   }
 
+  // Firm invitations for this account, on home and in the practice. Joining
+  // opens the firm's team.
+  const invitationPrompt = <InvitationPrompt linkedId={inviteLink} onJoined={(firm) => {
+    notify({ tone: "success", message: firm ? `You've joined ${firm}.` : "You've joined the firm." });
+    void loadPractice();
+    openPractice("team");
+  }} />;
+
   const practiceAppClass = sidebarCollapsed ? "app app-practice sidebar-collapsed" : "app app-practice";
 
   if (view === "practice") {
@@ -936,6 +948,7 @@ export function App() {
         {mobileBar}
         {sidebar}
         <main className="practice">
+          {invitationPrompt}
           <ProfessionalConsole tab={practiceTab} onTabChange={setPracticeTab} onChanged={loadPractice} />
         </main>
       </div>
@@ -1038,6 +1051,7 @@ export function App() {
           hint={ACCEPTED_DOCUMENT_HINT} area={fileDrop.area} />}
         {loadingMatter ? <p role="status">Loading conversation…</p> : !summary ? (
           <div className="chat-home">
+            {invitationPrompt}
             <span className="hero-icon" aria-hidden="true"><Scale size={26} strokeWidth={1.75} /></span>
             <h1>What can I help you with?</h1>
             <p className="chat-home-lede">

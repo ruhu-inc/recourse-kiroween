@@ -69,6 +69,42 @@ class Membership(Base, IdMixin, TimestampMixin, RevisionMixin):
     status: Mapped[str] = mapped_column(String(32), default="active", nullable=False)
 
 
+class FirmInvitation(Base, IdMixin, TimestampMixin, RevisionMixin):
+    """An invitation to join a firm, addressed to one email with explicit permissions.
+
+    Only someone signed in with that email, verified by the sign-in provider,
+    can accept it, so the link that carries its id grants nothing by itself.
+    Accepting creates or reactivates the Membership with exactly these
+    permissions; it never grants access to anyone's matters.
+    """
+    __tablename__ = "firm_invitations"
+    __table_args__ = (
+        Index(
+            "uq_firm_invitation_pending_email", "organisation_id", "email", unique=True,
+            postgresql_where=text("state = 'pending'"),
+        ),
+        CheckConstraint("state IN ('pending', 'accepted', 'revoked')",
+                        name="ck_firm_invitations_state"),
+    )
+
+    organisation_id: Mapped[str] = mapped_column(
+        ForeignKey("organisations.id"), index=True, nullable=False)
+    # Lower-cased; matched against the accepting account's verified email.
+    email: Mapped[str] = mapped_column(String(320), index=True, nullable=False)
+    # comma-separated scopes, as on Membership
+    permissions: Mapped[str] = mapped_column(String, nullable=False)
+    state: Mapped[str] = mapped_column(String(16), default="pending", nullable=False)
+    invited_by_user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    send_count: Mapped[int] = mapped_column(default=0, server_default="0", nullable=False)
+    # A stable code when the last email could not be sent; never provider text.
+    last_send_error: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    accepted_by_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id"), nullable=True)
+    accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class AgentIdentity(Base, IdMixin, TimestampMixin, RevisionMixin):
     """A persistent agent principal, distinct from any chat session or model call.
 

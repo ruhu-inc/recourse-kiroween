@@ -39,6 +39,10 @@ class Principal:
     user_id: str
     auth_subject: str
     is_operator: bool = False
+    # The sign-in provider's verified email for this account, lower-cased, or
+    # None when the token carries none or it is not verified. Used only to
+    # match firm invitations addressed to that email.
+    verified_email: str | None = None
 
 
 @lru_cache(maxsize=4)
@@ -55,7 +59,7 @@ def test_auth_enabled(settings: Settings) -> bool:
     return bool(settings.test_auth_secret) and settings.environment != "production"
 
 
-async def _verify_clerk(token: str, settings: Settings) -> str:
+async def _verify_clerk(token: str, settings: Settings) -> dict:
     try:
         client = _jwks_client(settings.clerk_jwks_url)
         # PyJWKClient fetches over the network; keep it off the event loop.
@@ -69,10 +73,10 @@ async def _verify_clerk(token: str, settings: Settings) -> str:
     parties = {p.strip() for p in settings.clerk_authorized_parties.split(",") if p.strip()}
     if parties and claims.get("azp") not in parties:
         raise unauthorized("token was issued for an unauthorised party")
-    return str(claims["sub"])
+    return claims
 
 
-def _verify_test_token(token: str, settings: Settings) -> str:
+def _verify_test_token(token: str, settings: Settings) -> dict:
     try:
         claims = jwt.decode(
             token, settings.test_auth_secret, algorithms=["HS256"],
@@ -80,11 +84,31 @@ def _verify_test_token(token: str, settings: Settings) -> str:
         )
     except jwt.PyJWTError as exc:
         raise unauthorized(f"invalid token: {exc.__class__.__name__}") from exc
-    return str(claims["sub"])
+    return claims
 
 
 async def verify_token(token: str, settings: Settings) -> str:
     """Return the verified subject (sub), or raise unauthorized."""
+    return str((await verify_claims(token, settings))["sub"])
+
+
+def verified_email(claims: dict) -> str | None:
+    """The email the sign-in provider verified, from custom session claims.
+
+    Clerk adds these when the session token is customised with
+    `"email": "{{user.primary_email_address}}"` and
+    `"email_verified": "{{user.email_verified}}"`. Anything else (missing,
+    not a string, not explicitly verified) is treated as no email.
+    """
+    email = claims.get("email")
+    if claims.get("email_verified") is not True or not isinstance(email, str):
+        return None
+    email = email.strip().lower()
+    return email if "@" in email and len(email) <= 320 else None
+
+
+async def verify_claims(token: str, settings: Settings) -> dict:
+    """Return the verified token claims, or raise unauthorized."""
     header_alg = ""
     try:
         header_alg = jwt.get_unverified_header(token).get("alg", "")
@@ -108,7 +132,8 @@ async def get_principal(
     if not authorization or not authorization.lower().startswith("bearer "):
         raise unauthorized("missing bearer token")
     token = authorization.split(" ", 1)[1].strip()
-    subject = await verify_token(token, settings)
+    claims = await verify_claims(token, settings)
+    subject = str(claims["sub"])
 
     user = (
         await session.execute(select(User).where(User.auth_subject == subject))
@@ -124,4 +149,5 @@ async def get_principal(
             await session.execute(select(User).where(User.auth_subject == subject))
         ).scalar_one()
     operators = {s.strip() for s in settings.operator_subjects.split(",") if s.strip()}
-    return Principal(user_id=user.id, auth_subject=subject, is_operator=subject in operators)
+    return Principal(user_id=user.id, auth_subject=subject, is_operator=subject in operators,
+                     verified_email=verified_email(claims))

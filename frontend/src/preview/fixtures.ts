@@ -268,6 +268,15 @@ const firmDomains: FirmDomain[] = [
 
 let previewLook: { style: string; color: string } | null = null;
 
+function previewInvite(id: string, email: string, permissions: string[], sentAt: string) {
+  const sorted = [...permissions].sort().join(",");
+  const role = sorted === "review" ? "Reviewer" : sorted === "edit" ? "Builder"
+    : sorted === "connect,edit,manage_budget,manage_team,publish,review" ? "Admin" : "Custom role";
+  return { id, email, permissions, role, state: "pending", created_at: sentAt, expires_at: "2026-11-23T10:00:00Z",
+    expired: false, sent_at: sentAt, send_count: 1, email_status: "sent", link: `https://recourse.example/?invite=${id}`, revision: 1 };
+}
+const previewInvites = [previewInvite("inv-1", "j.ward@haleokafor.law", ["review"], "2026-11-09T09:00:00Z")];
+
 export function installFixtures() {
   Object.assign(api, {
     disclosures: () => delay({ disclosures: [] }),
@@ -455,6 +464,21 @@ export function installFixtures() {
       firmDomains.find((d) => d.id === domainId)!.state = "removed";
       return delay(undefined);
     },
+    // Invitations: one waiting, sent two days ago. None addressed to the preview account.
+    firmInvitations: () => delay({ email_enabled: true, invitations: previewInvites }),
+    inviteColleague: (_id: string, body: { email: string; permissions: string[] }) => {
+      const inv = previewInvite(`inv-${Date.now()}`, body.email.trim().toLowerCase(), body.permissions, "2026-11-11T10:00:00Z");
+      previewInvites.unshift(inv);
+      return delay(inv);
+    },
+    resendInvitation: (_id: string, invitationId: string) =>
+      delay({ ...previewInvites.find((i) => i.id === invitationId)!, sent_at: new Date().toISOString() }),
+    revokeInvitation: (_id: string, invitationId: string) => {
+      const i = previewInvites.findIndex((x) => x.id === invitationId);
+      const [gone] = previewInvites.splice(i, 1);
+      return delay({ ...gone, state: "revoked" });
+    },
+    myInvitations: () => delay({ invitations: [], email_verified: true }),
     team: () => delay({ members: [
       { user_id: "usr_9f2c71", display_name: "Amara Okafor", permissions: ["edit", "publish", "review", "connect", "manage_budget", "manage_team"], active: true, revision: 1 },
       { user_id: "usr_41aa0e", display_name: "Daniel Hale", permissions: ["review"], active: true, revision: 2 },

@@ -16,6 +16,8 @@ export interface PublicLandingProps {
   loadCoverage?: (signal?: AbortSignal) => Promise<Coverage>;
   // Opens a public profile page; defaults to a full page load.
   openProfile?: (path: string) => void;
+  // Arrived from an emailed firm invitation: the sign-in card says which email to use.
+  invited?: boolean;
   initialPath?: EntryPath | null;
 }
 
@@ -61,6 +63,7 @@ export function PublicLanding({
   loadCoverage = publicCoverage,
   openProfile = (path) => window.location.assign(path),
   initialPath = null,
+  invited = false,
 }: PublicLandingProps) {
   const [coverage, setCoverage] = useState<CoverageState>({ status: "loading" });
   const [path, setPath] = useState<EntryPath | null>(initialPath);
@@ -93,7 +96,9 @@ export function PublicLanding({
     return (
       <main className="signin-state">
         <BrandMark />
-        <p className="signin-lead">{SIGN_IN_LEAD[path]}</p>
+        <p className="signin-lead">{invited
+          ? "You've been invited to join a firm. Sign in, or create an account, with the email address the invitation was sent to."
+          : SIGN_IN_LEAD[path]}</p>
         {signIn}
         <button type="button" className="link-btn" onClick={() => { setPath(null); onChoose(null); }}>
           <ArrowLeft size={14} aria-hidden="true" /> Back

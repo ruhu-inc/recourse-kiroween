@@ -528,6 +528,20 @@ export const api = {
   removeFirmDomain: (id: string, domainId: string) =>
     req<void>("DELETE", `/v1/professional/firms/${id}/domains/${domainId}`),
   team: (id: string) => req<{members: TeamMember[]}>("GET", `/v1/professional/firms/${id}/members`),
+  // Inviting colleagues by email. Only the invited, verified email can accept.
+  inviteColleague: (id: string, body: { email: string; permissions: string[] }) =>
+    req<FirmInvitation>("POST", `/v1/professional/firms/${id}/invitations`, body),
+  firmInvitations: (id: string) =>
+    req<{ invitations: FirmInvitation[]; email_enabled: boolean }>("GET", `/v1/professional/firms/${id}/invitations`),
+  resendInvitation: (id: string, invitationId: string) =>
+    req<FirmInvitation>("POST", `/v1/professional/firms/${id}/invitations/${invitationId}/resend`),
+  revokeInvitation: (id: string, invitationId: string) =>
+    req<FirmInvitation>("POST", `/v1/professional/firms/${id}/invitations/${invitationId}/revoke`),
+  myInvitations: () =>
+    req<{ invitations: ReceivedInvitation[]; email_verified: boolean }>("GET", "/v1/professional/invitations/mine"),
+  acceptInvitation: (invitationId: string) =>
+    req<{ organisation_id: string; firm_name: string | null; already_member: boolean }>(
+      "POST", `/v1/professional/invitations/${encodeURIComponent(invitationId)}/accept`),
   setTeamMember: (id: string, member: TeamMember) => req<{revision: number}>("PUT",
     `/v1/professional/firms/${id}/members/${encodeURIComponent(member.user_id)}`,
     {permissions: member.permissions, active: member.active, expected_revision: member.revision}),
@@ -1037,6 +1051,19 @@ export interface FirmDomain {
   verified_at: string | null; checked_at: string | null;
   last_result: "matched" | "no_record" | "wrong_value" | "dns_unreachable" | "taken" | null;
   message: string | null;
+}
+export interface FirmInvitation {
+  id: string; email: string; permissions: string[]; role: string; state: string;
+  created_at: string | null; expires_at: string; expired: boolean;
+  sent_at: string | null; send_count: number;
+  // "sent", or why not: email_not_configured | email_refused | email_failed | not_sent
+  email_status: string;
+  // Safe to share: it works only for the invited email. Null when the server has no public URL.
+  link: string | null;
+  revision: number;
+}
+export interface ReceivedInvitation {
+  id: string; firm_name: string; invited_by: string | null; permissions: string[]; role: string; expires_at: string;
 }
 export interface TeamMember { user_id: string; display_name?: string | null; permissions: string[]; active: boolean; revision: number }
 export interface BuilderView {

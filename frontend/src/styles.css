@@ -2457,3 +2457,22 @@ button.setup-item-btn:hover { background: var(--color-surface-hover); }
 .team-role input { margin-top: 0.2rem; }
 .team-custom > summary { cursor: pointer; font-size: var(--text-sm); color: var(--color-text-muted); }
 .team-custom fieldset { margin: var(--space-2) 0 0; padding: 0; border: 0; }
+
+/* Firm invitations for this account, above home or the practice. */
+.invitation-prompt { display: grid; gap: var(--space-2); width: 100%; max-width: var(--reading-width); margin: 0 auto var(--space-5); text-align: left; }
+.practice .invitation-prompt { max-width: none; margin-bottom: var(--space-5); }
+.invitation-card {
+  display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap;
+  padding: var(--space-3) var(--space-4); border-radius: var(--radius-lg);
+  background: var(--color-surface-raised); border: var(--border-width) solid var(--color-border); box-shadow: var(--shadow-sm);
+}
+.invitation-card > svg { flex: none; color: var(--color-text-muted); }
+.invitation-text { flex: 1 1 16rem; min-width: 0; }
+.invitation-text p { margin: 0; }
+.invitation-text p + p { margin-top: var(--space-0-5); }
+.invitation-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.team-lists { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-top: var(--space-4); flex-wrap: wrap; }
+.team-invite-actions { display: flex; gap: var(--space-3); flex-wrap: wrap; }
+.team-notice { margin: var(--space-2) 0 0; font-size: var(--text-sm); }
+/* Inside the team panel, line up with its other content. */
+.firm-team > .team-notice, .firm-team > .team-form { margin-left: var(--space-4); margin-right: var(--space-4); }

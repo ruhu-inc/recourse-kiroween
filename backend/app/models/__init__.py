@@ -82,7 +82,7 @@ from app.models.durable import (
                                 TaskProjection,
 )
 from app.models.held_review import HeldAssessmentReviewRequest
-from app.models.identity import AgentIdentity, Membership, Organisation, User
+from app.models.identity import AgentIdentity, FirmInvitation, Membership, Organisation, User
 from app.models.inquiry import Fact, Inquiry
 from app.models.legal_agents import (
     LegalAgentCapabilityVersion,
@@ -185,7 +185,7 @@ __all__ = [
     "BillingDispute", "BillingTimelineEvent", "BillingOperationKey",
     "ProfessionalConnection", "ConnectionCommand",
     "MatterReferral", "ReferralEvent",
-    "User", "Organisation", "Membership", "AgentIdentity",
+    "User", "Organisation", "Membership", "FirmInvitation", "AgentIdentity",
     "Inquiry", "Fact",
     "MatterExportPackage", "MatterDeletionRequest", "MatterDeletionIntent",
     "AgentMemoryItem", "MemoryRevision", "MemoryDependency",

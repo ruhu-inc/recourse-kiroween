@@ -116,7 +116,7 @@ test("a manager without configuration permissions can still open their firm team
   }}:id==="./FreeformBuilder" ? {FreeformBuilder:()=>null,WorkflowSummary:()=>null}:require(id));
   let view;
   await TestRenderer.act(async()=>{view=TestRenderer.create(React.createElement(ProfessionalBuilder));});
-  try {assert.ok(button(view,"Save team permissions")); assert.match(JSON.stringify(view.toJSON()),/Example Firm/);}
+  try {assert.ok(button(view,"Send Invite")); assert.match(JSON.stringify(view.toJSON()),/Example Firm/);}
   finally {await TestRenderer.act(async()=>view.unmount());}
 });
 
@@ -178,11 +178,14 @@ test("Publish says why it is waiting", async () => {
   assert.equal(publishBlocker({...ready,missing:["purpose"]},{handle:"h"},false), "Still needed: Purpose");
 });
 
-test("a role grants exactly its named permissions; anything else reads as Custom", async () => {
-  const saved=[];
+test("a colleague is invited by email with a role; anything else reads as Custom", async () => {
+  const invited=[];
   const {FirmTeam, roleOf}=loadSource("../src/components/ProfessionalBuilder.tsx",id=>id==="../lib/api" ? {api:{
     team:async()=>({members:[{user_id:"u2",display_name:"Daniel Hale",permissions:["review"],revision:1,active:true}]}),
-    setTeamMember:async(...args)=>saved.push(args),
+    firmInvitations:async()=>({email_enabled:false, invitations:invited.length ? [{id:"i1",email:"kim@example.law",
+      permissions:["edit"],role:"Builder",state:"pending",created_at:null,expires_at:"2026-12-08T00:00:00Z",expired:false,
+      sent_at:null,send_count:0,email_status:"email_not_configured",link:"https://app.example/?invite=i1",revision:1}] : []}),
+    inviteColleague:async(...args)=>{invited.push(args); return {id:"i1",email:"kim@example.law",email_status:"email_not_configured"};},
   }}:id==="./FreeformBuilder" ? {FreeformBuilder:()=>null,WorkflowSummary:()=>null}:require(id));
   assert.equal(roleOf(["review"]), "reviewer");
   assert.equal(roleOf(["publish","edit","review","connect","manage_budget","manage_team"]), "admin");
@@ -192,12 +195,26 @@ test("a role grants exactly its named permissions; anything else reads as Custom
   await TestRenderer.act(async()=>{view=TestRenderer.create(React.createElement(FirmTeam,
     {firm:{id:"org",name:"Firm",permissions:["manage_team"]},userId:"me",onChanged:async()=>{}}));});
   try {
-    const text=JSON.stringify(view.toJSON());
+    let text=JSON.stringify(view.toJSON());
     assert.match(text,/Daniel Hale/); assert.match(text,/Reviewer/); assert.doesNotMatch(text,/u2/);
-    await TestRenderer.act(async()=>view.root.findByProps({maxLength:32}).props.onChange({target:{value:"u3"}}));
+    assert.equal(button(view,"Send Invite").props.disabled,true);
+    await TestRenderer.act(async()=>view.root.findByProps({type:"email"}).props.onChange({target:{value:" kim@example.law "}}));
     const builderRole=view.root.findAll(n=>n.type==="input"&&n.props.type==="radio")[1];
     await TestRenderer.act(async()=>builderRole.props.onChange());
     await TestRenderer.act(async()=>view.root.findByType("form").props.onSubmit({preventDefault(){}}));
-    assert.deepEqual(saved,[["org",{user_id:"u3",permissions:["edit"],active:true,revision:0}]]);
+    assert.deepEqual(invited,[["org",{email:"kim@example.law",permissions:["edit"]}]]);
+    text=JSON.stringify(view.toJSON());
+    // Without email set up, the manager is told to copy the link, and the pending list shows it.
+    assert.match(text,/kim@example.law is invited/);
+    assert.match(text,/Copy link/); assert.match(text,/Revoke/); assert.match(text,/Pending/);
   } finally {await TestRenderer.act(async()=>view.unmount());}
+});
+
+test("invitations say when they went out", async () => {
+  const {sentAgo}=loadSource("../src/components/ProfessionalBuilder.tsx",id=>id==="../lib/api" ? {api:{}}:id==="./FreeformBuilder" ? {FreeformBuilder:()=>null,WorkflowSummary:()=>null}:require(id));
+  const now=new Date(2026,10,24,12);
+  assert.equal(sentAgo(new Date(2026,10,24,9).toISOString(),now),"sent today");
+  assert.equal(sentAgo(new Date(2026,10,23,9).toISOString(),now),"sent yesterday");
+  assert.equal(sentAgo(new Date(2026,10,21,9).toISOString(),now),"sent 3 days ago");
+  assert.equal(sentAgo(null,now),null);
 });

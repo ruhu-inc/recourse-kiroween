@@ -69,10 +69,13 @@ export function AuthGate({ children }: { children: ReactNode }) {
     // chosen earlier goes straight to the sign-in card.
     const started = typeof window !== "undefined" && window.location.hash.length > 1;
     const chosen = typeof window !== "undefined" ? entryFromLink(window.location.search) : null;
+    // Someone opening an emailed firm invitation goes straight to signing in.
+    const invited = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("invite");
     return (
       <div className="app app-single">
         <PublicLanding
-          initialPath={chosen ?? (started ? "chat" : null)}
+          initialPath={chosen ?? (invited ? "practice" : started ? "chat" : null)}
+          invited={invited}
           onChoose={(path) => window.history.replaceState(window.history.state, "",
             withEntry(window.location.href, path))}
           signIn={<SignIn routing="hash" appearance={signInAppearance} />}

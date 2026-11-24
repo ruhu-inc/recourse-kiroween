@@ -8,13 +8,15 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.auth import Principal, get_principal
+from app.core.config import Settings, get_settings
 from app.core.problem import Problem, not_found
 from app.db.session import get_session
 from app.models.builder import BuilderGeneration
 from app.models.durable import DurableTask, ProcessingJob
 from app.models.identity import Membership, Organisation, User
 from app.services import agent_builder as builder
-from app.services import builder_work
+from app.services import builder_work, invite_mail
+from app.services import firm_invitations as invitations
 from app.services import firm_service as firms
 from app.services.professional_service import OwnershipError, PublicationError
 from app.workers import dispatch as dispatch_service
@@ -135,6 +137,113 @@ async def update_member(
         raise not_found() from exc
     except PublicationError as exc:
         raise Problem(409, "team_state", str(exc)) from exc
+
+
+class InvitationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    email: str = Field(min_length=3, max_length=320)
+    permissions: list[str] = Field(min_length=1, max_length=8)
+
+
+def _invitation_errors(exc: Exception) -> Exception:
+    if isinstance(exc, OwnershipError | invitations.InvitationNotFound):
+        return not_found()
+    if isinstance(exc, invitations.InvalidInvitation):
+        return Problem(422, "invitation_invalid", str(exc))
+    if isinstance(exc, PublicationError):
+        return Problem(409, "invitation_state", str(exc))
+    return exc
+
+
+@router.post("/firms/{organisation_id}/invitations", status_code=201)
+async def invite(
+    organisation_id: str, body: InvitationRequest,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, Any]:
+    """Invite an email with explicit permissions; the email is sent if mail is set up."""
+    try:
+        inv = await invitations.create(
+            session, settings, organisation_id=organisation_id, actor_id=principal.user_id,
+            email=body.email, permissions=body.permissions)
+    except (OwnershipError, invitations.InvalidInvitation, PublicationError) as exc:
+        raise _invitation_errors(exc) from exc
+    return invitations.invitation_json(inv, settings)
+
+
+@router.get("/firms/{organisation_id}/invitations")
+async def pending_invitations(
+    organisation_id: str,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, Any]:
+    try:
+        rows = await invitations.list_pending(
+            session, organisation_id=organisation_id, actor_id=principal.user_id)
+    except OwnershipError as exc:
+        raise not_found() from exc
+    return {"invitations": [invitations.invitation_json(i, settings) for i in rows],
+            "email_enabled": invite_mail.mail_configured(settings)}
+
+
+@router.post("/firms/{organisation_id}/invitations/{invitation_id}/resend")
+async def resend_invitation(
+    organisation_id: str, invitation_id: str,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, Any]:
+    try:
+        inv = await invitations.resend(
+            session, settings, organisation_id=organisation_id, actor_id=principal.user_id,
+            invitation_id=invitation_id)
+    except (OwnershipError, invitations.InvitationNotFound, PublicationError) as exc:
+        raise _invitation_errors(exc) from exc
+    return invitations.invitation_json(inv, settings)
+
+
+@router.post("/firms/{organisation_id}/invitations/{invitation_id}/revoke")
+async def revoke_invitation(
+    organisation_id: str, invitation_id: str,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, Any]:
+    try:
+        inv = await invitations.revoke(
+            session, organisation_id=organisation_id, actor_id=principal.user_id,
+            invitation_id=invitation_id)
+    except (OwnershipError, invitations.InvitationNotFound) as exc:
+        raise _invitation_errors(exc) from exc
+    return invitations.invitation_json(inv, settings)
+
+
+@router.get("/invitations/mine")
+async def my_invitations(
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    """Pending firm invitations addressed to this account's verified email."""
+    return {"invitations": await invitations.mine(session, principal),
+            "email_verified": principal.verified_email is not None}
+
+
+@router.post("/invitations/{invitation_id}/accept")
+async def accept_invitation(
+    invitation_id: str,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    try:
+        inv, already = await invitations.accept(session, principal, invitation_id)
+    except invitations.InvitationNotFound as exc:
+        # Unknown, expired, revoked or for another email: indistinguishable.
+        raise not_found() from exc
+    org = await session.get(Organisation, inv.organisation_id)
+    return {"organisation_id": inv.organisation_id, "firm_name": org.name if org else None,
+            "already_member": already}
 
 
 @router.get("/profiles/{profile_id}/builder")

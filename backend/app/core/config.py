@@ -138,6 +138,17 @@ class Settings(BaseSettings):
     clerk_issuer: str = ""
     # Comma-separated allowed `azp` origins, e.g. https://app.example.com
     clerk_authorized_parties: str = ""
+    # Firm invitation emails, sent over SMTP so any provider works (Resend,
+    # Postmark, SES, Google Workspace). Empty host: no email is sent and the
+    # inviter copies the invitation link instead. Links use public_app_url.
+    smtp_host: str = ""
+    smtp_port: int = Field(default=587, ge=1, le=65535)
+    smtp_username: str = ""
+    smtp_password: SecretStr = SecretStr("")
+    # "Recourse <team@example.com>"; required when smtp_host is set.
+    smtp_from: str = ""
+    smtp_timeout_seconds: float = Field(default=10.0, gt=0, le=60)
+    firm_invitation_days: int = Field(default=14, ge=1, le=60)
     # Automated tests ONLY: HS256 secret for signed test tokens. Refused in
     # production; leave empty everywhere else so missing Clerk fails closed.
     test_auth_secret: str = ""
