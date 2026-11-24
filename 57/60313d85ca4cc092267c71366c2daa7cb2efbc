@@ -1,0 +1,50 @@
+frontend/tests/fact-check-and-setup.test.mjs
+  s_4284284b91c3f3::t_385ad4d63e7713 23,76-128
+  s_4284284b91c3f3::t_3356f8baae6bfb 129
+frontend/src/lib/factGroups.ts
+  s_4284284b91c3f3::t_ab1e0e5c722e8f 1-40
+frontend/src/components/Composer.tsx
+  s_4284284b91c3f3::t_444033afedf651 20,29-31,49,89-91,94
+frontend/src/lib/api.ts
+  s_4284284b91c3f3::t_ab1e0e5c722e8f 471-479
+frontend/e2e/helpers.ts
+  s_4284284b91c3f3::t_20428042d65cca 23-24
+frontend/src/components/FileDrop.tsx
+  s_4284284b91c3f3::t_43c92aa42aeba5 1-4,6-72,74-75,77,79-86
+  s_4284284b91c3f3::t_605fd41052c429 5,73,76,78
+frontend/tests/home-recents-and-drop.test.mjs
+  s_4284284b91c3f3::t_385ad4d63e7713 1-57
+frontend/e2e/feedback.spec.ts
+  s_4284284b91c3f3::t_55880e523fb651 22
+frontend/src/App.tsx
+  s_4284284b91c3f3::t_d2677b49257dda 34-35,73-74,702-711,999-1001,1019,1034,1198,1204-1205,1233
+  s_4284284b91c3f3::t_cdd0949dac60d8 1002
+frontend/src/components/RecentMatters.tsx
+  s_4284284b91c3f3::t_12505c824348f0 1-91
+frontend/src/styles.css
+  s_4284284b91c3f3::t_5532263bc13121 2125-2140,2142-2155,2159-2160,2163-2189
+  s_4284284b91c3f3::t_4491176bdfcac6 2141
+  s_4284284b91c3f3::t_6cfe972aec0bce 2156-2158,2161-2162
+frontend/e2e/matter-switching.spec.ts
+  s_4284284b91c3f3::t_20428042d65cca 6-9
+frontend/src/components/FactCheckCard.tsx
+  s_4284284b91c3f3::t_5cda6e0060c021 6-11,14,17,36-44,49-50,53,56-57,70-71,73-74,76-86,95-97,100-101,107,109,118,194-195,197-200,204-205,208-248
+  s_4284284b91c3f3::t_5532263bc13121 98-99,196,201-203,206-207
+  s_4284284b91c3f3::t_429b379d4d2bf8 249-252
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5760313d85ca4cc092267c71366c2daa7cb2efbc",
+  "prompts": {},
+  "sessions": {
+    "s_4284284b91c3f3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0aba26e5-ccc5-4645-976a-12e7d2c8b5e0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
