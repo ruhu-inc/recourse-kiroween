@@ -266,6 +266,20 @@ async def list_facts(
     return {"facts": [_fact_json(f) for f in facts]}
 
 
+@router.get("/{matter_id}/documents/{document_id}/text")
+async def document_text(
+    matter_id: str, document_id: str, principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    """The owner's own document text, for reviewing found points beside it."""
+    try:
+        return await service.document_text(
+            session, owner_user_id=principal.user_id, matter_id=matter_id,
+            document_id=document_id)
+    except service.DocumentNotFound:
+        raise not_found() from None
+
+
 async def _decide(
     matter_id: str, fact_id: str, decision: str, principal: Principal,
     session: AsyncSession,

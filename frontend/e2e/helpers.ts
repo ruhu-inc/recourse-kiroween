@@ -25,11 +25,12 @@ export async function openMatter(page: Page) {
   await expect(page.getByText("Hale & Okafor Housing Desk").first()).toBeVisible();
 }
 
+// The contact stepper at its second step, choosing what to share.
 export async function openDisclosure(page: Page) {
   await page.getByRole("button", { name: "Contact a lawyer" }).click();
   await page.getByRole("checkbox").first().check();
-  await page.getByRole("button", { name: "Review what you'll share" }).click();
-  await expect(page.getByRole("heading", { name: "Review what you'll share" })).toBeVisible();
+  await page.getByRole("button", { name: "Next: What to Share" }).click();
+  await expect(page.getByRole("heading", { name: "Choose What to Share" })).toBeVisible();
 }
 
 export async function openTab(page: Page, name: string) {

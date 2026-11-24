@@ -48,11 +48,12 @@ test("simulation and publication remain separate and publication binds the teste
   const sent=[]; const current=value({missing:[], state:"ready_for_approval", config:{id:"c",version:2,hash:"b".repeat(64)}});
   const view=await mount({builder:async()=>current, builderAction:async (_id, body)=>{sent.push(body);return {...current,state:"published"};}});
   try {
-    await TestRenderer.act(async () => button(view,"Review and publish").props.onClick());
+    await TestRenderer.act(async () => button(view,"Publish").props.onClick());
     assert.deepEqual(sent,[]);
     await TestRenderer.act(async () => button(view,"Publish tested version").props.onClick());
     assert.equal(sent[0].action,"publish"); assert.equal(sent[0].expected_hash,current.values_hash);
-    assert.equal(button(view,"Review and publish"),undefined);
+    // Once published there is nothing to publish.
+    assert.equal(button(view,"Publish"),undefined);
   } finally {await TestRenderer.act(async () => view.unmount());}
 });
 
@@ -62,7 +63,7 @@ test("configure-only members cannot publish, and uncertain commands reuse their 
     sent.push(body);if(fail){fail=false;throw new Error("lost response");} return value({revision:2});
   }});
   try {
-    assert.equal(button(view,"Review and publish"),undefined);
+    assert.equal(button(view,"Publish"),undefined);
     await TestRenderer.act(async () => view.root.findByType("textarea").props.onChange({target:{value:"Help"}}));
     await TestRenderer.act(async () => view.root.findAllByType("form")[0].props.onSubmit({preventDefault(){}}));
     await TestRenderer.act(async () => button(view,"Retry pending operation").props.onClick());
@@ -73,9 +74,10 @@ test("configure-only members cannot publish, and uncertain commands reuse their 
 test("an unverified profile can build but cannot publish", async () => {
   const view=await mount({builder:async()=>value({state:"ready_for_approval",verified:false,missing:[]})}, {...profile,verified:false});
   try {
-    await TestRenderer.act(async () => button(view,"Review and publish").props.onClick());
-    assert.equal(button(view,"Publish tested version").props.disabled,true);
-    assert.match(JSON.stringify(view.toJSON()),/Operator verification is required/);
+    // Publish waits beside its reason; building still works.
+    assert.equal(button(view,"Publish").props.disabled,true);
+    assert.match(JSON.stringify(view.toJSON()),/Waiting for account verification/);
+    assert.ok(view.root.findAllByType("textarea").length > 0);
   } finally {await TestRenderer.act(async () => view.unmount());}
 });
 
@@ -125,7 +127,7 @@ test("after an uncertain outcome no other button can resend the stored action", 
     sent.push(body); if(lose){lose=false;throw new TypeError("network");} return {...current,revision:2};
   }});
   try {
-    await TestRenderer.act(async () => button(view,"Review and publish").props.onClick());
+    await TestRenderer.act(async () => button(view,"Publish").props.onClick());
     await TestRenderer.act(async () => button(view,"Publish tested version").props.onClick());
     assert.deepEqual(sent.map(body => body.action), ["publish"]);
     // A different action must not go out as the stored publish, or at all.
@@ -138,4 +140,64 @@ test("after an uncertain outcome no other button can resend the stored action", 
     assert.deepEqual(sent.map(body => body.action), ["publish","simulate"]);
     assert.notEqual(sent[0].operation_id, sent[1].operation_id);
   } finally {await TestRenderer.act(async () => view.unmount());}
+});
+
+test("Build and Test switch views; the test check says where a message would go and sends nothing", async () => {
+  const sent=[];
+  const current=value({missing:[], state:"ready_for_approval", config:{id:"c",version:3,hash:"b".repeat(64)},
+    values:{service_mode:"automatic", review_mode:"human_review", escalation:"eviction, court date"},
+    coverage:[{name:"Eviction keyword escalates", expected:"human_review", observed:"human_review", ok:true, failed_checks:[]}]});
+  const view=await mount({builder:async()=>current, builderAction:async (_id, body)=>{sent.push(body);return current;}});
+  try {
+    assert.equal(button(view,"Build").props["aria-pressed"],true);
+    await TestRenderer.act(async () => button(view,"Test").props.onClick());
+    assert.match(JSON.stringify(view.toJSON()), /Test mode · nothing is sent to clients/);
+    assert.match(JSON.stringify(view.toJSON()), /Eviction keyword escalates/);
+    const box=view.root.findByType("textarea");
+    await TestRenderer.act(async () => box.props.onChange({target:{value:"They gave me a Court   Date for next week"}}));
+    await TestRenderer.act(async () => view.root.findAllByType("form")[0].props.onSubmit({preventDefault(){}}));
+    let text=JSON.stringify(view.toJSON());
+    assert.match(text, /Held for a lawyer/);
+    assert.match(text, /court date/);
+    await TestRenderer.act(async () => box.props.onChange({target:{value:"Do you offer a free first call?"}}));
+    await TestRenderer.act(async () => view.root.findAllByType("form")[0].props.onSubmit({preventDefault(){}}));
+    text=JSON.stringify(view.toJSON());
+    assert.match(text, /No review words/);
+    assert.match(text, /answers it automatically/);
+    assert.deepEqual(sent, []);
+  } finally {await TestRenderer.act(async () => view.unmount());}
+});
+
+test("Publish says why it is waiting", async () => {
+  const {publishBlocker}=loadSource("../src/components/ProfessionalBuilder.tsx",id=>id==="../lib/api" ? {api:{}}:id==="./FreeformBuilder" ? {FreeformBuilder:()=>null,WorkflowSummary:()=>null}:require(id));
+  const ready=value({missing:[], state:"ready_for_approval"});
+  assert.equal(publishBlocker(ready,{handle:"h"},false), null);
+  assert.equal(publishBlocker({...ready,verified:false},{handle:"h"},false), "Waiting for account verification");
+  assert.equal(publishBlocker({...ready,state:"draft"},{handle:"h"},false), "Run a simulation first");
+  assert.equal(publishBlocker(ready,{handle:null},false), "Choose a handle first");
+  assert.equal(publishBlocker({...ready,missing:["purpose"]},{handle:"h"},false), "Still needed: Purpose");
+});
+
+test("a role grants exactly its named permissions; anything else reads as Custom", async () => {
+  const saved=[];
+  const {FirmTeam, roleOf}=loadSource("../src/components/ProfessionalBuilder.tsx",id=>id==="../lib/api" ? {api:{
+    team:async()=>({members:[{user_id:"u2",display_name:"Daniel Hale",permissions:["review"],revision:1,active:true}]}),
+    setTeamMember:async(...args)=>saved.push(args),
+  }}:id==="./FreeformBuilder" ? {FreeformBuilder:()=>null,WorkflowSummary:()=>null}:require(id));
+  assert.equal(roleOf(["review"]), "reviewer");
+  assert.equal(roleOf(["publish","edit","review","connect","manage_budget","manage_team"]), "admin");
+  assert.equal(roleOf(["edit","publish"]), "custom");
+  assert.equal(roleOf([]), "none");
+  let view;
+  await TestRenderer.act(async()=>{view=TestRenderer.create(React.createElement(FirmTeam,
+    {firm:{id:"org",name:"Firm",permissions:["manage_team"]},userId:"me",onChanged:async()=>{}}));});
+  try {
+    const text=JSON.stringify(view.toJSON());
+    assert.match(text,/Daniel Hale/); assert.match(text,/Reviewer/); assert.doesNotMatch(text,/u2/);
+    await TestRenderer.act(async()=>view.root.findByProps({maxLength:32}).props.onChange({target:{value:"u3"}}));
+    const builderRole=view.root.findAll(n=>n.type==="input"&&n.props.type==="radio")[1];
+    await TestRenderer.act(async()=>builderRole.props.onChange());
+    await TestRenderer.act(async()=>view.root.findByType("form").props.onSubmit({preventDefault(){}}));
+    assert.deepEqual(saved,[["org",{user_id:"u3",permissions:["edit"],active:true,revision:0}]]);
+  } finally {await TestRenderer.act(async()=>view.unmount());}
 });

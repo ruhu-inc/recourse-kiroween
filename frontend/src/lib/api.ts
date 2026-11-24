@@ -462,6 +462,16 @@ export interface MatterDocument {
   id: string; matter_id: string; state: string; revision: number;
   current_version_id: string | null; versions: DocumentVersionView[];
 }
+export interface DocumentTextAnchor {
+  anchor_id: string; start: number; end: number;
+  page: number | null; printed_page_label: string | null;
+  // False when the point lies past the end of a cut-short text.
+  in_text: boolean;
+}
+export interface DocumentText {
+  document_id: string; version_id: string; page_count: number | null;
+  text: string; truncated: boolean; anchors: DocumentTextAnchor[]; ocr_unverified: boolean;
+}
 export interface DocumentFact {
   id: string; anchor_id: string | null; assertion: string; assertion_kind: string;
   state: string; uncertainty: string | null; revision: number;
@@ -549,6 +559,9 @@ export const api = {
     req<{ documents: MatterDocument[] }>("GET", `/v1/matters/${matterId}/documents`),
   documentFacts: (matterId: string, documentId: string) =>
     req<{ facts: DocumentFact[] }>("GET", `/v1/matters/${matterId}/documents/${documentId}/facts`),
+  // The owner's own document text, with where each found point sits.
+  documentText: (matterId: string, documentId: string) =>
+    req<DocumentText>("GET", `/v1/matters/${matterId}/documents/${documentId}/text`),
   decideDocumentFact: (matterId: string, factId: string, decision: "confirm" | "reject") =>
     req<DocumentFact>("POST", `/v1/matters/${matterId}/document-facts/${factId}/${decision}`),
   timeline: (id: string) =>
@@ -1025,7 +1038,7 @@ export interface FirmDomain {
   last_result: "matched" | "no_record" | "wrong_value" | "dns_unreachable" | "taken" | null;
   message: string | null;
 }
-export interface TeamMember { user_id: string; permissions: string[]; active: boolean; revision: number }
+export interface TeamMember { user_id: string; display_name?: string | null; permissions: string[]; active: boolean; revision: number }
 export interface BuilderView {
   id: string; profile_id: string; revision: number; state: string;
   values: Record<string, string>; values_hash: string;

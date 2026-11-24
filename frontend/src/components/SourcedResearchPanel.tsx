@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import "../styles/ux-research.css";
 import { AnchorViewer } from "./AnchorViewer";
+import { useOpenDocument } from "./DocumentPane";
 import { api, type ReviewScope } from "../lib/api";
 import {
   OFFICIAL_CORPUS_LABEL,
@@ -126,6 +127,7 @@ function isCurrent(currentness: string): boolean {
 function FindingCard({ finding, matterId }: { finding: SourcedFindingView; matterId: string }) {
   const baseId = useId();
   const [openAnchor, setOpenAnchor] = useState<string | null>(null);
+  const openDocument = useOpenDocument();
   const legalCount = finding.legal_citations.length;
   const total = legalCount + finding.document_citations.length;
   const citeId = (n: number) => `${baseId}-cite-${n}`;
@@ -210,10 +212,16 @@ function FindingCard({ finding, matterId }: { finding: SourcedFindingView; matte
                 <div className="gr-cite-source">
                   <span className="source-num" aria-label={`Source ${n}:`}>{n}</span>
                   <span className="gr-cite-locator">Your document · {doc.locator}</span>
-                  <button type="button" className="link-btn" aria-expanded={open}
-                    onClick={() => setOpenAnchor(open ? null : doc.anchor_id)}>
-                    {open ? "Hide" : "View in Document"}
-                  </button>
+                  {openDocument ? (
+                    <button type="button" className="link-btn" onClick={() => openDocument({ anchorId: doc.anchor_id })}>
+                      View in Document
+                    </button>
+                  ) : (
+                    <button type="button" className="link-btn" aria-expanded={open}
+                      onClick={() => setOpenAnchor(open ? null : doc.anchor_id)}>
+                      {open ? "Hide" : "View in Document"}
+                    </button>
+                  )}
                 </div>
                 {open && (
                   <AnchorViewer matterId={matterId} anchorId={doc.anchor_id} onClose={() => setOpenAnchor(null)} />

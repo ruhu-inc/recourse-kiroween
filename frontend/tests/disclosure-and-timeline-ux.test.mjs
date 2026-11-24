@@ -6,7 +6,15 @@ import TestRenderer, { act } from "react-test-renderer";
 import { loadSource } from "./load-source.mjs";
 
 const require = createRequire(import.meta.url);
-const { DisclosurePreview } = loadSource("../src/components/DisclosurePreview.tsx");
+const { ContactStepper } = loadSource("../src/components/ContactStepper.tsx");
+
+// The contact stepper with a built package, opened at a given step.
+function DisclosurePreview(props) {
+  return React.createElement(ContactStepper, {
+    matches: [], selected: new Set(), onToggleRecipient() {}, onChooseRecipients() {}, onChangeRecipients() {},
+    initialStep: 1, ...props,
+  });
+}
 const { MatterTimeline } = loadSource("../src/components/MatterTimeline.tsx", (id) =>
   id === "./MessageContent" ? { MessageContent: ({ text }) => text } : require(id),
 );
@@ -46,7 +54,7 @@ function makePreview() {
   };
 }
 
-test("DisclosurePreview: two-column diff keeps confirmed facts default-unchecked and isolates private/unconfirmed facts", () => {
+test("Contact stepper: two-column diff keeps confirmed facts default-unchecked and isolates private/unconfirmed facts", () => {
   const toggled = [];
   const renderer = TestRenderer.create(
     React.createElement(DisclosurePreview, {
@@ -71,7 +79,8 @@ test("DisclosurePreview: two-column diff keeps confirmed facts default-unchecked
   assert.match(treeText, /Redacted/);
   assert.match(treeText, /Unconfirmed · private and unshareable/);
   assert.match(treeText, /refused by the server/i);
-  assert.match(treeText, new RegExp("a".repeat(64)));
+  // The package hash is kept to the last step's Technical details.
+  assert.doesNotMatch(treeText, new RegExp("a".repeat(64)));
 
   // Only the 2 confirmed facts get checkboxes; candidate fact gets NONE; both default unchecked.
   const checkboxes = renderer.root

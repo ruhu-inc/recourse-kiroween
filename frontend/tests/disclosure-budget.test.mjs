@@ -4,7 +4,15 @@ import React from "react";
 import TestRenderer from "react-test-renderer";
 import { loadSource } from "./load-source.mjs";
 
-const { DisclosurePreview } = loadSource("../src/components/DisclosurePreview.tsx");
+const { ContactStepper } = loadSource("../src/components/ContactStepper.tsx");
+
+// The stepper's last step, where the request is confirmed.
+function DisclosurePreview(props) {
+  return React.createElement(ContactStepper, {
+    matches: [], selected: new Set(), onToggleRecipient() {}, onChooseRecipients() {}, onChangeRecipients() {},
+    initialStep: 3, ...props,
+  });
+}
 
 function props(limits) {
   return {

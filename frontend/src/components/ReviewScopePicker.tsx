@@ -144,7 +144,7 @@ export function ReviewScopePicker({
 
   return (
     <section className="review-scope-picker" aria-label="Document review scope">
-      <div className="panel-subtitle">{titleCase("Review scope")}</div>
+      <div className="panel-subtitle">{titleCase("Ask about these documents")}</div>
       <p className="muted small">
         Choose which documents your agent may read when it researches a question for you.
       </p>

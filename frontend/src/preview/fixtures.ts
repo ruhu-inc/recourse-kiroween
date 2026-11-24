@@ -222,6 +222,35 @@ const documentFacts: DocumentFact[] = [
   { id: "df2", anchor_id: "cl-4.5", assertion: "The landlord must protect the deposit within 30 days (clause 4.5).",
     assertion_kind: "observation", state: "candidate", uncertainty: "The clause names no scheme.", revision: 1 },
 ];
+// The tenancy agreement's text, with the two found points where they sit.
+const LEASE_TEXT = [
+  "ASSURED SHORTHOLD TENANCY AGREEMENT",
+  "",
+  "This agreement is made between Marlowe Lettings, acting for the landlord, and Ada Morgan, the tenant, for 14 Elm Row, Bristol.",
+  "",
+  "3. Term",
+  "3.1 The tenancy runs from 1 September 2025 to 31 August 2026.",
+  "",
+  "4. Rent and Deposit",
+  "4.1 The rent is £1,250 a month, payable on the first day of each month.",
+  "4.2 The tenant will pay a deposit of £1,450 before the tenancy starts.",
+  "4.3 The deposit will be returned at the end of the tenancy, less any proper deductions agreed in writing.",
+  "4.5 The landlord will protect the deposit in a government-approved scheme within 30 days of receiving it.",
+  "",
+  "5. Ending the Tenancy",
+  "5.1 Either party may end the tenancy at the end of the term by giving at least two months' notice in writing.",
+].join("\n");
+function leaseAnchor(id: string, clause: string) {
+  const start = LEASE_TEXT.indexOf(clause);
+  return { anchor_id: id, start, end: start + clause.length, page: 1, printed_page_label: null, in_text: true };
+}
+const leaseText = {
+  document_id: "d1", version_id: "v1", page_count: 9, text: LEASE_TEXT, truncated: false, ocr_unverified: false,
+  anchors: [
+    leaseAnchor("cl-4.2", "4.2 The tenant will pay a deposit of £1,450 before the tenancy starts."),
+    leaseAnchor("cl-4.5", "4.5 The landlord will protect the deposit in a government-approved scheme within 30 days of receiving it."),
+  ],
+};
 try {
   localStorage.setItem("recourse-document-names", JSON.stringify({ d1: "Tenancy agreement.pdf", d2: "Check-out photo.jpg" }));
 } catch { /* preview only */ }
@@ -337,6 +366,8 @@ export function installFixtures() {
     },
     listDocuments: (id: string) => delay({ documents: documents[id] ?? [] }),
     documentFacts: () => delay({ facts: documentFacts }),
+    documentText: (_m: string, documentId: string) => documentId === "d1"
+      ? delay(leaseText) : Promise.reject(new Error("Not found")),
     decideDocumentFact: (_m: string, factId: string, decision: string) => delay({
       ...documentFacts.find((f) => f.id === factId)!, state: decision === "confirm" ? "confirmed" : "rejected" }),
     uploadDocument: (id: string, file: File) => {
@@ -425,8 +456,8 @@ export function installFixtures() {
       return delay(undefined);
     },
     team: () => delay({ members: [
-      { user_id: "usr_9f2c71", permissions: ["edit", "publish", "manage_team"], active: true, revision: 1 },
-      { user_id: "usr_41aa0e", permissions: ["review"], active: true, revision: 2 },
+      { user_id: "usr_9f2c71", display_name: "Amara Okafor", permissions: ["edit", "publish", "review", "connect", "manage_budget", "manage_team"], active: true, revision: 1 },
+      { user_id: "usr_41aa0e", display_name: "Daniel Hale", permissions: ["review"], active: true, revision: 2 },
     ] }),
     builder: () => delay(builder),
     networkingProfiles: () => delay([{ id: "p1", display_name: "Hale & Okafor Housing Desk", available: true }]),

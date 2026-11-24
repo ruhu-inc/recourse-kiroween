@@ -567,6 +567,78 @@ async def list_facts(
     )).scalars().all())
 
 
+# The longest text a review screen is sent; longer documents are cut there and
+# say so. Found points past the cut are still listed, just not highlighted.
+REVIEW_TEXT_MAX_CHARS = 200_000
+
+
+async def document_text(
+    session: AsyncSession, *, owner_user_id: str, matter_id: str, document_id: str,
+) -> dict[str, Any]:
+    """The current version's extracted text and where its found points sit, for
+    the owner's review screen.
+
+    Same checks as anchor inspection: owner, matter, active document, retained
+    and model-eligible current version, a non-invalidated extraction, and each
+    anchor's quote hash. Anything else is DocumentNotFound (404) without saying
+    which check failed. Offsets are in characters of the returned text, not
+    bytes. Never exposes storage references.
+    """
+    await load_document(
+        session, owner_user_id=owner_user_id, matter_id=matter_id, document_id=document_id)
+    version = (await session.execute(select(PrivateDocumentVersion).where(
+        PrivateDocumentVersion.document_id == document_id,
+        PrivateDocumentVersion.owner_user_id == owner_user_id,
+        PrivateDocumentVersion.matter_id == matter_id,
+        PrivateDocumentVersion.superseded.is_(False),
+    ).order_by(PrivateDocumentVersion.created_at.desc(), PrivateDocumentVersion.id.desc())
+    )).scalars().first()
+    if (version is None or version.retention_state != "retained"
+            or version.state not in states.MODEL_ELIGIBLE):
+        raise DocumentNotFound("document text not accessible")
+    ext = (await session.execute(select(ExtractionVersion).where(
+        ExtractionVersion.document_version_id == version.id,
+        ExtractionVersion.status != "invalidated",
+        ExtractionVersion.text_content.is_not(None),
+    ).order_by(ExtractionVersion.created_at.desc(), ExtractionVersion.id.desc())
+    )).scalars().first()
+    if ext is None or ext.text_content is None:
+        raise DocumentNotFound("document text not accessible")
+
+    raw = ext.text_content.encode("utf-8")
+    full_chars = len(ext.text_content)
+    text = ext.text_content[:REVIEW_TEXT_MAX_CHARS]
+    anchors = list((await session.execute(select(PrivateDocumentAnchor).where(
+        PrivateDocumentAnchor.extraction_version_id == ext.id,
+        PrivateDocumentAnchor.owner_user_id == owner_user_id,
+        PrivateDocumentAnchor.matter_id == matter_id,
+        PrivateDocumentAnchor.valid.is_(True),
+    ).order_by(PrivateDocumentAnchor.byte_start, PrivateDocumentAnchor.id))).scalars().all())
+    located: list[dict[str, Any]] = []
+    for a in anchors:
+        if not (0 <= a.byte_start <= a.byte_end <= len(raw)):
+            continue
+        quote = raw[a.byte_start:a.byte_end]
+        if hashlib.sha256(quote).hexdigest() != a.quote_hash:
+            continue
+        try:
+            start = len(raw[:a.byte_start].decode("utf-8"))
+            end = start + len(quote.decode("utf-8"))
+        except UnicodeDecodeError:
+            continue
+        located.append({
+            "anchor_id": a.id, "start": start, "end": end,
+            "page": a.page, "printed_page_label": a.printed_page_label,
+            "in_text": end <= len(text),
+        })
+    return {
+        "document_id": document_id, "version_id": version.id,
+        "page_count": version.page_count, "text": text,
+        "truncated": full_chars > len(text), "anchors": located,
+        "ocr_unverified": "ocr_text_unverified" in (ext.warnings or []),
+    }
+
+
 async def decide_fact(
     session: AsyncSession, *, owner_user_id: str, matter_id: str, fact_id: str,
     decision: str,

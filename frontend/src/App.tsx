@@ -11,7 +11,6 @@ import { LawyerDirectory } from "./components/LawyerDirectory";
 import { Onboarding } from "./components/Onboarding";
 import { accountRole, saveRole, savedRole, type AccountRole } from "./lib/accountRole";
 import { Composer, ComposerChip } from "./components/Composer";
-import { EmptyState } from "./components/EmptyState";
 import { type PendingUpload } from "./components/MatterDocuments";
 import { useToast } from "./components/Toast";
 import { factLabel } from "./lib/factLabels";
@@ -19,9 +18,15 @@ import { turnContent } from "./lib/turnContent";
 import { matterTitle } from "./lib/matters";
 import { agentFromLink } from "./lib/handles";
 import { entryFromLink } from "./lib/entry";
-import { AgentDomains } from "./components/HandleField";
 import { rememberDocumentName } from "./lib/documentNames";
-import { DisclosurePreview } from "./components/DisclosurePreview";
+import { ContactStepper } from "./components/ContactStepper";
+import {
+  DocumentPane,
+  DocumentPaneContext,
+  saveReadingWidth,
+  savedReadingWidth,
+  type DocumentTarget,
+} from "./components/DocumentPane";
 import {
   MatterInspector,
   isNearBottom,
@@ -144,6 +149,9 @@ export function App() {
   // Unified right-hand Matter Inspector. It starts open only when the window has
   // room for the sidebar, a full reading column and the inspector; on laptops and
   // phones it starts closed so the conversation is not squeezed (one click away).
+  // A document open beside the chat, in the inspector's column.
+  const [reading, setReading] = useState<DocumentTarget | null>(null);
+  const [readingWidth, setReadingWidth] = useState(savedReadingWidth);
   const [inspectorOpen, setInspectorOpen] = useState(() =>
     typeof window !== "undefined" && typeof window.matchMedia === "function"
       ? window.matchMedia("(min-width: 1280px)").matches
@@ -316,6 +324,7 @@ export function App() {
     setNavOpen(false);
     setView("chat");
     setPresence("thinking");
+    setReading(null);
     try {
       resetContactFlow();
       setLocalNotes([]);
@@ -345,6 +354,7 @@ export function App() {
     setLocalNotes([]);
     setDocuments([]);
     setUploads([]);
+    setReading(null);
     resetContactFlow();
     setFactNotice(null);
     setError(null);
@@ -473,25 +483,47 @@ export function App() {
   }
 
   // Step 2: discover real published professionals and let the user choose.
-  async function openRecipientPicker() {
+  // Step 1 of contacting a lawyer: who. A lawyer already chosen (in Find a
+  // lawyer, or from the Lawyers tab with skipToShare) is ticked; from the
+  // Lawyers tab the stepper goes straight on to what to share.
+  async function openRecipientPicker(preselect?: string, skipToShare = false) {
     if (!summary || !agent) return;
     const version = selectionVersion.current;
+    const wanted = preselect ?? pendingRecipient?.agent_id;
     setError(null);
+    setPreview(null);
     setPresence("thinking");
     try {
       // Suggested from this matter, best fit first, each with its reasons.
       const { matches: agents } = await api.lawyerMatches(summary.inquiry.id);
       if (selectionVersion.current !== version) return;
       setRegistry(agents);
-      if (pendingRecipient && agents.some((a) => a.agent_id === pendingRecipient.agent_id)) {
-        setSelected(new Set([pendingRecipient.agent_id]));
-      }
+      const found = Boolean(wanted && agents.some((a) => a.agent_id === wanted));
+      if (found) setSelected(new Set([wanted!]));
       setPendingRecipient(null);
+      if (found && skipToShare) {
+        setPresence("idle");
+        await buildPreview([wanted!]);
+        return;
+      }
     } catch (e) {
       if (selectionVersion.current === version) setError(friendlyError(e));
     } finally {
       if (selectionVersion.current === version) setPresence("idle");
     }
+  }
+
+  // Open a document beside the chat. On a phone it is a sheet over the chat,
+  // so the inspector sheet it was opened from closes first.
+  function openDocument(target: DocumentTarget) {
+    if (isNarrowViewport()) setInspectorOpen(false);
+    setReading(target);
+  }
+
+  // From the Lawyers tab: contact this lawyer, starting at what to share.
+  function contactFromLawyers(agentId: string) {
+    if (isNarrowViewport()) setInspectorOpen(false);
+    void openRecipientPicker(agentId, true);
   }
 
   function toggleRecipient(agentId: string) {
@@ -506,8 +538,8 @@ export function App() {
   // Step 3: build the disclosure preview for the chosen recipients. Requests all
   // confirmed fact keys so the user can choose which to include; the server
   // resolves their current confirmed values and binds a preview hash.
-  async function buildPreview() {
-    if (!summary || !agent || selected.size === 0) return;
+  async function buildPreview(ids: string[] = Array.from(selected)) {
+    if (!summary || !agent || ids.length === 0) return;
     const version = selectionVersion.current;
     setError(null);
     setPresence("thinking");
@@ -521,7 +553,7 @@ export function App() {
         matter_id: summary.inquiry.id,
         goal: goalInput.trim() || DEFAULT_GOAL,
         question: suggestedQuestion,
-        recipient_agent_ids: Array.from(selected),
+        recipient_agent_ids: ids,
         message_types: ["service_query"],
         requested_fact_keys: allConfirmed,
       });
@@ -701,14 +733,17 @@ export function App() {
   const busy = loadingMatter || selectedMatter.current !== (summary?.inquiry.id ?? null) || Boolean(conversation.pending) || presence === "working";
   // Files can be dropped wherever the paperclip is shown: home, or a chat
   // that isn't reviewing what to share or choosing who to contact.
-  const fileDrop = useFileDrop(view === "chat" && !busy && !preview && !registry, (files) => {
+  // Files dropped or chosen outside the composer: unsupported ones are named
+  // and turned away, the rest added as the paperclip adds them.
+  function addFiles(files: File[]) {
     const refused = files.filter((f) => !isAcceptedDocument(f));
     for (const f of refused) {
       notify({ tone: "error", title: `${f.name} was not added`, message: `Recourse accepts ${ACCEPTED_DOCUMENT_HINT}.` });
     }
     const accepted = files.filter(isAcceptedDocument);
     if (accepted.length) void attach(accepted);
-  });
+  }
+  const fileDrop = useFileDrop(view === "chat" && !busy && !preview && !registry, addFiles);
   const agentName = agent?.display_name ?? "Your agent";
   const composerHint = `${agentName} can make mistakes, so check important points.`;
   // What applies to the next message: who can see it, and which law the agent uses.
@@ -988,12 +1023,13 @@ export function App() {
     "app",
     !summary && "app-home",
     sidebarCollapsed && "sidebar-collapsed",
-    summary && (inspectorOpen ? "inspector-open" : "inspector-collapsed"),
+    summary && (reading ? "reading-open" : inspectorOpen ? "inspector-open" : "inspector-collapsed"),
   ].filter(Boolean).join(" ");
   const inspectorBadgeCount = (summary?.open_questions.length ?? 0) + notifications.unreadCount;
 
   return (
-    <div className={appClass}>
+    <DocumentPaneContext.Provider value={summary ? openDocument : null}>
+    <div className={appClass} style={reading ? { "--reading-width": `${readingWidth}px` } as React.CSSProperties : undefined}>
       {mobileBar}
       {sidebar}
       <main className="matter" {...fileDrop.handlers}>
@@ -1062,7 +1098,7 @@ export function App() {
               </div>
               <div className="chat-header-actions">
                 {!needsJurisdiction && !registry && !preview && (
-                  <button className="secondary" onClick={openRecipientPicker}>
+                  <button className="secondary" onClick={() => void openRecipientPicker()}>
                     <UserSearch size={16} aria-hidden="true" /> Contact a lawyer
                   </button>
                 )}
@@ -1077,10 +1113,14 @@ export function App() {
                 <button
                   type="button"
                   className="secondary inspector-toggle"
-                  aria-expanded={inspectorOpen}
+                  aria-expanded={inspectorOpen && !reading}
                   aria-controls="matter-inspector"
                   title="Toggle matter inspector (⌘. or Ctrl+.)"
-                  onClick={() => setInspectorOpen((open) => !open)}
+                  onClick={() => {
+                    // With a document open, the inspector comes back in its place.
+                    if (reading) { setReading(null); setInspectorOpen(true); }
+                    else setInspectorOpen((open) => !open);
+                  }}
                 >
                   <PanelRight size={16} aria-hidden="true" /> Inspector
                   {inspectorBadgeCount > 0 && (
@@ -1120,79 +1160,29 @@ export function App() {
               covered={coverage?.jurisdictions ?? []}
               onSuggest={setInput}
             />}
-            {preview ? (
-              <DisclosurePreview
+            {registry || preview ? (
+              <ContactStepper
+                matches={registry ?? []}
+                selected={selected}
+                onToggleRecipient={toggleRecipient}
+                onChooseRecipients={() => void buildPreview()}
+                onChangeRecipients={() => setPreview(null)}
                 preview={preview}
+                sharedKeys={sharedKeys}
+                onToggleFact={toggleFact}
+                candidateFacts={summary.open_questions.map((f) => ({ key: f.key, value: f.value }))}
                 goal={goalInput}
                 question={questionInput}
                 onGoalChange={setGoalInput}
                 onQuestionChange={setQuestionInput}
-                sharedKeys={sharedKeys}
-                onToggleFact={toggleFact}
                 onConfirm={confirmAndSend}
                 onCancel={() => {
-                  setPreview(null);
+                  resetContactFlow();
                   setPresence("idle");
                 }}
                 busy={presence === "working"}
+                preparing={presence === "thinking"}
               />
-            ) : registry ? (
-              <div className="recipient-picker">
-                <h2>Choose who to contact</h2>
-                <p className="muted">
-                  Suggested from this matter, best fit first.
-                  You'll see exactly what would be shared before anything is sent.
-                </p>
-                {registry.length === 0 && (
-                  <EmptyState icon={<UserSearch size={22} />} title="No listed lawyer matches yet">
-                    Nobody listed fits this matter yet, or none are published. You can search
-                    by name or @handle on the Find a lawyer page.
-                  </EmptyState>
-                )}
-                {registry.map((r) => (
-                  <label key={r.agent_id} className="recipient-option">
-                    <input
-                      type="checkbox"
-                      checked={selected.has(r.agent_id)}
-                      onChange={() => toggleRecipient(r.agent_id)}
-                    />
-                    <Avatar kind="agent" name={r.display_name} seed={r.agent_id} size="md" />
-                    <span className="recipient-text">
-                      <span className="recipient-name">
-                        {r.display_name}
-                        {r.handle && <span className="agent-handle">@{r.handle}</span>}
-                        <span className={r.verified ? "badge verified" : "badge"}>
-                          {r.verified ? "verified" : "unverified"}
-                        </span>
-                      </span>
-                      <span className="muted">
-                        AI agent for {r.owner_display_name} ·{" "}
-                        {r.jurisdictions.join(", ") || "—"}
-                        <AgentDomains firmHandle={r.firm_handle} domains={r.domains} />
-                      </span>
-                      {r.reasons.length > 0 && <span className="match-reasons-inline">{r.reasons.join(" · ")}</span>}
-                    </span>
-                  </label>
-                ))}
-                <div className="disclosure-actions">
-                  <button
-                    className="secondary"
-                    onClick={() => {
-                      setRegistry(null);
-                      setSelected(new Set());
-                    }}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    className="primary"
-                    onClick={buildPreview}
-                    disabled={selected.size === 0}
-                  >
-                    Review what you'll share
-                  </button>
-                </div>
-              </div>
             ) : (
               <div className="composer">
                 <FactCheckCard
@@ -1247,7 +1237,16 @@ export function App() {
           </>
         )}
       </main>
-      {summary && (
+      {summary && reading && (
+        <DocumentPane
+          matterId={summary.inquiry.id}
+          target={reading}
+          width={readingWidth}
+          onResize={(px) => { setReadingWidth(px); saveReadingWidth(px); }}
+          onClose={() => setReading(null)}
+        />
+      )}
+      {summary && !reading && (
         <MatterInspector
           open={inspectorOpen}
           onClose={() => setInspectorOpen(false)}
@@ -1269,6 +1268,7 @@ export function App() {
             documents,
             uploads,
             onChanged: () => void loadDocuments(summary.inquiry.id),
+            onAttach: addFiles,
           }}
           sharing={{
             version: disclosureVersion,
@@ -1284,7 +1284,7 @@ export function App() {
             onOpenNotice: openNotificationTarget,
           }}
           timelineItems={items}
-          lawyers={{ jurisdictionConfirmed: !needsJurisdiction }}
+          lawyers={{ jurisdictionConfirmed: !needsJurisdiction, onContact: contactFromLawyers }}
         />
       )}
       {summary && settingsOpen && (
@@ -1300,5 +1300,6 @@ export function App() {
         />
       )}
     </div>
+    </DocumentPaneContext.Provider>
   );
 }

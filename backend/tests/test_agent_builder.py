@@ -195,6 +195,9 @@ async def test_firm_team_roles_and_revocation_are_enforced(client, session):
         },
     )
     assert grant.status_code == 200, grant.text
+    # Colleagues are listed by name, not only by account ID.
+    listed = (await client.get(f"/v1/professional/firms/{org}/members", headers=headers)).json()
+    assert {m["user_id"]: m["display_name"] for m in listed["members"]}[user.id] == "Colleague"
     staff = auth("colleague")
     assert (await client.get("/v1/profiles/mine", headers=staff)).json()[0]["id"] == profile["id"]
     assert (

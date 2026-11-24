@@ -199,6 +199,7 @@ export interface MatterInspectorProps {
     documents: MatterDocument[];
     uploads: PendingUpload[];
     onChanged: () => void;
+    onAttach?: (files: File[]) => void;
   };
   sharing: {
     version: number;
@@ -215,7 +216,7 @@ export interface MatterInspectorProps {
   };
   timelineItems: TimelineItem[];
   // Working with one lawyer: conflict check, files, direct chat, consultation.
-  lawyers?: { jurisdictionConfirmed: boolean };
+  lawyers?: { jurisdictionConfirmed: boolean; onContact?: (agentId: string) => void };
 }
 
 export function MatterInspector({
@@ -381,6 +382,7 @@ export function MatterInspector({
                 documents={docs.documents}
                 uploads={docs.uploads}
                 onChanged={docs.onChanged}
+                onAttach={docs.onAttach}
               />
             </div>
           )}
@@ -473,6 +475,7 @@ export function MatterInspector({
                   jurisdictionConfirmed={lawyers?.jurisdictionConfirmed ?? false}
                   confirmedFacts={facts.confirmed}
                   documents={docs.documents}
+                  onContact={lawyers?.onContact}
                 />
                 <div className="inspector-subsection" aria-label="Referrals">
                   <ClientReferralsPanel

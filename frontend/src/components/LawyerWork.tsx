@@ -41,11 +41,13 @@ export function latestScreening(screenings: ClientScreeningView[], agentId: stri
 // Everything a client does with one chosen lawyer on this matter, in the order
 // the platform requires it: a conflict check first, then files, a direct chat
 // or a consultation request, each with its own preview and approval.
-export function LawyerWork({ matterId, jurisdictionConfirmed, confirmedFacts, documents, client = api }: {
+export function LawyerWork({ matterId, jurisdictionConfirmed, confirmedFacts, documents, onContact, client = api }: {
   matterId: string;
   jurisdictionConfirmed: boolean;
   confirmedFacts: FactView[];
   documents: MatterDocument[];
+  // Opens the contact stepper in the chat with this lawyer chosen.
+  onContact?: (agentId: string) => void;
   client?: LawyerWorkApi;
 }) {
   const [matches, setMatches] = useState<LawyerMatch[] | null>(null);
@@ -106,6 +108,14 @@ export function LawyerWork({ matterId, jurisdictionConfirmed, confirmedFacts, do
             })}
           </select>
         </label>
+      )}
+      {recipient && onContact && matches.some((m) => m.agent_id === recipient.agent_id) && (
+        <div className="lawyer-work-ask">
+          <p className="muted small">Start with a question to their agent. You choose what is shared, step by step.</p>
+          <button type="button" className="secondary" onClick={() => onContact(recipient.agent_id)}>
+            Ask {recipient.display_name} a question
+          </button>
+        </div>
       )}
       {recipient && <div key={recipient.agent_id} className="lawyer-work-steps">
         <details className="lawyer-work-step" open={!screening || screening.state !== "cleared"}>

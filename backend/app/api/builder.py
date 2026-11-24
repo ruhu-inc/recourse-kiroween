@@ -12,7 +12,7 @@ from app.core.problem import Problem, not_found
 from app.db.session import get_session
 from app.models.builder import BuilderGeneration
 from app.models.durable import DurableTask, ProcessingJob
-from app.models.identity import Membership, Organisation
+from app.models.identity import Membership, Organisation, User
 from app.services import agent_builder as builder
 from app.services import builder_work
 from app.services import firm_service as firms
@@ -84,28 +84,28 @@ async def members(
 ) -> dict[str, Any]:
     try:
         await firms.member_access(session, organisation_id, principal.user_id)
+        # Each member's chosen display name, so colleagues are named rather than
+        # shown as account IDs. Only members of this firm can read the list.
         rows = (
-            (
-                await session.execute(
-                    select(Membership)
-                    .where(
-                        Membership.organisation_id == organisation_id,
-                    )
-                    .order_by(Membership.created_at)
+            await session.execute(
+                select(Membership, User.display_name)
+                .join(User, User.id == Membership.user_id)
+                .where(
+                    Membership.organisation_id == organisation_id,
                 )
+                .order_by(Membership.created_at)
             )
-            .scalars()
-            .all()
-        )
+        ).all()
         return {
             "members": [
                 {
                     "user_id": m.user_id,
+                    "display_name": name,
                     "permissions": m.permissions.split(",") if m.permissions else [],
                     "active": m.status == "active",
                     "revision": m.revision,
                 }
-                for m in rows
+                for m, name in rows
             ]
         }
     except OwnershipError as exc:

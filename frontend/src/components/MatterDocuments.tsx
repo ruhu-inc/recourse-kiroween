@@ -2,12 +2,11 @@
 // checks, in plain words. A document is only read by the agent once it has
 // passed the safety scan and been extracted; until then it says so. Points the
 // agent found in a document are suggestions the person confirms or rejects.
-import { useCallback, useEffect, useMemo, useState, type ChangeEvent } from "react";
-import { FileText, Image as ImageIcon, Loader2, Trash2, Upload } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState, type ChangeEvent, type DragEvent } from "react";
+import { FileText, FileUp, Image as ImageIcon, Loader2, PanelRight, Trash2, Upload } from "lucide-react";
 import {
+  ACCEPTED_DOCUMENT_HINT,
   ACCEPTED_DOCUMENT_TYPES,
-  api,
-  type DocumentFact,
   type DocumentState,
   type MatterDocument,
 } from "../lib/api";
@@ -26,7 +25,9 @@ import {
   type DocumentReadingView,
   type DocumentsExtendedClient,
 } from "../lib/documentsExtendedApi";
-import { AnchorViewer } from "./AnchorViewer";
+import { titleCase } from "../lib/titleCase";
+import { useOpenDocument } from "./DocumentPane";
+import { DocumentReview, type ReviewableDocument } from "./DocumentReview";
 import { ReviewScopePicker } from "./ReviewScopePicker";
 
 export interface PendingUpload { key: string; name: string; type: string }
@@ -85,14 +86,19 @@ export function MatterDocuments({
   documents,
   uploads,
   onChanged,
+  onAttach,
   extendedClient = documentsExtendedApi,
 }: {
   matterId: string;
   documents: MatterDocument[];
   uploads: PendingUpload[];
   onChanged: () => void;
+  // Adds files to the matter, as the composer's paperclip does.
+  onAttach?: (files: File[]) => void;
   extendedClient?: DocExtendedClient;
 }) {
+  // The document open on the full-screen review, if any.
+  const [reviewing, setReviewing] = useState<string | null>(null);
   const [readingsByDoc, setReadingsByDoc] = useState<Record<string, DocumentReadingsCandidates>>({});
   const [contractSets, setContractSets] = useState<ContractSetView[]>([]);
   const [contractSetError, setContractSetError] = useState<string | null>(null);
@@ -271,11 +277,31 @@ export function MatterDocuments({
   if (documents.length === 0 && uploads.length === 0) {
     return <>
       <div className="panel-subtitle">Documents</div>
-      <p className="muted">Attach a contract, letter or notice with the paperclip, and your agent will read it with you.</p>
+      {onAttach ? <DocumentDropZone onFiles={onAttach} /> : (
+        <p className="muted">Attach a contract, letter or notice with the paperclip, and your agent will read it with you.</p>
+      )}
     </>;
   }
 
+  // Documents the agent has read, in list order: these open on the review screen.
+  const reviewable: ReviewableDocument[] = documents.filter((d) => current(d)?.model_eligible).map((d) => {
+    const v = current(d);
+    return {
+      id: d.id,
+      name: documentName(d.id) ?? documentTypeLabel(v?.detected_type),
+      details: [documentTypeLabel(v?.detected_type),
+        v?.page_count ? `${v.page_count} ${v.page_count === 1 ? "page" : "pages"}` : null].filter(Boolean).join(" · "),
+    };
+  });
+
   return <>
+    {reviewing && <DocumentReview
+      matterId={matterId}
+      documents={reviewable}
+      startId={reviewing}
+      onClose={() => setReviewing(null)}
+      onChanged={onChanged}
+    />}
     <div className="panel-subtitle">Documents</div>
     <ul className="doc-list">
       {uploads.map((u) => (
@@ -294,6 +320,7 @@ export function MatterDocuments({
           doc={doc}
           readingsCandidates={readingsByDoc[doc.id] ?? null}
           extendedClient={extendedClient}
+          onReview={() => setReviewing(doc.id)}
           onReadingsUpdated={(next) => {
             setReadingsByDoc((prev) => ({ ...prev, [doc.id]: next }));
             reloadMeta();
@@ -306,15 +333,18 @@ export function MatterDocuments({
       ))}
     </ul>
 
-    <section className="contract-sets-panel" aria-label="Contract sets">
-      <div className="panel-subtitle">Contract Sets</div>
+    <section className="contract-sets-panel" aria-label="Group related documents">
+      <div className="panel-subtitle">{titleCase("Group related documents")}</div>
+      <p className="muted small doc-step-note">
+        When a contract comes in parts, such as schedules or a side letter, group them so they are read together.
+      </p>
       {contractSetError && <p className="error small" role="alert">{contractSetError}</p>}
 
       {contractSets.length === 0 ? (
         <p className="muted small">
           {confirmedReadings.length > 0
-            ? "Combine confirmed document readings into a contract set before advice."
-            : "Confirm at least one document reading to create a contract set."}
+            ? "Group the versions you chose into one contract before asking about it."
+            : "Choose the version to rely on for a document first."}
         </p>
       ) : (
         <ul className="doc-list">
@@ -322,7 +352,7 @@ export function MatterDocuments({
             <li key={cs.id} className="doc-item" data-testid={`contract-set-${cs.id}`}>
               <span className="doc-text">
                 <span className="doc-name" title={`Contract set ${cs.id}, revision ${cs.revision}`}>
-                  Contract set {index + 1}
+                  Group {index + 1}
                   {cs.revision > 1 && <span className="muted small"> · version {cs.revision}</span>}
                 </span>
                 <span className={`doc-state doc-state-${cs.state === "confirmed" ? "ok" : "warn"}`}>
@@ -348,7 +378,7 @@ export function MatterDocuments({
                     disabled={contractSetBusy === cs.id}
                     onClick={() => void handleConfirmContractSet(cs)}
                   >
-                    {contractSetBusy === cs.id ? "Confirming…" : "Confirm contract set"}
+                    {contractSetBusy === cs.id ? "Confirming…" : "Confirm group"}
                   </button>
                 )}
               </span>
@@ -364,14 +394,14 @@ export function MatterDocuments({
           disabled={contractSetBusy !== null}
           onClick={openNewContractSetForm}
         >
-          New contract set
+          Group documents
         </button>
       )}
 
       {showContractSetForm && (
         <div className="contract-set-form" data-testid="contract-set-form">
           <p className="muted small">
-            Assign one confirmed reading as main and any schedules, amendments or side letters.
+            Mark one version as the main contract, and any schedules, amendments or side letters.
           </p>
           {confirmedReadings.map(({ docLabel, reading }) => {
             const draft = memberDrafts[reading.id] ?? {
@@ -441,7 +471,7 @@ export function MatterDocuments({
               disabled={contractSetBusy === "create"}
               onClick={() => void handleCreateContractSet()}
             >
-              {contractSetBusy === "create" ? "Creating…" : "Create contract set"}
+              {contractSetBusy === "create" ? "Creating…" : "Create group"}
             </button>
             <button
               type="button"
@@ -476,6 +506,7 @@ function DocumentRow({
   doc,
   readingsCandidates,
   extendedClient,
+  onReview,
   onReadingsUpdated,
   onChanged,
 }: {
@@ -483,20 +514,19 @@ function DocumentRow({
   doc: MatterDocument;
   readingsCandidates: DocumentReadingsCandidates | null;
   extendedClient: DocExtendedClient;
+  onReview: () => void;
   onReadingsUpdated: (next: DocumentReadingsCandidates) => void;
   onChanged: () => void;
 }) {
   const version = current(doc);
   const state = version ? STATE[version.state] ?? STATE.failed : STATE.uploading;
-  const [facts, setFacts] = useState<DocumentFact[] | null>(null);
-  const [open, setOpen] = useState(false);
+  const openDocument = useOpenDocument();
   const [readingsOpen, setReadingsOpen] = useState(false);
   const [localReadings, setLocalReadings] = useState<DocumentReadingsCandidates | null>(
     readingsCandidates,
   );
   const [selectedView, setSelectedView] = useState<string>("");
   const [confirmingDelete, setConfirmingDelete] = useState(false);
-  const [inspectingAnchorId, setInspectingAnchorId] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -525,15 +555,6 @@ function DocumentRow({
     version ? sizeLabel(version.size_bytes) : null,
   ].filter(Boolean).join(" · ");
 
-  async function toggle() {
-    const next = !open;
-    setOpen(next);
-    if (next && facts === null) {
-      try { setFacts((await api.documentFacts(matterId, doc.id)).facts); }
-      catch (e) { setError(errorText(e)); }
-    }
-  }
-
   async function toggleReadings() {
     const next = !readingsOpen;
     setReadingsOpen(next);
@@ -550,16 +571,6 @@ function DocumentRow({
         setBusy(null);
       }
     }
-  }
-
-  async function decide(fact: DocumentFact, decision: "confirm" | "reject") {
-    setBusy(fact.id); setError(null);
-    try {
-      const updated = await api.decideDocumentFact(matterId, fact.id, decision);
-      setFacts((all) => all?.map((f) => (f.id === updated.id ? updated : f)) ?? null);
-      onChanged();
-    } catch (e) { setError(errorText(e)); }
-    finally { setBusy(null); }
   }
 
   async function handleDelete() {
@@ -642,8 +653,6 @@ function DocumentRow({
     }
   }
 
-  const candidates = facts?.filter((f) => f.state === "candidate") ?? [];
-  const confirmed = facts?.filter((f) => f.state === "confirmed") ?? [];
   const canInspectReadings = Boolean(version && READING_ELIGIBLE_STATES.has(version.state));
 
   return (
@@ -661,8 +670,13 @@ function DocumentRow({
 
         <div className="fact-actions">
           {version?.model_eligible && (
-            <button type="button" className="link-btn" aria-expanded={open} onClick={toggle}>
-              {open ? "Hide what your agent found" : "What your agent found"}
+            <button type="button" className="link-btn" onClick={onReview}>
+              Review what your agent found
+            </button>
+          )}
+          {version?.model_eligible && openDocument && (
+            <button type="button" className="link-btn" onClick={() => openDocument({ documentId: doc.id })}>
+              <PanelRight size={12} aria-hidden="true" /> Open beside chat
             </button>
           )}
           {canInspectReadings && (
@@ -672,7 +686,7 @@ function DocumentRow({
               aria-expanded={readingsOpen}
               onClick={() => void toggleReadings()}
             >
-              {readingsOpen ? "Hide readings" : "Readings"}
+              {readingsOpen ? "Hide versions" : "Choose version to rely on"}
             </button>
           )}
           <label className="link-btn">
@@ -723,7 +737,7 @@ function DocumentRow({
           </div>
         )}
 
-        {error && !open && <p className="error small" role="alert">{error}</p>}
+        {error && <p className="error small" role="alert">{error}</p>}
 
         {readingsOpen && (
           <div className="doc-facts" data-testid={`doc-readings-${doc.id}`}>
@@ -745,7 +759,7 @@ function DocumentRow({
                 )}
 
                 {effectiveReadings.readings.length === 0 ? (
-                  <p className="muted small">No readings recorded for this document yet.</p>
+                  <p className="muted small">No version chosen for this document yet.</p>
                 ) : (
                   effectiveReadings.readings.map((r) => (
                     <div key={r.id} className="fact">
@@ -763,7 +777,7 @@ function DocumentRow({
                           disabled={busy === `confirm-reading:${r.id}`}
                           onClick={() => void handleConfirmReading(r)}
                         >
-                          {busy === `confirm-reading:${r.id}` ? "Confirming…" : "Confirm reading"}
+                          {busy === `confirm-reading:${r.id}` ? "Confirming…" : "Confirm version"}
                         </button>
                       )}
                     </div>
@@ -790,7 +804,7 @@ function DocumentRow({
                       disabled={busy === "create-reading" || !selectedView}
                       onClick={() => void handleCreateReading()}
                     >
-                      {busy === "create-reading" ? "Creating…" : "Create reading"}
+                      {busy === "create-reading" ? "Saving…" : "Use this version"}
                     </button>
                   </div>
                 )}
@@ -799,64 +813,44 @@ function DocumentRow({
           </div>
         )}
 
-        {open && <div className="doc-facts">
-          {error && <p className="error" role="alert">{error}</p>}
-          {facts === null && !error && <p className="muted small">Loading…</p>}
-          {facts && facts.length === 0 && <p className="muted small">Nothing to confirm from this document yet.</p>}
-          {candidates.map((f) => (
-            <div key={f.id} className="fact candidate">
-              <span className="fact-value">{f.assertion}</span>
-              {f.uncertainty && <span className="muted small">{f.uncertainty}</span>}
-              <div className="fact-actions">
-                <button className="primary" disabled={busy === f.id} onClick={() => decide(f, "confirm")}>Confirm</button>
-                <button className="secondary" disabled={busy === f.id} onClick={() => decide(f, "reject")}>Reject</button>
-                {f.anchor_id && (
-                  <button
-                    type="button"
-                    className="link-btn"
-                    onClick={() =>
-                      setInspectingAnchorId((prev) => (prev === f.anchor_id ? null : f.anchor_id))
-                    }
-                  >
-                    {inspectingAnchorId === f.anchor_id ? "Hide quote" : "View quote"}
-                  </button>
-                )}
-              </div>
-              {f.anchor_id && inspectingAnchorId === f.anchor_id && (
-                <AnchorViewer
-                  matterId={matterId}
-                  anchorId={f.anchor_id}
-                  onClose={() => setInspectingAnchorId(null)}
-                />
-              )}
-            </div>
-          ))}
-          {confirmed.map((f) => (
-            <div key={f.id} className="fact">
-              <span className="fact-value">{f.assertion}</span>
-              <span className="badge verified">Confirmed</span>
-              {f.anchor_id && (
-                <button
-                  type="button"
-                  className="link-btn"
-                  onClick={() =>
-                    setInspectingAnchorId((prev) => (prev === f.anchor_id ? null : f.anchor_id))
-                  }
-                >
-                  {inspectingAnchorId === f.anchor_id ? "Hide quote" : "View quote"}
-                </button>
-              )}
-              {f.anchor_id && inspectingAnchorId === f.anchor_id && (
-                <AnchorViewer
-                  matterId={matterId}
-                  anchorId={f.anchor_id}
-                  onClose={() => setInspectingAnchorId(null)}
-                />
-              )}
-            </div>
-          ))}
-        </div>}
       </span>
     </li>
+  );
+}
+
+// The empty Documents tab: drop files here or choose them, the same way the
+// paperclip adds them.
+function DocumentDropZone({ onFiles }: { onFiles: (files: File[]) => void }) {
+  const [over, setOver] = useState(false);
+  const carriesFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes("Files");
+  return (
+    <label
+      className={over ? "doc-drop over" : "doc-drop"}
+      onDragOver={(e) => { if (!carriesFiles(e)) return; e.preventDefault(); e.stopPropagation(); setOver(true); }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        if (!carriesFiles(e)) return;
+        e.preventDefault(); e.stopPropagation(); setOver(false);
+        const files = Array.from(e.dataTransfer.files);
+        if (files.length) onFiles(files);
+      }}
+    >
+      <FileUp size={22} strokeWidth={1.75} aria-hidden="true" />
+      <span className="doc-drop-title">Drop a contract, letter or notice here</span>
+      <span className="doc-drop-hint">or choose a file · {ACCEPTED_DOCUMENT_HINT}</span>
+      <span className="doc-drop-hint">Your agent reads it with you. Nothing in it is used until you confirm it.</span>
+      <input
+        type="file"
+        multiple
+        accept={ACCEPTED_DOCUMENT_TYPES}
+        className="sr-only"
+        aria-label="Add documents"
+        onChange={(e) => {
+          const files = Array.from(e.target.files ?? []);
+          e.target.value = "";
+          if (files.length) onFiles(files);
+        }}
+      />
+    </label>
   );
 }

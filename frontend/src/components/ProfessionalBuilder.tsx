@@ -228,6 +228,81 @@ function HandleSummary({ profile, onChanged }: { profile: Profile; onChanged: ()
   </form>;
 }
 
+// Why Publish can't be pressed yet, in a few words beside it; null when it can.
+export function publishBlocker(draft: BuilderView, profile: Pick<Profile, "handle">, proposing: boolean): string | null {
+  if (draft.state === "published") return "Published";
+  if (!draft.can_publish) return "Only members who can publish may release it";
+  if (!draft.verified) return "Waiting for account verification";
+  if (draft.missing.length) return `Still needed: ${draft.missing.map((k) => labels[k] ?? k).join(", ")}`;
+  if (proposing) return "Confirm or discard the proposed change";
+  if (draft.generation) return "Waiting for the builder";
+  if (draft.state !== "ready_for_approval") return "Run a simulation first";
+  if (profile.handle === null) return "Choose a handle first";
+  return null;
+}
+
+const MODE_OUTCOME: Record<string, string> = {
+  automatic: "your agent answers it automatically",
+  human_review: "a lawyer reviews the reply before it is sent",
+  prepare_only: "your agent prepares a private draft for you, and nothing is sent",
+  prohibited: "your agent declines it",
+};
+const fold = (text: string) => text.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+
+// Where a test message would go under this draft. Review words always win;
+// otherwise it depends on whether the message is about your services or the
+// client's own case, which the check states rather than guesses.
+export function routeTestMessage(values: Record<string, string>, message: string) {
+  const text = fold(message);
+  const keywords = (values.escalation ?? "").split(",").map((k) => k.trim()).filter(Boolean);
+  const hits = keywords.filter((k) => text.includes(fold(k)));
+  return {
+    hits,
+    service: MODE_OUTCOME[values.service_mode ?? ""] ?? "your agent's setting for service questions applies",
+    caseSpecific: MODE_OUTCOME[values.review_mode ?? ""] ?? "a lawyer reviews the reply before it is sent",
+  };
+}
+
+// Test mode: try a message and see where it would go, and the simulation's
+// results for this version. Nothing here is sent to anyone.
+function BuilderTest({ draft }: { draft: BuilderView }) {
+  const [message, setMessage] = useState("");
+  const [tried, setTried] = useState<string | null>(null);
+  const route = tried ? routeTestMessage(draft.values, tried) : null;
+  return <section className="builder-test" aria-label="Test your agent">
+    <div className="builder-test-head">
+      <h3>Test Chat</h3>
+      <span className="builder-test-mode">Test mode · nothing is sent to clients</span>
+    </div>
+    <form className="builder-test-form" onSubmit={(e) => { e.preventDefault(); if (message.trim()) setTried(message.trim()); }}>
+      <label className="field-label">Write a message as a client would
+        <textarea rows={3} value={message} maxLength={2000} onChange={(e) => setMessage(e.target.value)}
+          placeholder="My agency won't return my deposit and says they'll take me to court. Can you help?" />
+      </label>
+      <button className="secondary" disabled={!message.trim()}>Check where it goes</button>
+    </form>
+    {route && tried && <div className="builder-test-result" role="status">
+      <p className="builder-test-quote">“{tried}”</p>
+      {route.hits.length > 0
+        ? <p><strong>Held for a lawyer's review.</strong> It mentions {route.hits.map((h) => `“${h}”`).join(", ")}, one of your review words.</p>
+        : <>
+          <p><strong>No review words.</strong> What happens next depends on what it asks:</p>
+          <ul>
+            <li>About your services: {route.service}.</li>
+            <li>About the client's own case: {route.caseSpecific}.</li>
+          </ul>
+        </>}
+      <p className="muted small">This check shows where a message goes under this draft. It doesn't write an answer.
+        Automatic answers also depend on platform settings; until those are on, case-specific replies always go to review.</p>
+    </div>}
+    <h3 className="builder-test-sub">Simulation{draft.config ? ` · version ${draft.config.version}` : ""}</h3>
+    {draft.coverage.length === 0
+      ? <p className="muted small">Run a simulation from the draft to check the standard cases before publishing.</p>
+      : <ul className="sim-results">{draft.coverage.map((sc, i) => <li key={`${sc.requirement_id ?? "platform"}:${sc.name}:${i}`} className={sc.ok ? "sim-pass" : "sim-fail"}>
+        <span className={sc.ok ? "badge verified" : "badge badge-danger"}>{sc.ok ? "Pass" : "Fail"}</span> {sc.name} · {sc.observed}</li>)}</ul>}
+  </section>;
+}
+
 // Shaping an agent is a conversation with the builder: the owner says what
 // they want in their own words, the builder proposes a change, and only an
 // explicit confirmation changes the draft. The live draft sits beside it.
@@ -240,6 +315,7 @@ export function AgentConversation({ profile, onChanged }: { profile: Profile; on
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [review, setReview] = useState(false);
+  const [mode, setMode] = useState<"build" | "test">("build");
   const [guidedOpen, setGuidedOpen] = useState(false);
   const history = useRef<HTMLDivElement | null>(null);
   const pending = useRef<BuilderAction | null>(null);
@@ -318,17 +394,33 @@ export function AgentConversation({ profile, onChanged }: { profile: Profile; on
         <HandleSummary profile={profile} onChanged={onChanged} />
         <p className="agent-builder-meta">
           <span className={profile.verified ? "badge verified" : "badge"}>{profile.verified ? "Verified" : "Not yet verified"}</span>
-          <span className={(draft?.state ?? profile.publication_state) === "published" ? "badge verified" : "badge neutral"}>
-            {stateLabel(draft?.state ?? profile.publication_state)}</span>
-          {draft && <span className="muted small">Revision {draft.revision} · saved</span>}
+          <span className="builder-status">
+            {stateLabel(draft?.state ?? profile.publication_state)}{draft && ` · Saved · Revision ${draft.revision}`}
+          </span>
         </p>
       </div>
+      {draft && (() => {
+        const blocker = publishBlocker(draft, profile, proposing);
+        return <div className="builder-toolbar">
+          <div className="builder-mode" role="group" aria-label="Builder mode">
+            <button type="button" aria-pressed={mode === "build"} onClick={() => setMode("build")}>Build</button>
+            <button type="button" aria-pressed={mode === "test"} onClick={() => setMode("test")}>Test</button>
+          </div>
+          {draft.can_publish && draft.state !== "published" && <>
+            {blocker && <span className="builder-publish-note" id="builder-publish-note">{blocker}</span>}
+            <button className="primary" disabled={busy || blocker !== null}
+              aria-describedby={blocker ? "builder-publish-note" : undefined}
+              onClick={() => setReview(true)}>Publish</button>
+          </>}
+        </div>;
+      })()}
     </header>
     {error && <p className="error" role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
     {!draft && !error && <Skeleton label="Opening saved draft" variant="messages" count={4} />}
     {draft && <>
       <div className="builder-columns">
+        {mode === "test" ? <BuilderTest draft={draft} /> :
         <section className="builder-chat" aria-label="Talk to the builder">
           <div ref={history} className="builder-history" aria-label="Builder conversation" role="log" tabIndex={0}>
             {draft.conversation.length === 0 && <p className="builder-empty muted">
@@ -385,7 +477,7 @@ export function AgentConversation({ profile, onChanged }: { profile: Profile; on
             {!text && !proposing && <button type="button" className="link-btn builder-example" onClick={() => setText(field.endsWith("mode") ? "human review" : field === "services" ? "We offer an initial consultation. Fees are discussed with the lawyer." : "Help prepare enquiries for our practice.")}>Show an example answer</button>}
           </form>}
           {draft.state === "published" && <p className="muted small">This agent is live. Choose “Change my agent” to start a new revision; the published version keeps working until you publish again.</p>}
-        </section>
+        </section>}
         <aside className="builder-draft" aria-label="Live agent draft">
           <h3>Live draft</h3>
           <p className="small muted">Acts in {draft.scope.jurisdictions.join(", ")} · {draft.scope.topics.map(topic => topic.replaceAll("_", " ")).join(", ")}</p>
@@ -399,10 +491,6 @@ export function AgentConversation({ profile, onChanged }: { profile: Profile; on
             {draft.can_edit && draft.state !== "published" && <button className="secondary" disabled={busy || !!draft.generation || !!draft.blockers?.length || !!draft.missing.length || proposing}
               onClick={() => command("simulate")}>Run simulation</button>}
             {draft.can_edit && draft.state === "published" && <button className="secondary" disabled={busy} onClick={() => command("revise")}>Change my agent</button>}
-            {draft.can_publish && !draft.generation && !proposing && draft.state === "ready_for_approval" && <button className="primary"
-              disabled={busy || profile.handle === null}
-              title={profile.handle === null ? "Choose a handle for this agent first" : undefined}
-              onClick={() => setReview(true)}>Review and publish</button>}
             <button className="link-btn" disabled={busy} onClick={reload}>Reload saved draft</button>
           </div>
           {review && <div className="builder-proposal" role="region" aria-label="Publication review">
@@ -420,11 +508,10 @@ export function AgentConversation({ profile, onChanged }: { profile: Profile; on
           <LiveAgentControls profile={profile} draft={draft} busy={busy}
             onCommand={(action, extra) => command(action, undefined, false, extra)}
             onPause={() => setPaused(true)} onResume={() => setPaused(false)} />
-          {draft.coverage.length > 0 && <details><summary>Simulation results · version {draft.config?.version}</summary>
-            <p className="muted small">Action-free release-gate fixtures. No model answer or message to anyone was generated. Automatic scenarios test activation enabled; live release still follows platform settings.</p>
-            <ul className="sim-results">{draft.coverage.map((s,i) => <li key={`${s.requirement_id??"platform"}:${s.name}:${i}`} className={s.ok ? "sim-pass" : "sim-fail"}>
-              <span className={s.ok ? "badge verified" : "badge badge-danger"}>{s.ok ? "Pass" : "Fail"}</span> {s.name} · {s.observed}</li>)}</ul>
-          </details>}
+          {draft.coverage.length > 0 && mode === "build" && <p className="muted small">
+            Simulation: {draft.coverage.filter((c) => c.ok).length} of {draft.coverage.length} passed.{" "}
+            <button type="button" className="link-btn" onClick={() => setMode("test")}>See them in Test</button>
+          </p>}
           <details><summary>Capabilities and limits</summary><ul>{draft.limits.map(item => <li key={item}>{item}</li>)}</ul></details>
           {draft.can_edit && !profile.verified && <form className="verify-form" onSubmit={e => { e.preventDefault(); submitEvidence(); }}>
             <label className="field-label">Verify your practice
@@ -440,9 +527,28 @@ export function AgentConversation({ profile, onChanged }: { profile: Profile; on
   </div>;
 }
 
+// Roles are named bundles of the explicit permissions; Custom keeps every
+// permission choosable. Nothing is granted that isn't ticked here.
+export const TEAM_ROLES = [
+  { id: "reviewer", label: "Reviewer", detail: "Approves replies before they're sent", permissions: ["review"] },
+  { id: "builder", label: "Builder", detail: "Edits and tests agents; can't publish", permissions: ["edit"] },
+  { id: "admin", label: "Admin", detail: "Publishes agents and manages the team, connections and budgets",
+    permissions: ["edit", "publish", "review", "connect", "manage_budget", "manage_team"] },
+] as const;
+export function roleOf(permissions: readonly string[]): string {
+  const have = [...permissions].sort().join(",");
+  if (!have) return "none";
+  return TEAM_ROLES.find((r) => [...r.permissions].sort().join(",") === have)?.id ?? "custom";
+}
+const roleLabel = (permissions: readonly string[]) => {
+  const id = roleOf(permissions);
+  return id === "none" ? "No permissions" : id === "custom" ? "Custom" : TEAM_ROLES.find((r) => r.id === id)!.label;
+};
+
 export function FirmTeam({firm, userId, onChanged, open = false}: {firm: Firm; userId: string; onChanged: () => Promise<void>; open?: boolean}) {
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [target, setTarget] = useState("");
+  const [editing, setEditing] = useState(false);
   const [permissions, setPermissions] = useState<string[]>([]);
   const [active, setActive] = useState(true);
   const [error, setError] = useState("");
@@ -460,11 +566,14 @@ export function FirmTeam({firm, userId, onChanged, open = false}: {firm: Firm; u
       await api.setTeamMember(firm.id, {user_id: target.trim(), permissions, active,
         revision: members.find(m => m.user_id === target.trim())?.revision ?? 0});
       const updated = await api.team(firm.id);
-      if (live.current) {setMembers(updated.members); setTarget(""); setPermissions([]); setActive(true); await onChanged();}
+      if (live.current) {setMembers(updated.members); setTarget(""); setEditing(false); setPermissions([]); setActive(true); await onChanged();}
     } catch(e) {if (live.current) setError(friendlyError(e));} finally {if (live.current) setBusy(false);}
   }
-  return <details className="firm-team" open={open}><summary>{firm.name} · Team permissions</summary>
-    <p className="muted small">Colleagues sign in first and share their Recourse member ID. Grants take effect when saved. Membership gives no automatic access to anyone's matters.</p>
+  const role = roleOf(permissions);
+  const editingMember = editing ? members.find(m => m.user_id === target) : undefined;
+  const nameOf = (m: TeamMember) => m.user_id === userId ? "You" : m.display_name || "Team member";
+  return <details className="firm-team" open={open}><summary>{firm.name} · Team</summary>
+    <p className="muted small">Membership gives no automatic access to anyone's matters. Changes take effect when saved.</p>
     {error && <p className="error" role="alert">{error}</p>}
     <button className="link-btn" disabled={busy} onClick={async () => {
       setBusy(true); setError("");
@@ -473,28 +582,43 @@ export function FirmTeam({firm, userId, onChanged, open = false}: {firm: Firm; u
       finally { if (live.current) setBusy(false); }
     }}>Reload team</button>
     <ul className="team-members">{members.map(m => <li key={m.user_id} className="team-member">
-      <Avatar kind="person" name={m.user_id === userId ? "You" : "Member"} seed={m.user_id} size="md" />
+      <Avatar kind="person" name={nameOf(m)} seed={m.user_id} size="md" />
       <span className="team-member-text">
         <span className="team-member-name">
-          {m.user_id === userId ? "You" : "Team member"}
+          {nameOf(m)}
           <span className={m.active ? "badge verified" : "badge"}>{m.active ? "Active" : "Inactive"}</span>
         </span>
-        <code className="team-member-id">{m.user_id}</code>
-        <span className="muted small">{m.permissions.map(p => permissionLabels[p]).join(", ") || "No permissions"}</span>
+        <span className="muted small">{roleLabel(m.permissions)}{roleOf(m.permissions) === "custom"
+          ? ` · ${m.permissions.map(p => permissionLabels[p] ?? p).join(", ")}` : ""}</span>
       </span>
-      {manager && <button className="link-btn" disabled={busy} onClick={() => {setTarget(m.user_id); setPermissions(m.permissions); setActive(m.active);}}>Edit permissions</button>}
+      {manager && <button className="link-btn" disabled={busy} onClick={() => {setTarget(m.user_id); setEditing(true); setPermissions(m.permissions); setActive(m.active);}}>Edit permissions</button>}
     </li>)}</ul>
-    {manager && <form onSubmit={e => {e.preventDefault(); save();}}>
-      <label className="field-label">Colleague's Recourse member ID
+    {manager && <form className="team-form" onSubmit={e => {e.preventDefault(); save();}}>
+      <h4 className="team-form-title">{editingMember ? `Change ${nameOf(editingMember)}'s Role` : "Add a Colleague"}</h4>
+      {!editingMember && <label className="field-label">Their Recourse member ID
         <input value={target} required maxLength={32} onChange={e => {setTarget(e.target.value); setPermissions([]);}} />
-      </label>
-      <fieldset disabled={busy}><legend>Grant permissions explicitly</legend>
-        {Object.entries(permissionLabels).map(([key,label]) => <label className="team-permission" key={key}>
-          <input type="checkbox" checked={permissions.includes(key)} onChange={e => setPermissions(current => e.target.checked ? [...current,key] : current.filter(p => p !== key))} />{label}
+        <span className="muted small">They sign in first, then find it on their Agents page under “Your Recourse member ID”.</span>
+      </label>}
+      <fieldset className="team-roles" disabled={busy}><legend>Role</legend>
+        {TEAM_ROLES.map(r => <label key={r.id} className={role === r.id ? "team-role selected" : "team-role"}>
+          <input type="radio" name={`role-${firm.id}`} checked={role === r.id} onChange={() => setPermissions([...r.permissions])} />
+          <span><strong>{r.label}</strong><span className="muted small">{r.detail}</span></span>
         </label>)}
-        <label className="team-permission"><input type="checkbox" checked={active} onChange={e => setActive(e.target.checked)} />Active member</label>
       </fieldset>
-      <button className="primary" disabled={busy || !target.trim()}>Save team permissions</button>
+      <details className="team-custom" open={role === "custom"}>
+        <summary>Choose permissions one by one{role === "custom" ? " · Custom" : ""}</summary>
+        <fieldset disabled={busy}><legend className="sr-only">Grant permissions explicitly</legend>
+          {Object.entries(permissionLabels).map(([key,label]) => <label className="team-permission" key={key}>
+            <input type="checkbox" checked={permissions.includes(key)} onChange={e => setPermissions(current => e.target.checked ? [...current,key] : current.filter(p => p !== key))} />{label}
+          </label>)}
+        </fieldset>
+      </details>
+      <label className="team-permission"><input type="checkbox" checked={active} disabled={busy} onChange={e => setActive(e.target.checked)} />Active member</label>
+      <div className="builder-actions">
+        <button className="primary" disabled={busy || !target.trim() || (permissions.length === 0 && active && !editingMember)}>Save team permissions</button>
+        {editingMember && <button type="button" className="secondary" disabled={busy}
+          onClick={() => {setTarget(""); setEditing(false); setPermissions([]); setActive(true);}}>Cancel</button>}
+      </div>
     </form>}
   </details>;
 }

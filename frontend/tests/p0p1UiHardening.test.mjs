@@ -400,15 +400,15 @@ test("P1.4: MatterDocuments supports delete with confirmation, replace upload, r
   try {
     // 1. Open readings, create reading, and confirm it.
     await act(async () => {
-      await findButton(renderer.root, "Readings").props.onClick();
+      await findButton(renderer.root, "Choose version to rely on").props.onClick();
     });
     await act(async () => {
-      await findButton(renderer.root, "Create reading").props.onClick();
+      await findButton(renderer.root, "Use this version").props.onClick();
     });
     assert.equal(calls.some((c) => c.kind === "createReading" && c.body.view === "as_authored"), true);
 
     await act(async () => {
-      await findButton(renderer.root, "Confirm reading").props.onClick();
+      await findButton(renderer.root, "Confirm version").props.onClick();
     });
     assert.equal(
       calls.some((c) => c.kind === "confirmReading" && c.readingId === "rd-101" && c.expectedRevision === 1),
@@ -417,10 +417,10 @@ test("P1.4: MatterDocuments supports delete with confirmation, replace upload, r
 
     // 2. Create contract set from confirmed reading and confirm it.
     await act(async () => {
-      findButton(renderer.root, "New contract set").props.onClick();
+      findButton(renderer.root, "Group documents").props.onClick();
     });
     await act(async () => {
-      await findButton(renderer.root, "Create contract set").props.onClick();
+      await findButton(renderer.root, "Create group").props.onClick();
     });
     assert.equal(
       calls.some((c) => c.kind === "createContractSet" && c.body.members[0].role === "main"),
@@ -428,7 +428,7 @@ test("P1.4: MatterDocuments supports delete with confirmation, replace upload, r
     );
 
     await act(async () => {
-      await findButton(renderer.root, "Confirm contract set").props.onClick();
+      await findButton(renderer.root, "Confirm group").props.onClick();
     });
     assert.equal(
       calls.some((c) => c.kind === "confirmContractSet" && c.setId === "cs-201" && c.expectedRevision === 1),
