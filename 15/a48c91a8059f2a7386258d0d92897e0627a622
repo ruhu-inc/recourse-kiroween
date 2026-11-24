@@ -1,0 +1,102 @@
+frontend/src/components/ContactStepper.tsx
+  s_4284284b91c3f3::t_deeae8061de7a2 1-209,212,217-220,225-226,231,234-241
+  s_4284284b91c3f3::t_d5d784b41d112f 210-211,213-216,221-224,227-230,232-233
+frontend/tests/document-pane.test.mjs
+  s_4284284b91c3f3::t_b76befbdc03061 1-73
+frontend/tests/p0p1UiHardening.test.mjs
+  s_4284284b91c3f3::t_222350ebb841b7 403,406,411,420,423,431
+frontend/tests/professional-builder.test.mjs
+  s_4284284b91c3f3::t_fa62c647ceb57c 51,55-56,66,77-80,130,144-178
+  s_4284284b91c3f3::t_6aa1e6f568fd46 179-197,199-203
+  s_4284284b91c3f3::t_752d27ff6f5c22 198
+frontend/e2e/helpers.ts
+  s_4284284b91c3f3::t_37e9453f18341f 28,32-33
+backend/app/documents/service.py
+  s_4284284b91c3f3::t_9b952150efac6b 570-641
+frontend/tests/contact-stepper.test.mjs
+  s_4284284b91c3f3::t_ab4bc00bbed3a0 1-94
+frontend/tests/disclosure-budget.test.mjs
+  s_4284284b91c3f3::t_ab4bc00bbed3a0 7-15
+backend/tests/test_agent_builder.py
+  s_4284284b91c3f3::t_aa642e5d8517da 198-200
+frontend/src/components/SourcedResearchPanel.tsx
+  s_4284284b91c3f3::t_4ccd18fcca6c6e 21,215-224
+  s_4284284b91c3f3::t_9d6b891d838102 130
+frontend/tests/disclosure-and-timeline-ux.test.mjs
+  s_4284284b91c3f3::t_ab4bc00bbed3a0 9-17,57,82-83
+frontend/src/preview/fixtures.ts
+  s_4284284b91c3f3::t_47c480ec5ec1c0 225-247,249-253,369-370
+  s_4284284b91c3f3::t_c9d10465ed17bc 248
+  s_4284284b91c3f3::t_42cb14df0b6792 459-460
+frontend/src/components/MatterDocuments.tsx
+  s_4284284b91c3f3::t_4ccd18fcca6c6e 6,29,523,675-679
+  s_4284284b91c3f3::t_d0b4f5714df04e 5,8,28,740,820-854
+  s_4284284b91c3f3::t_52e4ed2226da8b 30,89,96-97,100-101,280-282,286-296,298-304,323,336-340,346-347,355,381,397,404,474,509,517,673-674,689,762,780,807
+  s_4284284b91c3f3::t_009ad71b5a4894 855-856
+frontend/src/components/ReviewScopePicker.tsx
+  s_4284284b91c3f3::t_ba3f70cb8ec2ef 147
+frontend/src/components/DocumentReview.tsx
+  s_4284284b91c3f3::t_c919eeeddc7260 155
+  s_4284284b91c3f3::t_66b98de012b684 1-154,156-171,173-188,190-217,219-234,236,239
+  s_4284284b91c3f3::t_a5157dcc97a5d1 172,235,237-238
+  s_4284284b91c3f3::t_3343e7a6018828 189,218
+frontend/src/components/ProfessionalBuilder.tsx
+  s_4284284b91c3f3::t_d1ff95c9bbe965 530-547,551,569,572-576,585,588,591-592,594,596-598,600-605,608-617,619-621
+  s_4284284b91c3f3::t_1935dcff1f357c 231-236,238-305,318,397-399,402-416,423,480,511-514
+  s_4284284b91c3f3::t_6aa1e6f568fd46 618
+  s_4284284b91c3f3::t_7f55d13290c2ce 237
+frontend/src/components/LawyerWork.tsx
+  s_4284284b91c3f3::t_18da6493ccc938 116
+  s_4284284b91c3f3::t_a429e9ca653f21 44,49-50,112-115,117-118
+  s_4284284b91c3f3::t_8b54b12c8bfbe7 119
+frontend/src/App.tsx
+  s_4284284b91c3f3::t_fe2efbabfdfa2c 22,486-489,492,494,501-502,504-508,523-528,541-542,556,1101,1163-1169,1171-1173,1180,1184,1287
+  s_4284284b91c3f3::t_4ccd18fcca6c6e 24-29,152-154,327,357,516-520,1026,1031-1032,1116,1119-1123,1240-1249,1303
+  s_4284284b91c3f3::t_52a17ff68a9903 521,736-738,745-746,1271
+  s_4284284b91c3f3::t_30202bd44faaaf 23,522
+frontend/src/lib/api.ts
+  s_4284284b91c3f3::t_d1ff95c9bbe965 1041
+  s_4284284b91c3f3::t_47c480ec5ec1c0 465-474,562-564
+frontend/src/components/MatterInspector.tsx
+  s_4284284b91c3f3::t_ba3f70cb8ec2ef 202,385
+  s_4284284b91c3f3::t_a429e9ca653f21 219,478
+frontend/src/styles.css
+  s_4284284b91c3f3::t_fa62c647ceb57c 1634,1709-1711,1716,1719-1728,1737-1756
+  s_4284284b91c3f3::t_6bbad48c6fff8f 2334
+  s_4284284b91c3f3::t_6aa1e6f568fd46 2444-2459
+  s_4284284b91c3f3::t_52a17ff68a9903 2301-2333,2335-2391
+  s_4284284b91c3f3::t_01c79d48d19c86 978-1010,1012-1020,1023-1029,1032,1038-1040
+  s_4284284b91c3f3::t_b76befbdc03061 2392-2393,2397-2443
+  s_4284284b91c3f3::t_37e9453f18341f 1011
+  s_4284284b91c3f3::t_cebe18171d8c3a 1021-1022,1030-1031,1033-1037,1712-1715,1717-1718,1729-1736,2394-2396
+backend/app/api/builder.py
+  s_4284284b91c3f3::t_b1b53bc9d908a1 15,87-88,90-94,96,98,103,108
+backend/app/api/documents.py
+  s_4284284b91c3f3::t_9b952150efac6b 269-282
+backend/tests/test_document_text_route.py
+  s_4284284b91c3f3::t_5ac4d79cf209eb 1-99
+frontend/tests/document-review.test.mjs
+  s_4284284b91c3f3::t_ecfa0fbd1ef56c 5,7-8
+  s_4284284b91c3f3::t_6bbad48c6fff8f 1-4,6,9-115
+frontend/src/components/DocumentPane.tsx
+  s_4284284b91c3f3::t_bedd199388677d 1-95,97-151
+  s_4284284b91c3f3::t_29caf73796e457 96
+frontend/src/components/DisclosurePreview.tsx
+  s_4284284b91c3f3::t_19cb37412d36fd 1-7,23-68,77-128,130-139,141-144,146-159,161,163,170-174,176-184,186-188,190-204,206-207,210-235
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "15a48c91a8059f2a7386258d0d92897e0627a622",
+  "prompts": {},
+  "sessions": {
+    "s_4284284b91c3f3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0aba26e5-ccc5-4645-976a-12e7d2c8b5e0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
