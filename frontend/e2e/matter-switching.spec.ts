@@ -3,8 +3,10 @@ import { open, openNav } from "./helpers";
 
 test("a delayed matter cannot replace the last selection or its draft", async ({ page }) => {
   await open(page, "client", "light");
-  const tenancy = page.getByRole("button", { name: /Tenancy deposit not returned/ });
-  const laptop = page.getByRole("button", { name: /Faulty laptop refund/ });
+  // From the sidebar; home also lists recent chats with the same names.
+  const chats = page.getByRole("navigation", { name: "Your chats" });
+  const tenancy = chats.getByRole("button", { name: /Tenancy deposit not returned/ });
+  const laptop = chats.getByRole("button", { name: /Faulty laptop refund/ });
   const composer = page.getByRole("textbox", { name: "Message your agent" });
   await openNav(page);
   await tenancy.click();

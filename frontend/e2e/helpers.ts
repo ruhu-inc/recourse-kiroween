@@ -20,7 +20,8 @@ export async function openNav(page: Page) {
 
 export async function openMatter(page: Page) {
   await openNav(page);
-  await page.getByRole("button", { name: /Tenancy deposit not returned/ }).click();
+  // From the sidebar; home also lists recent chats with the same names.
+  await page.getByRole("navigation", { name: "Your chats" }).getByRole("button", { name: /Tenancy deposit not returned/ }).click();
   await expect(page.getByText("Hale & Okafor Housing Desk").first()).toBeVisible();
 }
 

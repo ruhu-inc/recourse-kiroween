@@ -468,6 +468,15 @@ export interface DocumentFact {
 }
 export const ACCEPTED_DOCUMENT_TYPES = ".pdf,.docx,.png,.jpg,.jpeg,application/pdf," +
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/png,image/jpeg";
+// Said on the attach button and when a dropped file is turned away. 20 MB is
+// the backend's default document limit (DocumentSettings.max_file_bytes).
+export const ACCEPTED_DOCUMENT_HINT = "PDF, Word (.docx), PNG or JPEG, up to 20 MB each";
+export function isAcceptedDocument(file: Pick<File, "name" | "type">): boolean {
+  const accepted = ACCEPTED_DOCUMENT_TYPES.split(",");
+  const dot = file.name.lastIndexOf(".");
+  const ext = dot >= 0 ? file.name.slice(dot).toLowerCase() : "";
+  return (ext !== "" && accepted.includes(ext)) || (file.type !== "" && accepted.includes(file.type));
+}
 
 export interface HeldDisclosure {
   sent: boolean;

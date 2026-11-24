@@ -20,6 +20,7 @@ function renderCard(facts, calls) {
     facts: list, agentName: "Ada",
     onConfirm: async (f) => { calls.push(["confirm", f.id]); },
     onReject: async (f) => { calls.push(["reject", f.id]); },
+    onReview: () => { calls.push(["review"]); },
   });
   TestRenderer.act(() => { view = TestRenderer.create(React.createElement(FactCheckCard, props(facts))); });
   return { view, update: (list) => TestRenderer.act(() => view.update(React.createElement(FactCheckCard, props(list)))) };
@@ -69,6 +70,60 @@ test("'Not sure yet' leaves the detail pending without saving anything", async (
   await TestRenderer.act(async () => continueBtn(view).props.onClick());
   assert.deepEqual(calls, []);
   assert.equal(view.toJSON(), null, "nothing left to ask in this chat");
+  view.unmount();
+});
+
+// Answer the current question with option n (1 Yes, 2 No, 3 Not sure).
+async function answer(view, n) {
+  TestRenderer.act(() => radios(view)[n - 1].props.onClick());
+  await TestRenderer.act(async () => continueBtn(view).props.onClick());
+}
+const buttonNamed = (view, name) => view.root.findAll((n) => n.type === "button" && (n.props["aria-label"] === name || textOf(n) === name))[0];
+
+test("a run of two or more ends on a grouped summary with Edit per group and one Looks Right", async () => {
+  const calls = [];
+  const facts = [
+    fact("f1", "jurisdiction", "England & Wales"),
+    fact("f2", "landlord_name", "Mr Patel"),
+    fact("f3", "deposit_amount", "£1,450"),
+    fact("f4", "tenancy_end_date", "31 August 2026"),
+  ];
+  const { view, update } = renderCard(facts, calls);
+  await answer(view, 1);
+  update(facts.slice(1));
+  await answer(view, 1);
+  update(facts.slice(2));
+  await answer(view, 2);
+  update(facts.slice(3));
+  await answer(view, 3);
+  // Confirmed and rejected details have left the matter's open questions;
+  // the skipped one stays there.
+  update([facts[3]]);
+  assert.deepEqual(calls, [["confirm", "f1"], ["confirm", "f2"], ["reject", "f3"]]);
+  const text = textOf(view.toJSON());
+  assert.match(text, /Does everything look right\?/);
+  assert.match(text, /2 of 4 confirmed/);
+  const groups = view.root.findAll((n) => n.type === "h3").map(textOf);
+  assert.deepEqual(groups, ["People", "Dates", "Place", "Money"]);
+  assert.match(text, /Mr Patel.*Confirmed/);
+  assert.match(text, /£1,450.*Marked wrong, not used/);
+  assert.match(text, /31 August 2026.*Left for later/);
+  TestRenderer.act(() => buttonNamed(view, "Edit Money in Facts").props.onClick());
+  assert.deepEqual(calls.at(-1), ["review"]);
+  TestRenderer.act(() => buttonNamed(view, "Looks Right").props.onClick());
+  assert.equal(view.toJSON(), null, "the summary confirms nothing and closes");
+  assert.equal(calls.filter(([c]) => c === "confirm").length, 2);
+  view.unmount();
+});
+
+test("a single answer needs no summary, and new details after a summary start a fresh run", async () => {
+  const calls = [];
+  const { view, update } = renderCard([fact("f1", "landlord_name", "Mr Patel")], calls);
+  await answer(view, 1);
+  update([]);
+  assert.equal(view.toJSON(), null);
+  update([fact("f2", "deposit_amount", "£1,450"), fact("f3", "move_out_date", "1 September")]);
+  assert.match(textOf(view.toJSON()), /1\/2/, "the new run counts only its own details");
   view.unmount();
 });
 

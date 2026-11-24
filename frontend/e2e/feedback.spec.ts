@@ -19,6 +19,6 @@ test("loading shows placeholder outlines, announced once", async ({ page }, info
   await page.goto("/preview.html#client");
   const placeholder = page.getByRole("status").filter({ hasText: "Loading your chats" });
   await expect(placeholder).toBeAttached();
-  await expect(page.getByRole("button", { name: /Faulty laptop refund/ })).toBeAttached();
+  await expect(page.getByRole("navigation", { name: "Your chats" }).getByRole("button", { name: /Faulty laptop refund/ })).toBeAttached();
   await expect(placeholder).toHaveCount(0);
 });

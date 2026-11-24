@@ -17,7 +17,7 @@ export function ComposerChip({ icon, children, title, tone }: {
 }
 
 export function Composer({
-  value, onChange, onSend, onAttach, accept, disabled = false, sendDisabled = false,
+  value, onChange, onSend, onAttach, accept, attachHint, disabled = false, sendDisabled = false,
   placeholder, label, hint, footer, tools, autoFocus = false, size = "md", maxLength,
 }: {
   value: string;
@@ -26,6 +26,9 @@ export function Composer({
   // When given, an attach button opens the file picker and passes the files on.
   onAttach?: (files: File[]) => void;
   accept?: string;
+  // What the attach button takes, shown on hover and read with the button
+  // ("PDF, Word (.docx), PNG or JPEG, up to 20 MB each").
+  attachHint?: string;
   disabled?: boolean;
   sendDisabled?: boolean;
   placeholder: string;
@@ -43,6 +46,7 @@ export function Composer({
   const picker = useRef<HTMLInputElement | null>(null);
   const hintId = useId();
   const keysId = useId();
+  const attachId = useId();
 
   // Browsers without `field-sizing: content` grow the field here instead.
   useEffect(() => {
@@ -82,10 +86,12 @@ export function Composer({
         <div className="composer-toolbar">
           {onAttach && <>
             <button type="button" className="composer-attach" aria-label="Attach a document"
-              title="Attach a contract, letter or photo of a document" disabled={disabled}
-              onClick={() => picker.current?.click()}>
+              aria-describedby={attachHint ? attachId : undefined}
+              title={attachHint ? `Attach a document: ${attachHint}` : "Attach a contract, letter or photo of a document"}
+              disabled={disabled} onClick={() => picker.current?.click()}>
               <Paperclip size={17} aria-hidden="true" />
             </button>
+            {attachHint && <span id={attachId} className="sr-only">{attachHint}</span>}
             <input ref={picker} type="file" accept={accept} multiple hidden tabIndex={-1}
               onChange={(e) => {
                 const files = Array.from(e.target.files ?? []);

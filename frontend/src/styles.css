@@ -1511,7 +1511,6 @@ details li { margin: var(--space-1) 0; }
 .chat-home h1 { font-size: var(--text-4xl); margin: 0 0 var(--space-3); }
 .chat-home-lede { color: var(--color-text-muted); font-size: var(--text-base); line-height: var(--leading-relaxed); margin: 0 auto var(--space-6); max-width: 38rem; }
 .chat-home .composer-box { text-align: left; }
-.chat-home-recent { margin-top: var(--space-5); }
 .starters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); margin-top: var(--space-5); }
 .starter {
   min-height: var(--control-lg); padding: var(--space-2) var(--space-4); text-align: left;
@@ -2123,3 +2122,68 @@ button.setup-item-btn:hover { background: var(--color-surface-hover); }
 .setup-item-done .setup-step-label { color: var(--color-text-subtle); text-decoration: line-through; text-decoration-thickness: 1px; }
 .setup-step-waiting { font-size: var(--text-xs); font-weight: var(--weight-regular); color: var(--color-text-subtle); }
 .setup-step-go { color: var(--color-text-subtle); flex: none; }
+
+/* -- Recent chats on home (RecentMatters) ------------------------------------ */
+.recent-matters { margin-top: var(--space-6); text-align: left; }
+.recent-matters-title {
+  margin: 0 0 var(--space-2); padding: 0 var(--space-1);
+  font-family: var(--font-sans); font-size: var(--text-xs); font-weight: var(--weight-semibold);
+  color: var(--color-text-subtle);
+}
+.recent-matters-list {
+  list-style: none; margin: 0; padding: 0;
+  border: var(--border-width) solid var(--color-border); border-radius: var(--radius-lg);
+  background: var(--color-surface); overflow: hidden;
+}
+.recent-matters-list li + li { border-top: var(--border-width) solid var(--color-border); }
+.recent-matter {
+  display: flex; align-items: center; gap: var(--space-3); width: 100%;
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
+  background: transparent; border: 0; border-radius: 0; text-align: left; color: var(--color-text); cursor: pointer;
+  transition: background var(--duration-fast) var(--ease-standard);
+}
+.recent-matter:hover { background: var(--color-surface-hover); }
+.recent-matter:focus-visible { outline: none; box-shadow: inset var(--shadow-focus); }
+.recent-matter-text { display: flex; flex-direction: column; gap: var(--space-0-5); flex: 1; min-width: 0; }
+.recent-matter-title { font-size: var(--text-sm); font-weight: var(--weight-medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recent-matter-meta { font-size: var(--text-xs); color: var(--color-text-subtle); }
+.recent-matter-state.needs-you { color: var(--color-warning-text); font-weight: var(--weight-medium); }
+.recent-matter-go { flex: none; color: var(--color-text-subtle); }
+.recent-matters-more { margin: var(--space-2) 0 0; padding: 0 var(--space-1); font-size: var(--text-xs); color: var(--color-text-subtle); }
+
+/* -- Dropping files on home or a chat (FileDrop) ---------------------------- */
+.drop-overlay {
+  position: fixed; z-index: 30; box-sizing: border-box;
+  /* Placed over the drop target from script; this border is the inset. */
+  border: var(--space-3) solid transparent; background-clip: padding-box;
+  display: grid; place-items: center; pointer-events: none;
+  background: color-mix(in srgb, var(--color-bg) 82%, transparent);
+  outline: 2px dashed var(--color-border-strong); outline-offset: calc(-1 * var(--space-3));
+  border-radius: calc(var(--radius-xl) + var(--space-3));
+  animation: fade-in var(--duration-fast) var(--ease-standard);
+}
+.drop-overlay-card {
+  display: flex; flex-direction: column; align-items: center; gap: var(--space-1);
+  padding: var(--space-5) var(--space-6); text-align: center;
+  background: var(--color-surface-raised); border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-xl); box-shadow: var(--shadow-md); color: var(--color-text-muted);
+}
+.drop-overlay-title { margin: var(--space-1) 0 0; font-size: var(--text-md); font-weight: var(--weight-semibold); color: var(--color-text); }
+.drop-overlay-hint { margin: 0; font-size: var(--text-xs); color: var(--color-text-subtle); }
+
+/* -- End of a fact check (FactCheckCard summary) ----------------------------- */
+.fact-summary-groups { display: flex; flex-direction: column; gap: var(--space-3); }
+.fact-summary-group-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-1); }
+.fact-summary-group-head h3 { margin: 0; font-family: var(--font-sans); font-size: var(--text-xs); font-weight: var(--weight-semibold); color: var(--color-text-subtle); }
+.fact-summary-list { margin: 0; display: flex; flex-direction: column; border-top: var(--border-width) solid var(--color-border); }
+.fact-summary-row {
+  display: grid; grid-template-columns: minmax(7rem, 2fr) 5fr; gap: var(--space-3);
+  padding: var(--space-1-5) 0; border-bottom: var(--border-width) solid var(--color-border);
+}
+.fact-summary-row dt { font-size: var(--text-xs); color: var(--color-text-muted); padding-top: 0.15em; }
+.fact-summary-row dd { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-0-5) var(--space-3); min-width: 0; }
+.fact-summary-value { font-size: var(--text-sm); overflow-wrap: anywhere; }
+.fact-summary-row.is-reject .fact-summary-value { color: var(--color-text-subtle); text-decoration: line-through; }
+.fact-summary-answer { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--text-xs); color: var(--color-text-subtle); white-space: nowrap; }
+.fact-summary-row.is-confirm .fact-summary-answer svg { color: var(--color-success-text); }
+@media (max-width: 520px) { .fact-summary-row { grid-template-columns: minmax(0, 1fr); gap: var(--space-0-5); } }

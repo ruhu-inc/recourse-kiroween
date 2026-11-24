@@ -31,6 +31,8 @@ import {
 import { JurisdictionConfirmation } from "./components/JurisdictionConfirmation";
 import { FactCheckCard } from "./components/FactCheckCard";
 import { SetupChecklist } from "./components/SetupChecklist";
+import { DropOverlay, useFileDrop } from "./components/FileDrop";
+import { RecentMatters } from "./components/RecentMatters";
 import { ChatSettingsDialog } from "./components/ChatSettingsDialog";
 import { MatterTimeline, type TimelineItem } from "./components/MatterTimeline";
 import { NotificationsPanel } from "./components/NotificationsPanel";
@@ -68,6 +70,8 @@ import {
   type TimelineTurn,
   waitForJob,
   ACCEPTED_DOCUMENT_TYPES,
+  ACCEPTED_DOCUMENT_HINT,
+  isAcceptedDocument,
 } from "./lib/api";
 
 // Prompts on the empty chat, in a client's own words. They only fill the
@@ -695,6 +699,16 @@ export function App() {
   const needsJurisdiction = summary != null && !summary.inquiry.jurisdiction;
   const items = [...serverItems, ...localNotes];
   const busy = loadingMatter || selectedMatter.current !== (summary?.inquiry.id ?? null) || Boolean(conversation.pending) || presence === "working";
+  // Files can be dropped wherever the paperclip is shown: home, or a chat
+  // that isn't reviewing what to share or choosing who to contact.
+  const fileDrop = useFileDrop(view === "chat" && !busy && !preview && !registry, (files) => {
+    const refused = files.filter((f) => !isAcceptedDocument(f));
+    for (const f of refused) {
+      notify({ tone: "error", title: `${f.name} was not added`, message: `Recourse accepts ${ACCEPTED_DOCUMENT_HINT}.` });
+    }
+    const accepted = files.filter(isAcceptedDocument);
+    if (accepted.length) void attach(accepted);
+  });
   const agentName = agent?.display_name ?? "Your agent";
   const composerHint = `${agentName} can make mistakes, so check important points.`;
   // What applies to the next message: who can see it, and which law the agent uses.
@@ -982,7 +996,10 @@ export function App() {
     <div className={appClass}>
       {mobileBar}
       {sidebar}
-      <main className="matter">
+      <main className="matter" {...fileDrop.handlers}>
+        {fileDrop.dragging && <DropOverlay
+          title={summary ? "Drop to add to this chat" : "Drop to start a chat with these files"}
+          hint={ACCEPTED_DOCUMENT_HINT} area={fileDrop.area} />}
         {loadingMatter ? <p role="status">Loading conversation…</p> : !summary ? (
           <div className="chat-home">
             <span className="hero-icon" aria-hidden="true"><Scale size={26} strokeWidth={1.75} /></span>
@@ -999,6 +1016,7 @@ export function App() {
               onSend={send}
               onAttach={attach}
               accept={ACCEPTED_DOCUMENT_TYPES}
+              attachHint={ACCEPTED_DOCUMENT_HINT}
               disabled={busy}
               label="Message your agent"
               placeholder="Ask a legal question or describe what happened…"
@@ -1013,14 +1031,12 @@ export function App() {
               <button className="link-btn" onClick={() => setPendingRecipient(null)}>Dismiss</button>
             </div>}
             {uploads.length > 0 && <p className="muted small" role="status">Adding {uploads.map((u) => u.name).join(", ")}…</p>}
+            {matters && matters.length > 0 && <RecentMatters matters={matters} onOpen={(id) => void openMatter(id)} />}
             <div className="starters" aria-label="Examples">
               {STARTERS.map((text) => (
                 <button key={text} className="starter" onClick={() => setInput(text)}>{text}</button>
               ))}
             </div>
-            {matters && matters.length > 0 && <p className="muted small chat-home-recent">
-              Or pick up where you left off in <b>Chats</b>.
-            </p>}
             {matters && agent && (() => {
               const unplaced = matters.find((m) => !m.jurisdiction);
               return <SetupChecklist title="Get started" steps={[
@@ -1179,13 +1195,14 @@ export function App() {
               </div>
             ) : (
               <div className="composer">
-                {summary.open_questions.length > 0 && <FactCheckCard
+                <FactCheckCard
                   key={summary.inquiry.id}
                   facts={summary.open_questions}
                   agentName={agentName}
                   onConfirm={confirmFact}
                   onReject={rejectFact}
-                />}
+                  onReview={() => { setInspectorTab("facts"); setInspectorOpen(true); }}
+                />
                 {conversation.pending && <div className="composer-status" role="status" aria-live="polite">
                   <p>{conversation.pending.state === "paused" ? "Response paused." :
                     conversation.pending.state === "running" ?
@@ -1213,6 +1230,7 @@ export function App() {
                   onSend={send}
                   onAttach={attach}
                   accept={ACCEPTED_DOCUMENT_TYPES}
+                  attachHint={ACCEPTED_DOCUMENT_HINT}
                   disabled={busy}
                   label="Message your agent"
                   placeholder={`Message ${agentName}…`}

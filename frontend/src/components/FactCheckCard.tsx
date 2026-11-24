@@ -3,11 +3,18 @@
 // Each answer uses the same confirm/reject actions as Matter facts; "Not sure
 // yet" leaves the detail pending there. Number keys pick an option and
 // Ctrl/⌘+Enter continues. Nothing is used or shared until you confirm.
+//
+// After the last detail of a run of two or more, the card ends on a summary:
+// every answer from the run, grouped (People, Dates, Place, Money), with Edit
+// on each group (it opens Facts in the Inspector, where a confirmed detail can
+// be corrected) and one "Looks Right" button that closes the card. Answers are
+// saved as they are given, so the summary confirms nothing by itself.
 import { titleCase } from "../lib/titleCase";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { X } from "lucide-react";
+import { Check, X } from "lucide-react";
 import type { FactView } from "../lib/api";
 import { factLabel } from "../lib/factLabels";
+import { FACT_GROUP_LABELS, groupFacts } from "../lib/factGroups";
 
 type Choice = "confirm" | "reject" | "skip";
 
@@ -26,16 +33,28 @@ function optionsFor(fact: FactView, agentName: string): { id: Choice; label: str
   ];
 }
 
-export function FactCheckCard({ facts, agentName, onConfirm, onReject }: {
+type Answer = { fact: FactView; choice: Choice };
+
+const ANSWER_TEXT: Record<Choice, string> = {
+  confirm: "Confirmed",
+  reject: "Marked wrong, not used",
+  skip: "Left for later",
+};
+
+export function FactCheckCard({ facts, agentName, onConfirm, onReject, onReview }: {
   facts: FactView[];
   agentName: string;
   onConfirm: (fact: FactView) => Promise<void>;
   onReject: (fact: FactView) => Promise<void>;
+  // Opens Facts in the Inspector, where answers can be changed.
+  onReview?: () => void;
 }) {
   const [skipped, setSkipped] = useState<Set<string>>(() => new Set());
-  // Every detail this card has shown, so progress counts the answered ones
+  // Every detail asked in this run, so progress counts the answered ones
   // after they leave the list (a detail leaves only once its answer is saved).
   const [seen, setSeen] = useState<Set<string>>(() => new Set(facts.map((f) => f.id)));
+  // What was answered in this run, in order, for the summary at the end.
+  const [answers, setAnswers] = useState<Answer[]>([]);
   const [choice, setChoice] = useState<Choice | null>(null);
   const [busy, setBusy] = useState(false);
   const [hidden, setHidden] = useState(false);
@@ -48,13 +67,23 @@ export function FactCheckCard({ facts, agentName, onConfirm, onReject }: {
     .filter((f) => !skipped.has(f.id))
     .sort((a, b) => Number(b.key === "jurisdiction") - Number(a.key === "jurisdiction"));
   const fact = queue[0];
-  const present = new Set(facts.map((f) => f.id));
-  const total = facts.length + Array.from(seen).filter((id) => !present.has(id)).length;
-  const position = total - queue.length + 1;
+  const total = Math.max(seen.size, queue.length);
+  const position = Math.max(1, total - queue.length + 1);
 
+  // New details from a later message join this run, or start a new one once
+  // the last run has been answered (its summary, if any, gives way).
   useEffect(() => {
-    if (facts.some((f) => !seen.has(f.id))) setSeen((prev) => new Set([...prev, ...facts.map((f) => f.id)]));
-  }, [facts, seen]);
+    const fresh = facts.filter((f) => !seen.has(f.id) && !skipped.has(f.id));
+    if (fresh.length === 0) return;
+    const runOver = !facts.some((f) => seen.has(f.id) && !skipped.has(f.id));
+    if (runOver) {
+      setSeen(new Set(fresh.map((f) => f.id)));
+      setAnswers([]);
+      setHidden(false);
+    } else {
+      setSeen((prev) => new Set([...prev, ...fresh.map((f) => f.id)]));
+    }
+  }, [facts, seen, skipped]);
   useEffect(() => { setChoice(null); }, [fact?.id]);
   // Options are disabled while an answer saves, so focus once they are back.
   useEffect(() => {
@@ -63,13 +92,21 @@ export function FactCheckCard({ facts, agentName, onConfirm, onReject }: {
     group.current?.querySelector<HTMLElement>("[role=radio]")?.focus();
   }, [fact?.id, busy]);
 
-  if (hidden || !fact) return null;
+  if (hidden) return null;
+  if (!fact) {
+    return answers.length >= 2
+      ? <FactSummary answers={answers} agentName={agentName} onReview={onReview} onDone={() => setHidden(true)}
+        focusOnOpen={refocus.current} />
+      : null;
+  }
   const options = optionsFor(fact, agentName);
 
   async function next() {
     if (!fact || !choice || busy) return;
     refocus.current = true;
+    const answered = { fact, choice };
     if (choice === "skip") {
+      setAnswers((prev) => [...prev, answered]);
       setSkipped((prev) => new Set(prev).add(fact.id));
       return;
     }
@@ -78,6 +115,7 @@ export function FactCheckCard({ facts, agentName, onConfirm, onReject }: {
       // On success the matter refreshes without this detail and the next one
       // shows; on failure it stays here and the error is shown.
       await (choice === "confirm" ? onConfirm(fact) : onReject(fact));
+      setAnswers((prev) => [...prev, answered]);
     } finally {
       setBusy(false);
     }
@@ -149,6 +187,65 @@ export function FactCheckCard({ facts, agentName, onConfirm, onReject }: {
           {busy ? "Saving…" : "Continue"}
           <kbd className="fact-check-shortcut" aria-hidden="true">{SHORTCUT}</kbd>
         </button>
+      </footer>
+    </section>
+  );
+}
+
+// The end of a run: everything answered, grouped, read at a glance.
+function FactSummary({ answers, agentName, onReview, onDone, focusOnOpen }: {
+  answers: Answer[];
+  agentName: string;
+  onReview?: () => void;
+  onDone: () => void;
+  // True when the last answer was just given here: the question that had
+  // focus is gone, so keep the keyboard in the card.
+  focusOnOpen: boolean;
+}) {
+  const done = useRef<HTMLButtonElement | null>(null);
+  const focusFirst = useRef(focusOnOpen);
+  useEffect(() => { if (focusFirst.current) done.current?.focus(); }, []);
+  const groups = groupFacts(answers, (a) => a.fact.key);
+  const confirmed = answers.filter((a) => a.choice === "confirm").length;
+  return (
+    <section className="fact-check fact-summary" aria-labelledby="fact-summary-title">
+      <header className="fact-check-head">
+        <h2 id="fact-summary-title" className="fact-check-title">Does everything look right?</h2>
+        <span className="fact-check-progress">{confirmed} of {answers.length} confirmed</span>
+      </header>
+      <div className="fact-summary-groups">
+        {groups.map(({ group, items }) => {
+          const label = FACT_GROUP_LABELS[group];
+          return (
+            <section key={group} className="fact-summary-group" aria-label={label}>
+              <div className="fact-summary-group-head">
+                <h3>{titleCase(label)}</h3>
+                {onReview && <button type="button" className="link-btn" aria-label={`Edit ${label} in Facts`}
+                  onClick={onReview}>Edit</button>}
+              </div>
+              <dl className="fact-summary-list">
+                {items.map(({ fact, choice }) => (
+                  <div key={fact.id} className={`fact-summary-row is-${choice}`}>
+                    <dt>{titleCase(factLabel(fact.key))}</dt>
+                    <dd>
+                      <span className="fact-summary-value">{fact.value}</span>
+                      <span className="fact-summary-answer">
+                        {choice === "confirm" && <Check size={13} aria-hidden="true" />}
+                        {ANSWER_TEXT[choice]}
+                      </span>
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          );
+        })}
+      </div>
+      <footer className="fact-check-foot">
+        <p className="fact-check-note">
+          Your answers are saved. {agentName} uses only what you confirmed; anything left for later stays in Facts.
+        </p>
+        <button ref={done} type="button" className="primary" onClick={onDone}>Looks Right</button>
       </footer>
     </section>
   );
