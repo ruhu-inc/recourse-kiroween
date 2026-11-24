@@ -178,11 +178,17 @@ test("ReviewScopePicker creates scope, reuses client_request_id on retry, and st
         matterId: "m1",
         documents: [makeDoc("d1", "v1"), makeDoc("d2", "v2", { model_eligible: false, state: "quarantined" })],
         availableReadingIds: ["rd_1"],
+        readingLabels: { rd_1: "Lease.pdf · As authored" },
         availableContractSetId: "cs_1",
       }),
     );
   });
   try {
+    // Readings are named by document and view, never by a truncated ID.
+    const initialTree = JSON.stringify(renderer.toJSON());
+    assert.match(initialTree, /Lease\.pdf · As authored/);
+    assert.doesNotMatch(initialTree, /Reading rd_1/);
+
     const createBtn = renderer.root
       .findAllByType("button")
       .find((b) => btnText(b).includes("Create review scope"));
@@ -204,7 +210,7 @@ test("ReviewScopePicker creates scope, reuses client_request_id on retry, and st
     assert.equal(scopeCalls[1][1].contract_set_version_id, "cs_1");
 
     const tree = JSON.stringify(renderer.toJSON());
-    assert.match(tree, /Active review scope created/);
+    assert.match(tree, /Review scope ready/);
     assert.match(tree, /Schedule C/);
 
     // Enter question and start research with the created scope id.
@@ -215,7 +221,7 @@ test("ReviewScopePicker creates scope, reuses client_request_id on retry, and st
     });
     const researchBtn = renderer.root
       .findAllByType("button")
-      .find((b) => btnText(b).includes("Start research with scope"));
+      .find((b) => btnText(b).includes("Start research on these documents"));
     assert.ok(researchBtn);
     await TestRenderer.act(async () => {
       await researchBtn.props.onClick();

@@ -2,9 +2,10 @@
 // readings and contract set, create an immutable scope, and start research
 // with that scope (private-documents Requirement 22, 32.4; task 9.6).
 import { friendlyError } from "../lib/errors";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { api, type MatterDocument, type ReviewScope } from "../lib/api";
 import { documentName, documentTypeLabel } from "../lib/documentNames";
+import { titleCase } from "../lib/titleCase";
 
 function currentVersion(doc: MatterDocument) {
   return (
@@ -24,6 +25,7 @@ export function ReviewScopePicker({
   matterId,
   documents,
   availableReadingIds = [],
+  readingLabels = {},
   availableContractSetId = null,
   onScopeCreated,
   onStartResearch,
@@ -31,6 +33,8 @@ export function ReviewScopePicker({
   matterId: string;
   documents: MatterDocument[];
   availableReadingIds?: string[];
+  /** Plain name for each reading, e.g. "Tenancy agreement.pdf · As authored". */
+  readingLabels?: Record<string, string>;
   availableContractSetId?: string | null;
   onScopeCreated?: (scope: ReviewScope) => void;
   onStartResearch?: (scopeId: string, question: string) => Promise<void> | void;
@@ -53,6 +57,7 @@ export function ReviewScopePicker({
   const [error, setError] = useState<string | null>(null);
   const [scope, setScope] = useState<ReviewScope | null>(null);
   const retryRef = useRef<{ signature: string; requestId: string } | null>(null);
+  const readingsLabelId = useId();
 
   if (eligible.length === 0) return null;
 
@@ -70,7 +75,7 @@ export function ReviewScopePicker({
 
   async function createScope() {
     if (selectedVersions.length === 0) {
-      setError("Choose at least one document for the review scope.");
+      setError("Choose at least one document to review.");
       return;
     }
     const orderedVersions = [...selectedVersions].sort();
@@ -104,7 +109,7 @@ export function ReviewScopePicker({
       setScope(res.review_scope);
       onScopeCreated?.(res.review_scope);
     } catch (err) {
-      setError(err instanceof Error ? friendlyError(err) : "Could not create review scope.");
+      setError(err instanceof Error ? friendlyError(err) : "Could not save the review scope.");
     } finally {
       setBusy(false);
     }
@@ -114,7 +119,7 @@ export function ReviewScopePicker({
     if (!scope) return;
     const trimmed = question.trim();
     if (!trimmed) {
-      setError("Enter a research question before starting.");
+      setError("Type your question before starting.");
       return;
     }
     setStartingResearch(true);
@@ -131,7 +136,7 @@ export function ReviewScopePicker({
         });
       }
     } catch (err) {
-      setError(err instanceof Error ? friendlyError(err) : "Could not start research with this scope.");
+      setError(err instanceof Error ? friendlyError(err) : "Could not start research on these documents.");
     } finally {
       setStartingResearch(false);
     }
@@ -139,9 +144,9 @@ export function ReviewScopePicker({
 
   return (
     <section className="review-scope-picker" aria-label="Document review scope">
-      <div className="panel-subtitle">Review Scope</div>
+      <div className="panel-subtitle">{titleCase("Review scope")}</div>
       <p className="muted small">
-        Choose the documents your agent may read for a scoped research check.
+        Choose which documents your agent may read when it researches a question for you.
       </p>
       <ul className="scope-doc-list">
         {eligible.map(({ doc, version }) => {
@@ -168,16 +173,20 @@ export function ReviewScopePicker({
       </ul>
 
       {availableReadingIds.length > 0 && (
-        <div className="scope-sublist">
-          <span className="muted small">Confirmed readings</span>
-          {availableReadingIds.map((rid) => (
+        <div className="scope-sublist" role="group" aria-labelledby={readingsLabelId}>
+          <span id={readingsLabelId} className="muted small">
+            {titleCase("Confirmed readings")}
+          </span>
+          {availableReadingIds.map((rid, index) => (
             <label key={rid} className="scope-option">
               <input
                 type="checkbox"
                 checked={selectedReadings.includes(rid)}
                 onChange={() => toggleReading(rid)}
               />
-              <span className="small">Reading {rid.slice(0, 8)}</span>
+              <span className="small">
+                {readingLabels[rid] ?? `Confirmed reading ${index + 1}`}
+              </span>
             </label>
           ))}
         </div>
@@ -190,12 +199,12 @@ export function ReviewScopePicker({
             checked={useContractSet}
             onChange={(e) => setUseContractSet(e.target.checked)}
           />
-          <span className="small">Include confirmed contract set</span>
+          <span className="small">Include the confirmed contract set</span>
         </label>
       )}
 
       <label className="scope-field">
-        <span className="muted small">Review objective (optional)</span>
+        <span className="muted small">What should the review focus on? (optional)</span>
         <input
           type="text"
           value={objective}
@@ -212,27 +221,27 @@ export function ReviewScopePicker({
         disabled={busy || selectedVersions.length === 0}
         onClick={() => void createScope()}
       >
-        {busy ? "Creating scope…" : "Create review scope"}
+        {busy ? "Saving…" : "Create review scope"}
       </button>
 
       {scope && (
         <div className="scope-active" role="status">
           <p className="small">
-            Active review scope created ({scope.document_version_ids.length}{" "}
-            {scope.document_version_ids.length === 1 ? "document" : "documents"}).
+            Review scope ready: {scope.document_version_ids.length}{" "}
+            {scope.document_version_ids.length === 1 ? "document" : "documents"}.
           </p>
           {scope.missing_schedules.length > 0 && (
             <p className="muted small">
-              Missing schedules noted: {scope.missing_schedules.join(", ")}.
+              These schedules seem to be missing: {scope.missing_schedules.join(", ")}.
             </p>
           )}
           <label className="scope-field">
-            <span className="muted small">Question for scoped research</span>
+            <span className="muted small">Your question</span>
             <input
               type="text"
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
-              placeholder="Ask a legal question over this scope"
+              placeholder="Ask a legal question about these documents"
             />
           </label>
           <button
@@ -241,7 +250,7 @@ export function ReviewScopePicker({
             disabled={startingResearch || !question.trim()}
             onClick={() => void startResearchWithScope()}
           >
-            {startingResearch ? "Starting research…" : "Start research with scope"}
+            {startingResearch ? "Starting research…" : "Start research on these documents"}
           </button>
         </div>
       )}

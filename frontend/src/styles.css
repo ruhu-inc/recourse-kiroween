@@ -641,6 +641,24 @@ legend { font-size: var(--text-sm); font-weight: var(--weight-semibold); padding
 }
 .answer-sources a:hover { border-color: var(--color-border-strong); background: var(--color-surface-hover); }
 .source-site { display: inline-flex; align-items: center; gap: var(--space-1-5); font-size: var(--text-xs); color: var(--color-text-muted); }
+/* The source a marker pointed to: a quiet highlight, no new colour. */
+.answer-sources li.is-cited a { border-color: var(--color-border-strong); background: var(--color-highlight); }
+/* Numbered citation markers. The same small neutral chip marks a source in
+   the text and in the list under it; blue appears only on focus. */
+.cite-marker, .source-num {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  min-width: 1.25rem; height: 1.25rem; padding: 0 0.3rem;
+  border: var(--border-width) solid var(--color-border-strong); border-radius: var(--radius-sm);
+  background: var(--source-chip-bg); color: var(--color-text-muted);
+  font-family: var(--font-sans); font-size: 0.6875rem; font-weight: var(--weight-semibold);
+  line-height: 1; font-variant-numeric: tabular-nums;
+}
+.cite-marker {
+  position: relative; top: -0.3em; margin-left: 0.2em;
+  cursor: pointer; transition: background-color var(--duration-fast) var(--ease-standard);
+}
+.cite-marker:hover { background: var(--source-chip-hover); color: var(--color-text); }
+.cite-marker:focus-visible { outline: none; box-shadow: var(--shadow-focus); border-color: var(--color-primary); color: var(--color-primary-text); }
 .source-title { font-size: var(--text-sm); font-weight: var(--weight-medium); line-height: var(--leading-snug); }
 
 /* Message rows: avatar + bubble + meta line */

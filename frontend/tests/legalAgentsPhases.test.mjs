@@ -1273,3 +1273,89 @@ test("wave2MockRouter handles all M9/M10 and Work Plan preview routes with safet
   assert.equal(sub2Json.replayed, true);
   assert.equal(sub2Json.id, sub1Json.id);
 });
+
+// ============================================================================
+// Pickers instead of IDs and cents
+// ============================================================================
+
+test("parseMajorAmountToMinor turns typed amounts into integer minor units and explains mistakes", () => {
+  const { parseMajorAmountToMinor } = loadPhasesApi();
+  assert.deepEqual(parseMajorAmountToMinor("", "USD"), { ok: true, minor: null });
+  assert.deepEqual(parseMajorAmountToMinor("25", "USD"), { ok: true, minor: 2500 });
+  assert.deepEqual(parseMajorAmountToMinor("25.5", "GBP"), { ok: true, minor: 2550 });
+  assert.deepEqual(parseMajorAmountToMinor("£1,250.05", "GBP"), { ok: true, minor: 125005 });
+  assert.deepEqual(parseMajorAmountToMinor("0.10", "USD"), { ok: true, minor: 10 });
+  assert.deepEqual(parseMajorAmountToMinor("1200", "JPY"), { ok: true, minor: 1200 });
+  assert.equal(parseMajorAmountToMinor("12.5", "JPY").ok, false);
+  assert.match(parseMajorAmountToMinor("1.234", "USD").error, /2 decimal places/);
+  assert.match(parseMajorAmountToMinor("-3", "USD").error, /zero or more/);
+  assert.match(parseMajorAmountToMinor("ten", "USD").error, /such as 25/);
+});
+
+test("bulk review form picks the profile and matter by name and sends the budget in minor units", async () => {
+  const realMod = loadPhasesApi();
+  const created = [];
+  const mockedPhasesApi = {
+    ...realMod,
+    listWorkPlans: async () => [],
+    createBulkReview: async (body) => {
+      created.push(body);
+      return makeBulkReview({ id: "br-new" });
+    },
+  };
+  const { LegalAgentsPhasesPanel } = loadSource(
+    "../src/components/LegalAgentsPhasesPanel.tsx",
+    (id) => (id === "../lib/legalAgentsPhasesApi" ? mockedPhasesApi : require(id)),
+  );
+  const profiles = [
+    { id: "prof-1", agent_id: "a1", agent_type: "firm", display_name: "Housing Desk", jurisdictions: [],
+      practice_areas: [], languages: [], publication_state: "published", verified: true, handle: "housing" },
+  ];
+  const matters = [
+    { matter_id: "m".repeat(32), sources: ["consultation"], last_activity_at: null, jurisdiction: null,
+      topic: "tenancy_deposit", shared_fact_keys: [] },
+  ];
+
+  let view;
+  await TestRenderer.act(async () => {
+    view = TestRenderer.create(
+      React.createElement(LegalAgentsPhasesPanel, { initialTab: "bulk_review", profiles, matters, workOrders: [] }),
+    );
+  });
+  try {
+    const openBtn = view.root
+      .findAllByType("button")
+      .find((b) => textContent(b).includes("New bulk review set"));
+    await TestRenderer.act(async () => openBtn.props.onClick());
+    const form = view.root.findByProps({ "data-testid": "create-bulk-review-form" });
+    const formText = textContent(form);
+    assert.doesNotMatch(formText, /in cents/);
+    assert.match(formText, /Budget per stage \(USD\)/);
+
+    const [profileSelect, matterSelect] = form.findAllByType("select");
+    assert.match(textContent(profileSelect), /Housing Desk/);
+    assert.match(textContent(matterSelect), /Consultation/);
+    await TestRenderer.act(async () => profileSelect.props.onChange({ target: { value: "prof-1" } }));
+    await TestRenderer.act(async () => matterSelect.props.onChange({ target: { value: "m".repeat(32) } }));
+
+    const inputs = form.findAllByType("input");
+    const title = inputs.find((i) => i.props.placeholder === "e.g. Tenancy correspondence & annex bundle");
+    const budget = inputs.find((i) => i.props.inputMode === "decimal");
+    await TestRenderer.act(async () => title.props.onChange({ target: { value: "Deposit bundle" } }));
+    await TestRenderer.act(async () => budget.props.onChange({ target: { value: "1.234" } }));
+    assert.match(textContent(form), /at most 2 decimal places/);
+    assert.equal(budget.props["aria-invalid"], true);
+    await TestRenderer.act(async () => budget.props.onChange({ target: { value: "25.50" } }));
+    const docs = form.findByType("textarea");
+    await TestRenderer.act(async () => docs.props.onChange({ target: { value: "doc-1\ndoc-2" } }));
+
+    await TestRenderer.act(async () => form.props.onSubmit({ preventDefault() {} }));
+    assert.equal(created.length, 1);
+    assert.equal(created[0].profile_id, "prof-1");
+    assert.equal(created[0].matter_id, "m".repeat(32));
+    assert.deepEqual(created[0].document_ids, ["doc-1", "doc-2"]);
+    assert.equal(created[0].stage_budget_minor, 2550);
+  } finally {
+    await TestRenderer.act(async () => view.unmount());
+  }
+});

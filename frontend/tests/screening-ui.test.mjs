@@ -115,6 +115,16 @@ test("ScreeningStep: client preview, approve with client_request_id, neutral una
     });
     assert.equal(previewCalls.length, 1);
     assert.equal(previewCalls[0].body.parties.length, 2);
+    // The hash is kept for audit but folded under Technical details; the visible
+    // text says in plain words that this exact package is what the firm receives.
+    const preview = renderer.root.findByProps({ className: "screening-preview" });
+    assert.match(textOf(preview.findByType("details")), /Package hash/);
+    const visible = preview.children
+      .filter((child) => typeof child === "object" && child.type !== "details")
+      .map((child) => textOf(child))
+      .join(" ");
+    assert.doesNotMatch(visible, /a{64}/);
+    assert.match(textOf(preview), /This exact package is what the firm receives/);
 
     await act(async () => {
       await buttonByLabel(renderer.root, "Approve screening package").props.onClick();

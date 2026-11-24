@@ -47,8 +47,11 @@ import {
   type WorkProductRedlineChange,
   type WorkProductStatus,
 } from "../lib/legalAgentsApi";
+import { api, type Profile } from "../lib/api";
+import { listReferableMatters, type ReferableMatter } from "../lib/referralsApi";
 import { EmptyState } from "./EmptyState";
 import { LegalAgentsPhasesPanel } from "./LegalAgentsPhasesPanel";
+import { MatterField, ProfileField, workOrderOptionLabel } from "./LegalFormPickers";
 import { Skeleton } from "./Skeleton";
 import "../styles/ux-legal-agents.css";
 
@@ -57,6 +60,11 @@ export interface LegalAgentsPanelProps {
   profileId?: string;
   matterId?: string;
   onChanged?: () => void;
+  /** The practice's own agent profiles, offered by name in the forms. */
+  profiles?: Profile[];
+  loadProfiles?: () => Promise<Profile[]>;
+  /** Matters the practice already knows about, offered by name in the forms. */
+  loadMatters?: (profileId: string) => Promise<{ matters: ReferableMatter[] }>;
 }
 
 type WorkOrderStatusFilter =
@@ -301,6 +309,9 @@ export function LegalAgentsPanel({
   profileId,
   matterId,
   onChanged,
+  profiles: profilesProp,
+  loadProfiles = api.myProfiles,
+  loadMatters = listReferableMatters,
 }: LegalAgentsPanelProps = {}) {
   const [activeView, setActiveView] = useState<"agents" | "phases">("agents");
   const [agents, setAgents] = useState<LegalAgentCard[]>([]);
@@ -348,6 +359,12 @@ export function LegalAgentsPanel({
   const [downloadingDocx, setDownloadingDocx] = useState(false);
   const [docxDownloadNotice, setDocxDownloadNotice] = useState<string | null>(null);
 
+  // Pickers: the practice's profiles and the matters it knows about. Either can
+  // be unavailable, in which case the forms keep a typed ID field.
+  const [profiles, setProfiles] = useState<Profile[]>(profilesProp ?? []);
+  const [matters, setMatters] = useState<ReferableMatter[] | null>(null);
+  const [typingProductId, setTypingProductId] = useState(false);
+
   const mountedRef = useRef(true);
   const productReqSeq = useRef(0);
 
@@ -362,6 +379,45 @@ export function LegalAgentsPanel({
   useEffect(() => {
     if (profileId) setProvisionProfileId(profileId);
   }, [profileId]);
+
+  useEffect(() => {
+    if (profilesProp) {
+      setProfiles(profilesProp);
+      return;
+    }
+    let active = true;
+    Promise.resolve()
+      .then(() => loadProfiles())
+      .then((loaded) => {
+        if (active && Array.isArray(loaded)) setProfiles(loaded);
+      })
+      .catch(() => {
+        // No profiles listed: the forms keep a typed profile ID.
+      });
+    return () => {
+      active = false;
+    };
+  }, [profilesProp, loadProfiles]);
+
+  const pickerProfileId = profileId || profiles[0]?.id || "";
+  useEffect(() => {
+    if (!pickerProfileId) {
+      setMatters(null);
+      return;
+    }
+    let active = true;
+    Promise.resolve()
+      .then(() => loadMatters(pickerProfileId))
+      .then((res) => {
+        if (active) setMatters(Array.isArray(res?.matters) ? res.matters : null);
+      })
+      .catch(() => {
+        if (active) setMatters(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [pickerProfileId, loadMatters]);
 
   useEffect(() => {
     if (matterId) setOrderMatterId(matterId);
@@ -449,7 +505,7 @@ export function LegalAgentsPanel({
     event.preventDefault();
     const targetProfile = provisionProfileId.trim();
     if (!targetProfile) {
-      setError("Profile ID is required to provision firm legal agents.");
+      setError("Choose the verified profile to provision firm legal agents for.");
       return;
     }
     setProvisioning(true);
@@ -501,7 +557,7 @@ export function LegalAgentsPanel({
       return;
     }
     if (!orderMatterId.trim() || !orderInstruction.trim() || !orderParty.trim() || !orderJurisdiction.trim()) {
-      setError("Matter ID, represented party, jurisdiction, and instructions are required.");
+      setError("Matter, represented party, jurisdiction, and instructions are required.");
       return;
     }
     setSubmittingOrder(true);
@@ -746,6 +802,19 @@ export function LegalAgentsPanel({
     [workOrders, selectedOrderId],
   );
 
+  // Delivered work orders that already link a work product, offered by name.
+  const productChoices = useMemo(() => {
+    const seen = new Set<string>();
+    const out: Array<{ productId: string; label: string }> = [];
+    for (const order of workOrders) {
+      const productId = resolveWorkOrderProductId(order);
+      if (!productId || seen.has(productId)) continue;
+      seen.add(productId);
+      out.push({ productId, label: workOrderOptionLabel(order) });
+    }
+    return out;
+  }, [workOrders]);
+
   return (
     <div className="ux-legal-panel" data-testid="legal-agents-panel" data-firm-id={firmId ?? ""}>
       <div className="ux-legal-intro">
@@ -787,6 +856,9 @@ export function LegalAgentsPanel({
           profileId={profileId}
           matterId={matterId}
           onChanged={onChanged}
+          profiles={profiles}
+          matters={matters}
+          workOrders={workOrders}
         />
       ) : (
         <>
@@ -839,30 +911,39 @@ export function LegalAgentsPanel({
               >
                 <h3 className="ux-legal-form-title">Provision firm legal agents</h3>
                 <div className="ux-legal-form-grid">
-                  <label className="ux-legal-field">
-                    <span>Verified profile ID</span>
-                    <input
-                      type="text"
-                      value={provisionProfileId}
-                      onChange={(e) => setProvisionProfileId(e.target.value)}
-                      placeholder="profile-id"
-                      required
-                    />
-                  </label>
-                  <label className="ux-legal-field">
-                    <span>Platform capability version ID (optional)</span>
-                    <input
-                      type="text"
-                      value={provisionCapabilityId}
-                      onChange={(e) => setProvisionCapabilityId(e.target.value)}
-                      placeholder="Defaults to platform capability"
-                    />
-                  </label>
+                  <ProfileField
+                    label="Verified profile"
+                    value={provisionProfileId}
+                    onChange={setProvisionProfileId}
+                    profiles={profiles}
+                    hint="Agents are provisioned for a verified, published profile."
+                    required
+                  />
                 </div>
                 <p className="ux-legal-hint">
                   Only platform-supplied capabilities are accepted. New agents start in draft and
                   can&apos;t run live work orders until they are enabled for approved scopes.
                 </p>
+                <details className="ux-legal-advanced">
+                  <summary>Advanced</summary>
+                  <div className="ux-legal-form-grid">
+                    <label className="ux-legal-field">
+                      <span>Platform capability version ID (optional)</span>
+                      <input
+                        type="text"
+                        value={provisionCapabilityId}
+                        onChange={(e) => setProvisionCapabilityId(e.target.value)}
+                        aria-describedby="provision-capability-hint"
+                        autoComplete="off"
+                        spellCheck={false}
+                      />
+                      <span className="ux-legal-field-hint" id="provision-capability-hint">
+                        Leave blank to use the current platform capability. Only set this if the
+                        platform team gave you a specific version.
+                      </span>
+                    </label>
+                  </div>
+                </details>
                 <div className="ux-legal-form-actions">
                   <button
                     type="button"
@@ -883,7 +964,7 @@ export function LegalAgentsPanel({
               <Skeleton label="Loading legal agents" variant="cards" count={3} />
             ) : agents.length === 0 ? (
               <EmptyState icon={<Scale size={22} />} title="No legal agents yet">
-                Use &ldquo;Provision legal agents&rdquo; with a verified, published profile ID to
+                Use &ldquo;Provision legal agents&rdquo; with a verified, published profile to
                 create your firm&apos;s private specialist agents.
               </EmptyState>
             ) : (
@@ -1044,16 +1125,12 @@ export function LegalAgentsPanel({
                     </select>
                   </label>
 
-                  <label className="ux-legal-field">
-                    <span>Matter ID</span>
-                    <input
-                      type="text"
-                      value={orderMatterId}
-                      onChange={(e) => setOrderMatterId(e.target.value)}
-                      placeholder="matter-id"
-                      required
-                    />
-                  </label>
+                  <MatterField
+                    value={orderMatterId}
+                    onChange={setOrderMatterId}
+                    matters={matters}
+                    required
+                  />
 
                   <label className="ux-legal-field">
                     <span>Represented party</span>
@@ -1506,18 +1583,59 @@ export function LegalAgentsPanel({
                 void loadWorkProduct(productIdInput);
               }}
             >
-              <label className="ux-legal-field">
-                <span>
-                  Work product ID
-                  {selectedOrder ? ` (selected order: ${selectedOrder.id})` : ""}
-                </span>
-                <input
-                  type="text"
-                  value={productIdInput}
-                  onChange={(e) => setProductIdInput(e.target.value)}
-                  placeholder="Select a delivered work order or enter a work product ID"
-                />
-              </label>
+              {productChoices.length > 0 && !typingProductId ? (
+                <label className="ux-legal-field">
+                  <span>Work product</span>
+                  <select
+                    value={
+                      productChoices.some((c) => c.productId === productIdInput)
+                        ? productIdInput
+                        : ""
+                    }
+                    onChange={(e) => {
+                      if (e.target.value === "__other__") {
+                        setTypingProductId(true);
+                        setProductIdInput("");
+                      } else {
+                        setProductIdInput(e.target.value);
+                      }
+                    }}
+                  >
+                    <option value="">Choose a delivered work order…</option>
+                    {productChoices.map((c) => (
+                      <option key={c.productId} value={c.productId}>
+                        {c.label}
+                      </option>
+                    ))}
+                    <option value="__other__">Another work product (enter its ID)</option>
+                  </select>
+                </label>
+              ) : (
+                <label className="ux-legal-field">
+                  <span>Work product ID</span>
+                  <input
+                    type="text"
+                    value={productIdInput}
+                    onChange={(e) => setProductIdInput(e.target.value)}
+                    aria-describedby="work-product-id-hint"
+                    autoComplete="off"
+                    spellCheck={false}
+                  />
+                  <span className="ux-legal-field-hint" id="work-product-id-hint">
+                    {productChoices.length > 0 ? (
+                      <button
+                        type="button"
+                        className="link-btn"
+                        onClick={() => setTypingProductId(false)}
+                      >
+                        Choose from delivered work orders instead
+                      </button>
+                    ) : (
+                      "Choose “Inspect firm-private work product” on a delivered work order, or paste the ID from its Technical details."
+                    )}
+                  </span>
+                </label>
+              )}
               <button
                 type="submit"
                 className="secondary"
@@ -1526,6 +1644,13 @@ export function LegalAgentsPanel({
                 {loadingProduct ? "Checking…" : "Load work product"}
               </button>
             </form>
+
+            {selectedOrder && !resolveWorkOrderProductId(selectedOrder) && (
+              <p className="ux-legal-hint" role="status">
+                The selected work order ({workOrderOptionLabel(selectedOrder)}) has no work product
+                yet.
+              </p>
+            )}
 
             {productError && (
               <div className="error" role="alert">

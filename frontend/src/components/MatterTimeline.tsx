@@ -261,14 +261,55 @@ function AnswerTime({ at }: { at?: string | null }) {
   return time ? <time className="answer-time" dateTime={at ?? undefined}>{time}</time> : null;
 }
 
-// Under an answer: the pages it cites (listed in place; each opens in a new
-// tab) and a copy button. Sources come only from links in the answer itself.
-function AnswerActions({ text }: { text: string }) {
+// An answer's text and, under it, the pages it cites and a copy button. Each
+// cited link carries a numbered marker; pressing it opens the numbered list
+// at that source. Sources come only from links in the answer itself.
+function CitedAnswer({ text, bodyClass, tags, plain = false }: {
+  text: string;
+  bodyClass: string;
+  tags?: ReactNode;
+  plain?: boolean;
+}) {
   const sources = answerSources(text);
   const [open, setOpen] = useState(false);
+  const [cited, setCited] = useState<number | null>(null);
+  const cite = (index: number) => {
+    setOpen(true);
+    setCited(index);
+  };
+  return <>
+    <div className={bodyClass}>
+      {tags}
+      {plain
+        ? <div className="plain-message">{text}</div>
+        : <MessageContent text={text} citations={sources.map((s) => s.url)} onCite={cite} />}
+    </div>
+    <AnswerActions text={text} sources={sources} open={open}
+      onToggle={() => { setOpen((v) => !v); setCited(null); }} cited={cited} />
+  </>;
+}
+
+function AnswerActions({ text, sources, open, onToggle, cited }: {
+  text: string;
+  sources: ReturnType<typeof answerSources>;
+  open: boolean;
+  onToggle: () => void;
+  cited: number | null;
+}) {
   const [copied, setCopied] = useState(false);
   const listId = useId();
   const canCopy = typeof navigator !== "undefined" && Boolean(navigator.clipboard?.writeText);
+  const links = useRef<(HTMLAnchorElement | null)[]>([]);
+
+  // A marker was pressed: bring its source into view and move focus to it, so
+  // keyboard and screen reader users land on the source they asked for.
+  useEffect(() => {
+    if (!open || cited === null) return;
+    const link = links.current[cited];
+    if (!link) return;
+    link.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+    link.focus({ preventScroll: true });
+  }, [open, cited]);
 
   async function copy() {
     try {
@@ -285,7 +326,7 @@ function AnswerActions({ text }: { text: string }) {
     <div className="answer-actions">
       {sources.length > 0 && (
         <button type="button" className="source-toggle" aria-expanded={open} aria-controls={listId}
-          onClick={() => setOpen((v) => !v)}>
+          onClick={onToggle}>
           <span className="source-stack" aria-hidden="true">
             {sources.slice(0, 3).map((source) => (
               <span key={source.url} className="source-dot">{source.site.charAt(0).toUpperCase()}</span>
@@ -302,11 +343,12 @@ function AnswerActions({ text }: { text: string }) {
       )}
       {sources.length > 0 && open && (
         <ol id={listId} className="answer-sources">
-          {sources.map((source) => (
-            <li key={source.url}>
-              <a href={source.url} target="_blank" rel="noopener noreferrer">
+          {sources.map((source, index) => (
+            <li key={source.url} className={cited === index ? "is-cited" : undefined}>
+              <a href={source.url} target="_blank" rel="noopener noreferrer"
+                ref={(el) => { links.current[index] = el; }}>
                 <span className="source-site">
-                  <span className="source-dot" aria-hidden="true">{source.site.charAt(0).toUpperCase()}</span>
+                  <span className="source-num" aria-label={`Source ${index + 1}:`}>{index + 1}</span>
                   {source.site}
                 </span>
                 <span className="source-title">{source.title}</span>
@@ -340,10 +382,7 @@ function renderItem(item: TimelineItem, i: number, agentName: string) {
             <span className="answer-name">{agentName}</span>
             <AnswerTime at={item.at} />
           </div>
-          <div className="msg msg-agent answer-body">
-            <MessageContent text={item.text} />
-          </div>
-          <AnswerActions text={item.text} />
+          <CitedAnswer text={item.text} bodyClass="msg msg-agent answer-body" />
         </div>
       );
     case "peer": {
@@ -371,20 +410,15 @@ function renderItem(item: TimelineItem, i: number, agentName: string) {
               : `AI agent for ${item.ownerDisplayName}`}</span>
             <AnswerTime at={item.at} />
           </div>
-          <div className="msg msg-peer answer-body">
-            {(label || scopeText) && <div className="answer-tags">
+          <CitedAnswer text={item.text} bodyClass="msg msg-peer answer-body" plain={human}
+            tags={(label || scopeText) && <div className="answer-tags">
               {label && <span className={provenanceClass(item.provenance)}>{label}</span>}
               {scopeText && (
                 <span className={scopeClass} data-reply-scope={item.replyScope ?? undefined}>
                   {scopeText}
                 </span>
               )}
-            </div>}
-            {human
-              ? <div className="plain-message">{item.text}</div>
-              : <MessageContent text={item.text} />}
-          </div>
-          <AnswerActions text={item.text} />
+            </div>} />
         </div>
       );
     }

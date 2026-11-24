@@ -23,6 +23,10 @@ export interface ConsultationInboxProps {
   version?: number;
   client?: ConsultationInboxApi;
   onDecided?: (response: ConsultationDecisionResponse) => void;
+  /** Reports how many requests wait on your decision, once the list has loaded. */
+  onCount?: (count: number) => void;
+  /** Shown inside the inbox, which has its own heading, count and refresh. */
+  embedded?: boolean;
 }
 
 type Decision = ConsultationDecisionRequest["decision"];
@@ -78,7 +82,7 @@ const when = (iso: string | null | undefined) => iso
 
 // Consultation requests clients sent to the agents you review for. Deciding
 // tells the client whether you could offer a consultation; it books nothing.
-export function ConsultationInbox({ version = 0, client = api, onDecided }: ConsultationInboxProps) {
+export function ConsultationInbox({ version = 0, client = api, onDecided, onCount, embedded = false }: ConsultationInboxProps) {
   const notify = useToast();
   const [items, setItems] = useState<ConsultationInboxItemView[] | null>(null);
   const [open, setOpen] = useState<string | null>(null);
@@ -97,6 +101,10 @@ export function ConsultationInbox({ version = 0, client = api, onDecided }: Cons
     load().catch((e) => live.current && setError(friendlyError(e)));
     return () => { live.current = false; };
   }, [version]);
+
+  useEffect(() => {
+    if (items) onCount?.(items.filter((item) => item.state === "delivered").length);
+  }, [items, onCount]);
 
   function choose(next: Decision) {
     setDecision(next);
@@ -132,13 +140,13 @@ export function ConsultationInbox({ version = 0, client = api, onDecided }: Cons
     <section className="console-step ux-inbox-section cx-inbox" aria-label="Consultation requests">
       <div className="console-step-head">
         <h2>
-          Consultation requests
-          {items && items.length > 0 && <span className="num"> ({items.length})</span>}
+          Consultation Requests
+          {!embedded && items && items.length > 0 && <span className="num"> ({items.length})</span>}
         </h2>
-        <button type="button" className="link-btn ux-refresh" aria-label="Refresh consultation requests"
+        {!embedded && <button type="button" className="link-btn ux-refresh" aria-label="Refresh consultation requests"
           disabled={busy} onClick={() => void load().catch((e) => setError(friendlyError(e)))}>
           <RefreshCw size={14} aria-hidden="true" /> Refresh
-        </button>
+        </button>}
       </div>
       <p className="muted ux-section-lede">
         Accepting tells them you could offer a consultation. It is not a booking or engagement; arrange that with them directly.

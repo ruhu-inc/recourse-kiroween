@@ -471,7 +471,13 @@ test("ProfessionalConsole Held Assessments stays quiet on 404 and supports Reche
 
   try {
     const heldSection = view.root.findByProps({ "data-testid": "held-assessments-section" });
-    assert.match(textContent(heldSection), /Held assessments \(1\)/);
+    assert.match(textContent(heldSection), /Held Assessments/);
+    // The inbox opens on the first view with something waiting, with its count.
+    const heldView = view.root
+      .findAllByProps({ className: "ux-inbox-view" })
+      .find((b) => textContent(b).includes("Held Assessments"));
+    assert.equal(heldView.props["aria-current"], "true");
+    assert.match(textContent(heldView), /Held Assessments1, 1 awaiting your review/);
 
     const findBtn = (label) =>
       heldSection.findAllByType("button").find((b) => textContent(b).trim() === label);

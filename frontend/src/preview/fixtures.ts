@@ -354,11 +354,11 @@ export function installFixtures() {
     rejectReview: (reviewId: string) => delay({ review_id: reviewId, state: "rejected" }),
     reviewInbox: () => delay({
       reviews: [{
-        review_id: "rv1", reviewer_agent_id: "a", recipient_agent_id: "b", content_hash: "h", content_available: true,
+        review_id: "rv1", reviewer_agent_id: "r1", recipient_agent_id: "b", content_hash: "h", content_available: true,
         hold_reason: null, state: "pending",
         draft_content: "Thanks for getting in touch. Our housing team can usually see new clients within three working days. Would you like us to suggest times for a free 30-minute call?",
       }, {
-        review_id: "rv2", reviewer_agent_id: "a", recipient_agent_id: "c", content_hash: null, content_available: false,
+        review_id: "rv2", reviewer_agent_id: "r1", recipient_agent_id: "c", content_hash: null, content_available: false,
         hold_reason: "Client permission for this matter was paused. The draft is held until it is renewed.", state: "held",
         draft_content: null,
       }],

@@ -77,3 +77,18 @@ test("labels use Title Case: small words stay lowercase, acronyms and handles ar
   assert.equal(titleCase("of mice and men"), "Of Mice and Men");
   assert.equal(titleCase("what it is for"), "What It Is For");
 });
+
+test("each cited link carries a numbered marker that matches the sources list", () => {
+  const html = renderToStaticMarkup(React.createElement(MatterTimeline, {
+    agentName: "Ada",
+    items: [{ kind: "agent", text: "Protect it within 30 days ([GOV.UK](https://www.gov.uk/deposits)). "
+      + "The Act says so ([s.213](https://www.legislation.gov.uk/ukpga/2004/34/section/213)). "
+      + "Again [GOV.UK](https://www.gov.uk/deposits). [Notes](#notes)" }],
+  }));
+  const markers = Array.from(html.matchAll(/<button type="button" class="cite-marker" aria-label="Source (\d)"[^>]*>(\d)<\/button>/g));
+  // One marker per cited link, numbered by source (a repeated source keeps its number).
+  assert.deepEqual(markers.map((m) => [m[1], m[2]]), [["1", "1"], ["2", "2"], ["1", "1"]]);
+  // In-page links are not sources and get no marker.
+  assert.match(html, /href="#notes">Notes<\/a>(?!<button)/);
+  assert.match(html, /2 sources/);
+});

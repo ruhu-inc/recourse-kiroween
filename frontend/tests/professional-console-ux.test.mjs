@@ -13,13 +13,14 @@ async function mountConsole({
   privateDrafts = [],
   humanConversations = [],
   conversations = [],
+  profiles = [],
 } = {}) {
   const sent = [];
   const screeningVersions = [];
   let currentReviews = [...reviews];
 
   const api = {
-    myProfiles: async () => [],
+    myProfiles: async () => profiles,
     reviewInbox: async () => ({ reviews: currentReviews, private_drafts: privateDrafts }),
     humanConversations: async () => ({ conversations: humanConversations }),
     professionalConversations: async () => ({ conversations }),
@@ -77,6 +78,11 @@ async function mountConsole({
   return { view, sent, screeningVersions };
 }
 
+const viewButton = (view, label) =>
+  view.root.findAllByProps({ className: "ux-inbox-view" }).find((b) => textContent(b).includes(label));
+const inboxItem = (view, text) =>
+  view.root.findAllByProps({ className: "ux-inbox-item" }).find((b) => textContent(b).includes(text));
+
 function textContent(node) {
   if (node == null || typeof node === "boolean") return "";
   if (typeof node === "string" || typeof node === "number") return String(node);
@@ -84,7 +90,7 @@ function textContent(node) {
   return textContent(node.children);
 }
 
-test("master-detail inbox groups reviews, private drafts, and conversations with status badges", async () => {
+test("one inbox lists each queue as a view with its count and opens the first that has items", async () => {
   const { view, screeningVersions } = await mountConsole({
     reviews: [
       {
@@ -120,13 +126,20 @@ test("master-detail inbox groups reviews, private drafts, and conversations with
 
   try {
     const rendered = textContent(view.toJSON());
-    assert.match(rendered, /Needs your review \(2\)/);
-    assert.match(rendered, /Private drafts \(1\)/);
-    assert.match(rendered, /Conversations \(2\)/);
+    // Counts are visible and read out in words.
+    assert.match(textContent(viewButton(view, "Needs Review")), /Needs Review2, 2 awaiting your review/);
+    assert.match(textContent(viewButton(view, "Private Drafts")), /Private Drafts1, 1 draft$/);
+    assert.match(textContent(viewButton(view, "Conversations")), /Conversations2, 2 conversations/);
+    assert.equal(viewButton(view, "Needs Review").props["aria-current"], "true");
+    assert.equal(viewButton(view, "Private Drafts").props["aria-current"], undefined);
+    // Only the chosen queue is listed: drafts titled by the agent, never "Draft response 1".
     assert.match(rendered, /Ready to review/);
     assert.match(rendered, /Access held/);
-    assert.match(rendered, /Private draft/);
-    assert.match(rendered, /Human control/);
+    assert.match(rendered, /Client access is paused\./);
+    assert.match(rendered, /Important: see guidance and unsafe\./);
+    assert.doesNotMatch(rendered, /Draft response \d/);
+    assert.doesNotMatch(rendered, /Internal note/);
+    assert.match(rendered, /1 of 2/);
     assert.doesNotMatch(JSON.stringify(view.toJSON()), /Stale hidden draft/);
     assert.ok(screeningVersions.some((v) => v >= 1));
 
@@ -138,6 +151,13 @@ test("master-detail inbox groups reviews, private drafts, and conversations with
     assert.equal(links[0].props.href, "https://example.org/guide");
     assert.equal(view.root.findAllByType("textarea").length, 0);
     assert.equal(view.root.findAllByType("input").length, 0);
+
+    await TestRenderer.act(async () => viewButton(view, "Conversations").props.onClick());
+    const conversationsText = textContent(view.toJSON());
+    assert.match(conversationsText, /Human control/);
+    assert.match(conversationsText, /Litigation Desk/);
+    assert.match(conversationsText, /Intake Agent/);
+    assert.doesNotMatch(conversationsText, /Ready to review/);
   } finally {
     await TestRenderer.act(async () => view.unmount());
   }
@@ -168,12 +188,13 @@ test("selecting private drafts, conversations, and mobile back navigation update
   });
 
   try {
-    const split = () => view.root.findByProps({ className: "ux-console-split" });
+    const split = () => view.root.findByProps({ className: "ux-inbox-layout" });
     assert.equal(split().props["data-mobile-view"], "list");
 
-    const privateItem = view.root
-      .findAllByType("button")
-      .find((b) => textContent(b).includes("Private draft 1"));
+    await TestRenderer.act(async () => viewButton(view, "Private Drafts").props.onClick());
+    assert.equal(split().props["data-mobile-view"], "list");
+    const privateItem = inboxItem(view, "Private checklist for counsel.");
+    assert.match(textContent(privateItem), /^Your agent/);
     await TestRenderer.act(async () => privateItem.props.onClick());
 
     assert.equal(split().props["data-mobile-view"], "detail");
@@ -189,14 +210,56 @@ test("selecting private drafts, conversations, and mobile back navigation update
     await TestRenderer.act(async () => backButton.props.onClick());
     assert.equal(split().props["data-mobile-view"], "list");
 
-    const convItem = view.root
-      .findAllByType("button")
-      .find((b) => textContent(b).includes("Litigation Desk"));
+    await TestRenderer.act(async () => viewButton(view, "Conversations").props.onClick());
+    const convItem = inboxItem(view, "Litigation Desk");
     await TestRenderer.act(async () => convItem.props.onClick());
 
     assert.equal(split().props["data-mobile-view"], "detail");
     const convDetail = view.root.findByProps({ "data-testid": "human-conversation" });
     assert.equal(convDetail.props["data-thread"], "th-human");
+  } finally {
+    await TestRenderer.act(async () => view.unmount());
+  }
+});
+
+test("drafts are titled by the answering agent, step with previous and next, and move on after a decision", async () => {
+  const profiles = [{ id: "p1", agent_id: "ag-1", display_name: "Housing Desk", agent_type: "firm",
+    jurisdictions: [], practice_areas: [], languages: [], publication_state: "published", verified: true }];
+  const review = (id, text) => ({ review_id: id, reviewer_agent_id: "ag-1", recipient_agent_id: "client-agent",
+    content_available: true, draft_content: text, content_hash: "a".repeat(64), hold_reason: null, state: "pending" });
+  const { view, sent } = await mountConsole({
+    profiles,
+    reviews: [review("rev-1", "First reply. More detail."), review("rev-2", "Second reply."), review("rev-3", "Third reply.")],
+  });
+  const button = (label) => view.root.findAllByType("button").find((b) => b.props["aria-label"] === label);
+  const shown = () => textContent(view.root.findByProps({ className: "review-draft" }));
+  try {
+    const first = inboxItem(view, "First reply.");
+    assert.match(textContent(first), /^Housing Desk/);
+    assert.doesNotMatch(textContent(first), /More detail/);
+    assert.equal(shown(), "First reply. More detail.");
+    assert.equal(button("Previous item").props.disabled, true);
+
+    await TestRenderer.act(async () => button("Next item").props.onClick());
+    assert.equal(shown(), "Second reply.");
+    assert.match(textContent(view.toJSON()), /2 of 3/);
+
+    // Rejecting the second opens the third, in the same view.
+    const reject = view.root.findAllByType("button").find((b) => textContent(b) === "Reject");
+    await TestRenderer.act(async () => reject.props.onClick());
+    assert.deepEqual(sent, [["reject", "rev-2"]]);
+    assert.equal(shown(), "Third reply.");
+    assert.match(textContent(view.toJSON()), /2 of 2/);
+    assert.equal(button("Next item").props.disabled, true);
+
+    // Approving the last one falls back to the one before it.
+    await TestRenderer.act(async () => view.root.findByProps({ id: "scope-rev-3" })
+      .props.onChange({ target: { value: "scheduling" } }));
+    const approve = view.root.findAllByType("button").find((b) => textContent(b) === "Approve & send");
+    await TestRenderer.act(async () => approve.props.onClick());
+    assert.deepEqual(sent[1], ["approve", "rev-3", "Third reply.", "scheduling"]);
+    assert.equal(shown(), "First reply. More detail.");
+    assert.match(textContent(view.toJSON()), /1 of 1/);
   } finally {
     await TestRenderer.act(async () => view.unmount());
   }

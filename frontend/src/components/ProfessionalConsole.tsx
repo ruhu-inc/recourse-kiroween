@@ -2,7 +2,8 @@ import { friendlyError } from "../lib/errors";
 import { ScreeningInbox } from "./Disclosures";
 import { PageHeader } from "./PageHeader";
 import { ConsultationInbox } from "./ConsultationInbox";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { titleCase } from "../lib/titleCase";
 import { ProfessionalBuilder } from "./ProfessionalBuilder";
 import { HumanConversation } from "./HumanConversation";
 import { ConnectionsPanel } from "./ConnectionsPanel";
@@ -16,7 +17,27 @@ import { EmptyState } from "./EmptyState";
 import { MessageContent } from "./MessageContent";
 import { Tabs } from "./Tabs";
 import { useToast } from "./Toast";
-import { Bot, CheckCircle2, Clock, FileText, Handshake, Inbox, MessageSquareText, MessagesSquare, Receipt, RefreshCw, Scale, Send, Users } from "lucide-react";
+import {
+  Bot,
+  CalendarCheck,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  FileCheck2,
+  FileText,
+  Handshake,
+  Inbox,
+  Lock,
+  MessageSquareText,
+  MessagesSquare,
+  Receipt,
+  RefreshCw,
+  Scale,
+  Send,
+  ShieldCheck,
+  Users,
+} from "lucide-react";
 import {
   api,
   req,
@@ -109,11 +130,15 @@ function heldStateView(state: string): { label: string; tone: "success" | "warni
 function HeldAssessmentsSection({
   version,
   onChanged,
+  onCount,
 }: {
   version: number;
   onChanged?: () => void;
+  /** Reports how many assessments wait on your decision, once the list has loaded. */
+  onCount?: (count: number) => void;
 }) {
   const [items, setItems] = useState<HeldAssessmentReviewSummary[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [details, setDetails] = useState<Record<string, HeldAssessmentReviewDetail>>({});
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -134,12 +159,18 @@ function HeldAssessmentsSection({
     } catch {
       // Quietly hide when endpoint returns 404 or is unavailable for this account.
       setItems([]);
+    } finally {
+      setLoaded(true);
     }
   }, []);
 
   useEffect(() => {
     void loadList();
   }, [loadList, version]);
+
+  useEffect(() => {
+    if (loaded) onCount?.(items.filter((item) => item.state === "pending").length);
+  }, [loaded, items, onCount]);
 
   async function ensureDetail(reviewId: string): Promise<HeldAssessmentReviewDetail | null> {
     if (details[reviewId]) return details[reviewId];
@@ -261,7 +292,20 @@ function HeldAssessmentsSection({
     }
   }
 
-  if (items.length === 0) return null;
+  // Shown inside the inbox, which carries the count and the refresh.
+  if (!loaded) return null;
+  if (items.length === 0) {
+    return (
+      <section className="console-step ux-inbox-section" aria-label="Held assessments">
+        <div className="console-step-head">
+          <h2>Held Assessments</h2>
+        </div>
+        <EmptyState icon={<Scale size={22} />} title="No held assessments">
+          Legal assessments that need a qualified lawyer&apos;s approval wait here.
+        </EmptyState>
+      </section>
+    );
+  }
 
   return (
     <section
@@ -270,17 +314,7 @@ function HeldAssessmentsSection({
       data-testid="held-assessments-section"
     >
       <div className="console-step-head">
-        <h2>
-          Held assessments <span className="num">({items.length})</span>
-        </h2>
-        <button
-          type="button"
-          className="link-btn ux-refresh"
-          aria-label="Refresh held assessments"
-          onClick={() => void loadList()}
-        >
-          <RefreshCw size={14} aria-hidden="true" /> Refresh
-        </button>
+        <h2>Held Assessments</h2>
       </div>
       <p className="muted ux-section-lede">
         Legal assessments drawn from official sources wait here until a qualified lawyer approves
@@ -540,33 +574,62 @@ function summarizePreview(text: string): string {
   return compact.length > 140 ? `${compact.slice(0, 137)}…` : compact;
 }
 
-function resolveSelection(
-  current: InboxSelection | null,
-  reviews: ReviewItem[],
-  privateDrafts: PrivateDraftItem[],
-  humanConversations: Array<ConversationListItem & { review_id: string | null }>,
-  conversations: ConversationListItem[],
-): InboxSelection | null {
-  if (current) {
-    if (current.kind === "review" && reviews.some((r) => r.review_id === current.id)) {
-      return current;
-    }
-    if (current.kind === "private" && privateDrafts.some((d) => d.review_id === current.id)) {
-      return current;
-    }
-    if (
-      current.kind === "conversation" &&
-      (humanConversations.some((c) => c.thread_id === current.threadId) ||
-        conversations.some((c) => c.thread_id === current.threadId))
-    ) {
-      return current;
-    }
-  }
-  if (reviews.length > 0) return { kind: "review", id: reviews[0].review_id };
-  if (privateDrafts.length > 0) return { kind: "private", id: privateDrafts[0].review_id };
-  if (humanConversations.length > 0) return { kind: "conversation", threadId: humanConversations[0].thread_id };
-  if (conversations.length > 0) return { kind: "conversation", threadId: conversations[0].thread_id };
-  return null;
+// The opening sentence of a draft, as plain text, for the inbox list.
+function firstSentence(text: string): string {
+  const line =
+    text
+      .split(/\r?\n/)
+      .map((l) => l.replace(/^\s*(?:#{1,6}\s+|>\s*|[-*+]\s+|\d+[.)]\s+)/, "").trim())
+      .find(Boolean) ?? "";
+  const plain = line
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/\*\*|__|`/g, "");
+  const sentence = plain.match(/^.+?[.!?](?=\s|$)/);
+  return summarizePreview(sentence ? sentence[0] : plain);
+}
+
+// One inbox, several queues. Each view shows one queue; the count is what
+// waits on you there.
+type InboxView = "review" | "held" | "screening" | "consultation" | "private" | "conversations";
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+const INBOX_VIEWS: Array<{ id: InboxView; label: string; icon: ReactNode; countLabel: (n: number) => string }> = [
+  { id: "review", label: "Needs review", icon: <FileCheck2 size={16} aria-hidden="true" />, countLabel: (n) => `${n} awaiting your review` },
+  { id: "held", label: "Held assessments", icon: <Scale size={16} aria-hidden="true" />, countLabel: (n) => `${n} awaiting your review` },
+  { id: "screening", label: "Conflict checks", icon: <ShieldCheck size={16} aria-hidden="true" />, countLabel: (n) => `${n} awaiting your decision` },
+  { id: "consultation", label: "Consultations", icon: <CalendarCheck size={16} aria-hidden="true" />, countLabel: (n) => `${n} awaiting your decision` },
+  { id: "private", label: "Private drafts", icon: <Lock size={16} aria-hidden="true" />, countLabel: (n) => plural(n, "draft", "drafts") },
+  { id: "conversations", label: "Conversations", icon: <MessagesSquare size={16} aria-hidden="true" />, countLabel: (n) => plural(n, "conversation", "conversations") },
+];
+
+// Views that list items beside the open one; the others bring their own list.
+const SPLIT_VIEWS: ReadonlySet<InboxView> = new Set(["review", "private", "conversations"]);
+
+const SPLIT_VIEW_LEDE: Partial<Record<InboxView, string>> = {
+  review: "Replies your agents prepared, waiting for your approval.",
+  private:
+    "Prepared under your prepare-only policy. These are never sent to the person who asked and cannot be approved.",
+  conversations: "Conversations with your agents. Open one to read it, take over, or hand it back.",
+};
+
+const SPLIT_VIEW_EMPTY: Partial<Record<InboxView, string>> = {
+  review: "No drafts awaiting approval.",
+  private: "No prepare-only drafts.",
+  conversations: "No active conversations.",
+};
+
+function sameSelection(a: InboxSelection, b: InboxSelection): boolean {
+  if (a.kind === "conversation") return b.kind === "conversation" && a.threadId === b.threadId;
+  if (b.kind === "conversation") return false;
+  return a.kind === b.kind && a.id === b.id;
+}
+
+// J and K move between items, but never while someone is typing.
+function isTypingTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable) return true;
+  return ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
 }
 
 // Which agent received it and when it last changed: enough to tell
@@ -627,7 +690,21 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
   const [showConvSharedDocs, setShowConvSharedDocs] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [scopes, setScopes] = useState<Record<string, string>>({});
+  // The view someone chose, or settled once every count is known. Until then
+  // the inbox opens on the first view with something waiting.
+  const [pickedView, setPickedView] = useState<InboxView | null>(null);
+  const [inboxLoaded, setInboxLoaded] = useState(false);
+  const [queueCounts, setQueueCounts] = useState<Partial<Record<"held" | "screening" | "consultation", number>>>({});
   const notify = useToast();
+  const reportHeld = useCallback((n: number) => setQueueCounts((c) => (c.held === n ? c : { ...c, held: n })), []);
+  const reportScreening = useCallback(
+    (n: number) => setQueueCounts((c) => (c.screening === n ? c : { ...c, screening: n })),
+    [],
+  );
+  const reportConsultation = useCallback(
+    (n: number) => setQueueCounts((c) => (c.consultation === n ? c : { ...c, consultation: n })),
+    [],
+  );
 
   useEffect(() => {
     if (error) notify({ tone: "error", message: error });
@@ -660,9 +737,7 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
       setPrivateDrafts(nextPrivateDrafts);
       setHumanConversations(held.conversations);
       setConversations(threads.conversations);
-      setSelection((current) =>
-        resolveSelection(current, r.reviews, nextPrivateDrafts, held.conversations, threads.conversations),
-      );
+      setInboxLoaded(true);
       onChanged?.();
     } catch (e) {
       setError(friendlyError(e));
@@ -675,6 +750,10 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
 
   async function decide(review: ReviewItem, approve: boolean) {
     setError(null);
+    setPickedView((picked) => picked ?? "review");
+    // Once this one is decided, open the one after it (or before it, at the end).
+    const index = reviews.findIndex((r) => r.review_id === review.review_id);
+    const next = reviews[index + 1] ?? (index > 0 ? reviews[index - 1] : undefined);
     try {
       if (approve) {
         if (!review.content_available || review.draft_content === null) {
@@ -693,6 +772,7 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
         notify({ tone: "info", message: "Draft rejected. Nothing was sent." });
       }
       await refreshInbox();
+      setSelection(next ? { kind: "review", id: next.review_id } : null);
     } catch (e) {
       setError(friendlyError(e));
     }
@@ -720,18 +800,116 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
     <HumanConversation key={selectedConversation} reviewId={selectedConversation} onChanged={refreshInbox} />
   ) : null;
 
+  // The agent that answered, by its own name. Client and matter details stay
+  // inside the conversation, so the list never shows them.
+  const agentName = (agentId?: string | null) =>
+    (agentId ? profiles.find((p) => p.agent_id === agentId)?.display_name : undefined) ?? "Your agent";
+
+  // A conversation under your control is listed once, ahead of the rest.
+  const inboxConversations: Array<{ item: ConversationListItem; human: boolean }> = [];
+  {
+    const seen = new Set<string>();
+    for (const item of humanConversations) {
+      if (seen.has(item.thread_id)) continue;
+      seen.add(item.thread_id);
+      inboxConversations.push({ item, human: true });
+    }
+    for (const item of conversations) {
+      if (seen.has(item.thread_id)) continue;
+      seen.add(item.thread_id);
+      inboxConversations.push({ item, human: false });
+    }
+  }
+
+  const viewCounts: Record<InboxView, number | undefined> = {
+    review: inboxLoaded ? reviews.length : undefined,
+    held: queueCounts.held,
+    screening: queueCounts.screening,
+    consultation: queueCounts.consultation,
+    private: inboxLoaded ? privateDrafts.length : undefined,
+    conversations: inboxLoaded ? inboxConversations.length : undefined,
+  };
+  const firstWaiting = INBOX_VIEWS.find((v) => (viewCounts[v.id] ?? 0) > 0)?.id ?? "review";
+  const view: InboxView = pickedView ?? firstWaiting;
+  const allCounted = INBOX_VIEWS.every((v) => viewCounts[v.id] !== undefined);
+  useEffect(() => {
+    if (pickedView === null && allCounted) setPickedView(firstWaiting);
+  }, [pickedView, allCounted, firstWaiting]);
+  // Anything someone does in the inbox keeps it on the view they are working in.
+  const holdView = () => setPickedView((picked) => picked ?? view);
+  const chooseView = (next: InboxView) => {
+    setPickedView(next);
+    setMobileView("list");
+  };
+
+  const isSplitView = SPLIT_VIEWS.has(view);
+  const viewEntries: InboxSelection[] =
+    view === "review"
+      ? reviews.map((r) => ({ kind: "review", id: r.review_id }))
+      : view === "private"
+        ? privateDrafts.map((d) => ({ kind: "private", id: d.review_id }))
+        : view === "conversations"
+          ? inboxConversations.map(({ item }) => ({ kind: "conversation", threadId: item.thread_id }))
+          : [];
+  const chosenIndex = selection ? viewEntries.findIndex((e) => sameSelection(e, selection)) : -1;
+  // Nothing chosen in this view yet: the first item opens.
+  const position = chosenIndex >= 0 ? chosenIndex : viewEntries.length > 0 ? 0 : -1;
+  const current = position >= 0 ? viewEntries[position] : null;
+  const isCurrent = (candidate: InboxSelection) => current !== null && sameSelection(current, candidate);
+
+  // Moves to the next (1) or previous (-1) item in this view; false at either end.
+  function step(delta: 1 | -1): boolean {
+    if (!isSplitView || position < 0) return false;
+    const target = viewEntries[position + delta];
+    if (!target) return false;
+    setPickedView((picked) => picked ?? view);
+    setSelection(target);
+    if (typeof window !== "undefined") {
+      window.requestAnimationFrame(() => {
+        document
+          .querySelector(".ux-inbox-layout .ux-inbox-item[aria-current='true']")
+          ?.scrollIntoView({ block: "nearest" });
+      });
+    }
+    return true;
+  }
+  const stepRef = useRef(step);
+  stepRef.current = step;
+
+  const inboxShown = tab === "inbox";
+  useEffect(() => {
+    if (!inboxShown || typeof window === "undefined") return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
+      const key = event.key.toLowerCase();
+      if (key !== "j" && key !== "k") return;
+      if (isTypingTarget(event.target) || isTypingTarget(document.activeElement)) return;
+      // Leave dialogs and sheets to their own keys.
+      if (document.querySelector("[aria-modal='true']")) return;
+      if (stepRef.current(key === "j" ? 1 : -1)) event.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [inboxShown]);
+
   const selectedReview =
-    selection?.kind === "review" ? reviews.find((r) => r.review_id === selection.id) ?? null : null;
+    view === "review" && current?.kind === "review"
+      ? reviews.find((r) => r.review_id === current.id) ?? null
+      : null;
   const selectedPrivateDraft =
-    selection?.kind === "private" ? privateDrafts.find((d) => d.review_id === selection.id) ?? null : null;
-  const selectedInboxThread = selection?.kind === "conversation" ? selection.threadId : null;
+    view === "private" && current?.kind === "private"
+      ? privateDrafts.find((d) => d.review_id === current.id) ?? null
+      : null;
+  const selectedInboxThread =
+    view === "conversations" && current?.kind === "conversation" ? current.threadId : null;
 
   const inboxDetail = selectedReview ? (
     <>
       <div className="ux-detail-header">
         <div className="ux-detail-heading">
-          <h3>Review draft</h3>
+          <h3>Review Draft</h3>
           <p className="ux-detail-subtitle">
+            {`Prepared by ${agentName(selectedReview.reviewer_agent_id)}. `}
             This is exactly what the person who asked will receive if you approve it.
           </p>
         </div>
@@ -744,7 +922,7 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
 
       <div className="ux-draft-frame">
         <div className="ux-draft-frame-label">
-          <span>Prepared response</span>
+          <span>Prepared Response</span>
           <span className="ux-draft-lock-note">Read-only · sent exactly as shown</span>
         </div>
         {selectedReview.content_available && selectedReview.draft_content !== null ? (
@@ -760,7 +938,7 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
 
       <div className="ux-approval-panel">
         <label className="field-label" htmlFor={`scope-${selectedReview.review_id}`}>
-          This reply is
+          Reply Type
         </label>
         <select
           id={`scope-${selectedReview.review_id}`}
@@ -817,16 +995,17 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
     <>
       <div className="ux-detail-header">
         <div className="ux-detail-heading">
-          <h3>Private draft</h3>
+          <h3>Private Draft</h3>
           <p className="ux-detail-subtitle">
-            Prepared under your prepare-only policy. These are never sent to the person who asked and cannot be approved.
+            {`Prepared by ${agentName(selectedPrivateDraft.reviewer_agent_id)} under your prepare-only policy. `}
+            It is never sent to the person who asked and cannot be approved.
           </p>
         </div>
         <span className="pill">Private draft</span>
       </div>
       <div className="ux-draft-frame">
         <div className="ux-draft-frame-label">
-          <span>Prepare-only notes</span>
+          <span>Prepare-Only Notes</span>
           <span className="ux-draft-lock-note">Never sent</span>
         </div>
         <div className="review-draft">
@@ -836,6 +1015,14 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
     </>
   ) : selectedInboxThread ? (
     <HumanConversation key={selectedInboxThread} threadId={selectedInboxThread} onChanged={refreshInbox} />
+  ) : view === "private" ? (
+    <EmptyState icon={<Lock size={22} />} title="No private drafts">
+      Drafts your agents prepare under a prepare-only policy appear here. They are never sent.
+    </EmptyState>
+  ) : view === "conversations" ? (
+    <EmptyState icon={<MessagesSquare size={22} />} title="No conversations yet">
+      Conversations start when someone contacts one of your published agents.
+    </EmptyState>
   ) : (
     <EmptyState icon={<CheckCircle2 size={22} />} title="You're all caught up">
       Responses your agent prepares that need a lawyer&apos;s approval will appear here.
@@ -851,141 +1038,141 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
     : true;
   const recipientAgentId = activeProfile?.agent_id ?? "";
 
+  const sharedDocs = recipientAgentId ? (
+    <div className="ux-detail-shared-docs">
+      <button
+        type="button"
+        className="link-btn"
+        aria-expanded={showInboxSharedDocs}
+        data-testid="toggle-inbox-shared-docs"
+        onClick={() => setShowInboxSharedDocs((open) => !open)}
+      >
+        <FileText size={14} aria-hidden="true" />{" "}
+        {showInboxSharedDocs ? "Hide shared document reader" : "Inspect shared client document"}
+      </button>
+      {showInboxSharedDocs && (
+        <SharedDocReader key={recipientAgentId} recipientAgentId={recipientAgentId} />
+      )}
+    </div>
+  ) : null;
+
+  const viewMeta = INBOX_VIEWS.find((v) => v.id === view) ?? INBOX_VIEWS[0];
+
   const inbox = (
-    <div className="ux-console">
-      {/* Most urgent first: deadline-bound assessments, then reply drafts,
-          then requests that wait on a conflict or consultation decision. */}
-      <HeldAssessmentsSection version={inboxVersion} onChanged={() => void refreshInbox()} />
-      <div className="ux-console-split" data-mobile-view={mobileView}>
-        <aside className="ux-inbox-pane" aria-label="Review inbox">
-          <div className="ux-inbox-toolbar">
-            <h2>Review inbox</h2>
+    <div className="ux-console ux-inbox" onPointerDownCapture={holdView} onKeyDownCapture={holdView}>
+      <div
+        className="ux-inbox-layout"
+        data-view-kind={isSplitView ? "split" : "queue"}
+        data-mobile-view={isSplitView ? mobileView : "list"}
+      >
+        <nav className="ux-inbox-views" aria-label="Inbox views">
+          <div className="ux-inbox-views-head">
+            <h2>Inbox</h2>
             <button
               type="button"
               className="link-btn ux-refresh"
-              aria-label="Refresh review inbox"
-              onClick={refreshInbox}
+              aria-label="Refresh inbox"
+              onClick={() => void refreshInbox()}
             >
               <RefreshCw size={14} aria-hidden="true" /> Refresh
             </button>
           </div>
-          <p className="ux-inbox-lede">Replies your agents prepared, waiting for your approval.</p>
+          <ul className="ux-inbox-view-list">
+            {INBOX_VIEWS.map((v) => {
+              const count = viewCounts[v.id] ?? 0;
+              return (
+                <li key={v.id}>
+                  <button
+                    type="button"
+                    className="ux-inbox-view"
+                    aria-current={v.id === view ? "true" : undefined}
+                    onClick={() => chooseView(v.id)}
+                  >
+                    {v.icon}
+                    <span className="ux-inbox-view-label">{titleCase(v.label)}</span>
+                    {count > 0 && (
+                      <>
+                        <span className="tab-count" aria-hidden="true">
+                          {count}
+                        </span>
+                        <span className="sr-only">{`, ${v.countLabel(count)}`}</span>
+                      </>
+                    )}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
 
-          <section className="ux-inbox-group" aria-label="Needs your review">
-            <div className="ux-inbox-group-head">
-              <h3 className="ux-inbox-group-title">{`Needs your review (${reviews.length})`}</h3>
+        {isSplitView && (
+          <aside className="ux-inbox-pane" aria-label={titleCase(viewMeta.label)}>
+            <div className="ux-inbox-toolbar">
+              <h3>{titleCase(viewMeta.label)}</h3>
             </div>
-            {reviews.length === 0 ? (
-              <p className="ux-inbox-empty-group">No drafts awaiting approval.</p>
-            ) : (
+            <p className="ux-inbox-lede">{SPLIT_VIEW_LEDE[view]}</p>
+            {viewEntries.length === 0 ? (
+              <p className="ux-inbox-empty-group">{SPLIT_VIEW_EMPTY[view]}</p>
+            ) : view === "review" ? (
               <div className="ux-inbox-list">
-                {reviews.map((r, index) => {
-                  const active = selection?.kind === "review" && selection.id === r.review_id;
-                  return (
-                    <button
-                      type="button"
-                      key={r.review_id}
-                      className="ux-inbox-item"
-                      aria-current={active || undefined}
-                      onClick={() => selectItem({ kind: "review", id: r.review_id })}
-                    >
-                      <span className="ux-inbox-item-top">
-                        <span className="ux-inbox-item-title">{`Draft response ${index + 1}`}</span>
-                        {r.content_available ? (
-                          <span className="pill pill--warning">Ready to review</span>
-                        ) : (
-                          <span className="pill pill--danger">Access held</span>
-                        )}
-                      </span>
-                      <span className="ux-inbox-item-preview">
-                        {r.content_available && r.draft_content !== null
-                          ? summarizePreview(r.draft_content)
-                          : r.hold_reason ?? "Response access is held."}
-                      </span>
-                    </button>
-                  );
-                })}
+                {reviews.map((r) => (
+                  <button
+                    type="button"
+                    key={r.review_id}
+                    className="ux-inbox-item"
+                    aria-current={isCurrent({ kind: "review", id: r.review_id }) || undefined}
+                    onClick={() => selectItem({ kind: "review", id: r.review_id })}
+                  >
+                    <span className="ux-inbox-item-top">
+                      <span className="ux-inbox-item-title">{agentName(r.reviewer_agent_id)}</span>
+                      {r.content_available ? (
+                        <span className="pill pill--warning">Ready to review</span>
+                      ) : (
+                        <span className="pill pill--danger">Access held</span>
+                      )}
+                    </span>
+                    <span className="ux-inbox-item-preview">
+                      {r.content_available && r.draft_content !== null
+                        ? firstSentence(r.draft_content)
+                        : r.hold_reason ?? "Response access is held."}
+                    </span>
+                  </button>
+                ))}
               </div>
-            )}
-          </section>
-
-          <section className="ux-inbox-group" aria-label="Private drafts">
-            <div className="ux-inbox-group-head">
-              <h3 className="ux-inbox-group-title">{`Private drafts (${privateDrafts.length})`}</h3>
-            </div>
-            {privateDrafts.length > 0 && (
-              <p className="ux-inbox-group-note">
-                Prepared under your prepare-only policy. These are never sent to the person who asked and cannot be approved.
-              </p>
-            )}
-            {privateDrafts.length === 0 ? (
-              <p className="ux-inbox-empty-group">No prepare-only drafts.</p>
-            ) : (
+            ) : view === "private" ? (
               <div className="ux-inbox-list">
-                {privateDrafts.map((d, index) => {
-                  const active = selection?.kind === "private" && selection.id === d.review_id;
-                  return (
-                    <button
-                      type="button"
-                      key={d.review_id}
-                      className="ux-inbox-item"
-                      aria-current={active || undefined}
-                      onClick={() => selectItem({ kind: "private", id: d.review_id })}
-                    >
-                      <span className="ux-inbox-item-top">
-                        <span className="ux-inbox-item-title">{`Private draft ${index + 1}`}</span>
-                        <span className="pill">Private draft</span>
-                      </span>
-                      <span className="ux-inbox-item-preview">{d.draft_content}</span>
-                    </button>
-                  );
-                })}
+                {privateDrafts.map((d) => (
+                  <button
+                    type="button"
+                    key={d.review_id}
+                    className="ux-inbox-item"
+                    aria-current={isCurrent({ kind: "private", id: d.review_id }) || undefined}
+                    onClick={() => selectItem({ kind: "private", id: d.review_id })}
+                  >
+                    <span className="ux-inbox-item-top">
+                      <span className="ux-inbox-item-title">{agentName(d.reviewer_agent_id)}</span>
+                      <span className="pill">Private draft</span>
+                    </span>
+                    <span className="ux-inbox-item-preview">{firstSentence(d.draft_content)}</span>
+                  </button>
+                ))}
               </div>
-            )}
-          </section>
-
-          <section className="ux-inbox-group" aria-label="Conversations">
-            <div className="ux-inbox-group-head">
-              <h3 className="ux-inbox-group-title">{`Conversations (${conversationCount})`}</h3>
-            </div>
-            {conversationCount === 0 ? (
-              <p className="ux-inbox-empty-group">No active conversations.</p>
             ) : (
               <div className="ux-inbox-list">
-                {humanConversations.map((c, index) => {
-                  const active = selection?.kind === "conversation" && selection.threadId === c.thread_id;
+                {inboxConversations.map(({ item: c, human }, index) => {
                   const name = c.agent_display_name ?? `Conversation ${index + 1}`;
                   const when = formatActivityTime(c.updated_at);
                   return (
                     <button
                       type="button"
-                      key={`human-${c.thread_id}`}
+                      key={c.thread_id}
                       className="ux-inbox-item"
-                      aria-current={active || undefined}
+                      aria-current={isCurrent({ kind: "conversation", threadId: c.thread_id }) || undefined}
                       onClick={() => selectItem({ kind: "conversation", threadId: c.thread_id })}
                     >
                       <span className="ux-inbox-item-top">
                         <span className="ux-inbox-item-title">{name}</span>
-                        <span className="pill pill--info">Human control</span>
-                      </span>
-                      {when && <span className="ux-inbox-item-preview">Last activity {when}</span>}
-                    </button>
-                  );
-                })}
-                {conversations.map((c, index) => {
-                  const active = selection?.kind === "conversation" && selection.threadId === c.thread_id;
-                  const name = c.agent_display_name ?? `Conversation ${index + 1}`;
-                  const when = formatActivityTime(c.updated_at);
-                  return (
-                    <button
-                      type="button"
-                      key={`agent-${c.thread_id}`}
-                      className="ux-inbox-item"
-                      aria-current={active || undefined}
-                      onClick={() => selectItem({ kind: "conversation", threadId: c.thread_id })}
-                    >
-                      <span className="ux-inbox-item-top">
-                        <span className="ux-inbox-item-title">{name}</span>
+                        {human && <span className="pill pill--info">Human control</span>}
                       </span>
                       {when && <span className="ux-inbox-item-preview">Last activity {when}</span>}
                     </button>
@@ -993,41 +1180,76 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
                 })}
               </div>
             )}
-          </section>
-        </aside>
+          </aside>
+        )}
 
-        <section className="ux-detail-pane" aria-label="Selected item details">
-          {selection && (
-            <button
-              type="button"
-              className="secondary ux-mobile-back"
-              onClick={() => setMobileView("list")}
-            >
-              Back to inbox
-            </button>
-          )}
-          {inboxDetail}
-          {recipientAgentId && (
-            <div className="ux-detail-shared-docs">
+        {isSplitView && (
+          <section className="ux-detail-pane" aria-label="Selected item details">
+            <div className="ux-detail-nav">
               <button
                 type="button"
-                className="link-btn"
-                aria-expanded={showInboxSharedDocs}
-                data-testid="toggle-inbox-shared-docs"
-                onClick={() => setShowInboxSharedDocs((open) => !open)}
+                className="secondary ux-mobile-back"
+                onClick={() => setMobileView("list")}
               >
-                <FileText size={14} aria-hidden="true" />{" "}
-                {showInboxSharedDocs ? "Hide shared document reader" : "Inspect shared client document"}
+                Back to inbox
               </button>
-              {showInboxSharedDocs && (
-                <SharedDocReader key={recipientAgentId} recipientAgentId={recipientAgentId} />
+              {current && (
+                <div className="ux-item-pager" role="group" aria-label="Move between items">
+                  <span className="ux-item-pager-position" aria-live="polite">
+                    <span className="num">{position + 1}</span> of <span className="num">{viewEntries.length}</span>
+                  </span>
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    aria-label="Previous item"
+                    aria-keyshortcuts="K"
+                    title="Previous item (K)"
+                    disabled={position <= 0}
+                    onClick={() => step(-1)}
+                  >
+                    <ChevronLeft size={16} aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    aria-label="Next item"
+                    aria-keyshortcuts="J"
+                    title="Next item (J)"
+                    disabled={position >= viewEntries.length - 1}
+                    onClick={() => step(1)}
+                  >
+                    <ChevronRight size={16} aria-hidden="true" />
+                  </button>
+                </div>
               )}
             </div>
-          )}
-        </section>
+            {inboxDetail}
+            {sharedDocs}
+          </section>
+        )}
+
+        {/* Each queue keeps its own list and decisions. All three stay mounted
+            (hidden when another view is open) so their counts stay current. */}
+        <div className="ux-inbox-queue" hidden={view !== "held"}>
+          <HeldAssessmentsSection
+            version={inboxVersion}
+            onCount={reportHeld}
+            onChanged={() => void refreshInbox()}
+          />
+          {sharedDocs && view === "held" && <div className="ux-queue-shared-docs">{sharedDocs}</div>}
+        </div>
+        <div className="ux-inbox-queue" hidden={view !== "screening"}>
+          <ScreeningInbox version={inboxVersion} embedded onCount={reportScreening} />
+        </div>
+        <div className="ux-inbox-queue" hidden={view !== "consultation"}>
+          <ConsultationInbox
+            version={inboxVersion}
+            embedded
+            onCount={reportConsultation}
+            onDecided={() => void refreshInbox()}
+          />
+        </div>
       </div>
-      <ScreeningInbox version={inboxVersion} />
-      <ConsultationInbox version={inboxVersion} onDecided={() => void refreshInbox()} />
     </div>
   );
 

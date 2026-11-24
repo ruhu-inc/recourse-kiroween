@@ -70,13 +70,18 @@ test("a private prepare-only draft is shown to the professional with no send or 
   [{ review_id: "private", reviewer_agent_id: "a", draft_content: "Private prepared text.",
     content_hash: "b".repeat(64) }]);
   try {
+    const approveButtons = () => view.root.findAllByType("button").filter((b) =>
+      b.children.join("") === "Approve & send").length;
+    // The inbox opens on the pending review; private drafts are their own view.
+    assert.equal(approveButtons(), 1);
+    const privateView = view.root.findAllByProps({ className: "ux-inbox-view" })
+      .find((b) => b.findAllByType("span").some((n) => n.children.join("") === "Private Drafts"));
+    await TestRenderer.act(async () => privateView.props.onClick());
     const json = JSON.stringify(view.toJSON());
-    assert.match(json, /Private drafts/);
     assert.match(json, /Private prepared text\./);
     assert.match(json, /never sent to the person who asked/);
-    // Only the one pending review has actions; the private draft adds none.
-    assert.equal(view.root.findAllByType("button").filter((b) =>
-      b.children.join("") === "Approve & send").length, 1);
+    // The private draft adds no send or decide action.
+    assert.equal(approveButtons(), 0);
     assert.deepEqual(sent, []);
   } finally { await TestRenderer.act(async () => view.unmount()); }
 });

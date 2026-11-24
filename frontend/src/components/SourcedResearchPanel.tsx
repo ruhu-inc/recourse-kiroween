@@ -17,6 +17,8 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import "../styles/ux-research.css";
+import { AnchorViewer } from "./AnchorViewer";
+import { api, type ReviewScope } from "../lib/api";
 import {
   OFFICIAL_CORPUS_LABEL,
   canRecheckPlan,
@@ -96,11 +98,44 @@ function humanize(value: string | null | undefined): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+// A saved review scope, named by what it covers: its objective when there is
+// one, then how many documents and readings, then when it was made.
+function reviewScopeLabel(scope: ReviewScope): string {
+  const docs = scope.document_version_ids.length;
+  const parts = [scope.objective?.trim() || "Documents you chose",
+    `${docs} ${docs === 1 ? "document" : "documents"}`];
+  if (scope.reading_version_ids.length > 0) {
+    const n = scope.reading_version_ids.length;
+    parts.push(`${n} ${n === 1 ? "reading" : "readings"}`);
+  }
+  if (scope.contract_set_version_id) parts.push("with a contract set");
+  if (scope.created_at) {
+    const d = new Date(scope.created_at);
+    if (!Number.isNaN(d.getTime())) parts.push(d.toLocaleDateString(undefined, { day: "numeric", month: "short" }));
+  }
+  return parts.join(" · ");
+}
+
 function isCurrent(currentness: string): boolean {
   return currentness === "current" || currentness === "verified_current";
 }
 
-function FindingCard({ finding }: { finding: SourcedFindingView }) {
+// A finding's citations are numbered in one sequence, law first and then the
+// client's own documents, and the numbers follow the statement they support.
+// A marker jumps to its citation; a document citation opens its quote.
+function FindingCard({ finding, matterId }: { finding: SourcedFindingView; matterId: string }) {
+  const baseId = useId();
+  const [openAnchor, setOpenAnchor] = useState<string | null>(null);
+  const legalCount = finding.legal_citations.length;
+  const total = legalCount + finding.document_citations.length;
+  const citeId = (n: number) => `${baseId}-cite-${n}`;
+  const goTo = (n: number) => {
+    const el = typeof document !== "undefined" ? document.getElementById(citeId(n)) : null;
+    el?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+    el?.focus({ preventScroll: true });
+    const doc = finding.document_citations[n - 1 - legalCount];
+    if (doc) setOpenAnchor(doc.anchor_id);
+  };
   return (
     <li className="gr-hit-card">
       <div className="gr-badge-row">
@@ -108,7 +143,13 @@ function FindingCard({ finding }: { finding: SourcedFindingView }) {
         <span className="gr-pill gr-pill-neutral">{humanize(finding.claim_kind)}</span>
       </div>
 
-      <p className="gr-hit-title">{finding.statement}</p>
+      <p className="gr-hit-title">
+        {finding.statement}
+        {Array.from({ length: total }, (_, i) => (
+          <button key={i} type="button" className="cite-marker" aria-label={`Source ${i + 1}`}
+            title={`Source ${i + 1}`} onClick={() => goTo(i + 1)}>{i + 1}</button>
+        ))}
+      </p>
 
       {finding.conditions.length > 0 && (
         <p className="gr-hit-snippet">
@@ -123,10 +164,11 @@ function FindingCard({ finding }: { finding: SourcedFindingView }) {
 
       {finding.legal_citations.length > 0 && (
         <ul className="gr-cite-list" aria-label="Verified official-corpus citations">
-          {finding.legal_citations.map((cit) => (
-            <li key={`${finding.id}-${cit.anchor_id}`} className="gr-cite">
+          {finding.legal_citations.map((cit, index) => (
+            <li key={`${finding.id}-${cit.anchor_id}`} className="gr-cite" id={citeId(index + 1)} tabIndex={-1}>
               <blockquote className="gr-quote">“{cit.quote}”</blockquote>
               <div className="gr-cite-source">
+                <span className="source-num" aria-label={`Source ${index + 1}:`}>{index + 1}</span>
                 <span className="gr-cite-id">{cit.source_id}</span>
                 <span>Version {cit.version_id}</span>
               </div>
@@ -159,14 +201,26 @@ function FindingCard({ finding }: { finding: SourcedFindingView }) {
 
       {finding.document_citations.length > 0 && (
         <ul className="gr-cite-list" aria-label="Matter document citations">
-          {finding.document_citations.map((doc) => (
-            <li key={`${finding.id}-${doc.anchor_id}`} className="gr-cite gr-cite--doc">
-              <blockquote className="gr-quote">“{doc.quote}”</blockquote>
-              <div className="gr-cite-source">
-                <span>Your document · {doc.locator}</span>
-              </div>
-            </li>
-          ))}
+          {finding.document_citations.map((doc, index) => {
+            const n = legalCount + index + 1;
+            const open = openAnchor === doc.anchor_id;
+            return (
+              <li key={`${finding.id}-${doc.anchor_id}`} className="gr-cite gr-cite--doc" id={citeId(n)} tabIndex={-1}>
+                <blockquote className="gr-quote">“{doc.quote}”</blockquote>
+                <div className="gr-cite-source">
+                  <span className="source-num" aria-label={`Source ${n}:`}>{n}</span>
+                  <span className="gr-cite-locator">Your document · {doc.locator}</span>
+                  <button type="button" className="link-btn" aria-expanded={open}
+                    onClick={() => setOpenAnchor(open ? null : doc.anchor_id)}>
+                    {open ? "Hide" : "View in Document"}
+                  </button>
+                </div>
+                {open && (
+                  <AnchorViewer matterId={matterId} anchorId={doc.anchor_id} onClose={() => setOpenAnchor(null)} />
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
     </li>
@@ -191,6 +245,16 @@ export function SourcedResearchPanel({
   const [asOfDate, setAsOfDate] = useState("");
   const [explanationLanguage, setExplanationLanguage] = useState("en");
   const [reviewScopeId, setReviewScopeId] = useState("");
+  // The matter's saved review scopes, offered by what they cover instead of
+  // asking for an ID. Null until loaded; empty when there are none.
+  const [scopes, setScopes] = useState<ReviewScope[] | null>(null);
+  useEffect(() => {
+    let active = true;
+    api.listReviewScopes(matterId)
+      .then((res) => { if (active) setScopes(res.review_scopes ?? []); })
+      .catch(() => { if (active) setScopes([]); });
+    return () => { active = false; };
+  }, [matterId]);
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
 
@@ -520,17 +584,24 @@ export function SourcedResearchPanel({
 
           <div className="gr-field">
             <label className="gr-field-label" htmlFor={scopeInputId}>
-              <span>Document review scope (optional)</span>
+              <span>Your documents (optional)</span>
             </label>
-            <input
+            <select
               id={scopeInputId}
-              type="text"
-              placeholder="Review scope ID"
               value={reviewScopeId}
               onChange={(e) => setReviewScopeId(e.target.value)}
-              disabled={starting}
-            />
-            <span className="gr-field-hint">Uses the document readings you confirmed in it.</span>
+              disabled={starting || scopes === null || scopes.length === 0}
+            >
+              <option value="">{scopes === null ? "Loading your document choices…" : "Don't use my documents"}</option>
+              {(scopes ?? []).map((scope) => (
+                <option key={scope.id} value={scope.id}>{reviewScopeLabel(scope)}</option>
+              ))}
+            </select>
+            <span className="gr-field-hint">
+              {scopes !== null && scopes.length === 0
+                ? "To use your documents, choose them under Documents → Review Scope first."
+                : "Uses only the documents and readings you confirmed in that choice."}
+            </span>
           </div>
         </details>
 
@@ -804,7 +875,7 @@ export function SourcedResearchPanel({
               </h5>
               <ul className="gr-hit-list">
                 {releasedFindings.map((finding) => (
-                  <FindingCard key={finding.id} finding={finding} />
+                  <FindingCard key={finding.id} finding={finding} matterId={matterId} />
                 ))}
               </ul>
             </div>

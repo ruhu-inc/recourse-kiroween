@@ -593,6 +593,41 @@ export function formatMinorAmount(
   return `${sign}${symbol}${major.toLocaleString("en-US")}.${String(frac).padStart(2, "0")}`;
 }
 
+export type MajorAmountParse =
+  | { ok: true; minor: number | null }
+  | { ok: false; error: string };
+
+/**
+ * Turn an amount typed in major units ("25", "25.50", "1,250.00") into exact
+ * integer minor units (2500, 2550, 125000) using string/BigInt arithmetic, so
+ * the API still receives a safe integer. Zero-decimal currencies (JPY, KRW, …)
+ * take whole numbers only. A blank field parses to `minor: null`.
+ */
+export function parseMajorAmountToMinor(input: string, currency = "USD"): MajorAmountParse {
+  const code = (currency || "USD").trim().toUpperCase();
+  const trimmed = (input ?? "").trim().replace(/^[£$€¥]/, "").trim();
+  if (!trimmed) return { ok: true, minor: null };
+  if (trimmed.startsWith("-")) return { ok: false, error: "Enter zero or more." };
+  const plain = /^\d{1,3}(,\d{3})+(\.\d*)?$/.test(trimmed) ? trimmed.replaceAll(",", "") : trimmed;
+  if (!/^(\d+(\.\d*)?|\.\d+)$/.test(plain)) {
+    return { ok: false, error: "Enter an amount such as 25 or 25.50." };
+  }
+  const [wholeRaw, fracRaw = ""] = plain.split(".");
+  const zeroDecimal = ZERO_DECIMAL_CURRENCIES.has(code);
+  if (zeroDecimal && /[1-9]/.test(fracRaw)) {
+    return { ok: false, error: `${code} amounts are whole numbers.` };
+  }
+  if (!zeroDecimal && fracRaw.length > 2) {
+    return { ok: false, error: "Use at most 2 decimal places." };
+  }
+  const whole = BigInt(wholeRaw || "0");
+  const minorBig = zeroDecimal ? whole : whole * 100n + BigInt((fracRaw + "00").slice(0, 2));
+  if (minorBig > BigInt(Number.MAX_SAFE_INTEGER)) {
+    return { ok: false, error: "That amount is too large." };
+  }
+  return { ok: true, minor: Number(minorBig) };
+}
+
 export function formatFirmInternalCost(
   minor: number | null | undefined,
   currency = "USD",

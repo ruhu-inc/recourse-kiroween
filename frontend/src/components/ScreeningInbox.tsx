@@ -24,7 +24,14 @@ export interface ScreeningInboxProps {
   version?: number;
   client?: ScreeningInboxApi;
   onDecided?: (response: ScreeningDecisionResponse) => void;
+  /** Reports how many screenings wait on your decision, once the list has loaded. */
+  onCount?: (count: number) => void;
+  /** Shown inside the inbox, which has its own heading, count and refresh. */
+  embedded?: boolean;
 }
+
+// States that still wait on the screener's decision.
+const AWAITING_STATES = new Set(["requested", "in_review"]);
 
 function makeOpId(prefix: string): string {
   const rand = Math.random().toString(36).slice(2, 10);
@@ -100,6 +107,8 @@ export function ScreeningInbox({
   version,
   client = api as unknown as ScreeningInboxApi,
   onDecided,
+  onCount,
+  embedded = false,
 }: ScreeningInboxProps) {
   const hasSeedItems = initialItems !== undefined && initialItems.length > 0;
   const [items, setItems] = useState<ScreenerInboxItem[]>(initialItems ?? []);
@@ -137,6 +146,10 @@ export function ScreeningInbox({
       active = false;
     };
   }, [client, version, hasSeedItems]);
+
+  useEffect(() => {
+    if (loaded) onCount?.(items.filter((item) => AWAITING_STATES.has(item.state)).length);
+  }, [loaded, items, onCount]);
 
   async function refreshInbox() {
     setError(null);
@@ -350,18 +363,20 @@ export function ScreeningInbox({
     <section className="console-step ux-inbox-section" aria-label="Conflict screening inbox">
       <div className="console-step-head">
         <h2>
-          Conflict screenings
-          {loaded && items.length > 0 && <span className="num"> ({items.length})</span>}
+          {embedded ? "Conflict Checks" : "Conflict Screenings"}
+          {!embedded && loaded && items.length > 0 && <span className="num"> ({items.length})</span>}
         </h2>
-        <button
-          type="button"
-          className="link-btn ux-refresh"
-          aria-label="Refresh conflict screenings"
-          disabled={busy}
-          onClick={refreshInbox}
-        >
-          <RefreshCw size={14} aria-hidden="true" /> Refresh
-        </button>
+        {!embedded && (
+          <button
+            type="button"
+            className="link-btn ux-refresh"
+            aria-label="Refresh conflict screenings"
+            disabled={busy}
+            onClick={refreshInbox}
+          >
+            <RefreshCw size={14} aria-hidden="true" /> Refresh
+          </button>
+        )}
       </div>
       <p className="muted ux-section-lede">
         Each request shows only how many parties are involved. Open the package to see their

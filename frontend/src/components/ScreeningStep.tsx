@@ -291,7 +291,10 @@ export function ScreeningStep({
               <p>
                 <strong>Exact screening package</strong> (purpose: {preview.purpose})
               </p>
-              <p className="muted plain-message">Package hash: <code>{preview.package_hash}</code></p>
+              <p className="muted">
+                This exact package is what the firm receives. Nothing else is shared for the
+                conflict check.
+              </p>
               <ul>
                 {preview.package.parties.map((p, i) => (
                   <li key={i}>
@@ -299,6 +302,13 @@ export function ScreeningStep({
                   </li>
                 ))}
               </ul>
+              <details className="tech-details">
+                <summary>Technical details</summary>
+                <dl>
+                  <dt>Package hash</dt>
+                  <dd>{preview.package_hash}</dd>
+                </dl>
+              </details>
               <button type="button" disabled={busy} onClick={handleApproveScreening}>
                 Approve screening package
               </button>
@@ -354,7 +364,17 @@ export function ScreeningStep({
 
               {consentPreview && (
                 <div className="consent-preview">
-                  <p className="muted plain-message">Consent hash: <code>{consentPreview.package_hash}</code></p>
+                  <p className="muted">
+                    This exact consent is what the firm receives. Approving it shares only the
+                    fields you listed, for this purpose.
+                  </p>
+                  <details className="tech-details">
+                    <summary>Technical details</summary>
+                    <dl>
+                      <dt>Consent hash</dt>
+                      <dd>{consentPreview.package_hash}</dd>
+                    </dl>
+                  </details>
                   <button type="button" disabled={busy} onClick={handleApproveConsent}>
                     Approve substantive consent
                   </button>

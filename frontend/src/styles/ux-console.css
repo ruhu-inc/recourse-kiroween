@@ -10,12 +10,137 @@
   gap: var(--space-4);
 }
 
-.ux-console-split {
+/* -----------------------------------------------------------------------------
+   One inbox: a narrow column of views, then the chosen queue. Review, private
+   draft and conversation views list items beside the open one; held
+   assessments, conflict checks and consultations bring their own list.
+   -------------------------------------------------------------------------- */
+.ux-inbox { container-type: inline-size; }
+
+.ux-inbox-layout {
   display: grid;
-  grid-template-columns: minmax(19rem, 23rem) minmax(0, 1fr);
+  grid-template-columns: 11.5rem minmax(15rem, 18rem) minmax(0, 1fr);
   gap: var(--space-4);
   align-items: start;
 }
+
+.ux-inbox-layout[data-view-kind="queue"] {
+  grid-template-columns: 11.5rem minmax(0, 1fr);
+}
+
+.ux-inbox-views {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  position: sticky;
+  top: var(--space-4);
+}
+
+.ux-inbox-views-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 0 var(--space-2) var(--space-1);
+}
+
+.ux-inbox-views-head h2 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-tight);
+}
+
+.ux-inbox-view-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+}
+
+/* Same shape as the sidebar's .nav-item, so the inbox reads as part of it. */
+.ux-inbox-view {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: var(--control-sm);
+  padding: var(--space-1-5) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text-muted);
+  text-align: left;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+.ux-inbox-view > svg { flex: none; color: var(--color-text-subtle); }
+.ux-inbox-view:hover { background: var(--color-surface-hover); color: var(--color-text); }
+.ux-inbox-view:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
+.ux-inbox-view[aria-current="true"] { background: var(--color-surface-selected); color: var(--color-text); }
+.ux-inbox-view[aria-current="true"] > svg { color: var(--color-text); }
+
+.ux-inbox-view-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ux-inbox-view .tab-count { flex: none; color: var(--color-text-muted); }
+
+.ux-inbox-view[aria-current="true"] .tab-count {
+  background: var(--color-highlight);
+  border-color: var(--color-highlight-border);
+  color: var(--color-highlight-text);
+}
+
+/* A long agent name keeps its line; the status pill moves below it. */
+.ux-inbox-layout .ux-inbox-item-top { flex-wrap: wrap; row-gap: var(--space-1); }
+
+.ux-inbox-queue { display: grid; gap: var(--space-4); min-width: 0; }
+.ux-inbox-queue[hidden] { display: none; }
+.ux-inbox-queue > .console-step { margin: 0; }
+
+.ux-queue-shared-docs .ux-detail-shared-docs {
+  padding: 0 var(--space-1);
+  border-top: 0;
+}
+
+/* Above the open item: back (phones) and "2 of 5" with previous and next. */
+.ux-detail-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: calc(var(--space-2) * -1) 0 calc(var(--space-2) * -1);
+}
+
+.ux-item-pager {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-0-5);
+  margin-left: auto;
+}
+
+.ux-item-pager-position {
+  margin-right: var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.ux-item-pager .icon-btn:disabled { opacity: 0.4; cursor: default; background: transparent; }
+.ux-item-pager .icon-btn:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
 
 .ux-inbox-pane {
   display: flex;
@@ -38,7 +163,8 @@
 }
 
 /* Same title treatment as .console-step-head h2, so every inbox section matches. */
-.ux-inbox-toolbar h2 {
+.ux-inbox-toolbar h2,
+.ux-inbox-toolbar h3 {
   margin: 0;
   font-family: var(--font-serif);
   font-size: var(--text-xl);
@@ -503,19 +629,58 @@
   min-width: 0;
 }
 
+/* Too narrow for three columns: the views become a row above the queue. */
+@container (max-width: 52rem) {
+  .ux-inbox-layout,
+  .ux-inbox-layout[data-view-kind="queue"] {
+    grid-template-columns: minmax(15rem, 18rem) minmax(0, 1fr);
+  }
+
+  .ux-inbox-layout[data-view-kind="queue"] { grid-template-columns: minmax(0, 1fr); }
+
+  .ux-inbox-views {
+    grid-column: 1 / -1;
+    position: static;
+    gap: var(--space-1);
+  }
+
+  .ux-inbox-views-head { padding: 0; }
+
+  .ux-inbox-view-list {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: var(--space-1-5);
+  }
+
+  .ux-inbox-view {
+    width: auto;
+    border: var(--border-width) solid var(--color-border);
+    border-radius: var(--radius-full);
+    padding: var(--space-1) var(--space-3);
+    white-space: nowrap;
+  }
+
+  .ux-inbox-view[aria-current="true"] { border-color: var(--color-border-strong); }
+  .ux-inbox-view-label { overflow: visible; }
+}
+
 /* Responsive mobile list/detail navigation */
 @media (max-width: 900px) {
-  .ux-console-split {
+  .ux-inbox-layout,
+  .ux-inbox-layout[data-view-kind="queue"] {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .ux-console-split[data-mobile-view="detail"] .ux-inbox-pane {
+  .ux-inbox-layout[data-mobile-view="detail"] .ux-inbox-pane,
+  .ux-inbox-layout[data-mobile-view="detail"] .ux-inbox-views {
     display: none;
   }
 
-  .ux-console-split[data-mobile-view="list"] .ux-detail-pane {
+  .ux-inbox-layout[data-mobile-view="list"] .ux-detail-pane {
     display: none;
   }
+
+  .ux-detail-nav { margin: 0; }
 
   .ux-mobile-back {
     display: inline-flex;

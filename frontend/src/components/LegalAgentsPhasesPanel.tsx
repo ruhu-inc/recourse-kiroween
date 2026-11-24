@@ -18,7 +18,13 @@ import {
   ShieldAlert,
   XCircle,
 } from "lucide-react";
-import { getTaskTypeLabel, type StatusBadgeTone } from "../lib/legalAgentsApi";
+import type { Profile } from "../lib/api";
+import {
+  getTaskTypeLabel,
+  type LegalWorkOrder,
+  type StatusBadgeTone,
+} from "../lib/legalAgentsApi";
+import type { ReferableMatter } from "../lib/referralsApi";
 import {
   approveBulkReviewStage,
   cancelWorkPlan,
@@ -53,6 +59,7 @@ import {
   listWebResearchFindings,
   listWorkPlans,
   NEGOTIATION_NO_DIRECT_CONTACT_NOTICE,
+  parseMajorAmountToMinor,
   pauseWorkPlan,
   professionalApproveFilingPackage,
   professionalApproveNegotiationPosition,
@@ -78,6 +85,7 @@ import {
   type WorkPlanStepInput,
 } from "../lib/legalAgentsPhasesApi";
 import { EmptyState } from "./EmptyState";
+import { MatterField, MoneyField, ProfileField, WorkOrderField } from "./LegalFormPickers";
 import { Skeleton } from "./Skeleton";
 import "../styles/ux-legal-agents.css";
 
@@ -98,6 +106,10 @@ export interface LegalAgentsPhasesPanelProps {
   initialNegotiationPositionId?: string;
   initialFilingPackageId?: string;
   onChanged?: () => void;
+  /** Offered by name in the forms; without them the forms take typed IDs. */
+  profiles?: Profile[];
+  matters?: ReferableMatter[] | null;
+  workOrders?: LegalWorkOrder[] | null;
 }
 
 const SUB_TABS: ReadonlyArray<{ id: PhasesSubTab; label: string }> = [
@@ -190,6 +202,9 @@ function formatDateTime(iso: string | null | undefined): string {
   });
 }
 
+// Bulk review stage budgets carry no currency of their own and are shown in USD.
+const BULK_BUDGET_CURRENCY = "USD";
+
 function shortHash(hash: string | null | undefined): string {
   if (!hash) return "—";
   return hash.length > 16 ? `${hash.slice(0, 16)}…` : hash;
@@ -270,6 +285,9 @@ export function LegalAgentsPhasesPanel({
   initialNegotiationPositionId,
   initialFilingPackageId,
   onChanged,
+  profiles = [],
+  matters = null,
+  workOrders = null,
 }: LegalAgentsPhasesPanelProps = {}) {
   const [activeTab, setActiveTab] = useState<PhasesSubTab>(initialTab);
   const [error, setError] = useState<string | null>(null);
@@ -327,7 +345,8 @@ export function LegalAgentsPhasesPanel({
   const [bulkTitle, setBulkTitle] = useState("");
   const [bulkDocIdsRaw, setBulkDocIdsRaw] = useState("");
   const [bulkTotalStages, setBulkTotalStages] = useState("1");
-  const [bulkStageBudgetMinor, setBulkStageBudgetMinor] = useState("0");
+  // Typed in major units ("25.00"); sent as integer minor units.
+  const [bulkStageBudget, setBulkStageBudget] = useState("");
   const [bulkIsSampled, setBulkIsSampled] = useState(false);
   const [bulkSamplingLabel, setBulkSamplingLabel] = useState("");
   const [bulkWorkOrderId, setBulkWorkOrderId] = useState("");
@@ -405,7 +424,8 @@ export function LegalAgentsPhasesPanel({
   const [filingJurisdiction, setFilingJurisdiction] = useState("England & Wales");
   const [filingTitle, setFilingTitle] = useState("");
   const [filingDeadlineInput, setFilingDeadlineInput] = useState("");
-  const [filingFeeMinor, setFilingFeeMinor] = useState("0");
+  // Typed in major units ("332.00"); sent as integer minor units.
+  const [filingFee, setFilingFee] = useState("");
   const [filingFeeCurrency, setFilingFeeCurrency] = useState("USD");
   const [filingFeeAuthRef, setFilingFeeAuthRef] = useState("");
   const [filingWorkOrderId, setFilingWorkOrderId] = useState("");
@@ -652,7 +672,7 @@ export function LegalAgentsPhasesPanel({
       !planJurisdiction.trim() ||
       !planParty.trim()
     ) {
-      setError("Profile ID, matter ID, title, jurisdiction, and represented party are required.");
+      setError("Profile, matter, title, jurisdiction, and represented party are required.");
       return;
     }
     const steps: WorkPlanStepInput[] = [];
@@ -793,19 +813,20 @@ export function LegalAgentsPhasesPanel({
     event.preventDefault();
     const docIds = splitList(bulkDocIdsRaw);
     if (!bulkProfileId.trim() || !bulkMatterId.trim() || !bulkTitle.trim() || docIds.length === 0) {
-      setError("Profile ID, matter ID, title, and at least one document ID are required.");
+      setError("Profile, matter, title, and at least one document ID are required.");
       return;
     }
     const totalStages = Number(bulkTotalStages.trim() || "1");
-    const stageBudget = Number(bulkStageBudgetMinor.trim() || "0");
+    const parsedBudget = parseMajorAmountToMinor(bulkStageBudget, BULK_BUDGET_CURRENCY);
     if (!Number.isSafeInteger(totalStages) || totalStages < 1) {
       setError("Total stages must be a positive integer.");
       return;
     }
-    if (!Number.isSafeInteger(stageBudget) || stageBudget < 0) {
-      setError("Stage budget (minor units) must be a non-negative integer.");
+    if (!parsedBudget.ok) {
+      setError(`Budget per stage: ${parsedBudget.error}`);
       return;
     }
+    const stageBudget = parsedBudget.minor ?? 0;
     setBusyBulk(true);
     setError(null);
     setNotice(null);
@@ -1024,7 +1045,7 @@ export function LegalAgentsPhasesPanel({
       objectives.length === 0
     ) {
       setError(
-        "Profile ID, matter ID, engagement reference, counterparty, and at least one objective are required.",
+        "Profile, matter, engagement reference, counterparty, and at least one objective are required.",
       );
       return;
     }
@@ -1231,15 +1252,16 @@ export function LegalAgentsPhasesPanel({
       !filingTitle.trim()
     ) {
       setError(
-        "Profile ID, matter ID, engagement reference, forum, jurisdiction, and title are required.",
+        "Profile, matter, engagement reference, forum, jurisdiction, and title are required.",
       );
       return;
     }
-    const feeMinor = Number(filingFeeMinor.trim() || "0");
-    if (!Number.isSafeInteger(feeMinor) || feeMinor < 0) {
-      setError("Filing fee (minor units) must be a non-negative integer.");
+    const parsedFee = parseMajorAmountToMinor(filingFee, filingFeeCurrency.trim() || "USD");
+    if (!parsedFee.ok) {
+      setError(`Filing fee: ${parsedFee.error}`);
       return;
     }
+    const feeMinor = parsedFee.minor ?? 0;
     let computedDeadlineIso: string | undefined;
     if (filingDeadlineInput.trim()) {
       const dt = new Date(filingDeadlineInput);
@@ -1539,26 +1561,18 @@ export function LegalAgentsPhasesPanel({
             >
               <h3 className="ux-legal-form-title">New work plan</h3>
               <div className="ux-legal-form-grid">
-                <label className="ux-legal-field">
-                  <span>Profile ID</span>
-                  <input
-                    type="text"
-                    value={planProfileId}
-                    onChange={(e) => setPlanProfileId(e.target.value)}
-                    placeholder="profile-id"
-                    required
-                  />
-                </label>
-                <label className="ux-legal-field">
-                  <span>Matter ID</span>
-                  <input
-                    type="text"
-                    value={planMatterId}
-                    onChange={(e) => setPlanMatterId(e.target.value)}
-                    placeholder="matter-id"
-                    required
-                  />
-                </label>
+                <ProfileField
+                  value={planProfileId}
+                  onChange={setPlanProfileId}
+                  profiles={profiles}
+                  required
+                />
+                <MatterField
+                  value={planMatterId}
+                  onChange={setPlanMatterId}
+                  matters={matters}
+                  required
+                />
                 <label className="ux-legal-field ux-legal-field--full">
                   <span>Plan title</span>
                   <input
@@ -1608,24 +1622,6 @@ export function LegalAgentsPhasesPanel({
                     placeholder="Leave blank if unquoted"
                   />
                 </label>
-                <label className="ux-legal-field">
-                  <span>Linked quote ID (optional)</span>
-                  <input
-                    type="text"
-                    value={planQuoteId}
-                    onChange={(e) => setPlanQuoteId(e.target.value)}
-                    placeholder="q-..."
-                  />
-                </label>
-                <label className="ux-legal-field">
-                  <span>Linked invoice ID (optional)</span>
-                  <input
-                    type="text"
-                    value={planInvoiceId}
-                    onChange={(e) => setPlanInvoiceId(e.target.value)}
-                    placeholder="inv-..."
-                  />
-                </label>
                 <label className="ux-legal-check ux-legal-field--full">
                   <input
                     type="checkbox"
@@ -1635,6 +1631,36 @@ export function LegalAgentsPhasesPanel({
                   <span>Require confirmed payment before starting steps</span>
                 </label>
               </div>
+
+              <details className="ux-legal-advanced">
+                <summary>Advanced</summary>
+                <p className="ux-legal-field-hint">
+                  Link this plan to a quote or invoice. Copy the ID from Billing, under the quote or
+                  invoice&apos;s Technical details.
+                </p>
+                <div className="ux-legal-form-grid">
+                  <label className="ux-legal-field">
+                    <span>Linked quote ID (optional)</span>
+                    <input
+                      type="text"
+                      value={planQuoteId}
+                      onChange={(e) => setPlanQuoteId(e.target.value)}
+                      autoComplete="off"
+                      spellCheck={false}
+                    />
+                  </label>
+                  <label className="ux-legal-field">
+                    <span>Linked invoice ID (optional)</span>
+                    <input
+                      type="text"
+                      value={planInvoiceId}
+                      onChange={(e) => setPlanInvoiceId(e.target.value)}
+                      autoComplete="off"
+                      spellCheck={false}
+                    />
+                  </label>
+                </div>
+              </details>
 
               <div className="ux-legal-orders-list">
                 {planStepsDraft.map((row, idx) => (
@@ -2078,24 +2104,18 @@ export function LegalAgentsPhasesPanel({
             >
               <h3 className="ux-legal-form-title">New bulk review set</h3>
               <div className="ux-legal-form-grid">
-                <label className="ux-legal-field">
-                  <span>Profile ID</span>
-                  <input
-                    type="text"
-                    value={bulkProfileId}
-                    onChange={(e) => setBulkProfileId(e.target.value)}
-                    required
-                  />
-                </label>
-                <label className="ux-legal-field">
-                  <span>Matter ID</span>
-                  <input
-                    type="text"
-                    value={bulkMatterId}
-                    onChange={(e) => setBulkMatterId(e.target.value)}
-                    required
-                  />
-                </label>
+                <ProfileField
+                  value={bulkProfileId}
+                  onChange={setBulkProfileId}
+                  profiles={profiles}
+                  required
+                />
+                <MatterField
+                  value={bulkMatterId}
+                  onChange={setBulkMatterId}
+                  matters={matters}
+                  required
+                />
                 <label className="ux-legal-field ux-legal-field--full">
                   <span>Review set title</span>
                   <input
@@ -2107,14 +2127,20 @@ export function LegalAgentsPhasesPanel({
                   />
                 </label>
                 <label className="ux-legal-field ux-legal-field--full">
-                  <span>Document IDs (comma or newline separated)</span>
+                  <span>Document IDs</span>
                   <textarea
                     rows={2}
                     value={bulkDocIdsRaw}
                     onChange={(e) => setBulkDocIdsRaw(e.target.value)}
-                    placeholder="doc-1, doc-2, doc-3"
+                    aria-describedby="bulk-doc-ids-hint"
+                    spellCheck={false}
                     required
                   />
+                  <span className="ux-legal-field-hint" id="bulk-doc-ids-hint">
+                    One per line, or separated by commas. Use the IDs of documents the client has
+                    shared with you for this matter; the shared document reader shows each
+                    document&apos;s ID.
+                  </span>
                 </label>
                 <label className="ux-legal-field">
                   <span>Number of stages</span>
@@ -2126,24 +2152,19 @@ export function LegalAgentsPhasesPanel({
                     onChange={(e) => setBulkTotalStages(e.target.value)}
                   />
                 </label>
-                <label className="ux-legal-field">
-                  <span>Budget per stage (in cents)</span>
-                  <input
-                    type="number"
-                    min="0"
-                    step="1"
-                    value={bulkStageBudgetMinor}
-                    onChange={(e) => setBulkStageBudgetMinor(e.target.value)}
-                  />
-                </label>
-                <label className="ux-legal-field">
-                  <span>Work order ID (optional)</span>
-                  <input
-                    type="text"
-                    value={bulkWorkOrderId}
-                    onChange={(e) => setBulkWorkOrderId(e.target.value)}
-                  />
-                </label>
+                <MoneyField
+                  label="Budget per stage"
+                  value={bulkStageBudget}
+                  onChange={setBulkStageBudget}
+                  currency={BULK_BUDGET_CURRENCY}
+                  hint="Leave blank for no budget."
+                />
+                <WorkOrderField
+                  value={bulkWorkOrderId}
+                  onChange={setBulkWorkOrderId}
+                  workOrders={workOrders}
+                  noneLabel="Not linked to a work order"
+                />
                 <label className="ux-legal-field">
                   <span>Sampling label (if sampled)</span>
                   <input
@@ -2208,7 +2229,7 @@ export function LegalAgentsPhasesPanel({
                   <dt className="ux-legal-stat-label">Stages approved</dt>
                   <dd className="ux-legal-stat-value num">
                     {bulkSet.approved_stages} of {bulkSet.total_stages} ·{" "}
-                    {formatMinorAmount(bulkSet.stage_budget_minor, "USD")} per stage
+                    {formatMinorAmount(bulkSet.stage_budget_minor, BULK_BUDGET_CURRENCY)} per stage
                   </dd>
                 </div>
               </dl>
@@ -2477,16 +2498,12 @@ export function LegalAgentsPhasesPanel({
           >
             <h3 className="ux-legal-form-title">Run a web search</h3>
             <div className="ux-legal-form-grid">
-              <label className="ux-legal-field">
-                <span>Work order ID</span>
-                <input
-                  type="text"
-                  value={webWorkOrderId}
-                  onChange={(e) => setWebWorkOrderId(e.target.value)}
-                  placeholder="wo-..."
-                  required
-                />
-              </label>
+              <WorkOrderField
+                value={webWorkOrderId}
+                onChange={setWebWorkOrderId}
+                workOrders={workOrders}
+                required
+              />
               <label className="ux-legal-field">
                 <span>Jurisdictions (comma-separated)</span>
                 <input
@@ -2581,15 +2598,14 @@ export function LegalAgentsPhasesPanel({
               void loadFindings(findingsWorkOrderFilter);
             }}
           >
-            <label className="ux-legal-field">
-              <span>Filter findings by work order ID (optional)</span>
-              <input
-                type="text"
-                value={findingsWorkOrderFilter}
-                onChange={(e) => setFindingsWorkOrderFilter(e.target.value)}
-                placeholder="All work orders"
-              />
-            </label>
+            <WorkOrderField
+              label="Show findings for"
+              showOptional={false}
+              value={findingsWorkOrderFilter}
+              onChange={setFindingsWorkOrderFilter}
+              workOrders={workOrders}
+              noneLabel="All work orders"
+            />
             <button type="submit" className="secondary" disabled={loadingFindings}>
               Apply filter
             </button>
@@ -2846,24 +2862,18 @@ export function LegalAgentsPhasesPanel({
             >
               <h3 className="ux-legal-form-title">New negotiation authority</h3>
               <div className="ux-legal-form-grid">
-                <label className="ux-legal-field">
-                  <span>Profile ID</span>
-                  <input
-                    type="text"
-                    value={authProfileId}
-                    onChange={(e) => setAuthProfileId(e.target.value)}
-                    required
-                  />
-                </label>
-                <label className="ux-legal-field">
-                  <span>Matter ID</span>
-                  <input
-                    type="text"
-                    value={authMatterId}
-                    onChange={(e) => setAuthMatterId(e.target.value)}
-                    required
-                  />
-                </label>
+                <ProfileField
+                  value={authProfileId}
+                  onChange={setAuthProfileId}
+                  profiles={profiles}
+                  required
+                />
+                <MatterField
+                  value={authMatterId}
+                  onChange={setAuthMatterId}
+                  matters={matters}
+                  required
+                />
                 <label className="ux-legal-field">
                   <span>Engagement reference</span>
                   <input
@@ -3122,14 +3132,12 @@ export function LegalAgentsPhasesPanel({
                     placeholder="firm_email_gateway"
                   />
                 </label>
-                <label className="ux-legal-field">
-                  <span>Work order ID (optional)</span>
-                  <input
-                    type="text"
-                    value={posWorkOrderId}
-                    onChange={(e) => setPosWorkOrderId(e.target.value)}
-                  />
-                </label>
+                <WorkOrderField
+                  value={posWorkOrderId}
+                  onChange={setPosWorkOrderId}
+                  workOrders={workOrders}
+                  noneLabel="Not linked to a work order"
+                />
                 <label className="ux-legal-check ux-legal-field--full">
                   <input
                     type="checkbox"
@@ -3437,24 +3445,18 @@ export function LegalAgentsPhasesPanel({
             >
               <h3 className="ux-legal-form-title">New filing package</h3>
               <div className="ux-legal-form-grid">
-                <label className="ux-legal-field">
-                  <span>Profile ID</span>
-                  <input
-                    type="text"
-                    value={filingProfileId}
-                    onChange={(e) => setFilingProfileId(e.target.value)}
-                    required
-                  />
-                </label>
-                <label className="ux-legal-field">
-                  <span>Matter ID</span>
-                  <input
-                    type="text"
-                    value={filingMatterId}
-                    onChange={(e) => setFilingMatterId(e.target.value)}
-                    required
-                  />
-                </label>
+                <ProfileField
+                  value={filingProfileId}
+                  onChange={setFilingProfileId}
+                  profiles={profiles}
+                  required
+                />
+                <MatterField
+                  value={filingMatterId}
+                  onChange={setFilingMatterId}
+                  matters={matters}
+                  required
+                />
                 <label className="ux-legal-field">
                   <span>Engagement reference</span>
                   <input
@@ -3503,16 +3505,6 @@ export function LegalAgentsPhasesPanel({
                   />
                 </label>
                 <label className="ux-legal-field">
-                  <span>Filing fee (in pence or cents)</span>
-                  <input
-                    type="number"
-                    min="0"
-                    step="1"
-                    value={filingFeeMinor}
-                    onChange={(e) => setFilingFeeMinor(e.target.value)}
-                  />
-                </label>
-                <label className="ux-legal-field">
                   <span>Fee currency (e.g. GBP)</span>
                   <input
                     type="text"
@@ -3521,6 +3513,13 @@ export function LegalAgentsPhasesPanel({
                     onChange={(e) => setFilingFeeCurrency(e.target.value.toUpperCase())}
                   />
                 </label>
+                <MoneyField
+                  label="Filing fee"
+                  value={filingFee}
+                  onChange={setFilingFee}
+                  currency={filingFeeCurrency.trim() || "USD"}
+                  hint="Leave blank if there is no fee."
+                />
                 <label className="ux-legal-field">
                   <span>Fee authority reference (optional)</span>
                   <input
@@ -3530,14 +3529,13 @@ export function LegalAgentsPhasesPanel({
                     placeholder="FEE-AUTH-2026-01"
                   />
                 </label>
-                <label className="ux-legal-field ux-legal-field--full">
-                  <span>Work order ID (optional)</span>
-                  <input
-                    type="text"
-                    value={filingWorkOrderId}
-                    onChange={(e) => setFilingWorkOrderId(e.target.value)}
-                  />
-                </label>
+                <WorkOrderField
+                  value={filingWorkOrderId}
+                  onChange={setFilingWorkOrderId}
+                  workOrders={workOrders}
+                  noneLabel="Not linked to a work order"
+                  full
+                />
               </div>
               <div className="ux-legal-form-actions">
                 <button

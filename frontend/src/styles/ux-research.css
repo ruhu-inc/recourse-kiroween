@@ -699,10 +699,13 @@
 .gr-cite-source {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-0-5) var(--space-2);
   font-size: var(--text-xs);
   color: var(--color-text-muted);
 }
+
+.gr-cite-locator { flex: 1 1 10rem; min-width: 0; }
 
 .gr-cite-id {
   font-weight: var(--weight-semibold);

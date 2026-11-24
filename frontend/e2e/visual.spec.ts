@@ -51,7 +51,7 @@ for (const theme of ["light", "dark"] as Theme[]) {
     test("console inbox", async ({ page }, info) => {
       await open(page, "console", theme);
       // Desktop shows the list beside the open draft; phones show the list first.
-      if (info.project.name === "phone") await expect(page.getByRole("button", { name: /Draft response 1/ })).toBeVisible();
+      if (info.project.name === "phone") await expect(page.getByRole("button", { name: /Hale & Okafor Housing Desk/ }).first()).toBeVisible();
       else await expect(page.getByRole("button", { name: "Open conversation" }).first()).toBeVisible();
       await expect(page).toHaveScreenshot(`console-inbox-${theme}.png`);
     });

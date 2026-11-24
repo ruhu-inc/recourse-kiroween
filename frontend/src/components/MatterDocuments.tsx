@@ -11,7 +11,13 @@ import {
   type DocumentState,
   type MatterDocument,
 } from "../lib/api";
-import { documentName, documentTypeLabel, rememberDocumentName } from "../lib/documentNames";
+import {
+  documentName,
+  documentTypeLabel,
+  readingLabel,
+  readingViewLabel,
+  rememberDocumentName,
+} from "../lib/documentNames";
 import {
   documentsExtendedApi,
   type ContractSetMemberRole,
@@ -39,13 +45,6 @@ const STATE: Record<DocumentState, { label: string; tone: "neutral" | "busy" | "
 };
 
 const READING_ELIGIBLE_STATES = new Set<DocumentState>(["ready", "partial", "needs_confirmation"]);
-
-const VIEW_LABELS: Record<string, string> = {
-  as_authored: "As authored",
-  proposed_changes_applied: "Proposed changes applied",
-  proposed_changes_rejected: "Proposed changes rejected",
-  confirmed_clean_copy: "Confirmed clean copy",
-};
 
 const CONTRACT_ROLES: ContractSetMemberRole[] = ["main", "schedule", "amendment", "side_letter"];
 
@@ -178,6 +177,17 @@ export function MatterDocuments({
 
   const availableReadingIds = useMemo(
     () => confirmedReadings.map((item) => item.reading.id),
+    [confirmedReadings],
+  );
+
+  const readingLabels = useMemo(
+    () =>
+      Object.fromEntries(
+        confirmedReadings.map(({ docLabel, reading }) => [
+          reading.id,
+          readingLabel(docLabel, reading.view, reading.revision),
+        ]),
+      ),
     [confirmedReadings],
   );
 
@@ -383,7 +393,7 @@ export function MatterDocuments({
                     }
                   />
                   <span>
-                    {docLabel} ({VIEW_LABELS[reading.view] ?? reading.view})
+                    {docLabel} ({readingViewLabel(reading.view)})
                   </span>
                 </label>
                 {draft.included && (
@@ -450,6 +460,7 @@ export function MatterDocuments({
       matterId={matterId}
       documents={documents}
       availableReadingIds={availableReadingIds}
+      readingLabels={readingLabels}
       availableContractSetId={availableContractSetId}
     />
   </>;
@@ -739,7 +750,7 @@ function DocumentRow({
                   effectiveReadings.readings.map((r) => (
                     <div key={r.id} className="fact">
                       <span className="fact-value">
-                        {VIEW_LABELS[r.view] ?? r.view}
+                        {readingViewLabel(r.view)}
                         {r.revision > 1 && <span className="muted small"> · version {r.revision}</span>}
                       </span>
                       <span className={r.confirmed ? "badge verified" : "badge"}>
@@ -768,7 +779,7 @@ function DocumentRow({
                     >
                       {effectiveReadings.views.map((v) => (
                         <option key={v.view} value={v.view} disabled={!v.available}>
-                          {VIEW_LABELS[v.view] ?? v.view}
+                          {readingViewLabel(v.view)}
                           {!v.available && v.reason ? ` (${v.reason.replaceAll("_", " ")})` : ""}
                         </option>
                       ))}
