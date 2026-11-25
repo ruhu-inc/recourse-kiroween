@@ -45,6 +45,16 @@
         "arn:aws:bedrock:eu-north-1::foundation-model/anthropic.claude-haiku-5-5",
         "arn:aws:bedrock:eu-north-1::foundation-model/anthropic.claude-sonnet-5-5"
       ]
+    },
+    {
+      "Sid": "CountClaudeTokensOnMantleInStockholm",
+      "Effect": "Allow",
+      "Action": [
+        "bedrock-mantle:CountTokens"
+      ],
+      "Resource": [
+        "arn:aws:bedrock-mantle:eu-north-1:008582146518:project/*"
+      ]
     }
   ]
 }
