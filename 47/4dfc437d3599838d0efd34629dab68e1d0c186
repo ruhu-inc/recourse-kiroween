@@ -1,0 +1,21 @@
+backend/app/services/guest_chat.py
+  s_aa9e8372c89c67::t_2bdac240b99c5a 30-36,38,241-270,275-276,307-315
+backend/tests/test_guest_chat.py
+  s_aa9e8372c89c67::t_a39d67fb1dfcf1 26,28,397-424
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "474dfc437d3599838d0efd34629dab68e1d0c186",
+  "prompts": {},
+  "sessions": {
+    "s_aa9e8372c89c67": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b50acc8e-1f6c-4e96-9f2f-e9bc4eb87484",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
