@@ -1,0 +1,26 @@
+backend/app/db/migrations/versions/f2c7a9e4b318_agent_appearance_shape.py
+  s_aa9e8372c89c67::t_5c56546728d54c 1-29,34-37
+  s_aa9e8372c89c67::t_ae852158fbbd60 30-33
+backend/tests/test_p0_runtime_and_notifications.py
+  s_aa9e8372c89c67::t_5c56546728d54c 243,248-251
+backend/app/models/identity.py
+  s_aa9e8372c89c67::t_85bc8b4155a165 141-143
+backend/tests/test_agent_appearance_migration.py
+  s_aa9e8372c89c67::t_e53793751d5673 26-34
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "97b0541a7c3b1c6d536af4f826b5136927fb30c8",
+  "prompts": {},
+  "sessions": {
+    "s_aa9e8372c89c67": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b50acc8e-1f6c-4e96-9f2f-e9bc4eb87484",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
