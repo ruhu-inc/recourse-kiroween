@@ -1143,6 +1143,10 @@ export function App() {
             <p className="chat-home-note">
               Recourse helps you understand and prepare your matter. It isn't a lawyer and doesn't give legal advice.
             </p>
+            <nav className="chat-home-links" aria-label="Policies">
+              <a href="/privacy-policy/">Privacy policy</a>
+              <a href="/terms-of-service/">Terms of service</a>
+            </nav>
             {!guest.active && matters && agent && (() => {
               const unplaced = matters.find((m) => !m.jurisdiction);
               return <SetupChecklist title="Get started" steps={[

@@ -1,0 +1,48 @@
+/* Privacy policy and terms of service: static pages in the app's monochrome
+   style. They load without the app's JavaScript. */
+:root {
+  color-scheme: light dark;
+  --bg: #ffffff;
+  --text: #0c0c0d;
+  --subtle: #5f5f66;
+  --border: #e7e7ea;
+  --todo: #fff4c2;
+  --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-serif: "Source Serif 4 Variable", "Iowan Old Style", "Charter", Georgia, serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #0e0e10; --text: #f2f2f3; --subtle: #a3a3ab; --border: #2a2a2e; --todo: #4a3f0c; }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.65 var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+header.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 20px 16px;
+}
+header.top a { color: var(--text); text-decoration: none; font-weight: 600; }
+header.top a.home { font-family: var(--font-serif); font-size: 20px; }
+main { max-width: 760px; margin: 0 auto; padding: 8px 16px 64px; }
+h1 { font-family: var(--font-serif); font-size: 36px; line-height: 1.2; letter-spacing: -0.01em; margin: 24px 0 8px; }
+h2 { font-family: var(--font-serif); font-size: 22px; margin: 40px 0 8px; }
+p, li { color: var(--text); }
+.updated, .lede { color: var(--subtle); }
+ul { padding-left: 22px; }
+li { margin: 6px 0; }
+a { color: var(--text); }
+table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 15px; }
+th, td { text-align: left; vertical-align: top; padding: 10px 8px; border-bottom: 1px solid var(--border); }
+th { font-weight: 600; }
+mark.todo { background: var(--todo); color: inherit; padding: 0 4px; border-radius: 4px; }
+footer { border-top: 1px solid var(--border); max-width: 760px; margin: 0 auto; padding: 20px 16px 40px; color: var(--subtle); font-size: 14px; }
+footer a { color: var(--subtle); margin-right: 16px; }
+@media (max-width: 520px) { h1 { font-size: 30px; } table { font-size: 14px; } }

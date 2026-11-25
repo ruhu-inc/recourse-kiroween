@@ -10,6 +10,13 @@ P=recourse-513902
 R=europe-west1
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 
+# Public pages with a blank still to fill in (<mark class="todo">) must not go live.
+if TODO="$(grep -rl 'class="todo"' "$ROOT/frontend/public" 2>/dev/null)"; then
+  echo "Refusing to release: these pages still have details to fill in:" >&2
+  echo "$TODO" >&2
+  exit 1
+fi
+
 echo "== Worker (private, ClamAV sidecar, Bedrock role)"
 gcloud run services replace "$ROOT/infra/cloud-run/worker-service.yaml" --project="$P" --region="$R"
 
