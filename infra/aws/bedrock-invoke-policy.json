@@ -34,6 +34,17 @@
           ]
         }
       }
+    },
+    {
+      "Sid": "CountTokensOnTheUnderlyingModelsInStockholm",
+      "Effect": "Allow",
+      "Action": [
+        "bedrock:CountTokens"
+      ],
+      "Resource": [
+        "arn:aws:bedrock:eu-north-1::foundation-model/anthropic.claude-haiku-5-5",
+        "arn:aws:bedrock:eu-north-1::foundation-model/anthropic.claude-sonnet-5-5"
+      ]
     }
   ]
 }
