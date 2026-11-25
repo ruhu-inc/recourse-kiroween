@@ -124,6 +124,29 @@ class AccountView(BaseModel):
     has_practice: bool
     # Server-derived platform operator flag (configured via OPERATOR_SUBJECTS).
     is_operator: bool = False
+    # A signed-out visitor using guest chat (.kiro/drafts/guest-chat.md).
+    is_guest: bool = False
+
+
+class GuestSessionResponse(BaseModel):
+    token: str
+    expires_at: datetime
+    free_replies: int
+
+
+class GuestStatusResponse(BaseModel):
+    free_replies: int
+    replies_used: int
+    expires_at: datetime
+
+
+class GuestClaimRequest(BaseModel):
+    token: str = Field(min_length=1, max_length=4096)
+
+
+class GuestClaimResponse(BaseModel):
+    outcome: Literal["adopted"]
+    matter_ids: list[str]
 
 
 class AccountRoleUpdate(BaseModel):

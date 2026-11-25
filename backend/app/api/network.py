@@ -96,6 +96,7 @@ async def _account(
         account_role=user.account_role,
         has_practice=owns_profile is not None,
         is_operator=is_operator,
+        is_guest=user.is_guest,
     )
 
 

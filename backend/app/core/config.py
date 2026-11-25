@@ -152,6 +152,18 @@ class Settings(BaseSettings):
     # Automated tests ONLY: HS256 secret for signed test tokens. Refused in
     # production; leave empty everywhere else so missing Clerk fails closed.
     test_auth_secret: str = ""
+    # Guest chat (.kiro/drafts/guest-chat.md): visitors chat with their personal
+    # agent for a few free replies before signing in. Off unless explicitly
+    # enabled, and guest tokens are never accepted while the secret is empty.
+    # The secret signs guest tokens (HS256, kid "guest") and keys the hash of
+    # the client network address; the raw address is never stored.
+    guest_chat_enabled: bool = False
+    guest_token_secret: SecretStr = SecretStr("")
+    guest_free_replies: int = Field(default=3, ge=0, le=100)
+    # How long a guest token lasts, and how long unclaimed guest data is kept.
+    guest_retention_hours: int = Field(default=24, ge=1, le=720)
+    guest_sessions_per_ip_per_day: int = Field(default=5, ge=0, le=100000)
+    guest_sessions_per_day: int = Field(default=2000, ge=0, le=10000000)
 
     alvary_handoff_enabled: bool = False
     live_legal_corpus_enabled: bool = False

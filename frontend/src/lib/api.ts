@@ -370,10 +370,34 @@ async function authToken(): Promise<string> {
 // Carries the HTTP status so callers can react to 412 (stale If-Match) etc.
 export class ApiError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  // The server's stable problem code ("sign_in_required", ...) and, for the
+  // sign-in cases, why ("free_replies_used", "account_needed").
+  code: string | null;
+  reason: string | null;
+  constructor(status: number, message: string, code: string | null = null, reason: string | null = null) {
     super(message);
     this.status = status;
+    this.code = code;
+    this.reason = reason;
   }
+}
+
+// Builds the ApiError for a failed response from its problem body.
+async function problemError(res: Response, fallback: string): Promise<ApiError> {
+  const problem = await res.json().catch(() => ({ message: res.statusText }));
+  const body = (problem && typeof problem === "object" && "detail" in problem && typeof problem.detail === "object")
+    ? problem.detail : problem;
+  return new ApiError(res.status, body?.message ?? fallback,
+    typeof body?.code === "string" ? body.code : null,
+    typeof body?.reason === "string" ? body.reason : null);
+}
+
+// True when the server answered that this needs an account (a guest hit a limit
+// or an action that only accounts can take).
+export function isSignInRequired(error: unknown): error is ApiError {
+  // By shape, not class: guest-session errors come from a separate helper.
+  return typeof error === "object" && error !== null
+    && (error as { code?: unknown }).code === "sign_in_required";
 }
 
 export async function req<T>(
@@ -395,13 +419,7 @@ export async function req<T>(
     },
     body: body ? JSON.stringify(body) : undefined,
   });
-  if (!res.ok) {
-    const problem = await res.json().catch(() => ({ message: res.statusText }));
-    throw new ApiError(
-      res.status,
-      problem.message ?? `request failed (${res.status})`
-    );
-  }
+  if (!res.ok) throw await problemError(res, `request failed (${res.status})`);
   if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
 }
@@ -422,13 +440,7 @@ export async function reqRaw(
       ...extraHeaders,
     },
   });
-  if (!res.ok) {
-    const problem = await res.json().catch(() => ({ message: res.statusText }));
-    throw new ApiError(
-      res.status,
-      problem.message ?? `request failed (${res.status})`
-    );
-  }
+  if (!res.ok) throw await problemError(res, `request failed (${res.status})`);
   return res;
 }
 // Uploads a file as the raw request body; its type is declared in Content-Type
@@ -441,10 +453,7 @@ async function upload<T>(path: string, file: Blob): Promise<T> {
     headers: { "Content-Type": file.type || "application/octet-stream", Authorization: `Bearer ${token}` },
     body: file,
   });
-  if (!res.ok) {
-    const problem = await res.json().catch(() => ({ message: res.statusText }));
-    throw new ApiError(res.status, problem.message ?? `upload failed (${res.status})`);
-  }
+  if (!res.ok) throw await problemError(res, `upload failed (${res.status})`);
   return res.json() as Promise<T>;
 }
 

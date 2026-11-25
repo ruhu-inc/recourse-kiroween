@@ -25,6 +25,7 @@ const PRACTICE_NAV = [
 export function AppSidebar({
   matters, selectedId, view, role, practiceTab, practice, unreadNotifications = 0, isOperator = false, agent, coverage, open, onClose, onNewChat, onOpenMatter,
   onOpenPractice, onOpenDirectory, onOpenNotifications, onOpenMemory, onOpenBudgets, onOpenOperator, onSwitchRole,
+  guestCard,
 }: {
   matters: MatterItem[] | null;
   selectedId: string | null;
@@ -49,6 +50,9 @@ export function AppSidebar({
   // Personal accounts can set up a practice; a professional without an agent yet
   // can go back to personal use.
   onSwitchRole: (role: AccountRole) => void;
+  // Signed-out visitors: a card asking them to sign in to keep their chats,
+  // shown in place of the account section.
+  guestCard?: ReactNode;
 }) {
   const panel = useRef<HTMLElement | null>(null);
   useEffect(() => {
@@ -130,7 +134,7 @@ export function AppSidebar({
           <span className="nav-label">Find a lawyer</span>
         </button>
       </nav>
-      <nav className="sidebar-section" aria-label="Account">
+      {guestCard ?? <nav className="sidebar-section" aria-label="Account">
         <h2 className="sidebar-heading">Account</h2>
         {onOpenNotifications && (
           <button
@@ -171,7 +175,7 @@ export function AppSidebar({
             <span className="nav-label">Operator console</span>
           </button>
         )}
-      </nav>
+      </nav>}
       <div className="sidebar-footer">
         {role === "personal" && <button className="nav-item nav-item-practice" onClick={() => onSwitchRole("professional")}>
           <Briefcase size={15} aria-hidden="true" />

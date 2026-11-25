@@ -1571,17 +1571,36 @@ details li { margin: var(--space-1) 0; }
   margin: auto; width: 100%; max-width: 46rem; text-align: center;
   padding: var(--space-12) var(--space-6) var(--space-10);
 }
-.chat-home h1 { font-size: var(--text-4xl); margin: 0 0 var(--space-3); }
+.chat-home h1 { font-size: var(--text-4xl); margin: 0 0 var(--space-6); }
 .chat-home-lede { color: var(--color-text-muted); font-size: var(--text-base); line-height: var(--leading-relaxed); margin: 0 auto var(--space-6); max-width: 38rem; }
 .chat-home .composer-box { text-align: left; }
-.starters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); margin-top: var(--space-5); }
+.starters { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); margin-top: var(--space-4); }
 .starter {
-  min-height: var(--control-lg); padding: var(--space-2) var(--space-4); text-align: left;
-  border: var(--border-width) solid var(--color-border); border-radius: var(--radius-lg);
+  min-height: var(--control-md, 2.25rem); padding: var(--space-1-5) var(--space-4); text-align: center;
+  border: var(--border-width) solid var(--color-border); border-radius: 999px;
   background: var(--color-surface); color: var(--color-text-muted); font-size: var(--text-sm); line-height: var(--leading-snug, 1.35);
   cursor: pointer; transition: border-color var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard), box-shadow var(--duration-fast) var(--ease-standard);
 }
 .starter:hover { border-color: var(--color-highlight-border); color: var(--color-text); box-shadow: var(--shadow-sm); }
+.chat-home-note { margin: var(--space-8) auto 0; max-width: 32rem; color: var(--color-text-subtle); font-size: var(--text-sm); line-height: var(--leading-relaxed); }
+
+.guest-allowance { margin: 0 0 var(--space-2); color: var(--color-text-muted); font-size: var(--text-sm); text-align: center; }
+
+/* Asking a guest to sign in: in the chat above the message box, or as a dialog. */
+.signin-card {
+  display: flex; align-items: center; gap: var(--space-4); margin: 0 0 var(--space-3);
+  padding: var(--space-4) var(--space-5); border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-lg); background: var(--color-surface-raised);
+}
+.signin-card-icon { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; flex: none; border-radius: 50%; background: var(--color-surface-sunken, var(--color-field)); color: var(--color-text-muted); }
+.signin-card-text { flex: 1; min-width: 0; }
+.signin-card-text h2 { margin: 0 0 var(--space-0-5); font-size: var(--text-md); font-family: var(--font-sans); }
+.signin-card-text p { margin: 0; color: var(--color-text-muted); font-size: var(--text-sm); line-height: var(--leading-relaxed); }
+.signin-dialog { max-width: 28rem; }
+.guest-card p { margin: 0 0 var(--space-3); color: var(--color-text-muted); font-size: var(--text-sm); line-height: var(--leading-relaxed); }
+@media (max-width: 860px) {
+  .signin-card { flex-direction: column; align-items: stretch; text-align: left; }
+}
 
 /* The message box, shared by client chats and the agent builder. */
 .composer-box { width: 100%; display: flex; flex-direction: column; gap: var(--space-1-5); }
