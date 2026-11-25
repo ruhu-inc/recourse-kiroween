@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Set as AbstractSet
 from datetime import UTC, timedelta
 from typing import Any
 
@@ -716,7 +717,7 @@ async def list_referable_matters(
     agent_id = profile.agent_id
     found: dict[str, dict[str, Any]] = {}
 
-    def note(matter_id: str | None, source: str, at: Any, keys: set[str] = frozenset(),
+    def note(matter_id: str | None, source: str, at: Any, keys: AbstractSet[str] = frozenset(),
              jurisdiction: str | None = None, topic: str | None = None) -> None:
         if not matter_id:
             return
@@ -757,9 +758,10 @@ async def list_referable_matters(
                ConsultationInboxItem.approved_payload)
         .where(ConsultationInboxItem.recipient_agent_id == agent_id)
     )).all()
-    for matter_id, delivered_at, payload in inbox:
-        payload = payload if isinstance(payload, dict) else {}
-        note(matter_id, "consultation", delivered_at, _clean_keys(payload.get("fact_keys", [])),
+    for item in inbox:
+        payload = item.approved_payload if isinstance(item.approved_payload, dict) else {}
+        note(item.matter_id, "consultation", item.delivered_at,
+             _clean_keys(payload.get("fact_keys", [])),
              payload.get("jurisdiction"), payload.get("topic"))
 
     grants = (await session.execute(
@@ -777,9 +779,10 @@ async def list_referable_matters(
             MatterReferral.state == REF_ACCEPTED,
         )
     )).all()
-    for matter_id, decided_at, payload in accepted:
-        payload = payload if isinstance(payload, dict) else {}
-        note(matter_id, "referral", decided_at, _clean_keys(payload.get("confirmed_fact_keys", [])))
+    for referral in accepted:
+        payload = referral.approved_payload if isinstance(referral.approved_payload, dict) else {}
+        note(referral.matter_id, "referral", referral.decided_at,
+             _clean_keys(payload.get("confirmed_fact_keys", [])))
 
     if not found:
         return {"matters": []}
