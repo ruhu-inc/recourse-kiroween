@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 import pytest
 from httpx import ASGITransport, AsyncClient
-from pydantic import ValidationError
+from pydantic import SecretStr, ValidationError
 
 from app.core.config import Settings
 from app.core.deployment import deployment_errors
@@ -74,13 +74,22 @@ def test_complete_configuration_is_not_live_verification(component):
     ("bulk_model", "", "BULK_MODEL"),
     ("fallback_model", "vertex_ai/test-fallback", "FALLBACK_MODEL"),
     ("model_budget_rates", {}, "MODEL_BUDGET_RATES"),
-    ("live_legal_corpus_enabled", True, "flags off"),
     ("alvary_handoff_enabled", True, "flags off"),
     ("autonomous_release_enabled", True, "flags off"),
 ])
 def test_development_or_incomplete_configuration_cannot_start(field, value, expected):
     settings = deployment_settings(**{field: value})
     assert any(expected in issue for issue in deployment_errors(settings, "api"))
+
+
+def test_live_legal_research_may_run_when_its_key_is_set():
+    on = deployment_settings(live_legal_corpus_enabled=True,
+                             open_alvary_api_key=SecretStr("oa-key"))
+    assert deployment_errors(on, "api") == []
+    assert deployment_errors(on, "worker") == []
+    keyless = deployment_settings(live_legal_corpus_enabled=True,
+                                  open_alvary_api_key=SecretStr("  "))
+    assert any("OPEN_ALVARY_API_KEY" in issue for issue in deployment_errors(keyless, "api"))
 
 
 def test_vertex_model_calls_may_use_global_by_owner_decision_d39():

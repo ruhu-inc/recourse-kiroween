@@ -70,9 +70,14 @@ def deployment_errors(settings: Settings, component: Component) -> list[str]:
          "WORKER_TASKS_SERVICE_ACCOUNT must identify a Google service account"),
         (_https_url(settings.open_alvary_base_url),
          "OPEN_ALVARY_BASE_URL must be an HTTPS URL without credentials or query"),
-        (not (settings.live_legal_corpus_enabled or settings.alvary_handoff_enabled
-              or settings.autonomous_release_enabled),
-         "Prerelease deployment requires legal corpus, handoff and autonomous release flags off"),
+        # Open Alvary publishes only reviewed texts, so live research needs no
+        # release lock here, only its key. Handoff and autonomous release stay
+        # off: they release work without a lawyer, not read public law.
+        (not settings.live_legal_corpus_enabled
+         or bool(settings.open_alvary_api_key.get_secret_value().strip()),
+         "LIVE_LEGAL_CORPUS_ENABLED requires OPEN_ALVARY_API_KEY"),
+        (not (settings.alvary_handoff_enabled or settings.autonomous_release_enabled),
+         "Prerelease deployment requires handoff and autonomous release flags off"),
     ]
     now = datetime.now(UTC)
     for role, model_id, prefix, region in (

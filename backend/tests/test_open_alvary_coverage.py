@@ -40,11 +40,15 @@ def test_factory_blocked_states_never_canned_success():
     assert ok.ready and ok.client is not None
 
 
-def test_deployment_requires_https_base_and_flag_off():
+def test_deployment_requires_https_base_and_a_key_when_live():
     s = settings(open_alvary_base_url="http://insecure.example/api")
     assert any("OPEN_ALVARY_BASE_URL" in m for m in deployment_errors(s, "api"))
+    # Open Alvary publishes only reviewed texts: live research needs its key,
+    # not a release lock.
     s = settings(live_legal_corpus_enabled=True)
-    assert any("flags off" in m for m in deployment_errors(s, "api"))
+    assert any("OPEN_ALVARY_API_KEY" in m for m in deployment_errors(s, "api"))
+    s = settings(live_legal_corpus_enabled=True, open_alvary_api_key=SecretStr("k"))
+    assert not any("OPEN_ALVARY" in m or "LIVE_LEGAL" in m for m in deployment_errors(s, "api"))
     assert not any("OPEN_ALVARY" in m for m in deployment_errors(settings(), "api"))
 
 
