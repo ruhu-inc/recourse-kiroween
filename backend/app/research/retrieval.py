@@ -10,7 +10,8 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Mapping
+import re
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
@@ -84,9 +85,39 @@ def _hash(value: object) -> str:
     return hashlib.sha256(json.dumps(value, sort_keys=True, default=str).encode()).hexdigest()
 
 
-def coverage_fingerprint(cov: Coverage, jurisdiction: str) -> tuple[str | None, dict[str, Any]]:
-    wanted = jurisdiction.casefold()
-    key = next((k for k in (cov.jurisdictions or {}) if k.casefold() == wanted), None)
+def match_jurisdiction(
+    value: str, keys: Iterable[str], catalogue: Iterable[Mapping[str, Any]] = (),
+) -> str | None:
+    """The corpus id for a matter's jurisdiction as people write it: the id
+    itself, the country code, the name, or a place that names exactly one
+    covered jurisdiction ("Lagos, Nigeria" is `ng`). Nothing is guessed when
+    two jurisdictions could match."""
+    wanted = " ".join(value.casefold().split())
+    covered = list(keys)
+    direct = next((k for k in covered if k.casefold() == wanted), None)
+    if direct is not None:
+        return direct
+    by_id = {k.casefold(): k for k in covered}
+    named: list[tuple[str, str]] = []
+    for item in catalogue:
+        key = by_id.get(str(item.get("id") or "").casefold())
+        if key is None:
+            continue
+        code = str(item.get("country_code") or "").casefold()
+        name = " ".join(str(item.get("name") or "").casefold().split())
+        if wanted in {code, name} - {""}:
+            return key
+        if len(name) >= 4:
+            named.append((key, name))
+    found = {key for key, name in named
+             if re.search(rf"(?<![^\W\d_]){re.escape(name)}(?![^\W\d_])", wanted)}
+    return found.pop() if len(found) == 1 else None
+
+
+def coverage_fingerprint(
+    cov: Coverage, jurisdiction: str, catalogue: Iterable[Mapping[str, Any]] = (),
+) -> tuple[str | None, dict[str, Any]]:
+    key = match_jurisdiction(jurisdiction, cov.jurisdictions or {}, catalogue)
     return key, {
         "jurisdiction": key or jurisdiction,
         "records": (cov.jurisdictions or {}).get(key) if key else None,
@@ -182,12 +213,23 @@ async def check_coverage(
                                    else None))
         handle_error(exc, now=now, settings=settings)
         raise AccessBlocked(exc.code) from exc
-    key, fingerprint = coverage_fingerprint(cov, plan.jurisdiction)
+    catalogue: list[dict[str, Any]] = []
+    if match_jurisdiction(plan.jurisdiction, cov.jurisdictions or {}) is None:
+        catalogue = await jurisdiction_catalogue(client)
+    key, fingerprint = coverage_fingerprint(cov, plan.jurisdiction, catalogue)
     await _record(
         session, plan=plan, issue=None, run_number=run_number, kind="coverage", q=None,
         filters=filters, now=now, pack_status="results" if key else "unsupported_scope",
         coverage=fingerprint)
     return CoverageResult(key, fingerprint)
+
+
+async def jurisdiction_catalogue(client: OpenAlvaryClient) -> list[dict[str, Any]]:
+    """Names and codes for matching; without them only an exact id matches."""
+    try:
+        return await client.jurisdictions()
+    except oa_errors.OpenAlvaryError:
+        return []
 
 
 def _pack_coverage(pack: EvidencePack) -> dict[str, Any]:

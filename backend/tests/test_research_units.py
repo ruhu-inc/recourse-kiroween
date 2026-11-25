@@ -6,6 +6,7 @@ import pytest
 
 from app.research import ledger, legal_guard, queries
 from app.research.changes import classify
+from app.research.retrieval import match_jurisdiction
 from tests.conftest import personal_agent, requires_pg
 
 AS_OF = date(2026, 11, 9)
@@ -136,3 +137,26 @@ async def test_chat_reply_that_states_law_is_replaced_and_marked(session):
     data = json.loads(reply.data)
     assert data["guarded"] is True and data["is_legal_authority"] is False
     assert "landlord" not in reply.text
+
+
+# ------------------------------------------- matching a matter to the corpus
+
+
+CATALOGUE = [{"id": "ng", "name": "Nigeria", "country_code": "NG"},
+             {"id": "rw", "name": "Rwanda", "country_code": "RW"},
+             {"id": "ne", "name": "Niger", "country_code": "NE"}]
+
+
+@pytest.mark.parametrize("written,expected", [
+    ("ng", "ng"), ("NG", "ng"), ("Nigeria", "ng"), ("  nigeria ", "ng"),
+    ("Lagos, Nigeria", "ng"), ("Kigali (Rwanda)", "rw"), ("Federal Republic of Nigeria", "ng"),
+    ("Niger", "ne"), ("Niger State, Nigeria", None),
+    ("Nigerian", None), ("Ghana", None), ("Nigeria and Rwanda", None), ("", None),
+])
+def test_a_matter_jurisdiction_matches_one_corpus_id_or_none(written, expected):
+    assert match_jurisdiction(written, ["ng", "rw", "ne"], CATALOGUE) == expected
+
+
+def test_only_covered_jurisdictions_match():
+    assert match_jurisdiction("Niger", ["ng", "rw"], CATALOGUE) is None
+    assert match_jurisdiction("Nigeria", ["ng"], []) is None

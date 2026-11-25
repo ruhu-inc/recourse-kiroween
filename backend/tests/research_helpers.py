@@ -56,6 +56,7 @@ class FakeAlvary:
         self.check_override: Callable[[httpx.Request], httpx.Response] | None = None
         self.change_pages: list[dict[str, Any]] = []
         self.anchors: dict[str, dict[str, Any]] = {}
+        self.jurisdiction_list: list[dict[str, Any]] | None = None
 
     def publish(self, *units: dict[str, Any]) -> None:
         self.units = list(units)
@@ -70,6 +71,8 @@ class FakeAlvary:
         path = request.url.path.removeprefix("/api/v1")
         if path == "/coverage":
             return httpx.Response(200, json=self.coverage)
+        if path == "/jurisdictions" and self.jurisdiction_list is not None:
+            return httpx.Response(200, json=self.jurisdiction_list)
         if path == "/retrieve":
             if self.retrieve_override is not None:
                 return self.retrieve_override(request)

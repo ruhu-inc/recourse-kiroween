@@ -206,6 +206,25 @@ async def test_a_past_date_is_never_relaxed_when_the_corpus_cannot_date_text(ses
     assert not any((r.filters or {}).get("as_of_fallback") for r in records)
 
 
+async def test_a_jurisdiction_written_as_a_place_searches_its_corpus_id(session, fake):
+    user, matter = await world(session, jurisdiction="Lagos, Nigeria")
+    fake.publish(unit("a1"))
+    fake.jurisdiction_list = [{"id": "ng", "name": "Nigeria", "country_code": "NG"}]
+    plan, outcome = await run_new(session, user, matter, ScriptedModel())
+    assert outcome["release_outcome"] == "answer"
+    assert fake.calls("/retrieve")[0].url.params["jurisdiction"] == "ng"
+    assert plan.coverage_fingerprint["jurisdiction"] == "ng"
+
+
+async def test_an_unmatched_jurisdiction_is_a_gap_without_a_search(session, fake):
+    user, matter = await world(session, jurisdiction="Ghana")
+    fake.publish(unit("a1"))
+    fake.jurisdiction_list = [{"id": "ng", "name": "Nigeria", "country_code": "NG"}]
+    plan, outcome = await run_new(session, user, matter, ScriptedModel())
+    assert outcome["release_outcome"] == "evidence_gap"
+    assert fake.calls("/retrieve") == []
+
+
 # ------------------------------------------------------- publication arrives later
 
 

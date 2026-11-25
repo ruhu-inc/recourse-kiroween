@@ -28,7 +28,12 @@ from app.models.research import (
     ResearchPlan,
 )
 from app.research import inputs, reply
-from app.research.retrieval import coverage_fingerprint, fingerprint_changed
+from app.research.retrieval import (
+    coverage_fingerprint,
+    fingerprint_changed,
+    jurisdiction_catalogue,
+    match_jurisdiction,
+)
 from app.services import inquiry_service, task_service
 
 ACTIVE_JOB_STATES = ("queued", "running", "paused")
@@ -372,11 +377,14 @@ async def recheck_gap_plans(
     if not plans:
         return []
     cov = await client.coverage()
+    catalogue = (await jurisdiction_catalogue(client)
+                 if any(j and match_jurisdiction(j, cov.jurisdictions or {}) is None
+                        for _, j, _ in plans) else [])
     created: list[str] = []
     for plan_id, jurisdiction, old in plans:
         if jurisdiction is None:
             continue
-        _, fingerprint = coverage_fingerprint(cov, jurisdiction)
+        _, fingerprint = coverage_fingerprint(cov, jurisdiction, catalogue)
         if not fingerprint_changed(old, fingerprint):
             continue
         plan = (await session.execute(select(ResearchPlan).where(

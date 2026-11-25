@@ -269,6 +269,13 @@ class OpenAlvaryClient:
     async def coverage(self) -> Coverage:
         return self._model(Coverage, await self._request("GET", "/coverage"))
 
+    async def jurisdictions(self) -> list[dict[str, Any]]:
+        """GET /jurisdictions: ids with their names and country codes."""
+        data = await self._request("GET", "/jurisdictions")
+        if not isinstance(data, list) or not all(isinstance(j, dict) for j in data):
+            raise UnexpectedResponse("response did not match the contract")
+        return data
+
     async def catalogue_search(
         self, q: str, *, jurisdiction: str | None = None,
         access: str = "all", limit: int = 25, offset: int = 0,
