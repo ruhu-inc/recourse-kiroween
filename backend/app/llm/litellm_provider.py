@@ -21,6 +21,7 @@ from typing import Any, TypeVar
 from pydantic import BaseModel, ValidationError
 
 from app.core.config import Settings
+from app.core.telemetry import record_diagnostic
 from app.llm.base import (
     ChatMessage,
     CompletionPlan,
@@ -128,6 +129,19 @@ class LiteLLMProvider:
         if (count is None or count.error or count.tokenizer_type not in allowed_sources
                 or count.model_used != model_id or count.total_tokens <= 0
                 or count.count_source not in (None, "provider")):
+            # Say why, without any message text: the provider's status and a
+            # short error, and which check failed.
+            record_diagnostic(
+                "model_token_count_unavailable", model=model, location=location,
+                missing=count is None,
+                error=bool(count and count.error),
+                status_code=getattr(count, "status_code", None),
+                error_message=str(getattr(count, "error_message", "") or "")[:300],
+                tokenizer_type=getattr(count, "tokenizer_type", None),
+                model_used=getattr(count, "model_used", None),
+                total_tokens=getattr(count, "total_tokens", None),
+                count_source=getattr(count, "count_source", None),
+            )
             raise ModelBudgetUnavailable("an exact provider token count is unavailable")
         return CompletionPlan(
             model=model, location=location, input_tokens=count.total_tokens,
