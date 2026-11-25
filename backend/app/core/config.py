@@ -164,6 +164,11 @@ class Settings(BaseSettings):
     guest_retention_hours: int = Field(default=24, ge=1, le=720)
     guest_sessions_per_ip_per_day: int = Field(default=5, ge=0, le=100000)
     guest_sessions_per_day: int = Field(default=2000, ge=0, le=10000000)
+    # X-Forwarded-For entries added by trusted proxies, counted from the right
+    # (app/core/client_address.py). 0 keeps the first entry, which can be forged.
+    trusted_proxy_hops: int = Field(default=0, ge=0, le=5)
+    # Briefly log X-Forwarded-For, cut to networks, to measure trusted_proxy_hops.
+    log_forwarded_shape: bool = False
 
     alvary_handoff_enabled: bool = False
     live_legal_corpus_enabled: bool = False

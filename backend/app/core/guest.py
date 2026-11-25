@@ -22,6 +22,7 @@ from typing import Any
 import jwt
 from fastapi import Request
 
+from app.core.client_address import client_address
 from app.core.config import Settings
 
 GUEST_KID = "guest"
@@ -125,14 +126,9 @@ def guest_route_allowed(request: Request) -> bool:
     return bool(template) and (request.method.upper(), template) in GUEST_ALLOWED_ROUTES
 
 
-def client_network(request: Request) -> str:
-    """The client address: the first X-Forwarded-For entry (Firebase Hosting and
-    Cloud Run put the original client first), else the socket peer."""
-    forwarded = request.headers.get("x-forwarded-for", "")
-    first = forwarded.split(",", 1)[0].strip()
-    if first:
-        return first[:64]
-    return request.client.host if request.client else "unknown"
+def client_network(request: Request, settings: Settings) -> str:
+    """The visitor's address as written by trusted proxies (client_address.py)."""
+    return client_address(request, settings.trusted_proxy_hops)
 
 
 def network_hash(address: str, settings: Settings) -> str:

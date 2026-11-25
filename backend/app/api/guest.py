@@ -7,6 +7,8 @@
 """
 from __future__ import annotations
 
+import logging
+
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -18,11 +20,13 @@ from app.api.schemas import (
 )
 from app.core import guest
 from app.core.auth import Principal, get_principal
+from app.core.client_address import forwarded_shape
 from app.core.config import Settings, get_settings
 from app.db.session import get_session
 from app.services import guest_chat
 
 router = APIRouter(prefix="/v1/guest", tags=["guest"])
+logger = logging.getLogger(__name__)
 
 
 @router.post("/sessions", response_model=GuestSessionResponse, status_code=201)
@@ -31,8 +35,11 @@ async def start_guest_session(
     settings: Settings = Depends(get_settings),
     session: AsyncSession = Depends(get_session),
 ) -> GuestSessionResponse:
+    if settings.log_forwarded_shape:
+        logger.info("guest_session_forwarded_shape",
+                    extra={"forwarded_shape": forwarded_shape(request)})
     started = await guest_chat.create_session(
-        session, settings, network=guest.client_network(request))
+        session, settings, network=guest.client_network(request, settings))
     return GuestSessionResponse(token=started.token, expires_at=started.expires_at,
                                 free_replies=started.free_replies)
 
