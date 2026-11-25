@@ -187,12 +187,14 @@ No task here enables live research, activates a category or approves a pilot as 
     - Depends on 9.3 and 9.4. Show "Source added and verified by [professional], checked [date], for [scope]". Enforce recipient rights and matter isolation. Test the four scenarios.
     - _Requirements: 23.7, 23.8_
     - _Old task: 5.15_
-- [ ] 10. Live verification and activation (blocked: credential)
-  - [ ] 10.1 Run the contract checker with the credential (blocked: credential)
+- [ ] 10. Live verification and activation
+  - [x] 10.1 Run the contract checker with the credential
+    - Done 2026-11-20: `backend/evidence/gate-4.1-open-alvary-2026-11-20.json`.
     - Run `scripts/check_open_alvary_contract.py` without `--metadata-only`, with `OPEN_ALVARY_API_KEY` set in the environment. Keep the report with its date. Do not create a credential without the owner.
     - _Requirements: 26.1, 26.4_
     - _Old task: 1.3_
-  - [ ] 10.2 Add and run read-only live adapter checks (blocked: credential)
+  - [x] 10.2 Add and run read-only live adapter checks
+    - Done 2026-11-25: `scripts/check_open_alvary_adapter.py`; `backend/evidence/gate-4.2-open-alvary-adapter-2026-11-25.json` (33 checks, no discrepancies). Discrepancies found on the way were fixed in the client models; suggestions for Open Alvary are in `docs/handoff/open-alvary-api-suggestions-2026-11-25.md`.
     - Depends on 10.1. Using synthetic, non-confidential queries, check `/retrieve`, `/anchors/{id}`, `POST /currentness` and `/changes` against the shapes in `app/legal/open_alvary/models.py`, and record every discrepancy. Do not call the live API from automated tests.
     - _Requirements: 26.2_
     - _Old task: 5.17_
@@ -205,6 +207,7 @@ No task here enables live research, activates a category or approves a pilot as 
     - _Requirements: 1.4_
     - _Old task: 1.4_
   - [ ] 10.5 Accept a live capability only from a matching receipt (decided: open question 13)
+    - Changed 2026-11-25 by the owner: this applies to `alvary_handoff_enabled` and `autonomous_release_enabled` only. Open Alvary publishes only reviewed texts, so `live_legal_corpus_enabled` needs only its key in a deployed environment (`core/deployment.py`, Requirement 1.8).
     - Decided 2026-11-12: no environment flag, operator status or recording need grants release. Keep `live_legal_corpus_enabled`, `alvary_handoff_enabled` and `autonomous_release_enabled` off in a deployed environment until their separate recorded gates pass. Change `deployment_errors` (with `operations` Requirement 5.3) so a gated capability is accepted only for the exact deployment and category hashes named by the operational receipt of task 6.7, and keep the release switch off for every category without a current matching receipt.
     - Needs: 6.7.
     - _Requirements: 1.8, 19.13, 26.7_

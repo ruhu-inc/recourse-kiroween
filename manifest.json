@@ -89,13 +89,13 @@
     },
     {
       "path": ".kiro/specs/legal-research/requirements.md",
-      "bytes": 85931,
-      "sha256": "580a1ffb31491e22b4296571ed0ce4623c55ddcf01e6236c26671d8e1fd23526"
+      "bytes": 86591,
+      "sha256": "ddc963149cb991a774b1074b6bd214d7d721ad3a1ac79b35de447029fcbe7366"
     },
     {
       "path": ".kiro/specs/legal-research/tasks.md",
-      "bytes": 25791,
-      "sha256": "a924248517846a8a0625f551ed7ac95a0bac4915a0be9e4c1568471c1e90ccb5"
+      "bytes": 26399,
+      "sha256": "7c69b353f1ce00ade70233fc28cc60b712f1f82b4b2aebc9b51641234d422e30"
     },
     {
       "path": ".kiro/specs/matters-and-memory/design.md",
@@ -294,8 +294,8 @@
     },
     {
       "path": "Recourse-Platform-Foundation.md",
-      "bytes": 3014490,
-      "sha256": "2d85d2317840e60403d36e7153fe9be644ed0c561fee98015d963017b3acec33"
+      "bytes": 3019149,
+      "sha256": "5534c7526a6a1c923471fe5782e2b4061788c6c06fde01a536e1ac6715578052"
     },
     {
       "path": "docs/01-product-specification.md",
@@ -354,8 +354,8 @@
     },
     {
       "path": "docs/12-industry-lessons-and-model-improvement.md",
-      "bytes": 15796,
-      "sha256": "cb4f3838a5c5ac62ca34fe6133bd761892c463a12e2c507f2b3e3921142957c6"
+      "bytes": 19188,
+      "sha256": "5c204ff695bf6658a9afc56828e1cfc79199015cbdddf100e8b142c4cd5ff013"
     },
     {
       "path": "docs/13-legal-agents-and-professional-coordination.md",
