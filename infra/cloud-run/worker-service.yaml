@@ -65,6 +65,12 @@ spec:
             - name: OPEN_ALVARY_API_KEY
               valueFrom:
                 secretKeyRef: {name: open-alvary-api-key, key: latest}
+            # Guest chat: off until /privacy-policy/ and /terms-of-service/ are
+            # published and TRUSTED_PROXY_HOPS is measured (LOG_FORWARDED_SHAPE).
+            - {name: GUEST_CHAT_ENABLED, value: "false"}
+            - name: GUEST_TOKEN_SECRET
+              valueFrom:
+                secretKeyRef: {name: guest-token-secret, key: latest}
         - name: clamav
           image: docker.io/clamav/clamav@sha256:cbc30de94b6e9b33ac14136ff45306cee02a1f9ae522394a3cc5b9215d1affe9
           resources:

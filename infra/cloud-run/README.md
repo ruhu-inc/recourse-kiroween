@@ -332,6 +332,36 @@ To set it up from scratch:
    `https://getrecourse.tech` and `https://app.getrecourse.tech`. Drop the
    second once nothing links to it. Run `deploy-release.sh`.
 
+## Guest chat (prepared, off)
+
+Visitors can chat before signing in once `GUEST_CHAT_ENABLED` is `"true"` in
+both service files. The secret `guest-token-secret` (Secret Manager,
+europe-west1, readable by the API and worker service accounts) signs guest
+tokens. Unclaimed guest chats are erased by the reconcile sweep 24 hours after
+they start. To switch it on:
+
+1. Fill in every highlighted blank in `frontend/public/privacy-policy/index.html`
+   and `frontend/public/terms-of-service/index.html`. `deploy-release.sh`
+   refuses to release while any `<mark class="todo">` is left.
+2. Release, then measure which X-Forwarded-For entry is the visitor. Turn on
+   the diagnostic, send two requests (one through the site, one straight to the
+   run.app address, each with a made-up first entry), read the log, and turn
+   it off:
+
+   ```sh
+   gcloud run services update recourse-api --region=europe-west1 --update-env-vars=LOG_FORWARDED_SHAPE=true
+   curl -s -X POST -H "X-Forwarded-For: 203.0.113.9" https://getrecourse.tech/v1/guest/sessions
+   gcloud logging read 'jsonPayload.event="guest_session_forwarded_shape"' --freshness=10m
+   gcloud run services update recourse-api --region=europe-west1 --remove-env-vars=LOG_FORWARDED_SHAPE
+   ```
+
+   The log shows each entry cut to its network. Count from the right to the
+   entry that is your own network: that number is `TRUSTED_PROXY_HOPS`. If
+   requests straight to run.app show a different count, restrict the API's
+   ingress so visitors can only arrive through the site.
+3. Set `TRUSTED_PROXY_HOPS` and `GUEST_CHAT_ENABLED: "true"` in both service
+   files and release again.
+
 ## 6. Credentialed checks: task 10.11 evidence (NOT RUN)
 
 Run these once the Recourse targets and identities are configured. Record the
