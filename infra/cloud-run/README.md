@@ -75,6 +75,12 @@ local cloud credentials and Git metadata. It does not run migrations on web
 startup. Record the resolved image digest before any deployment; use that same
 digest for API, worker and a separately invoked migration job.
 
+Live legal research (`LIVE_LEGAL_CORPUS_ENABLED`) is on in both service files.
+Open Alvary publishes only reviewed texts, so it needs only the
+`open-alvary-api-key` secret. Images built before commit `9315db3` refuse to
+start with it on: build and pin a new image with `build-release-image.sh`
+before running `deploy-release.sh`.
+
 ```sh
 gcloud run deploy recourse-api --region=$REGION --service-account=$API_SA \
   --min-instances=1 --timeout=300 --allow-unauthenticated --image=<image-digest> \

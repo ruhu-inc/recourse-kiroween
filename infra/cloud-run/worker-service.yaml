@@ -61,7 +61,7 @@ spec:
             - {name: DOCUMENTS_SCANNER_BACKEND, value: clamd}
             - {name: DOCUMENTS_CLAMD_HOST, value: 127.0.0.1}
             - {name: DOCUMENTS_CLAMD_PORT, value: "3310"}
-            - {name: LIVE_LEGAL_CORPUS_ENABLED, value: "false"}
+            - {name: LIVE_LEGAL_CORPUS_ENABLED, value: "true"}
             - name: OPEN_ALVARY_API_KEY
               valueFrom:
                 secretKeyRef: {name: open-alvary-api-key, key: latest}

@@ -61,7 +61,7 @@ spec:
             - {name: CLERK_JWKS_URL, value: "https://clerk.getrecourse.tech/.well-known/jwks.json"}
             - {name: CLERK_AUTHORIZED_PARTIES, value: "https://getrecourse.tech,https://app.getrecourse.tech"}
             - {name: OPERATOR_SUBJECTS, value: user_3LjPJoiQhe3w6yjPwNR3H3vvgQg}
-            - {name: LIVE_LEGAL_CORPUS_ENABLED, value: "false"}
+            - {name: LIVE_LEGAL_CORPUS_ENABLED, value: "true"}
             - name: OPEN_ALVARY_API_KEY
               valueFrom:
                 secretKeyRef: {name: open-alvary-api-key, key: latest}
