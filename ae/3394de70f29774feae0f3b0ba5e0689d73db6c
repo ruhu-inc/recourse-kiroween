@@ -1,0 +1,16 @@
+infra/cloud-run/api-service.yaml
+  h_137cc690990511 29
+infra/cloud-run/worker-service.yaml
+  h_137cc690990511 27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ae3394de70f29774feae0f3b0ba5e0689d73db6c",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
