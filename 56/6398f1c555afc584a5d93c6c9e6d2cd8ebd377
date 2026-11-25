@@ -1,0 +1,19 @@
+backend/evidence/gate-4.2-open-alvary-adapter-2026-11-25.json
+  s_aa9e8372c89c67::t_3dd27fe3e6a904 1-478
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "566398f1c555afc584a5d93c6c9e6d2cd8ebd377",
+  "prompts": {},
+  "sessions": {
+    "s_aa9e8372c89c67": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b50acc8e-1f6c-4e96-9f2f-e9bc4eb87484",
+        "model": "unknown"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
