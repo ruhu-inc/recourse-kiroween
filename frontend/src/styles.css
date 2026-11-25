@@ -411,7 +411,6 @@ legend { font-size: var(--text-sm); font-weight: var(--weight-semibold); padding
 /* Avatars — see src/components/Avatar.tsx for the shape rules. */
 .avatar {
   --avatar-size: var(--avatar-md);
-  --ring: transparent;
   position: relative;
   flex: none;
   display: inline-flex;
@@ -426,15 +425,12 @@ legend { font-size: var(--text-sm); font-weight: var(--weight-semibold); padding
   letter-spacing: 0.02em;
   line-height: 1;
   user-select: none;
-  box-shadow: 0 0 0 2px var(--color-surface), 0 0 0 4px var(--ring);
-  transition: box-shadow var(--duration-slow) var(--ease-standard);
 }
 .avatar-xs { --avatar-size: var(--avatar-xs); }
 .avatar-sm { --avatar-size: var(--avatar-sm); }
 .avatar-md { --avatar-size: var(--avatar-md); }
 .avatar-lg { --avatar-size: var(--avatar-lg); }
 .avatar-xl { --avatar-size: var(--avatar-xl); }
-.avatar:not([class*="presence-"]) { box-shadow: none; }
 .avatar-agent { border-radius: 30%; }
 .avatar-own-agent {
   /* The body is drawn in SVG (AgentFace); the span only holds it and the ring. */
@@ -517,19 +513,9 @@ legend { font-size: var(--text-sm); font-weight: var(--weight-semibold); padding
 .avatar-sm .avatar-ai-badge { right: -2px; bottom: -2px; }
 .avatar-xs .avatar-ai-badge { display: none; }
 
-/* Presence ring */
-/* Idle: no ring at all, so a shaped body isn't outlined by a circle. */
-.avatar.presence-idle { --ring: transparent; box-shadow: none; }
-.avatar.presence-thinking, .avatar.presence-working { --ring: var(--presence-working); }
-.avatar.presence-waiting { --ring: var(--presence-waiting); }
-.avatar.presence-blocked { --ring: var(--presence-blocked); }
-.avatar.presence-done { --ring: var(--presence-done); }
-.avatar.presence-working, .avatar.presence-thinking { animation: ring-pulse 1.8s var(--ease-standard) infinite; }
+/* Presence: no ring around avatars. The face shows it (the eyes blink while
+   working) and the status text says it. */
 .presence-working .avatar-eyes, .presence-thinking .avatar-eyes { animation: blink 1.6s infinite; }
-@keyframes ring-pulse {
-  0%, 100% { box-shadow: 0 0 0 2px var(--color-surface), 0 0 0 4px var(--ring); }
-  50% { box-shadow: 0 0 0 2px var(--color-surface), 0 0 0 6px var(--color-highlight-border); }
-}
 @keyframes blink { 0%, 90%, 100% { transform: scaleY(1); } 95% { transform: scaleY(0.2); } }
 .agent-presence-text { min-width: 0; }
 .agent-name { font-weight: var(--weight-semibold); font-size: var(--text-md); }
@@ -769,7 +755,6 @@ legend { font-size: var(--text-sm); font-weight: var(--weight-semibold); padding
 
 .event-actor { display: inline-flex; align-items: center; gap: var(--space-2); text-align: left; padding-left: var(--space-1); }
 .event-actor > .avatar { box-shadow: none; }
-.event-actor > .avatar[class*="presence-waiting"] { box-shadow: 0 0 0 1.5px var(--color-surface-sunken), 0 0 0 3px var(--ring); }
 
 .sr-only {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;

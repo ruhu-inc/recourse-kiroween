@@ -5,8 +5,8 @@
 //   person    — a human (lawyer, client, firm): circle with initials
 // A face means your agent; initials mean someone else. Other colours come from
 // a stable hash of the seed (agent id, else name), so the same agent always
-// looks the same. A presence ring shows live state, and your agent's face
-// reacts to it (styles.css).
+// looks the same. There is no ring around an avatar: your agent's face shows
+// live state (styles.css) and the status text beside it says it.
 import type React from "react";
 import type { Presence } from "./AgentPresence";
 import { AgentFace } from "./AgentFace";
