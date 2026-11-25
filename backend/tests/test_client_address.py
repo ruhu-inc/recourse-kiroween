@@ -29,3 +29,36 @@ def test_the_visitor_is_counted_from_the_trusted_end(forwarded, hops, expected):
 def test_the_diagnostic_never_logs_whole_addresses():
     shape = forwarded_shape(request("203.0.113.9, 2001:db8:1:2::5, nonsense"))
     assert shape == ["203.0.113.x", "2001:0db8:0001:x", "not-an-address"]
+
+
+def test_guest_session_start_logs_the_shape_only_when_asked(monkeypatch):
+    import json
+    import logging
+
+    from fastapi.testclient import TestClient
+
+    from app.core import telemetry
+    from app.core.config import get_settings
+    from app.main import create_app
+
+    lines: list[str] = []
+
+    class Keep(logging.Handler):
+        def emit(self, record: logging.LogRecord) -> None:
+            lines.append(record.getMessage())
+
+    keep = Keep()
+    telemetry.log.addHandler(keep)
+    telemetry.log.setLevel(logging.INFO)
+    try:
+        app = create_app()
+        for flag in (False, True):
+            settings = get_settings().model_copy(update={"log_forwarded_shape": flag})
+            app.dependency_overrides[get_settings] = lambda s=settings: s
+            TestClient(app).post("/v1/guest/sessions",
+                                 headers={"X-Forwarded-For": "203.0.113.9, 62.182.98.157"})
+    finally:
+        telemetry.log.removeHandler(keep)
+    shapes = [json.loads(line) for line in lines if "guest_session_forwarded_shape" in line]
+    assert len(shapes) == 1
+    assert shapes[0]["forwarded_shape"] == ["203.0.113.x", "62.182.98.x"]

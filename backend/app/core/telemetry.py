@@ -157,6 +157,12 @@ def _event(level: int, fields: dict[str, Any]) -> None:
     }, separators=(",", ":")))
 
 
+def record_diagnostic(event: str, **fields: Any) -> None:
+    """A one-line operational fact, written as an INFO event with the request's
+    correlation id. Callers pass bounded, non-private values only."""
+    _event(logging.INFO, {"event": event, "correlation_id": correlation_id.get(), **fields})
+
+
 def record_failure(operation: Operation, error: Exception, *, record_id: str) -> None:
     _event(logging.WARNING, {
         "event": "operation_failed", "operation": operation,
