@@ -1,0 +1,25 @@
+backend/app/core/deployment.py
+  s_aa9e8372c89c67::t_323f4554c1583a 73-80
+backend/tests/test_deployment.py
+  s_aa9e8372c89c67::t_287050c67d0dd9 11
+  s_aa9e8372c89c67::t_323f4554c1583a 85-92
+  s_aa9e8372c89c67::t_9426cec57d861e 93-94
+backend/tests/test_open_alvary_coverage.py
+  s_aa9e8372c89c67::t_bd29f5e7542eb3 43,46-47,49-51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9315db3f884551ebaa5d2cd35f7e62d33b210322",
+  "prompts": {},
+  "sessions": {
+    "s_aa9e8372c89c67": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b50acc8e-1f6c-4e96-9f2f-e9bc4eb87484",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
