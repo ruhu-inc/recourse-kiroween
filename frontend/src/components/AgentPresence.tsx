@@ -71,7 +71,7 @@ export function AgentPresence({
 }) {
   return (
     <div className="agent-presence" title={detail ?? PRESENCE_LABEL[presence]}>
-      <Avatar kind="own-agent" name={name} size="lg" presence={presence} />
+      <Avatar kind="own-agent" name={name} size="lg" presence={presence} alive />
       <div className="agent-presence-text">
         <div className="agent-name">{name}</div>
         <div className="agent-state" style={{ color: COLOR[presence] }}>

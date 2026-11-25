@@ -18,6 +18,7 @@ from __future__ import annotations
 import asyncio
 from dataclasses import dataclass
 from functools import lru_cache
+from typing import Any
 
 import jwt
 from fastapi import Depends, Header
@@ -59,7 +60,7 @@ def test_auth_enabled(settings: Settings) -> bool:
     return bool(settings.test_auth_secret) and settings.environment != "production"
 
 
-async def _verify_clerk(token: str, settings: Settings) -> dict:
+async def _verify_clerk(token: str, settings: Settings) -> dict[str, Any]:
     try:
         client = _jwks_client(settings.clerk_jwks_url)
         # PyJWKClient fetches over the network; keep it off the event loop.
@@ -76,7 +77,7 @@ async def _verify_clerk(token: str, settings: Settings) -> dict:
     return claims
 
 
-def _verify_test_token(token: str, settings: Settings) -> dict:
+def _verify_test_token(token: str, settings: Settings) -> dict[str, Any]:
     try:
         claims = jwt.decode(
             token, settings.test_auth_secret, algorithms=["HS256"],
@@ -92,7 +93,7 @@ async def verify_token(token: str, settings: Settings) -> str:
     return str((await verify_claims(token, settings))["sub"])
 
 
-def verified_email(claims: dict) -> str | None:
+def verified_email(claims: dict[str, Any]) -> str | None:
     """The email the sign-in provider verified, from custom session claims.
 
     Clerk adds these when the session token is customised with
@@ -107,7 +108,7 @@ def verified_email(claims: dict) -> str | None:
     return email if "@" in email and len(email) <= 320 else None
 
 
-async def verify_claims(token: str, settings: Settings) -> dict:
+async def verify_claims(token: str, settings: Settings) -> dict[str, Any]:
     """Return the verified token claims, or raise unauthorized."""
     header_alg = ""
     try:

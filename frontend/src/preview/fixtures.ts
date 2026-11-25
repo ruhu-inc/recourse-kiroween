@@ -266,7 +266,7 @@ const firmDomains: FirmDomain[] = [
     message: "No TXT record found yet. DNS changes can take a while to appear." },
 ];
 
-let previewLook: { style: string; color: string } | null = null;
+let previewLook: { style: string; color: string; shape?: string } | null = null;
 
 function previewInvite(id: string, email: string, permissions: string[], sentAt: string) {
   const sorted = [...permissions].sort().join(",");
@@ -284,7 +284,7 @@ export function installFixtures() {
     myAgent: () => delay({ agent_id: "agent-me", agent_type: "personal", display_name: "Ada", status: "active",
       appearance: previewLook }),
     // The look is kept for this page session, like the server keeps it on the agent.
-    setAgentAppearance: (look: { style: string; color: string }) => {
+    setAgentAppearance: (look: { style: string; color: string; shape: string }) => {
       previewLook = look;
       return delay({ agent_id: "agent-me", agent_type: "personal", display_name: "Ada", status: "active",
         appearance: look });

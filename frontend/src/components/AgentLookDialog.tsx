@@ -1,12 +1,16 @@
-// Choose how your own agent looks: a face and a colour from a short list,
-// previewed live. Only you see it, and it changes nothing about what the agent
-// can do. A modal dialog: focus moves in, stays inside, and returns on close.
+// Choose how your own agent looks: a body shape, a face and a colour, previewed
+// live as a character that breathes and blinks. Only you see it, and it
+// changes nothing about what the agent can do. A modal dialog: focus moves in,
+// stays inside, and returns on close.
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { X } from "lucide-react";
+import { Shuffle, X } from "lucide-react";
 import { Avatar } from "./Avatar";
 import {
   AVATAR_COLORS,
+  AVATAR_SHAPES,
   AVATAR_STYLES,
+  sameAppearance,
+  surpriseAppearance,
   type AgentAppearance,
 } from "../lib/agentAppearance";
 
@@ -20,7 +24,7 @@ export function AgentLookDialog({ name, current, onSave, onClose }: {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const panel = useRef<HTMLDivElement | null>(null);
-  const changed = look.style !== current.style || look.color !== current.color;
+  const changed = !sameAppearance(look, current);
 
   useEffect(() => {
     if (typeof document === "undefined") return;
@@ -66,10 +70,29 @@ export function AgentLookDialog({ name, current, onSave, onClose }: {
         Only you see this. It doesn&apos;t change what {name} can do or who {name} talks to.
       </p>
 
-      <div className="look-preview" aria-hidden="true">
-        <Avatar kind="own-agent" name={name} size="xl" appearance={look} />
-        <span className="look-preview-name">{name}</span>
+      <div className="look-preview">
+        {/* A new key on every change replays the little "pop". */}
+        <span className="look-preview-stage" key={`${look.shape}-${look.style}-${look.color}`} aria-hidden="true">
+          <Avatar kind="own-agent" name={name} size="xl" appearance={look} alive />
+        </span>
+        <span className="look-preview-name" aria-hidden="true">{name}</span>
+        <button type="button" className="secondary look-surprise" onClick={() => setLook((prev) => surpriseAppearance(prev))}>
+          <Shuffle size={15} aria-hidden="true" /> Surprise me
+        </button>
       </div>
+
+      <h3 className="look-group-title" id="look-shape">Shape</h3>
+      <RadioGrid
+        labelledBy="look-shape"
+        className="look-shapes"
+        options={AVATAR_SHAPES}
+        value={look.shape}
+        onChange={(shape) => setLook((prev) => ({ ...prev, shape }))}
+        render={(option) => <>
+          <Avatar kind="own-agent" name={name} size="lg" appearance={{ ...look, shape: option.id }} />
+          <span>{option.label}</span>
+        </>}
+      />
 
       <h3 className="look-group-title" id="look-face">Face</h3>
       <RadioGrid

@@ -130,9 +130,11 @@ class AccountRoleUpdate(BaseModel):
     account_role: Literal["personal", "professional"]
 
 
-# The looks a person can choose for their own agent. Every style is a circular
-# face with eyes, so "your agent" never looks like a professional's agent.
+# The looks a person can choose for their own agent: a body shape, a face and a
+# colour. Every look has a face with eyes, so "your agent" never looks like a
+# professional's agent (a rounded square with initials).
 AGENT_AVATAR_STYLES = ("classic", "smile", "calm", "wink", "owl", "specs", "spark", "sprout")
+AGENT_AVATAR_SHAPES = ("pebble", "blob", "cloud", "flower", "cookie", "shield", "arch", "hex")
 AGENT_AVATAR_COLORS = (
     "blue", "indigo", "violet", "plum", "rose", "orange", "gold", "olive", "cyan",
 )
@@ -140,11 +142,14 @@ AgentAvatarStyle = Literal["classic", "smile", "calm", "wink", "owl", "specs", "
 AgentAvatarColor = Literal[
     "blue", "indigo", "violet", "plum", "rose", "orange", "gold", "olive", "cyan",
 ]
+AgentAvatarShape = Literal["pebble", "blob", "cloud", "flower", "cookie", "shield", "arch", "hex"]
 
 
 class AgentAppearance(BaseModel):
     style: AgentAvatarStyle
     color: AgentAvatarColor
+    # Looks saved before shapes existed are round: "pebble".
+    shape: AgentAvatarShape = "pebble"
 
 
 class MyAgentResponse(BaseModel):

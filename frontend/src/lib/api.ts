@@ -8,7 +8,7 @@ export interface MyAgent {
   display_name: string;
   status: string;
   // How the person chose their agent to look; null until they pick one.
-  appearance?: { style: string; color: string } | null;
+  appearance?: { style: string; color: string; shape?: string } | null;
 }
 export interface Inquiry {
   id: string;
@@ -560,7 +560,7 @@ export const api = {
     `/v1/professional/profiles/${id}/builder`, body),
   coverage: () => req<Coverage>("GET", "/v1/coverage"),
   myAgent: () => req<MyAgent>("GET", "/v1/my-agent"),
-  setAgentAppearance: (appearance: { style: string; color: string }) =>
+  setAgentAppearance: (appearance: { style: string; color: string; shape: string }) =>
     req<MyAgent>("PUT", "/v1/my-agent/appearance", appearance),
   createInquiry: (body: Partial<Inquiry>) => req<Inquiry>("POST", "/v1/inquiries", body),
   summary: (id: string) => req<InquirySummary>("GET", `/v1/inquiries/${id}/summary`),

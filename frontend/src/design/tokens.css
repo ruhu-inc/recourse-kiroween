@@ -338,6 +338,9 @@
   --avatar-own-bg: light-dark(var(--blue-50), var(--blue-950));
   --avatar-own-fg: light-dark(var(--blue-700), var(--blue-300));
   --avatar-own-border: light-dark(var(--blue-200), var(--blue-900));
+  /* The small highlight on your agent's body. */
+  --avatar-light: var(--ink-0); /* what the body's lit side mixes towards */
+  --avatar-shine: light-dark(rgb(255 255 255 / 0.55), rgb(255 255 255 / 0.14));
   --avatar-xs: 1.25rem;
   --avatar-sm: 1.75rem;
   --avatar-md: 2.25rem;

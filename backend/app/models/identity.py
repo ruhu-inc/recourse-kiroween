@@ -127,8 +127,9 @@ class AgentIdentity(Base, IdMixin, TimestampMixin, RevisionMixin):
     )
     display_name: Mapped[str] = mapped_column(String(255), nullable=False)
     status: Mapped[str] = mapped_column(String(32), default="active", nullable=False)
-    # How a personal agent looks to its owner, "style:color" (see
-    # app.api.schemas.AGENT_AVATAR_STYLES / _COLORS). Null means the default
+    # How a personal agent looks to its owner, "style:color:shape" (see
+    # app.api.schemas.AGENT_AVATAR_STYLES / _COLORS / _SHAPES; older rows have
+    # no shape and are round). Null means the default
     # look. Cosmetic only: it is never shown to anyone else and grants nothing.
     appearance: Mapped[str | None] = mapped_column(String(32), nullable=True)
     capability_version: Mapped[str] = mapped_column(String(32), default="1", nullable=False)

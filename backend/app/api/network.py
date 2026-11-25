@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.schemas import (
     AGENT_AVATAR_COLORS,
+    AGENT_AVATAR_SHAPES,
     AGENT_AVATAR_STYLES,
     AccountRoleUpdate,
     AccountView,
@@ -160,10 +161,18 @@ def _my_agent_view(agent: AgentIdentity) -> MyAgentResponse:
 
 
 def _parse_appearance(stored: str | None) -> AgentAppearance | None:
-    """Read a stored "style:color"; anything unrecognised falls back to the default."""
-    style, _, color = (stored or "").partition(":")
-    if style in AGENT_AVATAR_STYLES and color in AGENT_AVATAR_COLORS:
-        return AgentAppearance(style=style, color=color)  # type: ignore[arg-type]
+    """Read a stored "style:color[:shape]"; anything unrecognised falls back to the default.
+
+    Looks saved before shapes existed have no third part and stay round."""
+    parts = (stored or "").split(":")
+    if len(parts) not in (2, 3):
+        return None
+    style, color = parts[0], parts[1]
+    shape = parts[2] if len(parts) == 3 else "pebble"
+    known = (style in AGENT_AVATAR_STYLES and color in AGENT_AVATAR_COLORS
+             and shape in AGENT_AVATAR_SHAPES)
+    if known:
+        return AgentAppearance(style=style, color=color, shape=shape)
     return None
 
 
@@ -184,7 +193,7 @@ async def set_my_agent_appearance(
     ).scalar_one_or_none()
     if agent is None:
         raise not_found()
-    agent.appearance = f"{body.style}:{body.color}"
+    agent.appearance = f"{body.style}:{body.color}:{body.shape}"
     await session.commit()
     return _my_agent_view(agent)
 

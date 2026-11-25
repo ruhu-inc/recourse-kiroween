@@ -88,17 +88,22 @@ async def test_agent_appearance_is_chosen_per_person_and_validated(client):
     first = (await client.get("/v1/my-agent", headers=_auth(owner))).json()
     assert first["appearance"] is None  # default look until chosen
 
+    # A look without a shape (as older apps send it) is round.
     chosen = await client.put(
         "/v1/my-agent/appearance", json={"style": "owl", "color": "violet"}, headers=_auth(owner))
     assert chosen.status_code == 200
-    assert chosen.json()["appearance"] == {"style": "owl", "color": "violet"}
+    assert chosen.json()["appearance"] == {"style": "owl", "color": "violet", "shape": "pebble"}
+    shaped = await client.put(
+        "/v1/my-agent/appearance", json={"style": "owl", "color": "violet", "shape": "cloud"},
+        headers=_auth(owner))
+    assert shaped.json()["appearance"] == {"style": "owl", "color": "violet", "shape": "cloud"}
     again = (await client.get("/v1/my-agent", headers=_auth(owner))).json()
-    assert again["appearance"] == {"style": "owl", "color": "violet"}
+    assert again["appearance"] == {"style": "owl", "color": "violet", "shape": "cloud"}
     assert again["agent_id"] == first["agent_id"]
 
     # Only the listed looks are accepted, and one person's choice is theirs alone.
     for bad in ({"style": "robot", "color": "violet"}, {"style": "owl", "color": "#ff0000"},
-                {"style": "owl"}):
+                {"style": "owl"}, {"style": "owl", "color": "violet", "shape": "ghost"}):
         r = await client.put("/v1/my-agent/appearance", json=bad, headers=_auth(owner))
         assert r.status_code == 422
     assert (await client.get("/v1/my-agent", headers=_auth(other))).json()["appearance"] is None
@@ -486,3 +491,12 @@ async def test_account_role_is_recorded_per_person_and_grants_nothing(client):
     firm = await _publish_professional(client, name="Role Check Firm")
     owner_account = await client.get("/v1/account", headers=_auth(firm["sub"]))
     assert owner_account.json()["has_practice"] is True
+
+
+def test_stored_looks_parse_with_or_without_a_shape():
+    from app.api.network import _parse_appearance
+
+    assert _parse_appearance("owl:violet").shape == "pebble"  # saved before shapes
+    assert _parse_appearance("owl:violet:hex").shape == "hex"
+    for bad in (None, "", "owl", "owl:violet:ghost", "owl:violet:hex:extra", "robot:violet"):
+        assert _parse_appearance(bad) is None

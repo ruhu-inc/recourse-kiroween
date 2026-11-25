@@ -1,9 +1,13 @@
-// Identity for everyone in a conversation. Shape says what it is:
-//   own-agent — your personal agent: a circle with eyes, in the brand colour
+// Identity for everyone in a conversation. What it shows says what it is:
+//   own-agent — your personal agent: a little character with a face, in the
+//               body shape, face and colour you chose (see AgentFace)
 //   agent     — a professional's AI agent: rounded square, initials, eyes badge
 //   person    — a human (lawyer, client, firm): circle with initials
-// Colour comes from a stable hash of the seed (agent id, else name), so the
-// same agent always looks the same. A presence ring shows live state.
+// A face means your agent; initials mean someone else. Other colours come from
+// a stable hash of the seed (agent id, else name), so the same agent always
+// looks the same. A presence ring shows live state, and your agent's face
+// reacts to it (styles.css).
+import type React from "react";
 import type { Presence } from "./AgentPresence";
 import { AgentFace } from "./AgentFace";
 import { colorHue, useAgentAppearance, type AgentAppearance } from "../lib/agentAppearance";
@@ -41,6 +45,7 @@ export function Avatar({
   presence,
   label,
   appearance,
+  alive = false,
 }: {
   name: string;
   kind: AvatarKind;
@@ -52,6 +57,10 @@ export function Avatar({
   label?: string;
   // Your own agent's look; defaults to the one you chose (see agentAppearance).
   appearance?: AgentAppearance;
+  // Your agent breathes, blinks and glances while idle. Only for one large
+  // avatar on a screen (the presence card, the look preview), so a
+  // conversation full of small avatars stays still.
+  alive?: boolean;
 }) {
   const chosen = useAgentAppearance();
   const look = appearance ?? chosen;
@@ -60,11 +69,17 @@ export function Avatar({
   const classes = [
     "avatar", `avatar-${kind}`, `avatar-${size}`,
     presence ? `presence-${presence}` : "",
+    alive && kind === "own-agent" ? "avatar-alive" : "",
   ].filter(Boolean).join(" ");
   // Your agent in Recourse blue keeps the brand style from CSS; any other
-  // colour, and every professional or person, uses an identity hue.
+  // colour, and every professional or person, uses an identity hue. Your
+  // agent's body is drawn in SVG from --av-bg / --av-fg; the others are a
+  // plain fill.
   const shownHue = kind === "own-agent" ? ownHue : hue;
-  const style = shownHue === null ? undefined : {
+  const style = shownHue === null ? undefined : kind === "own-agent" ? {
+    "--av-bg": `var(--avatar-${shownHue}-bg)`,
+    "--av-fg": `var(--avatar-${shownHue}-fg)`,
+  } as React.CSSProperties : {
     background: `var(--avatar-${shownHue}-bg)`,
     color: `var(--avatar-${shownHue}-fg)`,
   };
@@ -73,10 +88,11 @@ export function Avatar({
       className={classes}
       style={style}
       data-hue={shownHue ?? undefined}
+      data-shape={kind === "own-agent" ? look.shape : undefined}
       {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })}
     >
       {kind === "own-agent"
-        ? <AgentFace style={look.style} />
+        ? <AgentFace style={look.style} shape={look.shape} />
         : <span className="avatar-initials">{initials(name)}</span>}
       {kind === "agent" && <span className="avatar-ai-badge"><span className="avatar-eyes" /></span>}
     </span>
