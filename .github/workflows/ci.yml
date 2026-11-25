@@ -44,7 +44,7 @@ jobs:
         run: uv sync --locked --extra dev
       - name: Lint (ruff)
         working-directory: backend
-        run: uv run ruff check app tests ../scripts/check_open_alvary_contract.py
+        run: uv run ruff check app tests ../scripts/check_open_alvary_contract.py ../scripts/check_open_alvary_adapter.py
       - name: Typecheck (mypy)
         working-directory: backend
         run: uv run mypy app
