@@ -4,7 +4,7 @@ Real database, real durable worker path, real Open Alvary client over
 httpx.MockTransport, a scripted model through the budgeted task provider."""
 import json
 import uuid
-from datetime import timedelta
+from datetime import date, timedelta
 
 import httpx
 import pytest
@@ -145,6 +145,65 @@ async def test_no_result_with_records_reformulates_a_bounded_number_of_times(ses
     assert len(fake.calls("/retrieve")) == 3
     assert (issue.completion_reason, issue.reformulations_used) == ("no_result", 2)
     assert plan.outcome == "evidence_gap"
+
+
+# ------------------------------------------------- a corpus that cannot date text
+
+
+def text_only_without_a_date(fake):
+    """Live on 2026-11-25: a dated query finds records but no text; the same
+    query without a date returns the published text."""
+    def respond(request):
+        if "as_of" in request.url.params:
+            return httpx.Response(200, json={
+                "schema_version": "oa-evidence-1", "status": "degraded", "evidence": [],
+                "coverage": {"records_in_scope": 5, "records_with_text": 0, "texts_searched": 0,
+                             "degraded": ["dense:not_configured"], "unsupported": [],
+                             "incomplete_evidence": False, "omitted_units": 0, "notices": []},
+                "bytes": {"unique": 0, "transmitted": 0, "budget": 49152}})
+        return httpx.Response(200, json={
+            "schema_version": "oa-evidence-1", "status": "results", "evidence": fake.units,
+            "revisions": {"dataset": "d1"},
+            "coverage": {"records_in_scope": 5, "records_with_text": 1, "texts_searched": 1,
+                         "degraded": [], "unsupported": [], "incomplete_evidence": False,
+                         "omitted_units": 0, "notices": []},
+            "bytes": {"unique": 10, "transmitted": 10, "budget": 49152}})
+    return respond
+
+
+async def test_current_law_asks_once_more_without_a_date_and_says_so(session, fake):
+    user, matter = await world(session)
+    fake.publish(unit("a1"))
+    fake.retrieve_override = text_only_without_a_date(fake)
+    plan, outcome = await run_new(session, user, matter, ScriptedModel())
+    assert outcome["release_outcome"] == "answer"
+    sent = [r.url.params for r in fake.calls("/retrieve")]
+    assert len(sent) == 2 and "as_of" in sent[0] and "as_of" not in sent[1]
+    assert sent[1]["scope"] == "applicable" and sent[1]["q"] == sent[0]["q"]
+    records = sorted((q for q in await rows(session, ResearchQueryRecord, plan_id=plan.id)
+                      if q.kind == "retrieve"), key=lambda q: q.units_returned or 0)
+    assert [r.units_returned for r in records] == [0, 1]
+    assert records[0].filters["as_of"] is not None and "as_of_fallback" not in records[0].filters
+    assert records[1].filters["as_of"] is None
+    assert records[1].filters["as_of_fallback"] == "corpus_cannot_date"
+    assert plan.as_of is not None and plan.as_of_omitted is False
+    [assessment] = await rows(session, LegalAssessmentRevision, plan_id=plan.id)
+    stored = load_assessment(assessment.payload)
+    assert any("could not be searched by date" in line for line in stored.limits)
+    # The cited unit was still checked for currentness before release.
+    assert fake.calls("/currentness")
+
+
+async def test_a_past_date_is_never_relaxed_when_the_corpus_cannot_date_text(session, fake):
+    user, matter = await world(session)
+    fake.publish(unit("a1"))
+    fake.retrieve_override = text_only_without_a_date(fake)
+    plan, outcome = await run_new(session, user, matter, ScriptedModel(),
+                                  current_law=False, as_of=date(2020, 1, 1))
+    assert outcome["release_outcome"] == "evidence_gap"
+    assert all("as_of" in r.url.params for r in fake.calls("/retrieve"))
+    records = await rows(session, ResearchQueryRecord, plan_id=plan.id)
+    assert not any((r.filters or {}).get("as_of_fallback") for r in records)
 
 
 # ------------------------------------------------------- publication arrives later

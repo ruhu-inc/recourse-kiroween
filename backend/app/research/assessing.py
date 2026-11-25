@@ -333,6 +333,9 @@ async def build_assessment(
     limits = list(draft_result.limits) if draft_result is not None else []
     if plan.as_of_omitted:
         limits.append("No date was fixed for this research; temporal applicability is unverified.")
+    elif any((q.filters or {}).get("as_of_fallback") for q in queries):
+        limits.append("The legal source could not be searched by date, so this uses the current "
+                      "version of each law and checks that it is still in force.")
     for line in notes.lines:
         limits.append(line)
     return Assessment(

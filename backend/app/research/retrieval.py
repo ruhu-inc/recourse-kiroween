@@ -26,6 +26,7 @@ from app.legal.open_alvary import (
     interpret_currentness,
 )
 from app.legal.open_alvary import errors as oa_errors
+from app.legal.open_alvary.egress import ResearchQuery
 from app.legal.open_alvary.models import CheckItem, Coverage, EvidencePack
 from app.models.research import (
     EvidenceSnapshot,
@@ -205,6 +206,28 @@ def _transmitted(pack: EvidencePack) -> int:
     return sum(len((u.text or "").encode("utf-8")) for u in pack.evidence or [])
 
 
+AS_OF_FALLBACK = "as_of_fallback"
+
+
+def _corpus_cannot_date(
+    plan: ResearchPlan, query: ResearchQuery, pack: EvidencePack, coverage: CoverageResult,
+) -> bool:
+    """A current-law query that found records in scope but no text at all,
+    while the corpus does publish full text: the corpus holds text it cannot
+    place on a date, not an absence of law. A past date is never relaxed:
+    that stays an honest evidence gap."""
+    if query.as_of is None or plan.as_of is None or plan.created_at is None:
+        return False
+    if not coverage.fingerprint.get("open_full_text_sources"):
+        return False
+    if plan.as_of < plan.created_at.date():
+        return False
+    cov = _pack_coverage(pack)
+    in_scope, with_text = cov.get("records_in_scope"), cov.get("records_with_text")
+    return (not pack.evidence and isinstance(in_scope, int) and in_scope > 0
+            and with_text == 0)
+
+
 def finish_issue(issue: ResearchIssue, state: str, reason: str) -> None:
     issue.state = state
     issue.completion_reason = reason
@@ -256,6 +279,22 @@ async def retrieve_issue(
                    "include": list(query.include)}
         try:
             pack = await client.retrieve_evidence(query)
+            if _corpus_cannot_date(plan, query, pack, coverage):
+                # Keep the dated attempt on record, then ask for the current
+                # version once; currentness is checked per unit and again
+                # before release, and the assessment states the limit.
+                await _record(
+                    session, plan=plan, issue=issue, run_number=run_number, kind="retrieve",
+                    q=query.q, filters=filters, now=now, pack_status=pack.status,
+                    schema_version=pack.schema_version, coverage=_pack_coverage(pack) or None,
+                    degraded=_degraded(pack), units_returned=len(pack.evidence or []),
+                    bytes_transmitted=_transmitted(pack))
+                bump(plan, queries=1, retrieved_bytes=_transmitted(pack))
+                issue.queries_used += 1
+                query = query.model_copy(update={"as_of": None, "as_of_omitted": True})
+                filters = {**filters, "as_of": None, "as_of_omitted": True,
+                           AS_OF_FALLBACK: "corpus_cannot_date"}
+                pack = await client.retrieve_evidence(query)
         except oa_errors.OpenAlvaryError as exc:
             action = action_for_error(exc)
             await _record(session, plan=plan, issue=issue, run_number=run_number,

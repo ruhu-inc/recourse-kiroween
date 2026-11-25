@@ -176,3 +176,50 @@ def test_live_pack_shape_with_byte_accounting_object_parses():
     })
     assert pack.status == "degraded" and pack.bytes.budget == 49152
     assert pack.bytes.transmitted == 0
+
+
+# Shape observed live on 2026-11-25 (oa-evidence-1): new unit fields, the
+# jurisdiction under `jurisdiction_id`, and evidence inside currentness.
+LIVE_UNIT = {
+    "anchor_id": "nod_1", "source_id": "rw-labour", "version_id": "ver_1", "expression_id": "e1",
+    "locator": "document", "citation": "Law n° 66/2018", "title": "Labour law", "language": "en",
+    "jurisdiction_id": "rw", "official_url": "https://example.org/law.pdf",
+    "retrieved_at": "2026-11-25T00:00:00Z", "original_sha256": "o" * 8, "text": "LAW",
+    "text_start_byte": 0, "text_end_byte": 3, "complete": True, "start_byte": 0, "end_byte": 3,
+    "span_hash": "sh", "content_hash": "ch", "licence": "Not protected by copyright",
+    "attribution_required": False,
+    "currentness": {"state": "in_force", "basis": "record", "assessed_at": "2026-11-25",
+                    "algorithm": "record-status-1", "evidence": [], "reasons": ["r"]},
+    "authority": None, "context": None, "warnings": [], "kind": "provision", "unit": "document",
+    "document_type": "law", "expression_authority": "official", "offset_unit": "utf8_byte",
+    "page_start": 1, "page_end": 1, "ranking": {"score": 1.0}, "links": {"self": "/anchors/nod_1"},
+    "heading": "Issuance of a notice", "pinpoint": "art. 29", "regional": None, "treaty": None,
+    "expression_authority_evidence": None,
+}
+
+
+async def test_live_pack_with_new_unit_fields_parses_and_keeps_the_jurisdiction():
+    pack = {"schema_version": "oa-evidence-1", "status": "results", "evidence": [LIVE_UNIT],
+            "coverage": {"records_in_scope": 184, "records_with_text": 184}}
+    async with make(Recorder(httpx.Response(200, json=pack))) as c:
+        result = await c.retrieve_evidence(q())
+    [unit] = result.evidence
+    assert unit.jurisdiction == "rw" and unit.jurisdiction_id == "rw"
+    assert unit.currentness.state == "in_force" and unit.currentness.evidence == []
+
+
+async def test_an_unknown_unit_field_is_still_a_contract_mismatch():
+    pack = {"schema_version": "oa-evidence-1", "status": "results",
+            "evidence": [{**LIVE_UNIT, "surprise": 1}]}
+    async with make(Recorder(httpx.Response(200, json=pack))) as c:
+        with pytest.raises(errors.UnexpectedResponse):
+            await c.retrieve_evidence(q())
+
+
+async def test_live_currentness_result_with_evidence_parses():
+    body = {"dataset": {"revision": "d"}, "results": [{
+        "index": 0, "result": "unchanged", "anchor_id": "nod_1", "version_id": "ver_1",
+        "locator": "document", "currentness": LIVE_UNIT["currentness"]}]}
+    async with make(Recorder(httpx.Response(200, json=body))) as c:
+        res = await c.check_currentness([CheckItem(anchor_id="nod_1", span_hash="sh")])
+    assert res.results[0].result == "unchanged"

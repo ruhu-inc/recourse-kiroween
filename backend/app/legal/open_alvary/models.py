@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, model_validator
 
 PackStatus = Literal["results", "no_result", "unsupported_scope", "degraded"]
 CheckResultValue = Literal[
@@ -42,6 +42,8 @@ class Currentness(_Strict):
     assessed_at: str | None = None
     algorithm: str | None = None
     reasons: list[Any] | None = None
+    evidence: list[Any] | None = None  # observed live 2026-11-25
+    profile: Any = None  # published schema 2026-11-25
 
 
 class Applicability(_Open):
@@ -77,6 +79,30 @@ class EvidenceUnit(_Strict):
     applicability: Applicability | None = None
     context: Any = None
     warnings: list[str] | None = None  # free text: never branch on it
+    # From the published EvidenceUnit schema (openapi.json, 2026-11-25). Kept
+    # for the record; nothing branches on them. `jurisdiction_id` is the live
+    # name for `jurisdiction`.
+    jurisdiction_id: str | None = None
+    heading: str | None = None
+    pinpoint: str | None = None
+    regional: Any = None
+    treaty: Any = None
+    expression_authority_evidence: Any = None
+    kind: str | None = None
+    unit: str | None = None
+    document_type: str | None = None
+    expression_authority: Any = None
+    offset_unit: str | None = None
+    page_start: int | None = None
+    page_end: int | None = None
+    ranking: Any = None
+    links: Any = None
+
+    @model_validator(mode="after")
+    def _jurisdiction(self) -> EvidenceUnit:
+        if self.jurisdiction is None and self.jurisdiction_id:
+            self.jurisdiction = self.jurisdiction_id
+        return self
 
 
 class PackBytes(_Open):
