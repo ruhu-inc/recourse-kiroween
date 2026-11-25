@@ -23,6 +23,15 @@ def test_existing_agents_keep_the_default_look_and_downgrade_drops_it(request):
         assert conn.scalar(look) is None
         conn.execute(text("UPDATE agent_identities SET appearance = 'owl:violet' "
                           "WHERE id = 'a_look'"))
+        # The look the app saves today has a shape too.
+        conn.execute(text("UPDATE agent_identities SET appearance = 'owl:violet:cloud' "
+                          "WHERE id = 'a_look'"))
+        assert conn.scalar(look) == "owl:violet:cloud"
+    # Before the shape existed, the look keeps its style and colour.
+    migrate("downgrade", "d4aa23691200")
+    with engine.connect() as conn:
+        assert conn.scalar(text("SELECT appearance FROM agent_identities "
+                                "WHERE id = 'a_look'")) == "owl:violet"
     migrate("downgrade", "d1e5b7c8a905")
     with engine.connect() as conn:
         columns = conn.execute(text("SELECT column_name FROM information_schema.columns "

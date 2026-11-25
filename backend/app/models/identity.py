@@ -138,6 +138,9 @@ class AgentIdentity(Base, IdMixin, TimestampMixin, RevisionMixin):
             "uq_personal_agent_owner", "owner_user_id", unique=True,
             postgresql_where=text("agent_type = 'personal' AND owner_user_id IS NOT NULL"),
         ),
+        # Kept equal to migration f2c7a9e4b318: `style:color[:shape]`.
+        CheckConstraint("appearance IS NULL OR appearance ~ '^[a-z]+:[a-z]+(:[a-z]+)?$'",
+                        name="ck_agent_identities_appearance"),
     )
 
     agent_type: Mapped[str] = mapped_column(String(32), nullable=False)

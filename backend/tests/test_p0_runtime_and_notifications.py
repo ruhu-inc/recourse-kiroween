@@ -240,12 +240,15 @@ def test_settings_load_env_local_in_non_production_and_ignore_in_production(
 # --- Alembic chain & migration round-trip -----------------------------------
 
 
-def test_alembic_single_head_is_d4aa23691200_on_b4f1c8e2a7d3() -> None:
+def test_alembic_single_head_is_f2c7a9e4b318_on_d4aa23691200() -> None:
     backend_dir = Path(__file__).resolve().parent.parent
     cfg = Config(str(backend_dir / "alembic.ini"))
     cfg.set_main_option("script_location", str(backend_dir / "app/db/migrations"))
     script = ScriptDirectory.from_config(cfg)
-    assert script.get_heads() == ["d4aa23691200"]
+    assert script.get_heads() == ["f2c7a9e4b318"]
+    shape = script.get_revision("f2c7a9e4b318")
+    assert shape is not None
+    assert shape.down_revision == "d4aa23691200"
     guest = script.get_revision("d4aa23691200")
     assert guest is not None
     assert guest.down_revision == "b4f1c8e2a7d3"
