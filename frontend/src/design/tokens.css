@@ -24,29 +24,41 @@
 
 /* -- 1. Primitives ---------------------------------------------------------- */
 :root {
-  /* Ink — warm paper neutral, for text, surfaces and borders. */
+  /* Ink — pure neutral grey (no warm or cool tint), for text, surfaces and
+     borders. White pages, a #fafafa sidebar, #f4f4f4 tiles, near-black ink. */
   --ink-0: #ffffff;
-  --ink-25: #f8f7f4;
-  --ink-50: #f2f0eb;
-  --ink-75: #ebe7e0;
-  --ink-100: #e5e2dc;
-  --ink-150: #dad6cf;
-  --ink-200: #cfcac2;
-  --ink-400: #969189; /* 4.6:1 or better on every dark surface */
-  --ink-500: #5c5852; /* 5.4:1 or better on every light surface */
-  --ink-600: #545049;
-  --ink-700: #37342f;
-  --ink-750: #2b2926;
-  --ink-800: #22201e;
-  --ink-850: #1c1b19;
-  --ink-900: #181715;
-  --ink-925: #131210;
-  --ink-950: #0e0d0c;
-  --ink-text: #1a1916;
-  --ink-text-dark: #ede9e3;
-  --ink-muted-dark: #aea89f;
+  --ink-25: #fafafa;
+  --ink-50: #f4f4f4;
+  --ink-75: #efefef;
+  --ink-100: #e5e5e5;
+  --ink-150: #dcdcdc;
+  --ink-200: #d0d0d0;
+  --ink-400: #8f8f8f; /* 4.7:1 or better on every dark surface */
+  --ink-500: #5e5e5e; /* 5.6:1 or better on every light surface */
+  --ink-600: #525252;
+  --ink-700: #363636;
+  --ink-750: #2c2c2c;
+  --ink-800: #262626;
+  --ink-850: #1d1d1d;
+  --ink-900: #171717;
+  --ink-925: #141414;
+  --ink-950: #111111;
+  --ink-text: #0a0a0a;
+  --ink-text-dark: #ededed;
+  --ink-muted-dark: #a3a3a3;
 
-  /* Counsel blue — the brand and the single interactive color. */
+  /* Glow — the one accent: a thin outline that fades in from the border on
+     the left through cyan, violet and pink to orange on the right. Only for
+     the chat box, text being typed into, and something new for you. Never
+     text, never a fill, never a status. */
+  --glow-cyan: #5fdcec;
+  --glow-sky: #7cc4ff;
+  --glow-violet: #b48cf6;
+  --glow-pink: #f08ad0;
+  --glow-orange: #ff8a3d;
+
+  /* Counsel blue — now only your own agent's avatar (identity). Links,
+     focus and the main action are ink. */
   --blue-50: #eef2ff;
   --blue-100: #dfe6ff;
   --blue-200: #c9d4ff;
@@ -187,15 +199,16 @@
 /* -- 2. Semantic ------------------------------------------------------------ */
 :root {
   /* Surfaces, from back to front. */
-  --color-bg: light-dark(var(--ink-25), var(--ink-950));
+  --color-bg: light-dark(var(--ink-0), var(--ink-950));
+  --color-sidebar: light-dark(var(--ink-25), var(--ink-900));
   --color-surface: light-dark(var(--ink-0), var(--ink-900));
   --color-surface-raised: light-dark(var(--ink-0), var(--ink-850));
   --color-surface-sunken: light-dark(var(--ink-50), var(--ink-925));
   --color-surface-hover: light-dark(var(--ink-50), var(--ink-800));
   --color-surface-selected: light-dark(var(--ink-75), var(--ink-800));
-  --color-backdrop: light-dark(rgb(15 20 30 / 0.4), rgb(0 0 0 / 0.6));
+  --color-backdrop: light-dark(rgb(0 0 0 / 0.36), rgb(0 0 0 / 0.6));
   --color-field: light-dark(var(--ink-0), var(--ink-925));
-  --color-scrim: light-dark(rgb(20 26 36 / 0.32), rgb(0 0 0 / 0.56));
+  --color-scrim: light-dark(rgb(0 0 0 / 0.28), rgb(0 0 0 / 0.56));
 
   /* Lines */
   --color-border: light-dark(var(--ink-100), var(--ink-750));
@@ -208,28 +221,42 @@
   --color-text-subtle: light-dark(var(--ink-500), var(--ink-400));
   --color-text-inverse: light-dark(var(--ink-0), var(--ink-950));
 
-  /* Brand / interactive */
-  --color-primary: light-dark(var(--blue-600), var(--blue-500));
-  --color-primary-hover: light-dark(var(--blue-700), var(--blue-550));
-  --color-primary-active: light-dark(var(--blue-800), var(--blue-600));
-  --color-on-primary: var(--ink-0);
-  /* The main action of a view (Send, Save, Continue): ink, not blue, so blue
-     keeps meaning "link, focus or selection" and the page stays quiet. */
+  /* Brand / interactive: ink, like the main action. Links are ink and
+     underlined; the focus ring is a neutral ring. */
+  --color-primary: light-dark(var(--ink-text), var(--ink-text-dark));
+  --color-primary-hover: light-dark(var(--ink-700), #d4d4d4);
+  --color-primary-active: light-dark(var(--ink-800), #bdbdbd);
+  --color-on-primary: light-dark(var(--ink-0), var(--ink-950));
+  /* The main action of a view (Send, Save, Continue): near-black ink (light
+     ink in dark mode), so the page stays quiet. */
   --color-action: light-dark(var(--ink-text), var(--ink-text-dark));
-  --color-action-hover: light-dark(var(--ink-700), #d8d3cb);
-  --color-action-active: light-dark(var(--ink-800), #c4beb5);
+  --color-action-hover: light-dark(var(--ink-700), #d4d4d4);
+  --color-action-active: light-dark(var(--ink-800), #bdbdbd);
   --color-on-action: light-dark(var(--ink-0), var(--ink-950));
   --color-brand: light-dark(var(--clay-500), var(--clay-400-dark));
-  --color-primary-text: light-dark(var(--blue-600), var(--blue-350));
+  --color-primary-text: var(--color-text);
+  --color-link-underline: light-dark(var(--ink-200), var(--ink-700));
   /* A quiet emphasis (a count on the open tab, the hero icon, an info note):
-     warm grey, never blue. Blue is kept for links and focus alone. */
+     neutral grey. */
   --color-highlight: light-dark(var(--ink-50), var(--ink-850));
   --color-highlight-border: light-dark(var(--ink-200), var(--ink-700));
   --color-highlight-text: var(--color-text);
   /* The outline or underline of the selected item in a list, tab row or
      choice: ink, the same as the main action. */
   --color-selected: var(--color-action);
-  --color-focus-ring: light-dark(rgb(51 80 214 / 0.35), rgb(159 179 255 / 0.45));
+  /* 3:1 or better against the surface it sits on. */
+  --color-focus-ring: light-dark(rgb(10 10 10 / 0.5), rgb(237 237 237 / 0.55));
+  /* The glow outline: the border colour on the left, fading into colour on
+     the right. "-soft" is the resting hint on the chat box. */
+  --gradient-glow: linear-gradient(100deg, var(--color-border-strong) 0% 36%,
+    var(--glow-cyan) 58%, var(--glow-sky) 66%, var(--glow-violet) 78%,
+    var(--glow-pink) 89%, var(--glow-orange) 100%);
+  --gradient-glow-soft: linear-gradient(100deg, var(--color-border-strong) 0% 52%,
+    color-mix(in srgb, var(--glow-cyan) 55%, var(--color-border-strong)) 70%,
+    color-mix(in srgb, var(--glow-violet) 55%, var(--color-border-strong)) 84%,
+    color-mix(in srgb, var(--glow-orange) 55%, var(--color-border-strong)) 100%);
+  /* A soft halo around a focused field, under the glow outline. */
+  --color-field-halo: light-dark(rgb(10 10 10 / 0.06), rgb(255 255 255 / 0.07));
 
   /* Status — each has a subtle background, a border and an AA text color. */
   /* Good news gets no fill: a neutral surface, with green kept to the small
@@ -257,20 +284,21 @@
   --color-peer-text: light-dark(var(--teal-700), var(--teal-300-dark));
 
   /* Elevation — shadow color is themed; geometry is shared. */
-  --color-shadow: light-dark(rgb(20 26 36 / 0.08), rgb(0 0 0 / 0.4));
-  --color-shadow-strong: light-dark(rgb(20 26 36 / 0.14), rgb(0 0 0 / 0.55));
+  --color-shadow: light-dark(rgb(0 0 0 / 0.06), rgb(0 0 0 / 0.4));
+  --color-shadow-strong: light-dark(rgb(0 0 0 / 0.11), rgb(0 0 0 / 0.55));
   --shadow-xs: 0 1px 2px var(--color-shadow);
   --shadow-sm: 0 1px 2px var(--color-shadow), 0 1px 3px var(--color-shadow);
   --shadow-md: 0 2px 4px var(--color-shadow), 0 6px 16px var(--color-shadow);
   --shadow-lg: 0 4px 8px var(--color-shadow), 0 16px 40px var(--color-shadow-strong);
-  --shadow-focus: 0 0 0 3px var(--color-focus-ring);
+  --shadow-focus: 0 0 0 2px var(--color-focus-ring);
+  --shadow-field-focus: 0 0 0 3px var(--color-field-halo);
 }
 
 /* -- 3. Component tokens ---------------------------------------------------- */
 :root {
   /* Conversation */
   /* Your own messages sit in a quiet pill; replies are plain text on the page. */
-  --bubble-user-bg: light-dark(#eeebe5, var(--ink-800));
+  --bubble-user-bg: light-dark(var(--ink-50), var(--ink-800));
   --bubble-user-text: var(--color-text);
   --bubble-radius: var(--radius-xl);
   --answer-font: var(--font-serif);

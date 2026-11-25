@@ -53,7 +53,7 @@ export function InvitationPrompt({ linkedId = null, onJoined, client = api }: {
     <section className="invitation-prompt" aria-label="Firm invitations">
       {error && <p className="error small" role="alert">{error}</p>}
       {linkedMissing && (
-        <div className="invitation-card">
+        <div className="invitation-card invitation-card--problem">
           <Users size={18} aria-hidden="true" />
           <div className="invitation-text">
             <p><strong>This invitation can't be accepted with this account.</strong></p>
