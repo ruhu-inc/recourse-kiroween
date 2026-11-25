@@ -2,7 +2,8 @@
 
 **Status (2026-11-20): staging deployed; live readiness partly verified.**
 The owner selected GCP project `recourse-513902` (display name `recourse`),
-region `europe-west1`, application domain `recourse.alvary.ai`, GitHub remote
+region `europe-west1`, application domain `getrecourse.tech` (moved from
+`recourse.alvary.ai` on 2026-11-24), GitHub remote
 `https://github.com/ruhu-inc/recourse.git`, and local AWS profile `recourse`
 (account `008582146518`, `eu-north-1`).
 See [documents-setup.md](documents-setup.md) for provisioned resource inventory
@@ -22,8 +23,8 @@ and `backend/evidence/gate-*-2026-11-20.json` for dated gate records:
   recorded in `backend/evidence/`.
 - **Still open / blocked**: AWS Bedrock Anthropic models in `eu-north-1`
   (`008582146518`) have an account-level `0.0` hold (`PermissionDeniedError` /
-  `RateLimitError`); `recourse.alvary.ai` DNS records are live and awaiting
-  Firebase managed TLS activation; signed-in Clerk session, end-to-end Cloud
+  `RateLimitError`); the move to `getrecourse.tech` needs its Firebase Hosting,
+  Clerk and Google sign-in records (see "Application domain" below); signed-in Clerk session, end-to-end Cloud
   Tasks wake/recovery, SES production access, and `RM1`/`RM2` pilot/corpus
   approvals remain open.
 Do not use the active CLI project as an implicit deployment target.
@@ -216,12 +217,13 @@ keep the service's revision and image digest in the deployment record.
 
 Supply the actual Clerk publishable key when building `frontend`; the CI
 placeholder compiles the UI but is not a deployable identity configuration.
-The selected production instance uses `https://clerk.recourse.alvary.ai` as
+The selected production instance uses `https://clerk.getrecourse.tech` as
 issuer and its `/.well-known/jwks.json` endpoint for signature verification.
 The local production build reads `VITE_CLERK_PUBLISHABLE_KEY` from the ignored
 `frontend/.env.production.local`; this Vite app does not read the Next.js
 `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` variable. The API's local ignored dotenv
-file permits only `https://recourse.alvary.ai` as the authorised frontend origin.
+file permits `https://getrecourse.tech` (and `https://app.getrecourse.tech`, which
+now only redirects) as authorised frontend origins.
 These are public identity identifiers, not a server-side Clerk secret. Do not
 use production credentials for localhost development; configure a separate
 development-instance key and matching verifier settings for that environment.
@@ -290,6 +292,39 @@ bounded application events and separately authorised restricted traces. SQL bind
 parameters are hidden, but database-driver/server errors and native/external
 instrumentation still require deployed verification. Do not add tracing agents
 or SDK callback exporters without a reviewed private-data handling design.
+
+## Application domain
+
+The product is served at the root, as chat-first assistants usually are (the
+home is the product and can be used before signing in):
+
+| Host | Serves |
+|---|---|
+| `getrecourse.tech` | This app (Firebase Hosting site `recourse-513902`, with `/v1`, `/healthz`, `/readyz` and `/@handle` rewritten to `recourse-api`). Marketing pages are added as static pages under paths on the same site (`/lawyers`, `/pricing`, `/privacy`, `/terms`, ...). |
+| `www.getrecourse.tech`, `app.getrecourse.tech` | Redirect to `getrecourse.tech`. |
+| `clerk.getrecourse.tech`, `accounts.getrecourse.tech`, `clkmail.` and two `_domainkey` records | Clerk production instance. |
+
+The app moved from `recourse.alvary.ai` on 2026-11-24 (briefly at
+`app.getrecourse.tech`, now a redirect). DNS for the domain is at Squarespace.
+To set it up from scratch:
+
+1. **Firebase Hosting.** On site `recourse-513902`, add custom domains
+   `getrecourse.tech` (serving), and `www.getrecourse.tech` and
+   `app.getrecourse.tech` (both redirecting to `getrecourse.tech`). Add the
+   records Firebase lists in Squarespace (an `A` and a `hosting-site=` `TXT`
+   record for the root; a `CNAME` for `www` and `app`).
+2. **Clerk.** The production instance's domain is `getrecourse.tech` (same
+   instance as before, so user IDs, including `OPERATOR_SUBJECTS`, are
+   unchanged). Its `CNAME` records are listed in the dashboard. Set the home,
+   after-sign-in and after-sign-up URLs to `https://getrecourse.tech`. The
+   publishable key in `frontend/.env.production.local` encodes
+   `clerk.getrecourse.tech`.
+3. **Google sign-in.** The OAuth client used by Clerk has the redirect URI
+   `https://clerk.getrecourse.tech/v1/oauth_callback`, and `getrecourse.tech` is
+   an authorised domain on the consent screen.
+4. **Deploy.** `CLERK_AUTHORIZED_PARTIES` in `api-service.yaml` lists
+   `https://getrecourse.tech` and `https://app.getrecourse.tech`. Drop the
+   second once nothing links to it. Run `deploy-release.sh`.
 
 ## 6. Credentialed checks: task 10.11 evidence (NOT RUN)
 

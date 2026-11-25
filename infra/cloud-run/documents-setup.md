@@ -57,7 +57,7 @@ Later on 2026-11-10 (D39 approved, rates approved):
 - Checks: `https://recourse-513902.web.app/` 200, `/readyz` 200 through Hosting,
   `/v1/my-agent` without a token 401, `/v1/coverage` 200.
 
-Still open: the custom domain `recourse.alvary.ai` (no DNS record yet), a real Clerk
+Still open: the custom domain `getrecourse.tech` (replaces `recourse.alvary.ai`; not yet connected), a real Clerk
 sign-in end to end, a live Bedrock call through federation, and the remaining
 task 10.11 checks in `README.md` section 6. None of this is task 10.11 evidence until the
 credentialed checks in `README.md` section 6 pass.

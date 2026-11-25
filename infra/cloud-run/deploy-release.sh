@@ -30,7 +30,10 @@ if grep -qE 'pk_test_[A-Za-z0-9]{20,}' dist/assets/*.js; then
 fi
 
 echo "== Linking Firebase to the project and making sure the site exists"
-if ! firebase projects:list 2>/dev/null | grep -q "$P"; then
+# Read the whole list first: with pipefail, `grep -q` closing the pipe early can
+# make the listing itself fail and wrongly report the project as missing.
+FIREBASE_PROJECTS="$(firebase projects:list 2>/dev/null || true)"
+if ! grep -q "$P" <<<"$FIREBASE_PROJECTS"; then
   firebase projects:addfirebase "$P"
 fi
 # The default site already exists once Firebase is linked; create it only if the
