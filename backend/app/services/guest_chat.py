@@ -27,10 +27,15 @@ from app.core import guest
 from app.core.auth import Principal, sign_in_required
 from app.core.config import Settings
 from app.core.problem import Problem
-from app.models.conversation import ConversationRequest
-from app.models.durable import DurableTask
+from app.models.conversation import (
+    ConversationExtraction,
+    ConversationRequest,
+    ConversationTurn,
+    MatterSummary,
+)
+from app.models.durable import ApplicationStepCommit, DurableTask, ModelCall, TaskProjection
 from app.models.identity import AgentIdentity, Membership, User
-from app.models.inquiry import Inquiry
+from app.models.inquiry import Fact, Inquiry
 from app.models.memory import AgentMemoryItem
 from app.models.professional import LawyerProfile
 
@@ -233,11 +238,42 @@ async def claim(
     return ClaimResult("adopted", matter_ids)
 
 
+async def erase_guest_content(session: AsyncSession, guest_id: str) -> None:
+    """Empty everything the guest wrote and everything written back to them.
+
+    Deleting a matter only hides it; for a guest who never made an account the
+    words themselves go too, so the privacy policy's "deleted after 24 hours"
+    is true of the database, not just the app. Rows stay (other records point
+    at them) with their text emptied. Does not commit."""
+    matters = select(Inquiry.id).where(Inquiry.owner_user_id == guest_id)
+    tasks = select(DurableTask.id).where(DurableTask.owner_user_id == guest_id)
+    requests = select(ConversationRequest.id).where(ConversationRequest.inquiry_id.in_(matters))
+    for statement in (
+        update(ConversationTurn).where(ConversationTurn.inquiry_id.in_(matters))
+        .values(text="", data="{}"),
+        update(MatterSummary).where(MatterSummary.inquiry_id.in_(matters)).values(text=""),
+        update(ConversationExtraction).where(ConversationExtraction.request_id.in_(requests))
+        .values(candidates="[]"),
+        update(Fact).where(Fact.inquiry_id.in_(matters)).values(value="", source_quote=None),
+        update(Inquiry).where(Inquiry.owner_user_id == guest_id).values(desired_outcome=None),
+        update(AgentMemoryItem).where(AgentMemoryItem.owner_user_id == guest_id)
+        .values(value=None, payload="{}", source_quote=None),
+        update(DurableTask).where(DurableTask.owner_user_id == guest_id)
+        .values(goal="", stop_reason=None),
+        update(ModelCall).where(ModelCall.task_id.in_(tasks)).values(result_text=None),
+        update(ApplicationStepCommit).where(ApplicationStepCommit.task_id.in_(tasks))
+        .values(output_snapshot=None),
+        update(TaskProjection).where(TaskProjection.task_id.in_(tasks)).values(snapshot="{}"),
+    ):
+        await session.execute(statement.execution_options(synchronize_session=False))
+
+
 async def reconcile_expired_guests(
     session: AsyncSession, *, limit: int,
 ) -> dict[str, int]:
     """Delete unclaimed guests past expiry: their matters through the matter
-    deletion flow, then retire the guest row with a tombstone subject.
+    deletion flow, then empty their content and retire the guest row with a
+    tombstone subject.
 
     Bounded: at most `limit` guests and `limit` matter deletions per run; a
     guest with matters left over is finished on a later run. Only guests past
@@ -268,7 +304,15 @@ async def reconcile_expired_guests(
             matters_deleted += 1
         if len(remaining) > budget:
             break  # this guest still has matters; the next run finishes it
-        # Retire the row only while it is still an unclaimed, expired guest.
+        # Retire the row only while it is still an unclaimed, expired guest,
+        # emptying its content in the same transaction.
+        still_guest = (await session.execute(
+            select(User.id).where(User.id == guest_id, *expired).with_for_update()
+        )).scalar_one_or_none()
+        if still_guest is None:
+            await session.commit()
+            continue
+        await erase_guest_content(session, guest_id)
         result = await session.execute(
             update(User).where(User.id == guest_id, *expired)
             .values(auth_subject=guest.RETIRED_SUBJECT_PREFIX + uuid.uuid4().hex,

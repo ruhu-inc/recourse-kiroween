@@ -23,8 +23,9 @@ from app.core.deployment import deployment_errors
 from app.db import session as db_session
 from app.main import create_app
 from app.models.conversation import ConversationRequest, ConversationTurn
+from app.models.durable import DurableTask
 from app.models.identity import AgentIdentity, User
-from app.models.inquiry import Inquiry
+from app.models.inquiry import Fact, Inquiry
 from app.services import guest_chat
 from tests.conftest import TEST_DB_URL, requires_pg
 from tests.conftest import auth_headers as signed_in
@@ -391,6 +392,34 @@ async def test_retention_sweep_deletes_unclaimed_guests_and_is_bounded(client, s
     problem(await client.post("/v1/guest/claim", headers=signed_in("user_" + uuid.uuid4().hex),
                               json={"token": stale}), 410, "guest_expired")
     assert (await client.get("/v1/inquiries", headers=bearer(fresh))).status_code == 200
+
+
+@requires_pg
+async def test_retention_sweep_empties_what_the_guest_wrote(client, session):
+    token = (await start(client))["token"]
+    matter = await matter_with_message(client, bearer(token))
+    session.add(Fact(inquiry_id=matter, key="deposit", value="900 pounds", origin="user",
+                     source_quote="My landlord kept my deposit."))
+    await session.commit()
+    guest_id = await _expire(session, token)
+    kept = await matter_with_message(client, signed_in("user_" + uuid.uuid4().hex))
+
+    assert (await guest_chat.reconcile_expired_guests(session, limit=10))["retired"] == 1
+
+    session.expire_all()
+    turns = (await session.execute(select(ConversationTurn.text, ConversationTurn.data).where(
+        ConversationTurn.inquiry_id == matter))).all()
+    assert turns and all(t == ("", "{}") for t in turns)
+    facts = (await session.execute(select(Fact.value, Fact.source_quote).where(
+        Fact.inquiry_id == matter))).all()
+    assert facts == [("", None)]
+    goals = (await session.execute(select(DurableTask.goal).where(
+        DurableTask.owner_user_id == guest_id))).scalars().all()
+    assert goals and all(g == "" for g in goals)
+    # An account's chat is untouched.
+    own = (await session.execute(select(ConversationTurn.text).where(
+        ConversationTurn.inquiry_id == kept))).scalars().all()
+    assert "My landlord kept my deposit." in own
 
 
 @requires_pg
