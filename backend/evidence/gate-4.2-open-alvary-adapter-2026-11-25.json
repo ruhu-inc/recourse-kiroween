@@ -1,0 +1,478 @@
+{
+  "schema": "recourse-gate-evidence-v1",
+  "date": "2026-11-25",
+  "scope": "Read-only live Open Alvary adapter checks with synthetic queries through the app's client, using Secret Manager open-alvary-api-key in recourse-513902",
+  "boundaries": {
+    "deployed": false,
+    "live_access_verified": true,
+    "live_adapter_verified": true,
+    "live_research_verified": false,
+    "legal_quality_validated": false,
+    "release_authorized": false,
+    "coverage": {
+      "jurisdictions": {
+        "ng": 85,
+        "rw": 184
+      },
+      "open_full_text_sources": 187,
+      "published_versions": 473,
+      "catalogued_sources": 269
+    },
+    "checks": [
+      {
+        "check": "coverage",
+        "ok": true,
+        "jurisdictions": {
+          "ng": 85,
+          "rw": 184
+        },
+        "open_full_text_sources": 187,
+        "published_versions": 473
+      },
+      {
+        "check": "/retrieve rw 'termination of employment contract' (current)",
+        "ok": true,
+        "status": "results",
+        "units": 5,
+        "records_with_text": 184,
+        "degraded": [
+          "dense:not_configured",
+          "reranker:not_configured"
+        ],
+        "units_sample": [
+          {
+            "citation": "Law n° 027/2022 of 20/10/2022 establishing taxes on income, art. 15",
+            "jurisdiction": "rw",
+            "anchored": true,
+            "complete": true,
+            "text_bytes": 914,
+            "currentness": "in_force",
+            "binds": "bound",
+            "licence_stated": true
+          },
+          {
+            "citation": "Law n° 030/2021 of 30/06/2021 governing the organisation of insurance business, art. 111",
+            "jurisdiction": "rw",
+            "anchored": true,
+            "complete": true,
+            "text_bytes": 668,
+            "currentness": "in_force",
+            "binds": "bound",
+            "licence_stated": true
+          },
+          {
+            "citation": "Law n° 030/2021 of 30/06/2021 governing the organisation of insurance business, art. 112",
+            "jurisdiction": "rw",
+            "anchored": true,
+            "complete": true,
+            "text_bytes": 490,
+            "currentness": "in_force",
+            "binds": "bound",
+            "licence_stated": true
+          }
+        ]
+      },
+      {
+        "check": "/retrieve rw 'termination of employment contract' (dated)",
+        "ok": true,
+        "status": "degraded",
+        "units": 0,
+        "records_with_text": 0,
+        "degraded": [
+          "dense:not_configured",
+          "reranker:not_configured"
+        ],
+        "units_sample": []
+      },
+      {
+        "check": "/search/text rw 'termination of employment contract'",
+        "ok": true,
+        "status": "results",
+        "items": 2
+      },
+      {
+        "check": "/retrieve rw 'notice period' (current)",
+        "ok": true,
+        "status": "results",
+        "units": 5,
+        "records_with_text": 184,
+        "degraded": [
+          "dense:not_configured",
+          "reranker:not_configured"
+        ],
+        "units_sample": [
+          {
+            "citation": "Law n° 060/2021 of 14/10/2021 governing negotiable instruments",
+            "jurisdiction": "rw",
+            "anchored": true,
+            "complete": true,
+            "text_bytes": 63,
+            "currentness": "in_force",
+            "binds": "bound",
+            "licence_stated": true
+          },
+          {
+            "citation": "Law n° 017/2021 of 03/03/2021 relating to financial service consumer protection, art. 29",
+            "jurisdiction": "rw",
+            "anchored": true,
+            "complete": true,
+            "text_bytes": 385,
+            "currentness": "in_force",
+            "binds": "bound",
+            "licence_stated": true
+          },
+          {
+            "citation": "Law n° 060/2021 of 14/10/2021 governing negotiable instruments, art. 55",
+            "jurisdiction": "rw",
+            "anchored": true,
+            "complete": true,
+            "text_bytes": 264,
+            "currentness": "in_force",
+            "binds": "bound",
+            "licence_stated": true
+          }
+        ]
+      },
+      {
+        "check": "/retrieve rw 'notice period' (dated)",
+        "ok": true,
+        "status": "degraded",
+        "units": 0,
+        "records_with_text": 0,
+        "degraded": [
+          "dense:not_configured",
+          "reranker:not_configured"
+        ],
+        "units_sample": []
+      },
+      {
+        "check": "/search/text rw 'notice period'",
+        "ok": true,
+        "status": "results",
+        "items": 5
+      },
+      {
+        "check": "/retrieve ng 'termination of employment notice' (current)",
+        "ok": true,
+        "status": "results",
+        "units": 5,
+        "records_with_text": 3,
+        "degraded": [
+          "dense:not_configured",
+          "reranker:not_configured"
+        ],
+        "units_sample": [
+          {
+            "citation": "Investments and Securities Act, No. 2, 2025, s. 173",
+            "jurisdiction": "ng",
+            "anchored": true,
+            "complete": true,
+            "text_bytes": 10426,
+            "currentness": "in_force",
+            "binds": "bound",
+            "licence_stated": true
+          },
+          {
+            "citation": "Investments and Securities Act, No. 2, 2025, s. 344",
+            "jurisdiction": "ng",
+            "anchored": true,
+            "complete": false,
+            "text_bytes": 932,
+            "currentness": "in_force",
+            "binds": "bound",
+            "licence_stated": true
+          },
+          {
+            "citation": "Investments and Securities Act, No. 2, 2025, s. 230",
+            "jurisdiction": "ng",
+            "anchored": true,
+            "complete": true,
+            "text_bytes": 482,
+            "currentness": "in_force",
+            "binds": "bound",
+            "licence_stated": true
+          }
+        ]
+      },
+      {
+        "check": "/retrieve ng 'termination of employment notice' (dated)",
+        "ok": true,
+        "status": "degraded",
+        "units": 0,
+        "records_with_text": 0,
+        "degraded": [
+          "dense:not_configured",
+          "reranker:not_configured"
+        ],
+        "units_sample": []
+      },
+      {
+        "check": "/search/text ng 'termination of employment notice'",
+        "ok": true,
+        "status": "results",
+        "items": 2
+      },
+      {
+        "check": "/retrieve ng 'tenancy deposit' (current)",
+        "ok": true,
+        "status": "results",
+        "units": 5,
+        "records_with_text": 3,
+        "degraded": [
+          "dense:not_configured",
+          "reranker:not_configured"
+        ],
+        "units_sample": [
+          {
+            "citation": "Investments and Securities Act, No. 2, 2025, s. 266",
+            "jurisdiction": "ng",
+            "anchored": true,
+            "complete": true,
+            "text_bytes": 402,
+            "currentness": "in_force",
+            "binds": "bound",
+            "licence_stated": true
+          },
+          {
+            "citation": "Investments and Securities Act, No. 2, 2025",
+            "jurisdiction": "ng",
+            "anchored": true,
+            "complete": true,
+            "text_bytes": 242,
+            "currentness": "in_force",
+            "binds": "bound",
+            "licence_stated": true
+          },
+          {
+            "citation": "Investments and Securities Act, No. 2, 2025",
+            "jurisdiction": "ng",
+            "anchored": true,
+            "complete": true,
+            "text_bytes": 746,
+            "currentness": "in_force",
+            "binds": "bound",
+            "licence_stated": true
+          }
+        ]
+      },
+      {
+        "check": "/retrieve ng 'tenancy deposit' (dated)",
+        "ok": true,
+        "status": "degraded",
+        "units": 0,
+        "records_with_text": 0,
+        "degraded": [
+          "dense:not_configured",
+          "reranker:not_configured"
+        ],
+        "units_sample": []
+      },
+      {
+        "check": "/search/text ng 'tenancy deposit'",
+        "ok": true,
+        "status": "no_result",
+        "items": 0
+      },
+      {
+        "check": "/retrieve ng 'fundamental rights' (current)",
+        "ok": true,
+        "status": "results",
+        "units": 5,
+        "records_with_text": 3,
+        "degraded": [
+          "dense:not_configured",
+          "reranker:not_configured"
+        ],
+        "units_sample": [
+          {
+            "citation": "Constitution of the Federal Republic of Nigeria 1999",
+            "jurisdiction": "ng",
+            "anchored": true,
+            "complete": true,
+            "text_bytes": 209,
+            "currentness": "in_force",
+            "binds": "bound",
+            "licence_stated": true
+          },
+          {
+            "citation": "Constitution of the Federal Republic of Nigeria 1999, Chapter IV",
+            "jurisdiction": "ng",
+            "anchored": true,
+            "complete": true,
+            "text_bytes": 271,
+            "currentness": "in_force",
+            "binds": "bound",
+            "licence_stated": true
+          },
+          {
+            "citation": "Constitution of the Federal Republic of Nigeria 1999",
+            "jurisdiction": "ng",
+            "anchored": true,
+            "complete": true,
+            "text_bytes": 316,
+            "currentness": "in_force",
+            "binds": "bound",
+            "licence_stated": true
+          }
+        ]
+      },
+      {
+        "check": "/retrieve ng 'fundamental rights' (dated)",
+        "ok": true,
+        "status": "degraded",
+        "units": 0,
+        "records_with_text": 0,
+        "degraded": [
+          "dense:not_configured",
+          "reranker:not_configured"
+        ],
+        "units_sample": []
+      },
+      {
+        "check": "/search/text ng 'fundamental rights'",
+        "ok": true,
+        "status": "results",
+        "items": 5
+      },
+      {
+        "check": "/anchors Law n° 027/2022 of 20/10/2022 establishing taxes on income, art. 15",
+        "ok": true,
+        "span_hash_equal": true,
+        "unit_within_anchor": true,
+        "content_hash_equal": true
+      },
+      {
+        "check": "/versions/text Law n° 027/2022 of 20/10/2022 establishing taxes on income, art. 15",
+        "ok": true,
+        "version_bytes": 66080,
+        "unit_text_matches_version_bytes": true
+      },
+      {
+        "check": "POST /currentness Law n° 027/2022 of 20/10/2022 establishing taxes on income, art. 15",
+        "ok": true,
+        "result": "unchanged",
+        "retrieved_state": "in_force",
+        "rechecked_state": "in_force"
+      },
+      {
+        "check": "/anchors Law n° 060/2021 of 14/10/2021 governing negotiable instruments",
+        "ok": true,
+        "span_hash_equal": false,
+        "unit_within_anchor": true,
+        "content_hash_equal": true
+      },
+      {
+        "check": "/versions/text Law n° 060/2021 of 14/10/2021 governing negotiable instruments",
+        "ok": true,
+        "version_bytes": 56828,
+        "unit_text_matches_version_bytes": true
+      },
+      {
+        "check": "POST /currentness Law n° 060/2021 of 14/10/2021 governing negotiable instruments",
+        "ok": true,
+        "result": "unchanged",
+        "retrieved_state": "in_force",
+        "rechecked_state": "in_force"
+      },
+      {
+        "check": "/anchors Investments and Securities Act, No. 2, 2025, s. 173",
+        "ok": true,
+        "span_hash_equal": true,
+        "unit_within_anchor": true,
+        "content_hash_equal": true
+      },
+      {
+        "check": "/versions/text Investments and Securities Act, No. 2, 2025, s. 173",
+        "ok": true,
+        "version_bytes": 482191,
+        "unit_text_matches_version_bytes": true
+      },
+      {
+        "check": "POST /currentness Investments and Securities Act, No. 2, 2025, s. 173",
+        "ok": true,
+        "result": "unchanged",
+        "retrieved_state": "in_force",
+        "rechecked_state": "in_force"
+      },
+      {
+        "check": "/anchors Investments and Securities Act, No. 2, 2025, s. 266",
+        "ok": true,
+        "span_hash_equal": true,
+        "unit_within_anchor": true,
+        "content_hash_equal": true
+      },
+      {
+        "check": "/versions/text Investments and Securities Act, No. 2, 2025, s. 266",
+        "ok": true,
+        "version_bytes": 482191,
+        "unit_text_matches_version_bytes": true
+      },
+      {
+        "check": "POST /currentness Investments and Securities Act, No. 2, 2025, s. 266",
+        "ok": true,
+        "result": "unchanged",
+        "retrieved_state": "in_force",
+        "rechecked_state": "in_force"
+      },
+      {
+        "check": "/anchors Constitution of the Federal Republic of Nigeria 1999",
+        "ok": true,
+        "span_hash_equal": false,
+        "unit_within_anchor": true,
+        "content_hash_equal": true
+      },
+      {
+        "check": "/versions/text Constitution of the Federal Republic of Nigeria 1999",
+        "ok": true,
+        "version_bytes": 415513,
+        "unit_text_matches_version_bytes": true
+      },
+      {
+        "check": "POST /currentness Constitution of the Federal Republic of Nigeria 1999",
+        "ok": true,
+        "result": "unchanged",
+        "retrieved_state": "in_force",
+        "rechecked_state": "in_force"
+      },
+      {
+        "check": "/changes start=now",
+        "ok": true,
+        "events": 0
+      },
+      {
+        "check": "/changes resume",
+        "ok": true,
+        "events": 0
+      }
+    ],
+    "discrepancies": [],
+    "observations": [
+      "Every dated query returned no text: the corpus cannot filter its versions by date yet. Recourse retries current-law questions once without the date and says so in the answer's limits."
+    ]
+  },
+  "kind": "live",
+  "check": "open_alvary_live_adapter",
+  "command": "OPEN_ALVARY_API_KEY=<from secret open-alvary-api-key> backend/.venv/bin/python scripts/check_open_alvary_adapter.py -> pass",
+  "resource_id": "https://api.open.alvary.ai/api/v1",
+  "region": "global",
+  "outcome": "pass",
+  "error_class": null,
+  "redactions": [
+    "OPEN_ALVARY_API_KEY omitted",
+    "synthetic topic queries only; no matter, client or party text",
+    "retrieved law text not stored; citations, sizes and hashes only"
+  ],
+  "commit": "3ff1a1a",
+  "gate": "4.2 open_alvary_live_adapter",
+  "build": {
+    "git_sha": "3ff1a1a"
+  },
+  "checked_at": "2026-11-25T15:30:40Z",
+  "checked_by": "operator-cli",
+  "stale_if": [
+    "OPEN_ALVARY_BASE_URL",
+    "open-alvary-api-key",
+    "backend/app/legal/open_alvary/models.py",
+    "Open Alvary dataset revision"
+  ]
+}
