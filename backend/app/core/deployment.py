@@ -20,6 +20,8 @@ from app.core.config import Settings, get_settings
 Component = Literal["api", "worker"]
 _ROLE_ARN = re.compile(r"arn:aws:iam::\d{12}:role/[A-Za-z0-9+=,.@_/-]{1,512}")
 _SERVICE_ACCOUNT = re.compile(r"[a-z][a-z0-9-]*@[a-z][a-z0-9-]*\.iam\.gserviceaccount\.com")
+# Guest tokens are HS256: the secret must be long enough to resist guessing.
+GUEST_SECRET_MIN_LENGTH = 32
 
 
 def _https_url(value: str, *, origin: bool = False) -> bool:
@@ -78,6 +80,10 @@ def deployment_errors(settings: Settings, component: Component) -> list[str]:
          "LIVE_LEGAL_CORPUS_ENABLED requires OPEN_ALVARY_API_KEY"),
         (not (settings.alvary_handoff_enabled or settings.autonomous_release_enabled),
          "Prerelease deployment requires handoff and autonomous release flags off"),
+        (not settings.guest_chat_enabled
+         or len(settings.guest_token_secret.get_secret_value().strip()) >= GUEST_SECRET_MIN_LENGTH,
+         f"GUEST_TOKEN_SECRET must be at least {GUEST_SECRET_MIN_LENGTH} characters "
+         "when GUEST_CHAT_ENABLED is true"),
     ]
     now = datetime.now(UTC)
     for role, model_id, prefix, region in (

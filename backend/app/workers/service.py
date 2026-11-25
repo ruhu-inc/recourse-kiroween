@@ -669,7 +669,7 @@ def create_worker_app() -> FastAPI:
         expired_tasks = await isolated_pass(
             session, "expire_due_tasks", sweep_errors,
             lambda s, n: task_service.expire_due_tasks(s, limit=n), limit)
-        from app.services import firm_domains, screening
+        from app.services import firm_domains, guest_chat, screening
         expired_screenings = await isolated_pass(
             session, "expire_due_screenings", sweep_errors,
             lambda s, n: screening.expire_due(s, limit=n), limit)
@@ -703,6 +703,11 @@ def create_worker_app() -> FastAPI:
         purged_originals = await purge_deleted_originals(
             session, limit=(body.limit if body else None)
             or settings.worker_reconcile_batch_limit)
+        # Before the matter deletion pass, so it finishes any guest matter
+        # deletion left pending in the same run.
+        guest_retention = await isolated_pass(
+            session, "guest_retention", sweep_errors,
+            lambda s, n: guest_chat.reconcile_expired_guests(s, limit=n), limit)
         matter_deletions = await isolated_pass(
             session, "reconcile_matter_deletions", sweep_errors,
             _reconcile_matter_deletions, limit)
@@ -741,6 +746,7 @@ def create_worker_app() -> FastAPI:
             "research": research_report,
             "purged_originals": purged_originals,
             "matter_deletions": matter_deletions,
+            "guest_retention": guest_retention,
             "consultations": consultation_rec,
             "outbox": {
                 "reconciled": (

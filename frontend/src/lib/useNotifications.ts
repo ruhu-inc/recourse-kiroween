@@ -27,7 +27,9 @@ function isWindowVisible(): boolean {
   return document.visibilityState !== "hidden";
 }
 
-export function useNotifications(pollIntervalMs = 15000): NotificationsState {
+// `enabled` is false for guests: they have no notifications and the API
+// would refuse the request.
+export function useNotifications(pollIntervalMs = 15000, enabled = true): NotificationsState {
   const [notifications, setNotifications] = useState<SafeNotificationView[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -56,6 +58,7 @@ export function useNotifications(pollIntervalMs = 15000): NotificationsState {
 
   useEffect(() => {
     mounted.current = true;
+    if (!enabled) { setLoading(false); return () => { mounted.current = false; }; }
     void refresh();
 
     let timer: ReturnType<typeof setInterval> | null = null;
@@ -93,7 +96,7 @@ export function useNotifications(pollIntervalMs = 15000): NotificationsState {
         document.removeEventListener("visibilitychange", onVisibilityChange);
       }
     };
-  }, [pollIntervalMs, refresh]);
+  }, [pollIntervalMs, refresh, enabled]);
 
   const markRead = useCallback(async (notificationId: string): Promise<boolean> => {
     try {

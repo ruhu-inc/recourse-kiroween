@@ -1,11 +1,14 @@
 import { AgentLookDialog } from "./components/AgentLookDialog";
 import { normaliseAppearance, setAgentAppearance, useAgentAppearance, type AgentAppearance } from "./lib/agentAppearance";
 import { friendlyError } from "./lib/errors";
+import { useGuest, useHandoff, type SignInReason } from "./lib/guestContext";
+import { SignInCard } from "./components/SignInPrompt";
+import { isSignInRequired } from "./lib/api";
 import { useEffect, useRef, useState } from "react";
 import { AgentPresence, type Presence } from "./components/AgentPresence";
 import { Avatar } from "./components/Avatar";
 import { BrandMark } from "./components/BrandMark";
-import { ArrowDown, FileText, Lock, MapPin, Menu, PanelRight, RefreshCw, Scale, Settings2, SquarePen, UserSearch } from "lucide-react";
+import { ArrowDown, FileText, Lock, MapPin, Menu, PanelRight, RefreshCw, Settings2, SquarePen, UserSearch } from "lucide-react";
 import { AppSidebar, type AppView } from "./components/AppSidebar";
 import { LawyerDirectory } from "./components/LawyerDirectory";
 import { Onboarding } from "./components/Onboarding";
@@ -38,7 +41,6 @@ import { JurisdictionConfirmation } from "./components/JurisdictionConfirmation"
 import { FactCheckCard } from "./components/FactCheckCard";
 import { SetupChecklist } from "./components/SetupChecklist";
 import { DropOverlay, useFileDrop } from "./components/FileDrop";
-import { RecentMatters } from "./components/RecentMatters";
 import { ChatSettingsDialog } from "./components/ChatSettingsDialog";
 import { MatterTimeline, type TimelineItem } from "./components/MatterTimeline";
 import { NotificationsPanel } from "./components/NotificationsPanel";
@@ -83,10 +85,9 @@ import {
 // Prompts on the empty chat, in a client's own words. They only fill the
 // message box; nothing is sent until the person sends it.
 const STARTERS = [
-  "Can you review a contract before I sign it?",
-  "My landlord won't return my deposit. What can I do?",
-  "A supplier missed the delivery date in our contract.",
-  "I was dismissed without notice. Is that allowed?",
+  "My landlord won't return my deposit",
+  "I was dismissed without notice",
+  "Check a contract before I sign it",
 ];
 
 const BUSY_DOCUMENT = new Set(["uploading", "scanning", "extracting"]);
@@ -130,6 +131,13 @@ export function applyNotificationNavigation(
 
 
 export function App() {
+  // Signed-out visitors use the app as guests; `handoff` is what to open
+  // right after signing in (their guest chat, or their words when it couldn't
+  // be moved into an existing account).
+  const guest = useGuest();
+  const handoff = useHandoff();
+  // Why the chat is asking the guest to sign in, shown above the composer.
+  const [signInNeeded, setSignInNeeded] = useState<SignInReason | null>(null);
   const [disclosureVersion, setDisclosureVersion] = useState(0);
   const [agent, setAgent] = useState<MyAgent | null>(null);
   const [coverage, setCoverage] = useState<Coverage | null>(null);
@@ -176,7 +184,7 @@ export function App() {
   const [view, setView] = useState<AppView>(
     agentLink || entry === "directory" ? "directory" : entry === "practice" ? "practice" : "chat");
   useEffect(() => {
-    if (!agentLink && !entry && !inviteLink) return;
+    if (guest.active || (!agentLink && !entry && !inviteLink)) return;
     const url = new URL(window.location.href);
     url.searchParams.delete("agent");
     url.searchParams.delete("start");
@@ -220,23 +228,49 @@ export function App() {
   }, [error, notify]);
   const conversation = useConversationWork(selectedMatter.current,
     async (id) => refreshMatter(id));
-  const notifications = useNotifications();
+  const notifications = useNotifications(15000, !guest.active);
 
   // On load: the persistent agent, coverage, and the user's existing matters so
   // they can resume where they left off (nothing lives only in React state).
   useEffect(() => {
-    api.myAgent().then((a) => {
-      setAgent(a);
-      setAgentAppearance(normaliseAppearance(a.appearance));
-    }).catch((e) => setError(friendlyError(e)));
+    if (guest.active) {
+      // A guest has no account, practice or notifications. Nothing is asked of
+      // the API until they send something, unless a guest chat already exists.
+      setPractice({ agents: 0, awaitingReview: 0 });
+      setAccountChecked(true);
+      if (guest.started) { void loadAgent(); void reloadMatters(); } else setMatters([]);
+      return;
+    }
+    void loadAgent();
     api.coverage().then(setCoverage).catch(() => undefined);
     api
       .listMatters()
-      .then((r) => setMatters(r.matters))
+      .then((r) => {
+        setMatters(r.matters);
+        // Just signed in: open the guest chat that moved into the account,
+        // or put the visitor's words back when it couldn't be moved.
+        if (handoff.openMatterId && r.matters.some((m) => m.id === handoff.openMatterId)) {
+          void openMatter(handoff.openMatterId);
+        } else if (handoff.draft) {
+          setDrafts((d) => ({ ...d, "": handoff.draft! }));
+          notify({ tone: "info", title: "You already had an account",
+            message: "Your earlier chat couldn't be added to it, so what you wrote is in the message box, ready to send." });
+        }
+      })
       .catch((e) => setError(friendlyError(e)));
     loadPractice();
     loadAccount();
   }, []);
+
+  async function loadAgent() {
+    try {
+      const a = await api.myAgent();
+      setAgent(a);
+      setAgentAppearance(normaliseAppearance(a.appearance));
+    } catch (e) {
+      if (!guest.active) setError(friendlyError(e));
+    }
+  }
 
   // The role saved on the account. A choice made on this device before the
   // account could record it is saved now.
@@ -335,7 +369,7 @@ export function App() {
       setDocuments([]);
       setUploads([]);
       await refreshMatter(id);
-      if (selectionVersion.current === version) void loadDocuments(id);
+      if (selectionVersion.current === version && !guest.active) void loadDocuments(id);
     } catch (e) {
       if (selectionVersion.current === version) setError(friendlyError(e));
     } finally {
@@ -346,6 +380,7 @@ export function App() {
   // A new chat is an empty conversation; the matter is created by the first
   // message or document, so an abandoned blank chat leaves nothing behind.
   function newChat() {
+    setSignInNeeded(null);
     selectionVersion.current++;
     selectedMatter.current = null;
     setPresence("idle");
@@ -385,11 +420,22 @@ export function App() {
     let id = summary?.inquiry.id ?? null;
     try {
       if (!id) id = await createMatter();
+      if (guest.active && !guest.started) { guest.markStarted(); void loadAgent(); }
       await conversation.submit(text, id);
       await refreshMatter(id);
       void reloadMatters();
+      if (guest.active) guest.refreshAllowance();
     } catch (e) {
-      if (!id || selectedMatter.current === id) { setInput(text); setError(friendlyError(e)); }
+      if (!id || selectedMatter.current === id) {
+        setInput(text);
+        if (isSignInRequired(e)) {
+          // Out of free replies (or guest chat unavailable): ask, in the chat
+          // when there is one, and keep what they wrote.
+          if (e.reason === "free_replies_used" && id) setSignInNeeded("free_replies_used");
+          else guest.requireSignIn(e.reason === "free_replies_used" || e.reason === "start_chat"
+            ? e.reason : "account_needed");
+        } else setError(friendlyError(e));
+      }
     } finally {
       if (!id || selectedMatter.current === id) setPresence("idle");
     }
@@ -397,6 +443,7 @@ export function App() {
 
   // Attach documents: on an empty chat this starts the matter they belong to.
   async function attach(files: File[]) {
+    if (guest.active) { guest.requireSignIn("account_needed"); return; }
     if (loadingMatter || selectedMatter.current !== (summary?.inquiry.id ?? null)) return;
     setError(null);
     let id = summary?.inquiry.id ?? null;
@@ -491,6 +538,7 @@ export function App() {
   // lawyer, or from the Lawyers tab with skipToShare) is ticked; from the
   // Lawyers tab the stepper goes straight on to what to share.
   async function openRecipientPicker(preselect?: string, skipToShare = false) {
+    if (guest.active) { guest.requireSignIn("directory"); return; }
     if (!summary || !agent) return;
     const version = selectionVersion.current;
     const wanted = preselect ?? pendingRecipient?.agent_id;
@@ -677,10 +725,11 @@ export function App() {
   }
 
   // Personal by default for anyone who already has chats; a new account chooses.
-  const role: AccountRole | null = accountRole(account, chosenRole, practice?.agents ?? 0)
-    ?? (matters && matters.length > 0 ? "personal" : null);
+  const role: AccountRole | null = guest.active ? "personal"
+    : accountRole(account, chosenRole, practice?.agents ?? 0) ?? (matters && matters.length > 0 ? "personal" : null);
 
   function chooseRole(next: AccountRole) {
+    if (guest.active) { guest.requireSignIn(next === "professional" ? "practice" : "account_needed"); return; }
     saveRole(next);
     setChosenRole(next);
     setAccount((a) => (a ? { ...a, account_role: next } : a));
@@ -695,6 +744,7 @@ export function App() {
   }
 
   function openPractice(tab?: string) {
+    if (guest.active) { guest.requireSignIn("practice"); return; }
     setNavOpen(false);
     if (isNarrowViewport()) setInspectorOpen(false);
     if (tab) setPracticeTab(tab);
@@ -866,6 +916,7 @@ export function App() {
       onOpenMatter={(id) => void openMatter(id)}
       onOpenPractice={openPractice}
       onOpenDirectory={() => {
+        if (guest.active) { guest.requireSignIn("directory"); return; }
         setNavOpen(false);
         if (isNarrowViewport()) setInspectorOpen(false);
         setView("directory");
@@ -893,6 +944,13 @@ export function App() {
         setView("operator");
       }}
       onSwitchRole={chooseRole}
+      guestCard={guest.active ? (
+        <section className="sidebar-section guest-card" aria-label="Save your chats">
+          <h2 className="sidebar-heading">Save Your Chats</h2>
+          <p>Keep your chats, add documents and contact lawyers. Without an account, a chat is deleted after 24 hours.</p>
+          <button type="button" className="primary" onClick={() => guest.openAuth("sign_in")}>Sign in</button>
+        </section>
+      ) : undefined}
       agent={agent && (
         <AgentPresence
           name={agent.display_name}
@@ -902,7 +960,7 @@ export function App() {
           onChangeLook={() => setLookOpen(true)}
         />
       )}
-      coverage={coverage && <details className="coverage-note">
+      coverage={!guest.active && coverage && <details className="coverage-note">
         <summary>
           <span className="coverage-title">Coverage</span>
           {coverage.jurisdictions.length ? coverage.jurisdictions.join(", ") : "No reviewed jurisdiction yet"}
@@ -922,9 +980,11 @@ export function App() {
         <Menu size={20} aria-hidden="true" />
       </button>
       <BrandMark />
-      <button className="icon-btn" aria-label="New chat" onClick={newChat}>
-        <SquarePen size={18} aria-hidden="true" />
-      </button>
+      {guest.active
+        ? <button className="secondary" onClick={() => guest.openAuth("sign_in")}>Sign in</button>
+        : <button className="icon-btn" aria-label="New chat" onClick={newChat}>
+          <SquarePen size={18} aria-hidden="true" />
+        </button>}
     </header>
   );
 
@@ -1036,7 +1096,7 @@ export function App() {
     "app",
     !summary && "app-home",
     sidebarCollapsed && "sidebar-collapsed",
-    summary && (reading ? "reading-open" : inspectorOpen ? "inspector-open" : "inspector-collapsed"),
+    summary && (reading ? "reading-open" : inspectorOpen && !guest.active ? "inspector-open" : "inspector-collapsed"),
   ].filter(Boolean).join(" ");
   const inspectorBadgeCount = (summary?.open_questions.length ?? 0) + notifications.unreadCount;
 
@@ -1051,14 +1111,8 @@ export function App() {
           hint={ACCEPTED_DOCUMENT_HINT} area={fileDrop.area} />}
         {loadingMatter ? <p role="status">Loading conversation…</p> : !summary ? (
           <div className="chat-home">
-            {invitationPrompt}
-            <span className="hero-icon" aria-hidden="true"><Scale size={26} strokeWidth={1.75} /></span>
-            <h1>What can I help you with?</h1>
-            <p className="chat-home-lede">
-              Ask a legal question in your own words, or attach a contract, letter or notice.
-              {" "}{agentName} keeps track of your matter and can contact lawyers' agents for
-              you, but only with your approval.
-            </p>
+            {!guest.active && invitationPrompt}
+            <h1>What's going on?</h1>
             <Composer
               size="lg"
               value={input}
@@ -1069,11 +1123,16 @@ export function App() {
               attachHint={ACCEPTED_DOCUMENT_HINT}
               disabled={busy}
               label="Message your agent"
-              placeholder="Ask a legal question or describe what happened…"
+              placeholder="Tell me what happened, in your own words…"
               hint={composerHint}
               tools={privacyChip}
               autoFocus
             />
+            <div className="starters" aria-label="Examples">
+              {STARTERS.map((text) => (
+                <button key={text} className="starter" onClick={() => setInput(text)}>{text}</button>
+              ))}
+            </div>
             {pendingRecipient && <div className="home-notice" role="status">
               <Avatar kind="agent" name={pendingRecipient.display_name} seed={pendingRecipient.agent_id} size="sm" />
               <p>Tell your agent what your matter is about first. Once its jurisdiction is confirmed,
@@ -1081,13 +1140,10 @@ export function App() {
               <button className="link-btn" onClick={() => setPendingRecipient(null)}>Dismiss</button>
             </div>}
             {uploads.length > 0 && <p className="muted small" role="status">Adding {uploads.map((u) => u.name).join(", ")}…</p>}
-            {matters && matters.length > 0 && <RecentMatters matters={matters} onOpen={(id) => void openMatter(id)} />}
-            <div className="starters" aria-label="Examples">
-              {STARTERS.map((text) => (
-                <button key={text} className="starter" onClick={() => setInput(text)}>{text}</button>
-              ))}
-            </div>
-            {matters && agent && (() => {
+            <p className="chat-home-note">
+              Recourse helps you understand and prepare your matter. It isn't a lawyer and doesn't give legal advice.
+            </p>
+            {!guest.active && matters && agent && (() => {
               const unplaced = matters.find((m) => !m.jurisdiction);
               return <SetupChecklist title="Get started" steps={[
                 { id: "describe", label: `Tell ${agentName} what happened`, done: matters.length > 0,
@@ -1111,7 +1167,12 @@ export function App() {
                 </p>
               </div>
               <div className="chat-header-actions">
-                {!needsJurisdiction && !registry && !preview && (
+                {guest.active && (
+                  <button className="secondary" onClick={() => guest.requireSignIn("save_chat")}>
+                    <Lock size={16} aria-hidden="true" /> Save chat
+                  </button>
+                )}
+                {!guest.active && !needsJurisdiction && !registry && !preview && (
                   <button className="secondary" onClick={() => void openRecipientPicker()}>
                     <UserSearch size={16} aria-hidden="true" /> Contact a lawyer
                   </button>
@@ -1120,11 +1181,11 @@ export function App() {
                   onClick={() => openMatter(summary.inquiry.id)}>
                   <RefreshCw size={16} aria-hidden="true" />
                 </button>
-                <button className="icon-btn" aria-label="Chat settings" title="Chat settings: export, memory, delete"
+                {!guest.active && <button className="icon-btn" aria-label="Chat settings" title="Chat settings: export, memory, delete"
                   aria-haspopup="dialog" onClick={() => setSettingsOpen(true)}>
                   <Settings2 size={16} aria-hidden="true" />
-                </button>
-                <button
+                </button>}
+                {!guest.active && <button
                   type="button"
                   className="secondary inspector-toggle"
                   aria-expanded={inspectorOpen && !reading}
@@ -1142,7 +1203,7 @@ export function App() {
                       {inspectorBadgeCount}
                     </span>
                   )}
-                </button>
+                </button>}
               </div>
             </header>
             <div className="timeline-shell" ref={timelineShellRef}>
@@ -1205,7 +1266,7 @@ export function App() {
                   agentName={agentName}
                   onConfirm={confirmFact}
                   onReject={rejectFact}
-                  onReview={() => { setInspectorTab("facts"); setInspectorOpen(true); }}
+                  onReview={guest.active ? undefined : () => { setInspectorTab("facts"); setInspectorOpen(true); }}
                 />
                 {conversation.pending && <div className="composer-status" role="status" aria-live="polite">
                   <p>{conversation.pending.state === "paused" ? "Response paused." :
@@ -1228,6 +1289,14 @@ export function App() {
                   <p>Response status could not be refreshed.</p>
                   <button className="link-btn" onClick={conversation.refresh}>Check again</button>
                 </div>}
+                {guest.active && (signInNeeded || guest.repliesLeft === 0) ? (
+                  <SignInCard reason={signInNeeded ?? "free_replies_used"} onSignIn={() => guest.openAuth("sign_in")} />
+                ) : guest.active && guest.repliesLeft !== null && (
+                  <p className="guest-allowance" role="status">
+                    {guest.repliesLeft === 1 ? "1 free reply left." : `${guest.repliesLeft} free replies left.`}
+                    {" "}<button className="link-btn" onClick={() => guest.requireSignIn("save_chat")}>Sign in to keep going</button>
+                  </p>
+                )}
                 <Composer
                   value={input}
                   onChange={setInput}
@@ -1260,7 +1329,7 @@ export function App() {
           onClose={() => setReading(null)}
         />
       )}
-      {summary && !reading && (
+      {summary && !reading && !guest.active && (
         <MatterInspector
           open={inspectorOpen}
           onClose={() => setInspectorOpen(false)}

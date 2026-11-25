@@ -43,6 +43,7 @@ from app.api.schemas import (
     UpdateInquiryRequest,
 )
 from app.core.auth import Principal, get_principal
+from app.core.config import Settings, get_settings
 from app.core.problem import Problem, conflict, not_found
 from app.db.session import get_session
 from app.documents.interfaces import ObjectStorage
@@ -56,7 +57,7 @@ from app.models.matter_lifecycle import (
     MatterExportPackage,
 )
 from app.models.network import AgentMessage, ThreadControlOperation
-from app.services import conversation_work, matter_lifecycle, people, task_service
+from app.services import conversation_work, guest_chat, matter_lifecycle, people, task_service
 from app.services import inquiry_service as svc
 from app.services import mandate_service as mandate_svc
 from app.services import professional_service as prof_svc
@@ -376,7 +377,13 @@ async def ask_agent(
     principal: Principal = Depends(get_principal),
     session: AsyncSession = Depends(get_session),
     dispatcher: dispatch_svc.WorkerDispatcher | None = Depends(dispatch_svc.get_dispatcher),
+    settings: Settings = Depends(get_settings),
 ) -> ConversationRequestView:
+    # Guests get a few free replies; the next message asks them to sign in
+    # before anything is created (a retry of an accepted message still passes).
+    await guest_chat.enforce_free_replies(
+        session, settings, principal, inquiry_id=inquiry_id,
+        client_request_id=body.client_request_id)
     try:
         request, job = await conversation_work.enqueue(
             session, inquiry_id=inquiry_id, owner_user_id=principal.user_id,

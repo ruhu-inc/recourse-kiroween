@@ -12,22 +12,30 @@ verified; there is no unsigned or "development" token path.
 
 If neither verifier is configured, every request is rejected with an explicit
 "authentication is not configured" error.
+
+- Guest chat: HS256 guest tokens minted by the API (`kid: "guest"`, see
+  app.core.guest). They are routed on the `kid` header before the test-token
+  path so the two never mix, refused when guest chat is off or its secret is
+  empty, never create a user row, and are admitted only on the guest endpoint
+  allowlist; everything else answers `403 sign_in_required`.
 """
 from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from functools import lru_cache
 from typing import Any
 
 import jwt
-from fastapi import Depends, Header
+from fastapi import Depends, Header, Request
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import guest
 from app.core.config import Settings, get_settings
-from app.core.problem import unauthorized
+from app.core.problem import Problem, unauthorized
 from app.db.session import get_session
 from app.models.identity import User
 
@@ -44,6 +52,9 @@ class Principal:
     # None when the token carries none or it is not verified. Used only to
     # match firm invitations addressed to that email.
     verified_email: str | None = None
+    # A signed-out visitor using guest chat. Guests reach only the guest
+    # endpoint allowlist (app.core.guest); everything else is refused.
+    is_guest: bool = False
 
 
 @lru_cache(maxsize=4)
@@ -116,6 +127,9 @@ async def verify_claims(token: str, settings: Settings) -> dict[str, Any]:
     except jwt.PyJWTError as exc:
         raise unauthorized("malformed token") from exc
 
+    # Guest tokens are resolved only by get_principal, never as a sign-in.
+    if guest.is_guest_token(token):
+        raise unauthorized("unsupported token")
     if header_alg == "RS256" and clerk_configured(settings):
         return await _verify_clerk(token, settings)
     if header_alg == "HS256" and test_auth_enabled(settings):
@@ -125,7 +139,38 @@ async def verify_claims(token: str, settings: Settings) -> dict[str, Any]:
     raise unauthorized("unsupported token")
 
 
+def sign_in_required(reason: str, message: str) -> Problem:
+    return Problem(403, "sign_in_required", message, reason=reason)
+
+
+async def _guest_principal(
+    token: str, request: Request, settings: Settings, session: AsyncSession,
+) -> Principal:
+    try:
+        claims = guest.verify_guest_token(token, settings)
+    except guest.GuestTokenExpired as exc:
+        raise Problem(401, "unauthorized", "Guest session has ended",
+                      reason="guest_expired") from exc
+    except guest.GuestTokenInvalid as exc:
+        raise unauthorized("unsupported token") from exc
+    # Deny by default: only the explicit guest chat endpoints.
+    if not guest.guest_route_allowed(request):
+        raise sign_in_required("account_needed", "Sign in to do this")
+    subject = str(claims["sub"])
+    user = (
+        await session.execute(select(User).where(
+            User.auth_subject == subject, User.is_guest.is_(True)))
+    ).scalar_one_or_none()
+    # A guest row is never created here: it comes only from POST /v1/guest/sessions.
+    # A claimed or retired guest no longer has this subject.
+    now = datetime.now(UTC)
+    if user is None or user.guest_expires_at is None or user.guest_expires_at <= now:
+        raise Problem(401, "unauthorized", "Guest session has ended", reason="guest_expired")
+    return Principal(user_id=user.id, auth_subject=subject, is_guest=True)
+
+
 async def get_principal(
+    request: Request,
     authorization: str | None = Header(default=None),
     settings: Settings = Depends(get_settings),
     session: AsyncSession = Depends(get_session),
@@ -133,12 +178,20 @@ async def get_principal(
     if not authorization or not authorization.lower().startswith("bearer "):
         raise unauthorized("missing bearer token")
     token = authorization.split(" ", 1)[1].strip()
+    if guest.is_guest_token(token):
+        return await _guest_principal(token, request, settings, session)
     claims = await verify_claims(token, settings)
     subject = str(claims["sub"])
+    # Guest and retired-account subjects are reserved: a sign-in token can never
+    # act as a guest row or as a tombstone left by a claim or retention sweep.
+    if subject.startswith(guest.RESERVED_SUBJECT_PREFIXES):
+        raise unauthorized("unsupported subject")
 
     user = (
         await session.execute(select(User).where(User.auth_subject == subject))
     ).scalar_one_or_none()
+    if user is not None and user.is_guest:
+        raise unauthorized("unsupported subject")
     if user is None:
         await session.execute(
             # The subject is an account id, not a name: never store it as one.

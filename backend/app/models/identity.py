@@ -8,6 +8,7 @@ share a principal (invariant 9, R09/R10).
 from datetime import datetime
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -28,6 +29,15 @@ class User(Base, IdMixin, TimestampMixin):
     __table_args__ = (
         CheckConstraint("account_role IS NULL OR account_role IN ('personal', 'professional')",
                         name="ck_users_account_role"),
+        # Guest chat: the guest session id survives a claim so claiming twice
+        # is answered consistently; at most one row per guest session.
+        Index("uq_users_guest_subject", "guest_subject", unique=True,
+              postgresql_where=text("guest_subject IS NOT NULL")),
+        # Per-network guest session cap (keyed hash only, never the address).
+        Index("ix_users_guest_network", "guest_network_hash", "created_at",
+              postgresql_where=text("guest_network_hash IS NOT NULL")),
+        # Retention sweep over unclaimed guests.
+        Index("ix_users_guest_expiry", "guest_expires_at", postgresql_where=text("is_guest")),
     )
 
     # Clerk subject — the external auth identity
@@ -40,6 +50,17 @@ class User(Base, IdMixin, TimestampMixin):
     # grants nothing: professional authority comes only from a verified profile
     # and explicit firm permissions.
     account_role: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    # Guest chat. A guest row is created by POST /v1/guest/sessions, never by
+    # sign-in. Claiming it into a new account clears is_guest, the expiry and
+    # the network hash and gives it the account's sign-in subject; the guest
+    # session id stays so a repeated claim is answered consistently.
+    is_guest: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false", nullable=False)
+    guest_subject: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    guest_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True)
+    # HMAC-SHA256 of the client network address keyed by GUEST_TOKEN_SECRET.
+    guest_network_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
 
 class Organisation(Base, IdMixin, TimestampMixin):
