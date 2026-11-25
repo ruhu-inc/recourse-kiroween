@@ -9,7 +9,7 @@ from pathlib import Path
 
 import psycopg
 from psycopg import sql
-from sqlalchemy import create_engine, func, select
+from sqlalchemy import create_engine, func, select, update
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
@@ -101,9 +101,12 @@ def test_legacy_receipt_survives_upgrade_without_an_invented_allocation():
         migrate("downgrade", "d8e4a9062b17")
         # The older schema recorded no aggregate allocation. A later owner is
         # not evidence of who held the professional account at admission time.
+        # Core update, not an ORM load: the downgraded table lacks columns
+        # added later (such as the agent's appearance) that the model selects.
         with Session(engine) as session:
-            actor = session.get(AgentIdentity, actor_id)
-            actor.owner_user_id = new_owner_id
+            identities = AgentIdentity.__table__
+            session.execute(update(identities).where(identities.c.id == actor_id)
+                            .values(owner_user_id=new_owner_id))
             session.commit()
         migrate("upgrade", "head")
         with Session(engine) as session:
