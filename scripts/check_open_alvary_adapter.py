@@ -63,17 +63,17 @@ def _git_sha() -> str:
         return "unknown"
 
 
-async def _paced(call: Any) -> Any:
+async def _paced(method: Any, *args: Any, **kwargs: Any) -> Any:
     """Waits out the client's own request pacing, which raises instead of
     sleeping so that research can schedule a durable wait."""
     for _ in range(5):
         try:
-            return await call()
+            return await method(*args, **kwargs)
         except RetryLater as exc:
             if exc.cause is not None:
                 raise
             await asyncio.sleep(max(0.0, (exc.until - datetime.now(UTC)).total_seconds()) + 0.5)
-    return await call()
+    return await method(*args, **kwargs)
 
 
 def _unit_summary(u: EvidenceUnit) -> dict[str, Any]:
@@ -97,7 +97,7 @@ async def run(base_url: str, key: str) -> dict[str, Any]:
                               max_attempts=2, requests_per_minute=30)
     sampled: list[EvidenceUnit] = []
     async with client:
-        cov = await _paced(lambda: client.coverage())
+        cov = await _paced(client.coverage)
         record("coverage", True, jurisdictions=cov.jurisdictions,
                open_full_text_sources=cov.open_full_text_sources,
                published_versions=cov.published_versions)
@@ -110,7 +110,7 @@ async def run(base_url: str, key: str) -> dict[str, Any]:
             for label, query in (("current", current), ("dated", dated)):
                 name = f"/retrieve {jur} '{text}' ({label})"
                 try:
-                    pack = await _paced(lambda: client.retrieve_evidence(query))
+                    pack = await _paced(client.retrieve_evidence, query)
                 except OpenAlvaryError as exc:
                     record(name, False, error=type(exc).__name__)
                     discrepancies.append({"where": name, "error": type(exc).__name__})
@@ -129,8 +129,9 @@ async def run(base_url: str, key: str) -> dict[str, Any]:
                         if missing:
                             discrepancies.append({"where": name, "missing": missing})
             try:
-                hits = await _paced(lambda: client.search_text(
-                    ResearchQuery(q=text, jurisdictions=(jur,), as_of_omitted=True), limit=5))
+                hits = await _paced(
+                    client.search_text,
+                    ResearchQuery(q=text, jurisdictions=(jur,), as_of_omitted=True), limit=5)
                 record(f"/search/text {jur} '{text}'", True, status=hits.status,
                        items=len(hits.items or []))
             except OpenAlvaryError as exc:
@@ -141,7 +142,7 @@ async def run(base_url: str, key: str) -> dict[str, Any]:
             discrepancies.append({"where": "/retrieve", "issue": "no anchored unit returned"})
         for u in sampled:
             assert u.anchor_id and u.version_id
-            anchor = await _paced(lambda: client.get_anchor(u.anchor_id))
+            anchor = await _paced(client.get_anchor, u.anchor_id)
             within = (anchor.start_byte is not None and anchor.end_byte is not None
                       and u.start_byte is not None and u.end_byte is not None
                       and anchor.start_byte <= u.start_byte and u.end_byte <= anchor.end_byte)
@@ -151,7 +152,7 @@ async def run(base_url: str, key: str) -> dict[str, Any]:
                    unit_within_anchor=within, content_hash_equal=same_content)
             if not (within and same_content):
                 discrepancies.append({"where": "/anchors", "citation": u.citation})
-            text = (await _paced(lambda: client.get_text(u.version_id))).encode("utf-8")
+            text = (await _paced(client.get_text, u.version_id)).encode("utf-8")
             exact = (u.text_start_byte is not None and u.text_end_byte is not None
                      and text[u.text_start_byte:u.text_end_byte].decode("utf-8", "replace")
                      == u.text)
@@ -159,8 +160,9 @@ async def run(base_url: str, key: str) -> dict[str, Any]:
                    unit_text_matches_version_bytes=exact)
             if not exact:
                 discrepancies.append({"where": "/versions/text", "citation": u.citation})
-            result = (await _paced(lambda: client.check_currentness(
-                [CheckItem(anchor_id=u.anchor_id, span_hash=u.span_hash)]))).results[0]
+            result = (await _paced(
+                client.check_currentness,
+                [CheckItem(anchor_id=u.anchor_id, span_hash=u.span_hash)])).results[0]
             rechecked = result.currentness.state if result.currentness else None
             retrieved = u.currentness.state if u.currentness else None
             record(f"POST /currentness {u.citation}", True, result=result.result,
@@ -170,10 +172,10 @@ async def run(base_url: str, key: str) -> dict[str, Any]:
                     f"{u.citation}: in-force state '{retrieved}' at retrieval but "
                     f"'{rechecked}' at the currentness check")
 
-        first = await _paced(lambda: client.changes(start="now", limit=5))
+        first = await _paced(client.changes, start="now", limit=5)
         record("/changes start=now", bool(first.resume_token), events=len(first.events or []))
         if first.resume_token:
-            again = await _paced(lambda: client.changes(resume_token=first.resume_token, limit=5))
+            again = await _paced(client.changes, resume_token=first.resume_token, limit=5)
             record("/changes resume", bool(again.resume_token), events=len(again.events or []))
         else:
             discrepancies.append({"where": "/changes", "issue": "no resume token"})
