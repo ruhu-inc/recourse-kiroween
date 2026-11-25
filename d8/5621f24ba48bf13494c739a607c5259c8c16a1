@@ -1,0 +1,24 @@
+infra/cloud-run/api-service.yaml
+  s_aa9e8372c89c67::t_6c1256d5b30ec9 68-73
+infra/cloud-run/README.md
+  s_aa9e8372c89c67::t_dea0b7356c9319 354
+  s_aa9e8372c89c67::t_822f2f4cf1599a 335-353,355-364
+infra/cloud-run/worker-service.yaml
+  s_aa9e8372c89c67::t_6c1256d5b30ec9 68-73
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d85621f24ba48bf13494c739a607c5259c8c16a1",
+  "prompts": {},
+  "sessions": {
+    "s_aa9e8372c89c67": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b50acc8e-1f6c-4e96-9f2f-e9bc4eb87484",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
