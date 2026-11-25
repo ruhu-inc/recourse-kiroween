@@ -106,6 +106,19 @@ async def claim_next(session: AsyncSession, *, now: datetime | None = None) -> C
     return await _take_lease(session, row[0], now)
 
 
+# The deadlines are cast: asyncpg (production) sends parameters untyped, and
+# LEAST of two untyped values is text, which cannot be compared with a time.
+TASK_LEASE_SQL = (
+    "UPDATE durable_tasks SET lease_fencing_token = lease_fencing_token + 1, "
+    " lease_expires_at = LEAST(CAST(:deadline AS timestamptz), CAST(:expires AS timestamptz)) "
+    "WHERE id = :id AND state_revision = :revision AND cancel_requested = false "
+    " AND budget_wait_id IS NULL "
+    " AND (lease_expires_at IS NULL OR lease_expires_at <= clock_timestamp()) "
+    " AND LEAST(CAST(:deadline AS timestamptz), CAST(:expires AS timestamptz)) > clock_timestamp() "
+    "RETURNING lease_fencing_token, state_revision, lease_expires_at"
+)
+
+
 async def claim_job(
     session: AsyncSession, job_id: str, *, now: datetime | None = None
 ) -> Claim | None:
@@ -180,16 +193,10 @@ async def _take_lease(session: AsyncSession, job_id: str, now: datetime) -> Clai
         # lease, then close the job as failed below (Requirement 17.4).
         no_deadline = not deadlines
         deadline = min(deadlines) if deadlines else now + timedelta(seconds=lease_seconds())
-        held = (await session.execute(text(
-            "UPDATE durable_tasks SET lease_fencing_token = lease_fencing_token + 1, "
-            " lease_expires_at = LEAST(:deadline, :expires) "
-            "WHERE id = :id AND state_revision = :revision AND cancel_requested = false "
-            " AND budget_wait_id IS NULL "
-            " AND (lease_expires_at IS NULL OR lease_expires_at <= clock_timestamp()) "
-            " AND LEAST(:deadline, :expires) > clock_timestamp() "
-            "RETURNING lease_fencing_token, state_revision, lease_expires_at",
-        ), {"id": task_id, "revision": chain[-1].state_revision,
-            "deadline": deadline, "expires": now + timedelta(seconds=lease_seconds())})).first()
+        held = (await session.execute(text(TASK_LEASE_SQL), {
+            "id": task_id, "revision": chain[-1].state_revision,
+            "deadline": deadline, "expires": now + timedelta(seconds=lease_seconds()),
+        })).first()
         if held is None:
             await session.rollback()
             return None
