@@ -24,7 +24,7 @@ spec:
       containerConcurrency: 4
       containers:
         - name: worker
-          image: europe-west1-docker.pkg.dev/recourse-513902/recourse/backend@sha256:b66509faf5cd8b4f0c41c1927521c0a728c13b126b06f00ad0011724249c70ad
+          image: europe-west1-docker.pkg.dev/recourse-513902/recourse/backend@sha256:758850ad6cb26659adbdc2c83999bb069fa915b28d39c44e07a39dde764cb979
           ports:
             - containerPort: 8080
           resources:
