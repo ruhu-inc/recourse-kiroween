@@ -589,3 +589,25 @@ async def test_peer_claims_stay_candidates_and_context_separates_four_groups(
     assert all(p["attributed_to_agent_id"] == prof_agent.id for p in ctx.peer_claims)
     assert len(ctx.legal_sources) == 1 and ctx.legal_sources[0]["requires_fresh_check"] is True
     assert len(ctx.agent_suggestions) == 1 and ctx.agent_suggestions[0]["key"] == "deadline"
+
+
+async def test_forgetting_a_corrected_memory_erases_its_earlier_versions(session: AsyncSession):
+    # On 2026-11-26 a note corrected from "weekday mornings" to "weekday
+    # afternoons" and then forgotten still listed "weekday mornings" in History.
+    pa = await personal_agent(session)
+    first = await store.write_memory_item(session, MemoryWriteInput(
+        owner_user_id=pa.owner_user_id, memory_class="profile", origin="user_assertion",
+        key="contact_time", value="weekday mornings",
+    ))
+    second = await lifecycle.correct_memory_item(
+        session, item_id=first.id, owner_user_id=pa.owner_user_id,
+        new_value="weekday afternoons", if_match=str(first.revision),
+    )
+    await lifecycle.forget_memory_item(session, item_id=second.id, owner_user_id=pa.owner_user_id)
+
+    for item_id in (first.id, second.id):
+        item = await session.get(AgentMemoryItem, item_id, populate_existing=True)
+        assert item is not None and item.state == "deleted"
+        assert item.value is None and item.source_quote is None
+    listed = await store.list_memories(session, owner_user_id=pa.owner_user_id)
+    assert all(i.value is None for i in listed if i.key == "contact_time")

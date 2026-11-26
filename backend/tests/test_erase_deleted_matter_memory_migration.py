@@ -49,3 +49,33 @@ def test_memory_of_deleted_matters_is_erased_and_live_matters_keep_theirs(reques
             "WHERE id IN ('i_gone', 'i_live')")).all())
     assert tuple(rows["i_gone"]) == ("deleted", "erased", None, None)
     assert tuple(rows["i_live"]) == ("candidate", "normal", "300,000 RWF", "300,000 RWF")
+
+
+def test_earlier_versions_of_forgotten_memories_are_erased(request):
+    engine, migrate = request.getfixturevalue("migrated_schema")
+    migrate("downgrade", "a9d3e61c27f5")
+    with engine.begin() as conn:
+        _insert(conn, "users", {"id": "u_fgt", "auth_subject": "synthetic_fgt"})
+        common = {"owner_user_id": "u_fgt", "key": "contact_time", "memory_class": "profile",
+                  "origin": "user_assertion", "confirmation_state": "confirmed", "revision": 1}
+        # Forgotten chain: v1 -> v2 -> v3 (forgotten). A kept chain: k1 -> k2 (active).
+        _insert(conn, "agent_memory_items", {**common, "id": "v1", "value": "mornings",
+                                             "state": "superseded", "retention_state": "normal"})
+        _insert(conn, "agent_memory_items", {**common, "id": "v2", "value": "noon",
+                                             "supersedes_id": "v1",
+                                             "state": "superseded", "retention_state": "normal"})
+        _insert(conn, "agent_memory_items", {**common, "id": "v3", "value": None,
+                                             "supersedes_id": "v2",
+                                             "state": "deleted", "retention_state": "erased"})
+        _insert(conn, "agent_memory_items", {**common, "id": "k1", "value": "email",
+                                             "state": "superseded", "retention_state": "normal"})
+        _insert(conn, "agent_memory_items", {**common, "id": "k2", "value": "phone",
+                                             "supersedes_id": "k1",
+                                             "state": "active", "retention_state": "normal"})
+    migrate("upgrade", "head")
+    with engine.connect() as conn:
+        rows = {r[0]: (r[1], r[2]) for r in conn.execute(text(
+            "SELECT id, state, value FROM agent_memory_items "
+            "WHERE owner_user_id = 'u_fgt'")).all()}
+    assert rows["v1"] == ("deleted", None) and rows["v2"] == ("deleted", None)
+    assert rows["k1"] == ("superseded", "email") and rows["k2"] == ("active", "phone")

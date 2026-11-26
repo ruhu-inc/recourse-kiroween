@@ -258,6 +258,25 @@ async def forget_memory_item(
         # Delete derived embeddings in the same transaction.
         await session.execute(delete(MemoryEmbedding).where(MemoryEmbedding.item_id == item.id))
 
+        # A corrected item's earlier versions are the same memory: forget them too,
+        # or History keeps serving the value the person asked to remove.
+        prior_id = item.supersedes_id
+        while prior_id is not None:
+            prior = await session.get(AgentMemoryItem, prior_id, populate_existing=True)
+            if prior is None or prior.owner_user_id != item.owner_user_id:
+                break
+            prior.state = "deleted"
+            if retained:
+                prior.retention_state = "retained"
+            else:
+                prior.retention_state = "erased"
+                prior.value = None
+                prior.payload = None
+                prior.source_quote = None
+            await session.execute(
+                delete(MemoryEmbedding).where(MemoryEmbedding.item_id == prior.id))
+            prior_id = prior.supersedes_id
+
         # Update underlying Fact so no fact consumer can ever read or share it.
         if old_fact_id is not None:
             fact = await session.get(Fact, old_fact_id, populate_existing=True)
