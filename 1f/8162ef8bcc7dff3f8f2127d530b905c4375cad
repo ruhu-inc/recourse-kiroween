@@ -1,0 +1,27 @@
+backend/app/api/memories.py
+  s_aa9e8372c89c67::t_88db2996c9467d 11,302-330,353
+frontend/src/components/MatterManage.tsx
+  s_aa9e8372c89c67::t_ab265d7f312ed6 12-13,77-80,166-167
+backend/tests/test_memory_lifecycle.py
+  s_aa9e8372c89c67::t_10d44445c213fc 458-464
+frontend/src/lib/api.ts
+  s_aa9e8372c89c67::t_ab265d7f312ed6 860-861
+frontend/tests/memory-and-matter.test.mjs
+  s_aa9e8372c89c67::t_f4c78e2f66561c 181,202-220
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1f8162ef8bcc7dff3f8f2127d530b905c4375cad",
+  "prompts": {},
+  "sessions": {
+    "s_aa9e8372c89c67": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b50acc8e-1f6c-4e96-9f2f-e9bc4eb87484",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
