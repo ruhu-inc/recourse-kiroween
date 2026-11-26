@@ -1210,3 +1210,14 @@ test("ux-budgets.css and ux-operator.css use only semantic Recourse tokens (no r
     );
   }
 });
+
+test("people see costs in whole cents, rounded, never as nanodollars", async () => {
+  // On 2026-11-26 the usage page showed "$0.0650475".
+  const { formatUsdCents } = loadBudgetsApi();
+  assert.equal(formatUsdCents(65_047_500), "$0.07");
+  assert.equal(formatUsdCents(9_934_952_500), "$9.93");
+  assert.equal(formatUsdCents(10_000_000_000), "$10.00");
+  assert.equal(formatUsdCents(0), "$0.00");
+  assert.equal(formatUsdCents(3_000_000), "under $0.01");
+  assert.equal(formatUsdCents(5_000_000), "$0.01");
+});

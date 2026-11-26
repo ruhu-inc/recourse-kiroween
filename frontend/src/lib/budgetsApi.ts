@@ -71,6 +71,19 @@ export interface FormatUsdNanosOptions {
  * Never converts to IEEE-754 float, so sub-cent amounts such as 1 nano
  * (`$0.000000001`) or `$19.99` (`19_990_000_000`) format with exact precision.
  */
+// Money for people to read: whole cents, rounded; a small non-zero amount says
+// so instead of showing $0.00. Operator views keep formatUsdNanos' precision.
+// On 2026-11-26 the usage page showed "$0.0650475".
+export function formatUsdCents(nanos: number | bigint): string {
+  const raw = toSafeBigInt(nanos, "nanos");
+  const negative = raw < 0n;
+  const abs = negative ? -raw : raw;
+  const centNanos = NANOS_PER_USD / 100n;
+  if (abs > 0n && abs < centNanos / 2n) return negative ? "-under $0.01" : "under $0.01";
+  const cents = (abs + centNanos / 2n) / centNanos;
+  return formatUsdNanos((negative ? -cents : cents) * centNanos, { minDecimals: 2, maxDecimals: 2 });
+}
+
 export function formatUsdNanos(
   nanos: number | bigint,
   options: FormatUsdNanosOptions = {},

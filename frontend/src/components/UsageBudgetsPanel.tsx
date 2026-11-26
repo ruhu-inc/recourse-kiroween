@@ -17,6 +17,7 @@ import {
   formatInteger,
   formatMessageCount,
   formatTokenCount,
+  formatUsdCents,
   formatUsdNanos,
   nanosToUsdInput,
   parseNonNegativeInt,
@@ -607,15 +608,15 @@ export function UsageBudgetsPanel({
                 used={modelBudget.today.cost_accounted_usd_nanos}
                 reserved={modelBudget.today.cost_reserved_usd_nanos}
                 max={modelBudget.today.max_cost_usd_nanos}
-                summaryText={`${formatUsdNanos(
+                summaryText={`${formatUsdCents(
                   modelBudget.today.cost_accounted_usd_nanos +
                     modelBudget.today.cost_reserved_usd_nanos,
-                )} / ${formatUsdNanos(modelBudget.today.max_cost_usd_nanos)}`}
-                usedText={`Spent ${formatUsdNanos(modelBudget.today.cost_accounted_usd_nanos)}`}
-                reservedText={`Reserved ${formatUsdNanos(
+                )} / ${formatUsdCents(modelBudget.today.max_cost_usd_nanos)}`}
+                usedText={`Spent ${formatUsdCents(modelBudget.today.cost_accounted_usd_nanos)}`}
+                reservedText={`Reserved ${formatUsdCents(
                   modelBudget.today.cost_reserved_usd_nanos,
                 )}`}
-                remainingText={`${formatUsdNanos(
+                remainingText={`${formatUsdCents(
                   modelBudget.today.cost_available_usd_nanos,
                 )} left`}
               />
