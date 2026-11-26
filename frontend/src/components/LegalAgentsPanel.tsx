@@ -89,6 +89,14 @@ const WORK_ORDER_FILTERS: ReadonlyArray<{ id: WorkOrderStatusFilter; label: stri
 export const FIRM_PRIVATE_WORK_PRODUCT_BANNER =
   "Firm-private work product — never released directly to clients";
 
+// Until the person belongs to a firm, the lists answer 404 (so outsiders cannot
+// tell which agents exist). For them that means "none yet", not an error: on
+// 2026-11-26 a new practice showed "Resource not accessible" above its empty state.
+function noneBeforeFirm(err: unknown): never[] {
+  if ((err as { status?: unknown } | null)?.status === 404) return [];
+  throw err;
+}
+
 function errorMessage(err: unknown): string {
   if (err instanceof Error && err.message) return err.message;
   return String(err).replace(/^Error:\s*/, "");
@@ -428,8 +436,8 @@ export function LegalAgentsPanel({
     setError(null);
     try {
       const [loadedAgents, loadedOrders] = await Promise.all([
-        listLegalAgents(profileId),
-        listWorkOrders(matterId ? { matter_id: matterId } : undefined),
+        listLegalAgents(profileId).catch(noneBeforeFirm),
+        listWorkOrders(matterId ? { matter_id: matterId } : undefined).catch(noneBeforeFirm),
       ]);
       if (!mountedRef.current) return;
       setAgents(loadedAgents);

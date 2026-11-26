@@ -734,3 +734,34 @@ test("triggerBlobDownload creates an object URL, clicks a sanitized download lin
     globalThis.document = origDocument;
   }
 });
+
+test("a practice with no firm yet sees its empty lists, not 'Resource not accessible'", async () => {
+  // On 2026-11-26 a new practice in production showed the raw 404 message above the empty state.
+  const notFound = () => Promise.reject(Object.assign(new Error("Resource not accessible"), { status: 404 }));
+  const realApiMod = loadApiModule({});
+  const { LegalAgentsPanel } = loadSource("../src/components/LegalAgentsPanel.tsx", (id) =>
+    id === "../lib/legalAgentsApi" ? { ...realApiMod, listLegalAgents: notFound, listWorkOrders: notFound } : require(id),
+  );
+  let view;
+  await TestRenderer.act(async () => {
+    view = TestRenderer.create(React.createElement(LegalAgentsPanel, { firmId: null, onChanged: () => {} }));
+  });
+  const rendered = textContent(view.toJSON());
+  assert.doesNotMatch(rendered, /Resource not accessible/);
+  assert.match(rendered, /No legal agents yet/);
+  view.unmount();
+});
+
+test("other failures to load the lists are still shown", async () => {
+  const failed = () => Promise.reject(Object.assign(new Error("The service is unavailable"), { status: 503 }));
+  const realApiMod = loadApiModule({});
+  const { LegalAgentsPanel } = loadSource("../src/components/LegalAgentsPanel.tsx", (id) =>
+    id === "../lib/legalAgentsApi" ? { ...realApiMod, listLegalAgents: failed, listWorkOrders: async () => [] } : require(id),
+  );
+  let view;
+  await TestRenderer.act(async () => {
+    view = TestRenderer.create(React.createElement(LegalAgentsPanel, { firmId: null, onChanged: () => {} }));
+  });
+  assert.match(textContent(view.toJSON()), /The service is unavailable/);
+  view.unmount();
+});
