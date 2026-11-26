@@ -1,6 +1,7 @@
 import { AgentLookDialog } from "./components/AgentLookDialog";
 import { normaliseAppearance, setAgentAppearance, useAgentAppearance, type AgentAppearance } from "./lib/agentAppearance";
 import { friendlyError } from "./lib/errors";
+import { documentsSettling } from "./lib/documentPolling";
 import { useGuest, useHandoff, type SignInReason } from "./lib/guestContext";
 import { SignInCard } from "./components/SignInPrompt";
 import { isSignInRequired } from "./lib/api";
@@ -89,8 +90,6 @@ const STARTERS = [
   "I was dismissed without notice",
   "Check a contract before I sign it",
 ];
-
-const BUSY_DOCUMENT = new Set(["uploading", "scanning", "extracting"]);
 
 const DEFAULT_GOAL =
   "Ask whether they handle this and what a consultation involves";
@@ -303,8 +302,8 @@ export function App() {
     try { setMatters((await api.listMatters()).matters); } catch (e) { setError(friendlyError(e)); }
   }
 
-  // Documents on the open matter. While one is being scanned or read, check
-  // again every few seconds; a document held for a scan waits without polling.
+  // Documents on the open matter. While one is being scanned or read, or was
+  // just uploaded and waits for its scan, check again every few seconds.
   async function loadDocuments(id: string) {
     try {
       const { documents: docs } = await api.listDocuments(id);
@@ -314,7 +313,7 @@ export function App() {
       if (selectedMatter.current === id) setDocuments([]);
     }
   }
-  const documentsBusy = documents.some((d) => d.versions.some((v) => !v.superseded && BUSY_DOCUMENT.has(v.state)));
+  const documentsBusy = documentsSettling(documents);
   useEffect(() => {
     const id = summary?.inquiry.id;
     if (!id || !documentsBusy) return;
