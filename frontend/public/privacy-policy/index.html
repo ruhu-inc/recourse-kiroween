@@ -47,8 +47,7 @@
     <table>
       <thead><tr><th>Provider</th><th>What for</th><th>Where</th></tr></thead>
       <tbody>
-        <tr><td>Google Cloud and Firebase</td><td>Hosting the app, our database and file storage; Gemini models on Vertex AI that write your agent's replies</td><td>Data stored in the EU (Belgium); model requests use Google's global endpoint</td></tr>
-        <tr><td>Amazon Web Services</td><td>Claude models on Amazon Bedrock, used for some replies and as a fallback</td><td>EU (Stockholm)</td></tr>
+        <tr><td>Google Cloud and Firebase</td><td>Hosting the app, our database and file storage; Gemini models on Vertex AI that write your agent's replies and pick out the facts in your messages</td><td>Data stored in the EU (Belgium); model requests use Google's global endpoint</td></tr>
         <tr><td>Clerk</td><td>Sign-in and account security</td><td><mark class="todo">[confirm with Clerk's data processing terms]</mark></td></tr>
         <tr><td>Open Alvary</td><td>Searching published law. We send only short, general legal questions, such as "notice period for ending a tenancy", never your name, facts, documents or story.</td><td><mark class="todo">[confirm]</mark></td></tr>
       </tbody>

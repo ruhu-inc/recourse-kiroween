@@ -968,7 +968,8 @@ export function App() {
       guestCard={guest.active ? (
         <section className="sidebar-section guest-card" aria-label="Save your chats">
           <h2 className="sidebar-heading">Save Your Chats</h2>
-          <p>Keep your chats, add documents and contact lawyers. Without an account, a chat is deleted after 24 hours.</p>
+          {/* The 24-hour rule applies only to guest chats, which exist only once one has started. */}
+          <p>Keep your chats, add documents and contact lawyers.{guest.started && " Without an account, a chat is deleted after 24 hours."}</p>
           <button type="button" className="primary" onClick={() => guest.openAuth("sign_in")}>Sign in</button>
         </section>
       ) : undefined}
