@@ -218,3 +218,24 @@ test("chat settings show which memory choice is in force when they open", async 
   assert.equal(button(r.root, "Allow remembering").props["aria-pressed"], false);
   r.unmount();
 });
+
+test("memory page names the chat a memory came from and keeps typed names as typed", async () => {
+  // On 2026-11-26 two "Jurisdiction: Rwanda" entries said only "used in 1 chat",
+  // and a typed name was shown as "[Test] Preferred Contact Time".
+  const calls = [];
+  const client = memoryClient([
+    item({ key: "[Test] preferred contact time" }),
+    item({ id: "m2", memory_class: "matter", key: "jurisdiction", value: "Rwanda", matters_using: ["inq1"] }),
+    item({ id: "m3", memory_class: "matter", key: "amount", value: "300,000 RWF", matters_using: ["inq1", "inq2"] }),
+  ], calls);
+  const matters = [{ id: "inq1", topic: null, jurisdiction: "Rwanda", status: "open", created_at: "",
+    preview: "I rent a flat in Kigali" }];
+  let r;
+  await act(async () => { r = TestRenderer.create(React.createElement(MemoryPage, { client, matters })); });
+  const text = textOf(r.toJSON());
+  assert.ok(text.includes("[Test] preferred contact time"));
+  assert.ok(text.includes("Jurisdiction"));
+  assert.ok(text.includes("from “I rent a flat in Kigali”"));
+  assert.ok(text.includes("used in 2 chats"));
+  r.unmount();
+});

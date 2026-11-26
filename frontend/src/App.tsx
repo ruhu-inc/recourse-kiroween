@@ -1059,7 +1059,7 @@ export function App() {
         {mobileBar}
         {sidebar}
         <main className="practice">
-          <MemoryPage />
+          <MemoryPage matters={matters ?? []} />
         </main>
       </div>
     );

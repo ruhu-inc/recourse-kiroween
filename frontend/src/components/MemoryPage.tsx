@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { PageHeader } from "./PageHeader";
 import { Brain } from "lucide-react";
-import { api, type MemoryClass, type MemoryItem, type MemoryList, type MemoryTombstone } from "../lib/api";
+import { api, type MatterItem, type MemoryClass, type MemoryItem, type MemoryList, type MemoryTombstone } from "../lib/api";
+import { factLabel } from "../lib/factLabels";
+import { matterTitle } from "../lib/matters";
 import { EmptyState } from "./EmptyState";
 import { Skeleton } from "./Skeleton";
 import { useToast } from "./Toast";
@@ -38,11 +40,13 @@ const STATE_LABELS: Record<string, string> = {
   candidate: "Not confirmed", active: "In use", disputed: "Disputed",
   superseded: "Replaced", expired: "Expired", deleted: "Forgotten",
 };
+// Said in plain words. The backend's backup_expiry_note is for the record, not
+// for this message: it names embeddings and storage soft-delete windows.
 const TOMBSTONE_LABELS: Record<MemoryTombstone["status"], string> = {
   complete: "It is gone.",
   erased: "It has been erased.",
-  excluded: "It is excluded from use and will be erased.",
-  backup_window: "It is gone from use; a backup copy expires on its own schedule.",
+  excluded: "Your agent won't use it again. A minimal record is kept because a retention rule requires it.",
+  backup_window: "Your agent won't use it again. Copies in our backups are removed automatically when those backups expire.",
 };
 
 function statusOf(e: unknown): number | null {
@@ -50,11 +54,17 @@ function statusOf(e: unknown): number | null {
     ? (e as { status: number }).status : null;
 }
 const message = (e: unknown) => String(e).replace(/^Error: /, "");
-const label = (key: string | null) => key ? key.replaceAll("_", " ") : "Note";
+// System keys (snake_case) get their fact label; a name the person typed is
+// shown exactly as they typed it.
+const label = (key: string | null) => !key ? "Note" : /^[a-z0-9_]+$/.test(key) ? factLabel(key) : key;
 
 // What the personal agent remembers about the person, across chats, and the
 // controls to correct, dispute, keep or forget each item.
-export function MemoryPage({ client = api as MemoryPageApi }: { client?: MemoryPageApi } = {}) {
+export function MemoryPage({ client = api as MemoryPageApi, matters = [] }: {
+  client?: MemoryPageApi;
+  // The person's chats, so each memory can name the chat it came from.
+  matters?: MatterItem[];
+} = {}) {
   const notify = useToast();
   const [data, setData] = useState<MemoryList | null>(null);
   const [error, setError] = useState("");
@@ -66,6 +76,7 @@ export function MemoryPage({ client = api as MemoryPageApi }: { client?: MemoryP
   const [newKey, setNewKey] = useState("");
   const [newValue, setNewValue] = useState("");
   const live = useRef(true);
+  const [justSaved, setJustSaved] = useState<string | null>(null);
 
   async function load() {
     try {
@@ -78,6 +89,21 @@ export function MemoryPage({ client = api as MemoryPageApi }: { client?: MemoryP
     void load();
     return () => { live.current = false; };
   }, []);
+
+  useEffect(() => {
+    if (!justSaved) return;
+    const row = document.getElementById(`memory-item-${justSaved}`);
+    row?.scrollIntoView({ block: "center", behavior: "smooth" });
+    setJustSaved(null);
+  }, [justSaved, data]);
+
+  // Name the chat a memory came from; a count only when it is used in several.
+  function usedIn(ids: string[]): string {
+    if (ids.length === 0) return "";
+    if (ids.length > 1) return ` · used in ${ids.length} chats`;
+    const chat = matters.find((m) => m.id === ids[0]);
+    return chat ? ` · from “${matterTitle(chat)}”` : " · used in 1 chat";
+  }
 
   async function run(action: () => Promise<void>) {
     if (busy) return;
@@ -127,21 +153,23 @@ export function MemoryPage({ client = api as MemoryPageApi }: { client?: MemoryP
     const tombstone = await client.forgetMemory(item.id);
     if (live.current) setConfirmForget(null);
     notify({ tone: "success", title: `${label(item.key)} forgotten`,
-      message: [TOMBSTONE_LABELS[tombstone.status] ?? "", tombstone.backup_expiry_note ?? ""].filter(Boolean).join(" ") });
+      message: TOMBSTONE_LABELS[tombstone.status] ?? "It is gone." });
     await load();
   });
   const remember = () => run(async () => {
-    await client.rememberPreference(newKey.trim(), newValue.trim());
+    const saved = await client.rememberPreference(newKey.trim(), newValue.trim());
     notify({ tone: "success", message: "Saved. Your agent will remember this." });
     if (live.current) { setNewKey(""); setNewValue(""); }
     await load();
+    // The new note is listed at the top under "About you": bring it into view.
+    if (live.current) setJustSaved(saved.id);
   });
 
   function renderItem(item: MemoryItem) {
     const current = item.state === "active" || item.state === "candidate";
     const deleted = item.state === "deleted";
     return (
-      <li key={item.id} className="memory-item">
+      <li key={item.id} id={`memory-item-${item.id}`} className="memory-item">
         <div className="memory-item-head">
           <span className="memory-item-key">{label(item.key)}</span>
           <span className={item.state === "disputed" ? "badge badge-danger" : item.state === "active" ? "badge verified" : "badge neutral"}>
@@ -160,7 +188,7 @@ export function MemoryPage({ client = api as MemoryPageApi }: { client?: MemoryP
           </form>
         ) : <p className="memory-item-value">{deleted ? <span className="muted">Forgotten</span> : item.value}</p>}
         <p className="muted small">{ORIGIN_LABELS[item.origin] ?? item.origin.replaceAll("_", " ")}
-          {item.matters_using.length > 0 && ` · used in ${item.matters_using.length} ${item.matters_using.length === 1 ? "chat" : "chats"}`}</p>
+          {usedIn(item.matters_using)}</p>
         {item.source_quote && <blockquote className="memory-quote">“{item.source_quote}”</blockquote>}
         {!deleted && editing !== item.id && (
           confirmForget === item.id ? (

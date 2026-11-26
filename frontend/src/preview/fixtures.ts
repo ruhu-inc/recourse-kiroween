@@ -510,15 +510,23 @@ const memory = (id: string, memory_class: string, key: string, value: string, ex
 });
 const screenings = [{ id: "scr1", recipient_agent_id: "r1", state: "cleared", revision: 3,
   expires_at: "2026-12-19T10:00:00Z", package_hash: "a".repeat(64) }];
+const memoryItems = [
+  memory("mem1", "profile", "preferred_contact", "Email, weekday mornings"),
+  memory("mem2", "matter", "deposit_amount", "£1,450", { origin: "extracted",
+    source_quote: "I paid a deposit of £1,450 when I moved in." }),
+  memory("mem3", "matter", "tenancy_end", "31 August 2026", { state: "disputed", revision: 2 }),
+  memory("mem4", "matter", "tenancy_end", "30 August 2026", { state: "superseded" }),
+];
 function installLaterFixtures() {
   Object.assign(api, {
-    memories: () => delay({ cross_session_preferences_enabled: true, items: [
-      memory("mem1", "profile", "preferred_contact", "Email, weekday mornings"),
-      memory("mem2", "matter", "deposit_amount", "£1,450", { origin: "extracted",
-        source_quote: "I paid a deposit of £1,450 when I moved in." }),
-      memory("mem3", "matter", "tenancy_end", "31 August 2026", { state: "disputed", revision: 2 }),
-      memory("mem4", "matter", "tenancy_end", "30 August 2026", { state: "superseded" }),
-    ] }),
+    memories: () => delay({ cross_session_preferences_enabled: true, items: [...memoryItems] }),
+    rememberPreference: (key: string, value: string) => {
+      const item = memory(`mem${memoryItems.length + 1}`, "profile", key, value);
+      memoryItems.unshift(item);
+      return delay(item);
+    },
+    matterMemory: (id: string) => delay({ inquiry_id: id, exclude_from_long_term_memory: false,
+      minimal_record_notice: "" }),
     setCrossSessionMemory: (enabled: boolean) => delay({ cross_session_preferences_enabled: enabled }),
     matterExports: () => delay({ exports: [{ id: "ex1", matter_id: "m-1", matter_revision: 4, state: "ready",
       format_version: "1", exported_at: "2026-11-18T16:20:00Z", package_hash: "9c1e".padEnd(64, "0"),
