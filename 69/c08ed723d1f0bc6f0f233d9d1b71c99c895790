@@ -1,0 +1,27 @@
+docs/06-research-and-decisions.md
+  s_aa9e8372c89c67::t_7b2156be34907e 367
+frontend/src/App.tsx
+  s_aa9e8372c89c67::t_0739d6eef6ad54 971-972
+Recourse-Platform-Foundation.md
+  s_aa9e8372c89c67::t_7b2156be34907e 1673
+manifest.json
+  s_aa9e8372c89c67::t_7b2156be34907e 297-298,327-328
+frontend/public/privacy-policy/index.html
+  s_aa9e8372c89c67::t_7b2156be34907e 50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "69c08ed723d1f0bc6f0f233d9d1b71c99c895790",
+  "prompts": {},
+  "sessions": {
+    "s_aa9e8372c89c67": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b50acc8e-1f6c-4e96-9f2f-e9bc4eb87484",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
