@@ -64,10 +64,17 @@ _SYSTEM = (
     + ", ".join(sorted(CONTROLLED_KEYS))
     + ". Do not invent facts, do not infer beyond what was said, and never return "
     "a single catch-all 'note'. If the message states no concrete fact, return an "
-    "empty list. Use jurisdiction only for a country, state or region the user "
-    "explicitly identifies as relevant to this matter. Residence or language "
-    "alone does not identify governing law. Jurisdiction remains a candidate "
-    "until the user confirms it."
+    "empty list. Propose jurisdiction when the user says where the matter "
+    "itself is: where a rented home, workplace, property, contract, business "
+    "or dispute is, or where the events happened (\"I rent a flat in Kigali, "
+    "Rwanda\" or \"my employer in Lagos\" place the matter there). Give the "
+    "country as the value, with the state or region where its law differs "
+    "(\"Rwanda\", \"California, USA\"), not the city; quote the words that "
+    "name the place. Residence or language alone does not identify governing "
+    "law (Requirement 5.8): do not propose it from where the user lives or "
+    "comes from when the matter is elsewhere or unstated, nor from their "
+    "language or currency. Jurisdiction remains a candidate until the user "
+    "confirms it."
 )
 
 

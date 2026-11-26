@@ -7,11 +7,18 @@ import { useEffect, useId, useRef, type ReactNode } from "react";
 import { ArrowUp, Paperclip } from "lucide-react";
 
 // A quiet label inside the composer saying what applies to this message,
-// e.g. the jurisdiction or who can see the chat. Not a button.
-export function ComposerChip({ icon, children, title, tone }: {
-  icon?: ReactNode; children: ReactNode; title?: string; tone?: "warning";
+// e.g. the jurisdiction or who can see the chat. With onClick it is a button
+// that leads to fixing what it says (a jurisdiction not yet confirmed).
+export function ComposerChip({ icon, children, title, tone, onClick }: {
+  icon?: ReactNode; children: ReactNode; title?: string; tone?: "warning"; onClick?: () => void;
 }) {
-  return <span className={tone ? `composer-chip composer-chip-${tone}` : "composer-chip"} title={title}>
+  const className = tone ? `composer-chip composer-chip-${tone}` : "composer-chip";
+  if (onClick) {
+    return <button type="button" className={`${className} composer-chip-action`} title={title} onClick={onClick}>
+      {icon}{children}
+    </button>;
+  }
+  return <span className={className} title={title}>
     {icon}{children}
   </span>;
 }

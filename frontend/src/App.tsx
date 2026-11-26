@@ -806,6 +806,21 @@ export function App() {
       Private
     </ComposerChip>
   );
+  // The "not confirmed" chip leads to the next step: the proposed jurisdiction
+  // to confirm, else a place to pick, else a message started for the person.
+  function showJurisdictionStep() {
+    const proposed = summary?.open_questions.some((f) => f.key === "jurisdiction");
+    const step = document.querySelector<HTMLElement>(proposed ? ".fact-check" : ".jurisdiction-confirmation");
+    step?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    const choice = step?.querySelector<HTMLButtonElement>("button:not([disabled])");
+    if (choice) { choice.focus({ preventScroll: true }); return; }
+    if (!input.trim()) setInput("This is happening in ");
+    const field = document.querySelector<HTMLTextAreaElement>(".composer textarea");
+    if (field) {
+      field.focus();
+      requestAnimationFrame(() => field.setSelectionRange(field.value.length, field.value.length));
+    }
+  }
   const chatTools = summary && <>
     {summary.inquiry.jurisdiction
       ? <ComposerChip icon={<MapPin size={13} aria-hidden="true" />}
@@ -813,7 +828,8 @@ export function App() {
           {summary.inquiry.jurisdiction}
         </ComposerChip>
       : <ComposerChip tone="warning" icon={<MapPin size={13} aria-hidden="true" />}
-          title="Confirm where this happened so the right law is used.">
+          title="Confirm where this happened so the right law is used."
+          onClick={showJurisdictionStep}>
           Jurisdiction not confirmed
         </ComposerChip>}
     {privacyChip}

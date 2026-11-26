@@ -54,3 +54,17 @@ test("rejecting a jurisdiction never confirms it; with no candidate the person i
   assert.deepEqual(suggested, ["This is happening in England & Wales."]);
   view.unmount();
 });
+
+test("the jurisdiction chip in the message box is a button only when it leads somewhere", () => {
+  // On 2026-11-26 "Jurisdiction not confirmed" looked clickable in production and did nothing.
+  const { ComposerChip } = loadSource("../src/components/Composer.tsx");
+  let clicked = 0;
+  const action = TestRenderer.create(React.createElement(ComposerChip,
+    { tone: "warning", onClick: () => { clicked += 1; } }, "Jurisdiction not confirmed"));
+  const button = action.root.findByType("button");
+  assert.equal(button.props.type, "button");
+  button.props.onClick();
+  assert.equal(clicked, 1);
+  const label = TestRenderer.create(React.createElement(ComposerChip, null, "Private"));
+  assert.equal(label.root.findAllByType("button").length, 0);
+});
