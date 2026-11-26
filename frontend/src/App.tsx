@@ -812,7 +812,9 @@ export function App() {
     const proposed = summary?.open_questions.some((f) => f.key === "jurisdiction");
     const step = document.querySelector<HTMLElement>(proposed ? ".fact-check" : ".jurisdiction-confirmation");
     step?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-    const choice = step?.querySelector<HTMLButtonElement>("button:not([disabled])");
+    // The first answer, not the card's close button.
+    const choice = step?.querySelector<HTMLButtonElement>(
+      '.fact-check-option[tabindex="0"]:not([disabled]), .fact-actions button:not([disabled])');
     if (choice) { choice.focus({ preventScroll: true }); return; }
     if (!input.trim()) setInput("This is happening in ");
     const field = document.querySelector<HTMLTextAreaElement>(".composer textarea");
