@@ -43,8 +43,8 @@ spec:
             - {name: VERTEX_LOCATION, value: global}
             - {name: AWS_REGION, value: eu-north-1}
             - {name: PRIMARY_MODEL, value: vertex_ai/gemini-3.8-flash}
-            - {name: BULK_MODEL, value: bedrock/eu.anthropic.claude-haiku-5-5}
-            - {name: FALLBACK_MODEL, value: bedrock/eu.anthropic.claude-sonnet-5-5}
+            - {name: BULK_MODEL, value: vertex_ai/gemini-3.8-flash}
+            - {name: FALLBACK_MODEL, value: vertex_ai/gemini-3.8-flash}
             - name: MODEL_BUDGET_RATES
               value: >-
                 {"vertex_ai/gemini-3.8-flash":{"location":"global","input_usd_nanos_per_token":1500,"output_usd_nanos_per_token":7500,"source":"https://cloud.google.com/vertex-ai/generative-ai/pricing (global, from 2027-01-01; approved 2026-11-10)","valid_until":"2027-02-08T00:00:00Z"},

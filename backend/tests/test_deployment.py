@@ -72,7 +72,8 @@ def test_complete_configuration_is_not_live_verification(component):
     ("worker_tasks_service_account", "person@example.invalid", "WORKER_TASKS_SERVICE_ACCOUNT"),
     ("primary_model", "bedrock/test-primary", "PRIMARY_MODEL"),
     ("bulk_model", "", "BULK_MODEL"),
-    ("fallback_model", "vertex_ai/test-fallback", "FALLBACK_MODEL"),
+    ("fallback_model", "openai/test-fallback", "FALLBACK_MODEL"),
+    ("bulk_model", "bedrock/", "BULK_MODEL"),
     ("model_budget_rates", {}, "MODEL_BUDGET_RATES"),
     ("alvary_handoff_enabled", True, "flags off"),
     ("autonomous_release_enabled", True, "flags off"),
@@ -80,6 +81,26 @@ def test_complete_configuration_is_not_live_verification(component):
 def test_development_or_incomplete_configuration_cannot_start(field, value, expected):
     settings = deployment_settings(**{field: value})
     assert any(expected in issue for issue in deployment_errors(settings, "api"))
+
+
+def test_bulk_and_fallback_may_run_on_vertex_at_its_location():
+    # Owner decision 2026-11-26: AWS could not count Claude 5.5 tokens in
+    # eu-north-1, so bulk and fallback moved to Gemini on Vertex.
+    def rates(bulk_location):
+        return {model: {
+            "location": location, "input_usd_nanos_per_token": 1,
+            "output_usd_nanos_per_token": 2, "source": "synthetic test rate; not billing evidence",
+            "valid_until": datetime.now(UTC) + timedelta(days=1),
+        } for model, location in (("vertex_ai/test-primary", "global"),
+                                  ("vertex_ai/test-bulk", bulk_location))}
+    on_vertex = deployment_settings(bulk_model="vertex_ai/test-bulk",
+                                    fallback_model="vertex_ai/test-primary",
+                                    model_budget_rates=rates("global"))
+    assert deployment_errors(on_vertex, "worker") == []
+    wrong_place = deployment_settings(bulk_model="vertex_ai/test-bulk",
+                                      fallback_model="vertex_ai/test-primary",
+                                      model_budget_rates=rates("eu-north-1"))
+    assert any("BULK_MODEL" in issue for issue in deployment_errors(wrong_place, "worker"))
 
 
 def test_live_legal_research_may_run_when_its_key_is_set():

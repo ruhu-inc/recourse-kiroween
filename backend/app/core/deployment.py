@@ -86,13 +86,20 @@ def deployment_errors(settings: Settings, component: Component) -> list[str]:
          "when GUEST_CHAT_ENABLED is true"),
     ]
     now = datetime.now(UTC)
-    for role, model_id, prefix, region in (
-        ("PRIMARY", settings.primary_model, "vertex_ai/", settings.vertex_location),
-        ("BULK", settings.bulk_model, "bedrock/", settings.aws_region),
-        ("FALLBACK", settings.fallback_model, "bedrock/", settings.aws_region),
+    # Bulk and fallback may run on Vertex as well as Bedrock: on 2026-11-26 AWS
+    # could not count tokens for Claude Haiku 5.5 or Sonnet 5.5 in eu-north-1
+    # and had not enabled Claude for the account, so the owner moved them to
+    # Gemini. The primary stays on Vertex.
+    routes = {"vertex_ai/": settings.vertex_location, "bedrock/": settings.aws_region}
+    for role, model_id, prefixes in (
+        ("PRIMARY", settings.primary_model, ("vertex_ai/",)),
+        ("BULK", settings.bulk_model, ("vertex_ai/", "bedrock/")),
+        ("FALLBACK", settings.fallback_model, ("vertex_ai/", "bedrock/")),
     ):
-        checks.append((model_id.startswith(prefix) and bool(model_id.removeprefix(prefix)),
+        prefix = next((p for p in prefixes if model_id.startswith(p)), None)
+        checks.append((prefix is not None and bool(model_id.removeprefix(prefix)),
                        f"{role}_MODEL must use the selected provider route"))
+        region = routes[prefix] if prefix else None
         rate = settings.model_budget_rates.get(model_id)
         checks.append((bool(rate and rate.valid_until > now and rate.location == region),
                        f"MODEL_BUDGET_RATES requires current regional rates for {role}_MODEL"))
