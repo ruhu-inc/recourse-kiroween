@@ -458,9 +458,9 @@ export function App() {
           if (selectedMatter.current === id) note({ kind: "system", text: deduplicated
             ? `${file.name} was already on this matter.`
             : `You added ${file.name}. It is checked for safety and read before your agent uses it.` });
-          notify({ tone: "success", message: `${file.name} added to this matter.` });
+          notify({ tone: "success", message: `${file.name} added to this matter.`, group: "upload" });
         } catch (e) {
-          notify({ tone: "error", title: `${file.name} was not added`, message: friendlyError(e) });
+          notify({ tone: "error", title: `${file.name} was not added`, message: friendlyError(e), group: "upload" });
         } finally {
           setUploads((u) => u.filter((x) => x.key !== pending[i].key));
         }
@@ -791,7 +791,7 @@ export function App() {
   function addFiles(files: File[]) {
     const refused = files.filter((f) => !isAcceptedDocument(f));
     for (const f of refused) {
-      notify({ tone: "error", title: `${f.name} was not added`, message: `Recourse accepts ${ACCEPTED_DOCUMENT_HINT}.` });
+      notify({ tone: "error", title: `${f.name} was not added`, message: `Recourse accepts ${ACCEPTED_DOCUMENT_HINT}.`, group: "upload" });
     }
     const accepted = files.filter(isAcceptedDocument);
     if (accepted.length) void attach(accepted);

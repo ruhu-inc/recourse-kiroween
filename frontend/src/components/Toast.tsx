@@ -9,8 +9,16 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { AlertCircle, CheckCircle2, Info, X } from "lucide-react";
 
 export type ToastTone = "success" | "error" | "info";
-export interface ToastInput { tone?: ToastTone; title?: string; message: string; durationMs?: number }
-interface ToastItem extends Required<Pick<ToastInput, "tone" | "message">> { id: number; title?: string; durationMs: number | null }
+export interface ToastInput {
+  tone?: ToastTone; title?: string; message: string; durationMs?: number;
+  // Toasts about one thing share a group; a later toast in that group replaces
+  // the earlier ones, so a file refused before a successful upload is not left
+  // on screen as if it were current.
+  group?: string;
+}
+interface ToastItem extends Required<Pick<ToastInput, "tone" | "message">> {
+  id: number; title?: string; durationMs: number | null; group?: string;
+}
 
 type Notify = (toast: ToastInput) => void;
 // Without a provider (unit tests, isolated renders) notifications are a no-op.
@@ -27,13 +35,15 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const nextId = useRef(1);
   const dismiss = useCallback((id: number) => setToasts((all) => all.filter((t) => t.id !== id)), []);
-  const notify = useCallback<Notify>(({ tone = "info", title, message, durationMs }) => {
+  const notify = useCallback<Notify>(({ tone = "info", title, message, durationMs, group }) => {
     setToasts((all) => {
       // The same message twice in a row is one notification, not a stack.
       if (all.some((t) => t.message === message && t.tone === tone)) return all;
-      const item = { id: nextId.current++, tone, title, message,
+      // A success in a group settles it: earlier toasts in the group go.
+      const kept = group && tone === "success" ? all.filter((t) => t.group !== group) : all;
+      const item = { id: nextId.current++, tone, title, message, group,
         durationMs: durationMs ?? DEFAULT_DURATION[tone] };
-      return [...all.slice(-3), item];
+      return [...kept.slice(-3), item];
     });
   }, []);
   return (
