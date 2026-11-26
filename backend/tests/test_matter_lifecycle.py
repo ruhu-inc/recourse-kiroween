@@ -29,6 +29,7 @@ from app.models.matter_lifecycle import (
     EXPORT_FORMAT_VERSION,
     MatterDeletionRequest,
 )
+from app.models.memory import AgentMemoryItem, MemoryEmbedding
 from app.models.network import (
     AgentMandate,
     AgentMessage,
@@ -577,6 +578,17 @@ async def test_atomic_deletion_invalidates_cancels_and_tracks_pending_to_complet
     # All facts deleted, turns excluded, summary stale & cleared.
     fact = await session.get(Fact, seeded["confirmed_fact"].id, populate_existing=True)
     assert fact is not None and fact.retention_state == "deleted"
+    # Requirement 25.6: the matter's memory items go too. On 2026-11-26 four
+    # deleted chats left their facts listed in "What my agent remembers".
+    items = (await session.execute(
+        select(AgentMemoryItem).where(AgentMemoryItem.inquiry_id == inq.id)
+        .execution_options(populate_existing=True)
+    )).scalars().all()
+    assert items, "the seeded facts are mirrored as memory items"
+    assert all(i.state == "deleted" and i.value is None and i.source_quote is None for i in items)
+    assert (await session.execute(
+        select(MemoryEmbedding).where(MemoryEmbedding.item_id.in_([i.id for i in items]))
+    )).scalars().all() == []
     turn = (
         await session.execute(
             select(ConversationTurn).where(ConversationTurn.inquiry_id == inq.id).limit(1)

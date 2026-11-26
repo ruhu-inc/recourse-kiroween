@@ -24,7 +24,7 @@ from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.documents import service as doc_service
@@ -43,6 +43,7 @@ from app.models.matter_lifecycle import (
     MatterDeletionRequest,
     MatterExportPackage,
 )
+from app.models.memory import AgentMemoryItem, MemoryEmbedding
 from app.models.network import AgentMandate, HumanReview, MandatePreview, NetworkThread
 from app.models.research import LegalAssessmentRevision, ResearchPlan
 from app.services import inquiry_service, task_service
@@ -600,6 +601,22 @@ async def delete_matter(
                 deleted_at=now,
                 confirmation_state=inquiry_service.SUPERSEDED,
             )
+            .execution_options(synchronize_session=False)
+        )
+
+        # 2b. Delete and erase the Matter's memory items and their embeddings
+        # (Requirement 25.6); the facts above are only their source rows.
+        item_ids = select(AgentMemoryItem.id).where(AgentMemoryItem.inquiry_id == inquiry.id)
+        await session.execute(
+            delete(MemoryEmbedding)
+            .where(MemoryEmbedding.item_id.in_(item_ids))
+            .execution_options(synchronize_session=False)
+        )
+        await session.execute(
+            update(AgentMemoryItem)
+            .where(AgentMemoryItem.inquiry_id == inquiry.id, AgentMemoryItem.state != "deleted")
+            .values(state="deleted", retention_state="erased", value=None, payload=None,
+                    source_quote=None, revision=AgentMemoryItem.revision + 1)
             .execution_options(synchronize_session=False)
         )
 
