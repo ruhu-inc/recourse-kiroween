@@ -1,0 +1,29 @@
+frontend/tests/memory-and-matter.test.mjs
+  s_aa9e8372c89c67::t_b10c095bdc2755 221-241
+frontend/src/components/MemoryPage.tsx
+  s_aa9e8372c89c67::t_b4a80986e4270c 48
+  s_aa9e8372c89c67::t_b4238ce7744cb5 4-6,57-59,63-67,79,93-107,160,164-165,172,191
+  s_aa9e8372c89c67::t_886af5af498d86 43-44,49,156
+frontend/src/preview/fixtures.ts
+  s_aa9e8372c89c67::t_4d56c20cd59a89 513-519,522-529
+frontend/src/styles/ux-memory.css
+  s_aa9e8372c89c67::t_b4238ce7744cb5 11
+frontend/src/App.tsx
+  s_aa9e8372c89c67::t_8f37eeb79be97b 1062
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bbc950743f5c5e5508a40fcb5a74cdd0fa1e2d83",
+  "prompts": {},
+  "sessions": {
+    "s_aa9e8372c89c67": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b50acc8e-1f6c-4e96-9f2f-e9bc4eb87484",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
