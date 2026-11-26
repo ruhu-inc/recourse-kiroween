@@ -857,6 +857,8 @@ export const api = {
   setCrossSessionMemory: (enabled: boolean) =>
     req<{ cross_session_preferences_enabled: boolean }>("PATCH", "/v1/my-agent/memory-preferences",
       { cross_session_preferences_enabled: enabled }),
+  matterMemory: (matterId: string) =>
+    req<MatterMemorySettings>("GET", `/v1/inquiries/${encodeURIComponent(matterId)}/memory-settings`),
   setMatterMemory: (matterId: string, exclude: boolean) =>
     req<MatterMemorySettings>("PATCH", `/v1/inquiries/${encodeURIComponent(matterId)}/memory-settings`,
       { exclude_from_long_term_memory: exclude }),

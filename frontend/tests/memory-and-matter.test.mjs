@@ -178,7 +178,7 @@ test("matter manage: memory choice shows the server notice; delete needs DELETE 
   });
   await act(async () => { button(r.root, "Keep this chat out").props.onClick(); });
   assert.deepEqual(calls[0], ["memory", "inq1", true]);
-  assert.ok(textOf(r.toJSON()).includes("A minimal record is kept."));
+  assert.ok(textOf(r.toJSON()).includes("won't use facts from this chat in other chats"));
 
   const del = () => r.root.findByProps({ className: "secondary danger" });
   assert.equal(del().props.disabled, true);
@@ -198,4 +198,23 @@ test("matter manage: memory choice shows the server notice; delete needs DELETE 
 test("ux-memory.css uses only semantic tokens", () => {
   const css = readFileSync(new URL("../src/styles/ux-memory.css", import.meta.url), "utf8");
   assert.equal(/#[0-9a-fA-F]{3,8}\b/.test(css), false);
+});
+
+test("chat settings show which memory choice is in force when they open", async () => {
+  // On 2026-11-26 neither button was marked: the dialog never read the current choice.
+  const client = {
+    async matterExports() { return { exports: [] }; },
+    async exportMatter() { throw new Error("not used"); },
+    async matterExport() { throw new Error("not used"); },
+    async setMatterMemory() { throw new Error("not used"); },
+    async matterMemory(id) { return { inquiry_id: id, exclude_from_long_term_memory: true, minimal_record_notice: "" }; },
+    async deleteMatter() { throw new Error("not used"); },
+  };
+  let r;
+  await act(async () => {
+    r = TestRenderer.create(React.createElement(MatterManage, { matterId: "inq1", onDeleted: () => {}, client }));
+  });
+  assert.equal(button(r.root, "Keep this chat out").props["aria-pressed"], true);
+  assert.equal(button(r.root, "Allow remembering").props["aria-pressed"], false);
+  r.unmount();
 });

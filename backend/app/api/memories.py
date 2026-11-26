@@ -8,7 +8,7 @@ Endpoints (docs/08 section 6, Requirements 22 & 23):
 - POST /v1/my-agent/memories/{item_id}/resolve
 - DELETE /v1/my-agent/memories/{item_id}
 - PATCH /v1/my-agent/memory-preferences
-- PATCH /v1/inquiries/{inquiry_id}/memory-settings
+- GET|PATCH /v1/inquiries/{inquiry_id}/memory-settings
 """
 from __future__ import annotations
 
@@ -299,6 +299,35 @@ async def update_memory_preferences(
     )
 
 
+_MINIMAL_RECORD_NOTICE = (
+    "Conversation turns remain stored as the minimal audit record for this matter; "
+    "no long-term semantic embeddings or profile memories are written while excluded."
+)
+
+
+@router.get(
+    "/inquiries/{inquiry_id}/memory-settings",
+    response_model=MatterMemorySettingsResponse,
+)
+async def get_matter_memory_settings(
+    inquiry_id: str,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> MatterMemorySettingsResponse:
+    """The chat's current choice, so its settings can show which one is in force."""
+    from app.services.inquiry_service import _load_owned
+
+    try:
+        inq = await _load_owned(session, inquiry_id, principal.user_id)
+    except inquiry_service.OwnershipError as exc:
+        raise not_found() from exc
+    return MatterMemorySettingsResponse(
+        inquiry_id=inq.id,
+        exclude_from_long_term_memory=inq.exclude_from_long_term_memory,
+        minimal_record_notice=_MINIMAL_RECORD_NOTICE,
+    )
+
+
 @router.patch(
     "/inquiries/{inquiry_id}/memory-settings",
     response_model=MatterMemorySettingsResponse,
@@ -321,8 +350,5 @@ async def update_matter_memory_settings(
     return MatterMemorySettingsResponse(
         inquiry_id=inq.id,
         exclude_from_long_term_memory=inq.exclude_from_long_term_memory,
-        minimal_record_notice=(
-            "Conversation turns remain stored as the minimal audit record for this matter; "
-            "no long-term semantic embeddings or profile memories are written while excluded."
-        ),
+        minimal_record_notice=_MINIMAL_RECORD_NOTICE,
     )

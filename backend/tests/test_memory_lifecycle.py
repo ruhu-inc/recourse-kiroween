@@ -455,6 +455,13 @@ async def test_memory_routes_inspection_correction_dispute_and_forgetting(sessio
         assert toggle.json()["exclude_from_long_term_memory"] is True
         assert toggle.json()["minimal_record_notice"]
 
+        # The chat's settings read the choice back; another person cannot.
+        current = await client.get(f"/v1/inquiries/{m1.id}/memory-settings", headers=h1)
+        assert current.status_code == 200
+        assert current.json()["exclude_from_long_term_memory"] is True
+        other = await client.get(f"/v1/inquiries/{m1.id}/memory-settings", headers=h2)
+        assert other.status_code == 404
+
 
 async def test_forgetting_retained_record_and_stale_checkpoint_cannot_resurrect(
     session: AsyncSession,

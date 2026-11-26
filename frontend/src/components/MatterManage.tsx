@@ -9,6 +9,8 @@ export interface MatterManageApi {
   matterExports: (matterId: string) => Promise<{ exports: MatterExport[] }>;
   matterExport: (matterId: string, exportId: string) => Promise<MatterExport>;
   setMatterMemory: (matterId: string, exclude: boolean) => Promise<MatterMemorySettings>;
+  // The chat's current choice; optional so older clients still work.
+  matterMemory?: (matterId: string) => Promise<MatterMemorySettings>;
   deleteMatter: (matterId: string) => Promise<MatterDeletionStatus>;
 }
 
@@ -72,6 +74,10 @@ export function MatterManage({
   useEffect(() => {
     live.current = true;
     void loadExports();
+    // Show which memory choice is in force; until it loads, neither is marked.
+    client.matterMemory?.(matterId)
+      .then((current) => { if (live.current) setMemory(current); })
+      .catch(() => {});
     return () => { live.current = false; };
   }, [matterId]);
 
@@ -157,7 +163,8 @@ export function MatterManage({
             aria-pressed={memory ? !memory.exclude_from_long_term_memory : undefined}
             onClick={() => void setLongTerm(false)}>Allow remembering</button>
         </div>
-        {memory?.minimal_record_notice && <p className="muted small" role="status">{memory.minimal_record_notice}</p>}
+        {memory?.exclude_from_long_term_memory && <p className="muted small" role="status">
+          Your agent won't use facts from this chat in other chats. The messages stay here in this chat.</p>}
       </section>
 
       <section className="matter-manage-section matter-manage-danger" aria-labelledby="manage-delete">
