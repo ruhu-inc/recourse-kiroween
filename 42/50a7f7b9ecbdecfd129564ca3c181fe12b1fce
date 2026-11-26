@@ -1,0 +1,27 @@
+backend/tests/test_memory_lifecycle.py
+  s_aa9e8372c89c67::t_8c3e02364cc591 592-613
+backend/tests/test_p0_runtime_and_notifications.py
+  s_aa9e8372c89c67::t_1f8f1084867cb9 243,248-251
+backend/app/db/migrations/versions/c4e8b2f71a90_erase_versions_of_forgotten_memories.py
+  s_aa9e8372c89c67::t_1f8f1084867cb9 1-45
+backend/app/memory/lifecycle.py
+  s_aa9e8372c89c67::t_23478a240b92e8 261-279
+backend/tests/test_erase_deleted_matter_memory_migration.py
+  s_aa9e8372c89c67::t_1f8f1084867cb9 52-81
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4250a7f7b9ecbdecfd129564ca3c181fe12b1fce",
+  "prompts": {},
+  "sessions": {
+    "s_aa9e8372c89c67": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b50acc8e-1f6c-4e96-9f2f-e9bc4eb87484",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
