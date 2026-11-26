@@ -1,0 +1,31 @@
+backend/app/db/migrations/versions/a9d3e61c27f5_erase_memory_of_deleted_matters.py
+  s_aa9e8372c89c67::t_88a987c9e5941d 25-29,32-33
+  s_aa9e8372c89c67::t_54d61c6be899b5 1-2,5-20,22-24,30-31,34-39
+  s_aa9e8372c89c67::t_fc75627482a50d 3-4,21
+backend/tests/test_erase_deleted_matter_memory_migration.py
+  s_aa9e8372c89c67::t_a1e9d1985ad430 1-24,28-42,45-49
+  s_aa9e8372c89c67::t_88a987c9e5941d 25-27,50-51
+  s_aa9e8372c89c67::t_5eb76bfd628f5f 43-44
+backend/tests/test_matter_lifecycle.py
+  s_aa9e8372c89c67::t_f2bde826ae0d82 581-591
+  s_aa9e8372c89c67::t_fc5a13af8e4062 32
+backend/app/services/matter_lifecycle.py
+  s_aa9e8372c89c67::t_fc5a13af8e4062 46
+  s_aa9e8372c89c67::t_0a6787773d377b 27,607-622
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ac5ba1f6c672a464bb1206ab2f3b8cdfcf872c23",
+  "prompts": {},
+  "sessions": {
+    "s_aa9e8372c89c67": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b50acc8e-1f6c-4e96-9f2f-e9bc4eb87484",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
