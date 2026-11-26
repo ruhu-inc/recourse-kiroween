@@ -1,0 +1,24 @@
+frontend/tests/budgetsOperatorResearch.test.mjs
+  s_aa9e8372c89c67::t_46fd658ea01f3f 1216
+  s_aa9e8372c89c67::t_751af17f5c43c7 1213-1215,1217-1223
+frontend/src/lib/budgetsApi.ts
+  s_aa9e8372c89c67::t_69309b01956eda 74-86
+frontend/src/components/UsageBudgetsPanel.tsx
+  s_aa9e8372c89c67::t_69309b01956eda 20,611,614-616,619
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b1da1af87e93158a2b27ea2d9ac7edc3e57b98e2",
+  "prompts": {},
+  "sessions": {
+    "s_aa9e8372c89c67": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b50acc8e-1f6c-4e96-9f2f-e9bc4eb87484",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
