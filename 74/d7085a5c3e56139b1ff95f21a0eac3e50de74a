@@ -1,0 +1,33 @@
+backend/tests/test_deployment.py
+  s_aa9e8372c89c67::t_07bad8d605a431 89-95,98,102
+  s_aa9e8372c89c67::t_dfc8db8f147779 75-76,86-88,96-97,99-101,103
+  s_aa9e8372c89c67::t_9b1bdd69c15c23 104-105
+backend/app/core/deployment.py
+  s_aa9e8372c89c67::t_b0a7a02ff95297 89-97,99-100,102
+infra/cloud-run/api-service.yaml
+  s_aa9e8372c89c67::t_c8bddf952e00c5 46-47
+infra/cloud-run/worker-service.yaml
+  s_aa9e8372c89c67::t_c8bddf952e00c5 45-46
+docs/06-research-and-decisions.md
+  s_aa9e8372c89c67::t_d0b5a4d7ce211c 367
+manifest.json
+  s_aa9e8372c89c67::t_ca19128fe9a50d 297-298,327-328
+Recourse-Platform-Foundation.md
+  s_aa9e8372c89c67::t_ca19128fe9a50d 1673
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "74d7085a5c3e56139b1ff95f21a0eac3e50de74a",
+  "prompts": {},
+  "sessions": {
+    "s_aa9e8372c89c67": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b50acc8e-1f6c-4e96-9f2f-e9bc4eb87484",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
