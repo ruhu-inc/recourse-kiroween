@@ -162,11 +162,15 @@ async def list_inquiries(
 ) -> MatterListResponse:
     """Discovery: the caller's matters, newest first, for pick/resume on load."""
     matters = await svc.list_inquiries(session, owner_user_id=principal.user_id)
+    previews = await svc.first_message_previews(
+        session, inquiry_ids=[m.id for m in matters], owner_user_id=principal.user_id,
+    )
     return MatterListResponse(
         matters=[
             MatterSummaryItem(
                 id=m.id, topic=m.topic, jurisdiction=m.jurisdiction,
                 status=m.status, created_at=m.created_at.isoformat(),
+                preview=previews.get(m.id),
             )
             for m in matters
         ]

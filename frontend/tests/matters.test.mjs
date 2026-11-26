@@ -11,6 +11,14 @@ test("a matter without a topic is named by where it applies, never 'Untitled'", 
   assert.equal(matterTitle({ topic: null, jurisdiction: null }), "New matter");
 });
 
+test("a chat without a topic is named by the start of its first message", () => {
+  // On 2026-11-26 three of four chats in production were all called "New matter".
+  assert.equal(matterTitle({ topic: null, jurisdiction: "Rwanda", preview: "My landlord kept my deposit." }),
+    "My landlord kept my deposit.");
+  assert.equal(matterTitle({ topic: "Deposit dispute", jurisdiction: null, preview: "My landlord…" }), "Deposit dispute");
+  assert.equal(matterTitle({ topic: null, jurisdiction: "Rwanda", preview: null }), "Matter in Rwanda");
+});
+
 test("the opening date is short and has no seconds", () => {
   const text = openedOn("2026-11-08T00:29:07.642023+00:00");
   assert.match(text, /2026/);

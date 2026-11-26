@@ -823,6 +823,10 @@ export function App() {
       requestAnimationFrame(() => field.setSelectionRange(field.value.length, field.value.length));
     }
   }
+  // The open chat's title, with its list preview when it has no topic yet.
+  const openTitle = summary
+    ? matterTitle({ ...summary.inquiry, preview: matters?.find((m) => m.id === summary.inquiry.id)?.preview })
+    : "";
   const chatTools = summary && <>
     {summary.inquiry.jurisdiction
       ? <ComposerChip icon={<MapPin size={13} aria-hidden="true" />}
@@ -1181,7 +1185,7 @@ export function App() {
           <>
             <header className="chat-header">
               <div className="chat-header-text">
-                <h1 className="chat-title">{matterTitle(summary.inquiry)}</h1>
+                <h1 className="chat-title">{openTitle}</h1>
                 <p className="chat-meta">
                   {summary.inquiry.jurisdiction ?? "Jurisdiction not confirmed yet"}
                   {documents.length > 0 && <> · <FileText size={13} aria-hidden="true" /> {documents.length} {documents.length === 1 ? "document" : "documents"}</>}
@@ -1394,7 +1398,7 @@ export function App() {
       {summary && settingsOpen && (
         <ChatSettingsDialog
           matterId={summary.inquiry.id}
-          title={matterTitle(summary.inquiry)}
+          title={openTitle}
           agentName={agentName}
           onClose={() => setSettingsOpen(false)}
           onDeleted={() => {

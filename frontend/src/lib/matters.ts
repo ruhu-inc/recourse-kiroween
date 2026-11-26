@@ -1,9 +1,11 @@
 import type { MatterItem } from "./api";
 
-// A matter is named by its topic once the agent has one; until then by where
-// it applies, so a list of new matters is not a column of "Untitled".
-export function matterTitle(m: Pick<MatterItem, "topic" | "jurisdiction">): string {
+// A matter is named by its topic once it has one; until then by the start of
+// its first message, then by where it applies, so a list of chats is not a
+// column of "New matter".
+export function matterTitle(m: Pick<MatterItem, "topic" | "jurisdiction"> & { preview?: string | null }): string {
   if (m.topic) return m.topic;
+  if (m.preview) return m.preview;
   return m.jurisdiction ? `Matter in ${m.jurisdiction}` : "New matter";
 }
 

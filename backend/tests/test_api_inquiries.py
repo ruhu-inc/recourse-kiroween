@@ -159,3 +159,30 @@ async def test_patch_inquiry_rejects_other_user(client):
     r = await client.patch(f"/v1/inquiries/{inq['id']}", headers=_auth(attacker),
                            json={"jurisdiction": "lagos"})
     assert r.status_code == 404
+
+
+async def test_the_chat_list_previews_the_first_message_but_never_a_forgotten_one(client, session):
+    # On 2026-11-26 three of four chats were all listed as "New matter".
+    from sqlalchemy import update
+
+    from app.llm.mock_provider import MockProvider
+    from app.models.conversation import ConversationTurn
+    from app.workers import processor
+
+    sub = "user_" + uuid.uuid4().hex
+    inq = (await client.post("/v1/inquiries", headers=_auth(sub), json={})).json()
+    accepted = (await client.post(f"/v1/inquiries/{inq['id']}/messages", headers=_auth(sub),
+                                  json={"message": "My landlord kept my deposit.",
+                                        "client_request_id": "preview-request"})).json()
+    claim = await processor.claim_job(session, accepted["job_id"])
+    await processor.process(session, MockProvider(), claim)
+
+    listed = (await client.get("/v1/inquiries", headers=_auth(sub))).json()["matters"]
+    assert [m["preview"] for m in listed] == ["My landlord kept my deposit."]
+
+    await session.execute(update(ConversationTurn)
+                          .where(ConversationTurn.inquiry_id == inq["id"])
+                          .values(excluded_from_context=True))
+    await session.commit()
+    listed = (await client.get("/v1/inquiries", headers=_auth(sub))).json()["matters"]
+    assert [m["preview"] for m in listed] == [None]

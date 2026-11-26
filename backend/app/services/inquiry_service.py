@@ -107,6 +107,49 @@ async def list_inquiries(session: AsyncSession, *, owner_user_id: str) -> list[I
     return list(rows)
 
 
+PREVIEW_MAX_CHARS = 60
+
+
+def message_preview(text: str, limit: int = PREVIEW_MAX_CHARS) -> str | None:
+    """The start of a message on one line, cut at a word near `limit` characters."""
+    flat = " ".join(text.split())
+    if not flat:
+        return None
+    if len(flat) <= limit:
+        return flat
+    head = flat[:limit]
+    cut = head.rsplit(" ", 1)[0] if " " in head else head
+    return cut.rstrip(" ,;:.-") + "\u2026"
+
+
+async def first_message_previews(
+    session: AsyncSession, *, inquiry_ids: list[str], owner_user_id: str,
+) -> dict[str, str]:
+    """Preview of the owner's first message in each matter, for telling chats apart.
+
+    A message forgotten or excluded from context is skipped, so a preview never
+    shows text the owner asked to remove."""
+    if not inquiry_ids:
+        return {}
+    rows = (await session.execute(
+        select(ConversationTurn.inquiry_id, ConversationTurn.text)
+        .where(
+            ConversationTurn.inquiry_id.in_(inquiry_ids),
+            ConversationTurn.owner_user_id == owner_user_id,
+            ConversationTurn.role == "user",
+            ConversationTurn.excluded_from_context.is_(False),
+        )
+        .order_by(ConversationTurn.inquiry_id, ConversationTurn.seq)
+        .distinct(ConversationTurn.inquiry_id)
+    )).all()
+    previews = {}
+    for inquiry_id, text in rows:
+        preview = message_preview(text or "")
+        if preview:
+            previews[inquiry_id] = preview
+    return previews
+
+
 async def _load_owned(
     session: AsyncSession,
     inquiry_id: str,

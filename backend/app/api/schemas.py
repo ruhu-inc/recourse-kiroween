@@ -94,6 +94,9 @@ class MatterSummaryItem(BaseModel):
     jurisdiction: str | None
     status: str
     created_at: str
+    # The start of the owner's first message, so chats without a topic are
+    # told apart in the list. Owner-only, like the rest of this response.
+    preview: str | None = None
 
 
 class MatterListResponse(BaseModel):

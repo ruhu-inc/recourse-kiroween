@@ -56,6 +56,8 @@ export interface MatterItem {
   topic: string | null;
   jurisdiction: string | null;
   status: string;
+  // The start of the first message; absent before one is sent or once forgotten.
+  preview?: string | null;
   created_at: string;
 }
 
