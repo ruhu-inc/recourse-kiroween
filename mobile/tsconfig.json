@@ -5,11 +5,22 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "paths": {
-      "@/*": ["./src/*"],
-      "@/assets/*": ["./assets/*"],
-      "@recourse/core/*": ["../packages/core/src/*"],
-      "@recourse/tokens": ["../packages/tokens/src/tokens.ts"]
-    }
+      "@/*": [
+        "./src/*"
+      ],
+      "@/assets/*": [
+        "./assets/*"
+      ],
+      "@recourse/core/*": [
+        "../packages/core/src/*"
+      ],
+      "@recourse/tokens": [
+        "../packages/tokens/src/tokens.ts"
+      ]
+    },
+    "types": [
+      "jest"
+    ]
   },
   "include": [
     "**/*.ts",

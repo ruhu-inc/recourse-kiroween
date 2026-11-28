@@ -4,7 +4,7 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import { Linking } from "react-native";
 import { Markdown } from "@/components/Markdown";
 
-jest.spyOn(Linking, "openURL").mockResolvedValue(true);
+jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
 
 test("renders text, emphasis and lists", async () => {
   await render(<Markdown text={"**Notice** periods:\n\n1. One week\n2. Two weeks"} />);

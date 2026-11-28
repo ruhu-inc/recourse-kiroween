@@ -6,7 +6,8 @@ import { useState } from "react";
 import { KeyboardAvoidingView, Linking, Platform, ScrollView, View } from "react-native";
 import { Redirect, router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useAuth, useSignIn, useSignUp } from "@clerk/expo";
+import { useAuth, useClerk, useSignIn, useSignUp } from "@clerk/expo";
+import { SignInUnavailable } from "@/components/SignInUnavailable";
 import { API_BASE_URL } from "@/config";
 import { clerkErrorCode, clerkErrorMessage } from "@/lib/clerkErrors";
 import { Button, ErrorText, Field, Heading, Txt } from "@/components/ui";
@@ -25,7 +26,9 @@ export default function SignIn() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
+  const { status } = useClerk();
   if (isSignedIn) return <Redirect href="/" />;
+  if (status === "error") return <SignInUnavailable />;
 
   async function sendCode() {
     const address = email.trim();
