@@ -1,0 +1,116 @@
+backend/app/core/auth.py
+  s_625f39cc3dfc68::t_132efb1fd23eeb 86
+  s_625f39cc3dfc68::t_4495e04507548c 87-89
+frontend/e2e/visual.spec.ts
+  s_625f39cc3dfc68::t_ad11cc7f2eeb3e 11
+frontend/src/lib/factLabels.ts
+  s_625f39cc3dfc68::t_2f91f4b93b7abf 1-3
+frontend/src/lib/guest.ts
+  s_625f39cc3dfc68::t_988bb912fde0b3 5,73,122,127
+frontend/src/lib/notifications.ts
+  s_625f39cc3dfc68::t_2f91f4b93b7abf 1-3
+frontend/src/lib/api.ts
+  s_625f39cc3dfc68::t_2f91f4b93b7abf 1-3
+frontend/e2e/accessibility.spec.ts
+  s_625f39cc3dfc68::t_ad11cc7f2eeb3e 28
+backend/app/core/capabilities.py
+  s_625f39cc3dfc68::t_132efb1fd23eeb 96
+frontend/tests/design-tokens.test.mjs
+  s_625f39cc3dfc68::t_dbfac5240a44cf 1-45
+frontend/src/lib/factGroups.ts
+  s_625f39cc3dfc68::t_2f91f4b93b7abf 1-3
+frontend/src/lib/contactSend.ts
+  s_625f39cc3dfc68::t_2f91f4b93b7abf 1-3
+frontend/tests/p0p1UiHardening.test.mjs
+  s_625f39cc3dfc68::t_14461a3022dc0a 122-123
+packages/tokens/scripts/build-tokens.mjs
+  s_625f39cc3dfc68::t_a090f3ce4e9208 1-84,89-91,93-99,101-126,129,131-134,136-152,155-174
+  s_625f39cc3dfc68::t_46d682d55b09ed 85-88,92,100,127-128,130,135,153-154
+packages/core/src/api.ts
+  s_625f39cc3dfc68::t_ef1f32a9eb98e4 1-1442
+frontend/tests/screening-ui.test.mjs
+  s_625f39cc3dfc68::t_14461a3022dc0a 256
+frontend/src/lib/matters.ts
+  s_625f39cc3dfc68::t_2f91f4b93b7abf 1-3
+frontend/src/lib/titleCase.ts
+  s_625f39cc3dfc68::t_2f91f4b93b7abf 1-3
+frontend/tests/load-source.mjs
+  s_625f39cc3dfc68::t_14461a3022dc0a 6,29-33
+packages/tokens/src/tokens.ts
+  s_625f39cc3dfc68::t_46d682d55b09ed 5,214-215,223-224,229,241-247
+  s_625f39cc3dfc68::t_a090f3ce4e9208 1-4,6-213,216-222,225-228,230-240,248-270
+packages/tokens/package.json
+  s_625f39cc3dfc68::t_83261168346a59 1-14
+frontend/src/App.tsx
+  s_625f39cc3dfc68::t_d6e6fb92e17146 25,133-173,218-219,228-229,238-239,286-289
+  s_625f39cc3dfc68::t_3e885893359450 293-297,318-358
+  s_625f39cc3dfc68::t_95e0f950aaf9aa 359-360
+frontend/src/lib/documentPolling.ts
+  s_625f39cc3dfc68::t_2f91f4b93b7abf 1-3
+backend/.env.example
+  s_625f39cc3dfc68::t_132efb1fd23eeb 74-76
+backend/app/core/config.py
+  s_625f39cc3dfc68::t_132efb1fd23eeb 141-145
+backend/tests/test_auth.py
+  s_625f39cc3dfc68::t_132efb1fd23eeb 90-105
+frontend/src/lib/handles.ts
+  s_625f39cc3dfc68::t_2f91f4b93b7abf 1-3
+frontend/src/lib/sources.ts
+  s_625f39cc3dfc68::t_2f91f4b93b7abf 1-3
+frontend/tsconfig.json
+  s_625f39cc3dfc68::t_7f59316a1f2ffa 17-18
+frontend/tests/routes.test.mjs
+  s_625f39cc3dfc68::t_fb33a1d587c6d2 1-36
+frontend/src/lib/documentsExtendedApi.ts
+  s_625f39cc3dfc68::t_988bb912fde0b3 240-241,250,268
+  s_625f39cc3dfc68::t_14461a3022dc0a 4
+packages/core/package.json
+  s_625f39cc3dfc68::t_7f59316a1f2ffa 1-10
+packages/core/tsconfig.json
+  s_625f39cc3dfc68::t_7f59316a1f2ffa 1-16
+frontend/vite.config.ts
+  s_625f39cc3dfc68::t_2d036d7efeb1a9 2,18-20
+  s_625f39cc3dfc68::t_7f59316a1f2ffa 1,5-8,15
+packages/core/src/routes.ts
+  s_625f39cc3dfc68::t_4f6eab303658b0 1-68
+frontend/src/lib/routes.ts
+  s_625f39cc3dfc68::t_2cc81618cb43ff 1-3
+frontend/src/lib/errors.ts
+  s_625f39cc3dfc68::t_2f91f4b93b7abf 1-3
+packages/core/src/contactSend.ts
+  s_625f39cc3dfc68::t_08d249335113b0 1-197
+packages/core/src/documentPolling.ts
+  s_625f39cc3dfc68::t_9a07253cb54a7f 1-23
+packages/core/src/errors.ts
+  s_625f39cc3dfc68::t_d3f7482471d07c 1-30
+packages/core/src/factGroups.ts
+  s_625f39cc3dfc68::t_ee85d3cc380ea3 1-40
+packages/core/src/factLabels.ts
+  s_625f39cc3dfc68::t_ba8c97c01ff8e6 1-13
+packages/core/src/handles.ts
+  s_625f39cc3dfc68::t_a5631c54d60fd9 1-54
+packages/core/src/matters.ts
+  s_625f39cc3dfc68::t_48d23865e7bce6 1-18
+packages/core/src/notifications.ts
+  s_625f39cc3dfc68::t_3f2e3790caeba9 1-241
+packages/core/src/sources.ts
+  s_625f39cc3dfc68::t_c4e514f0ee7e3f 1-34
+packages/core/src/titleCase.ts
+  s_625f39cc3dfc68::t_59608e2c6adf3c 1-25
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "168f903ca81c396d17b6d1fa832813efcdd199ba",
+  "prompts": {},
+  "sessions": {
+    "s_625f39cc3dfc68": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dce0c79c-ebed-4647-8c47-46bb8569933e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
