@@ -1,0 +1,142 @@
+mobile/src/app/+not-found.tsx
+  s_625f39cc3dfc68::t_755af0c5712970 1-17
+mobile/package.json
+  s_625f39cc3dfc68::t_bb9d0a49a72bba 60-63
+  s_625f39cc3dfc68::t_cd60ce427c399e 57-59,64
+  s_625f39cc3dfc68::t_53a2f0960bb5e9 6-10,13,17,23-24,26,32-33
+  s_625f39cc3dfc68::t_1bc42850617c00 1,4-5,11-12,14-16,18-22,25,27-31,34-36,40,44-47,53,66
+  s_625f39cc3dfc68::t_7894741c337d59 37-38,43
+  s_625f39cc3dfc68::t_ce453fa5fe2bbf 39,41-42,55-56,65
+  s_625f39cc3dfc68::t_8db4ecc9b54c16 2-3,48-52,54
+mobile/src/polyfills.ts
+  s_625f39cc3dfc68::t_90fb54652cceae 1-8
+packages/core/src/errors.ts
+  s_625f39cc3dfc68::t_da6ddf9406668a 23
+mobile/src/lib/useConversationWork.ts
+  s_625f39cc3dfc68::t_80bd73d008cad9 1-90
+packages/core/src/factCheck.ts
+  s_625f39cc3dfc68::t_b71fba016416e9 1-7,13-19,21-34
+  s_625f39cc3dfc68::t_e00237a2efe56b 8-12,20
+mobile/src/app/_layout.tsx
+  s_625f39cc3dfc68::t_0486feddcdd07e 1,3-21,23-24,26-58,60-69
+  s_625f39cc3dfc68::t_1bc42850617c00 2,22,25,59,70-71
+frontend/src/components/Avatar.tsx
+  s_625f39cc3dfc68::t_61d23d1484e455 15-16
+mobile/src/lib/session.tsx
+  s_625f39cc3dfc68::t_546db168c85da3 1-44
+mobile/src/app/(app)/_layout.tsx
+  s_625f39cc3dfc68::t_6e109ba4e540be 1-29
+mobile/AGENTS.md
+  s_625f39cc3dfc68::t_1bc42850617c00 2-31,33,35-40
+  s_625f39cc3dfc68::t_2904d2477aa179 1,32,34
+mobile/src/app/(app)/m/[matterId]/index.tsx
+  s_625f39cc3dfc68::t_d8b8d2cf5bbb57 4,35
+  s_625f39cc3dfc68::t_11e1b6b27ae9a3 1-3,5-34,36-186
+mobile/src/config.ts
+  s_625f39cc3dfc68::t_90fb54652cceae 1-12
+frontend/src/lib/turnContent.ts
+  s_625f39cc3dfc68::t_61d23d1484e455 1-2
+frontend/src/lib/memory.ts
+  s_625f39cc3dfc68::t_9912bdff2546ed 1
+mobile/src/__tests__/Markdown.test.tsx
+  s_625f39cc3dfc68::t_6d490838d428be 16-18,20-21
+  s_625f39cc3dfc68::t_18149bd701ab3d 1-15,19,22-30,32-40
+  s_625f39cc3dfc68::t_cd9469664ab557 31
+frontend/src/components/MemoryPage.tsx
+  s_625f39cc3dfc68::t_9912bdff2546ed 5,26,67,179
+packages/core/src/memory.ts
+  s_625f39cc3dfc68::t_9912bdff2546ed 1-66
+frontend/src/components/MessageContent.tsx
+  s_625f39cc3dfc68::t_49a1bef468d198 3
+mobile/src/app/(app)/index.tsx
+  s_625f39cc3dfc68::t_3a4f7950714dfa 1-142
+mobile/src/lib/useNotifications.ts
+  s_625f39cc3dfc68::t_a6c5f58572c660 1-42
+mobile/README.md
+  s_625f39cc3dfc68::t_1bc42850617c00 2,6,8,14,18,20-21,25-26,28,33,35,40,42,47,49
+  s_625f39cc3dfc68::t_2904d2477aa179 1,3-5,7,9-13,15-17,19,22-24,27,29-32,34,36-39,41,43-46,48,50-52
+packages/core/src/sources.ts
+  s_625f39cc3dfc68::t_49a1bef468d198 23-37
+mobile/.env.example
+  s_625f39cc3dfc68::t_01118a0acabcec 1-11
+mobile/src/app/(app)/account.tsx
+  s_625f39cc3dfc68::t_755af0c5712970 1-39
+frontend/src/components/AgentPresence.tsx
+  s_625f39cc3dfc68::t_61d23d1484e455 8,10
+frontend/src/components/MatterTimeline.tsx
+  s_625f39cc3dfc68::t_060dd63537e419 17
+  s_625f39cc3dfc68::t_61d23d1484e455 14
+  s_625f39cc3dfc68::t_499b9cef33ae8e 6,15
+  s_625f39cc3dfc68::t_3a5ae0a8167c9e 16
+mobile/src/lib/queries.ts
+  s_625f39cc3dfc68::t_6e109ba4e540be 1-36
+mobile/app.json
+  s_625f39cc3dfc68::t_6a1bf3f4ffecb6 3-5,8,14,16-20,23,25,30,35,39,41-44
+  s_625f39cc3dfc68::t_1bc42850617c00 1-2,6-7,13,15,21-22,24,26-29,31-34,36-38,40,45,48-54
+  s_625f39cc3dfc68::t_53a2f0960bb5e9 9-12,46-47
+packages/core/src/timeline.ts
+  s_625f39cc3dfc68::t_d625af198e65f0 1-275
+  s_625f39cc3dfc68::t_3a5ae0a8167c9e 307
+  s_625f39cc3dfc68::t_060dd63537e419 276-306,308-329
+mobile/src/app/(app)/m/[matterId]/facts.tsx
+  s_625f39cc3dfc68::t_f815753e60291e 1-112
+mobile/src/__tests__/clerkErrors.test.ts
+  s_625f39cc3dfc68::t_18149bd701ab3d 1-15
+mobile/src/components/Timeline.tsx
+  s_625f39cc3dfc68::t_7d322d0ad19421 1-43,45-200
+  s_625f39cc3dfc68::t_a6e66de3da637d 44
+mobile/.gitignore
+  s_625f39cc3dfc68::t_1bc42850617c00 1-33,35-44
+  s_625f39cc3dfc68::t_90fb54652cceae 34
+mobile/src/theme.ts
+  s_625f39cc3dfc68::t_1d164369b6aed8 1-6,8-31
+  s_625f39cc3dfc68::t_d8b8d2cf5bbb57 7
+mobile/src/components/ui.tsx
+  s_625f39cc3dfc68::t_575ba6e6170bab 1-150
+mobile/src/app/(app)/notifications.tsx
+  s_625f39cc3dfc68::t_844161ba0a25f5 1-73
+mobile/src/components/Markdown.tsx
+  s_625f39cc3dfc68::t_29eb7e41f1f4b8 1-177
+mobile/metro.config.js
+  s_625f39cc3dfc68::t_01118a0acabcec 1-19
+mobile/src/lib/clerkErrors.ts
+  s_625f39cc3dfc68::t_1b6073a7d9a995 1-36
+mobile/src/components/FactCheckCard.tsx
+  s_625f39cc3dfc68::t_43544fdec22570 1-72,75-149
+  s_625f39cc3dfc68::t_43f844ca4dd2eb 73-74
+mobile/src/app/(app)/memory.tsx
+  s_625f39cc3dfc68::t_6ab900a64a50db 1-176
+mobile/src/components/Composer.tsx
+  s_625f39cc3dfc68::t_25fab789324799 1-49
+.github/workflows/ci.yml
+  s_625f39cc3dfc68::t_d81f571f82519c 90-105
+frontend/src/components/FactCheckCard.tsx
+  s_625f39cc3dfc68::t_b71fba016416e9 18
+frontend/src/lib/factCheck.ts
+  s_625f39cc3dfc68::t_b71fba016416e9 1
+mobile/tsconfig.json
+  s_625f39cc3dfc68::t_1bc42850617c00 1-4,7,12-16,19-22
+  s_625f39cc3dfc68::t_01118a0acabcec 5-6,8-11,17-18
+mobile/src/app/sign-in.tsx
+  s_625f39cc3dfc68::t_e4f0ceebb47312 1-133
+frontend/src/lib/timeline.ts
+  s_625f39cc3dfc68::t_61d23d1484e455 1
+mobile/package-lock.json
+  s_625f39cc3dfc68::t_a63ddc70fd5af6 1-17704
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d66abbf76ebedabe2d749afb197e97871ee3cc28",
+  "prompts": {},
+  "sessions": {
+    "s_625f39cc3dfc68": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dce0c79c-ebed-4647-8c47-46bb8569933e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
