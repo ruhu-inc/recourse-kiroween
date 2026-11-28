@@ -76,7 +76,7 @@ complete specification and Kiro usage record.
 
 ## Start implementation in Kiro
 
-Begin with [KIRO_START_HERE.md](KIRO_START_HERE.md) and run `python3 scripts/check_spec_package.py --expected-version 0.9.0`. This verifies the complete versioned handoff, including the sixteen specs, the docs and hidden `.kiro` files. Open `recourse` as the project root. Start with the [roadmap spec](.kiro/specs/roadmap/) (milestones M0–M7, release gates, cross-spec dependencies and the old-spec trace), then read the feature spec you are working in (each has `requirements.md`, `design.md` and `tasks.md`) and the stack steering. The canonical [plan](.kiro/specs/roadmap/implementation-plan.json) preserves all P0 scope and separates fixture development from live release authority.
+Begin with [KIRO_START_HERE.md](KIRO_START_HERE.md) and run `python3 scripts/check_spec_package.py --expected-version 0.9.0`. This verifies the complete versioned handoff, including the seventeen specs, the docs and hidden `.kiro` files. Open `recourse` as the project root. Start with the [roadmap spec](.kiro/specs/roadmap/) (milestones M0–M7, release gates, cross-spec dependencies and the old-spec trace), then read the feature spec you are working in (each has `requirements.md`, `design.md` and `tasks.md`) and the stack steering. The canonical [plan](.kiro/specs/roadmap/implementation-plan.json) preserves all P0 scope and separates fixture development from live release authority.
 
 From this project root, run `python3 scripts/sync_implementation_plan.py --check`. It validates every spec's task list and dependency graph and the roadmap plan (specs, cross-spec edges, milestone order); it does not run application or legal-quality tests.
 

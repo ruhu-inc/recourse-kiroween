@@ -2,7 +2,7 @@
 
 ## Overview
 
-This list holds only the roadmap's own work: gate records, datasets, scenario runs, approvals, the recording and submission, the review of drafted backlog specs, and retiring the old spec. Product work is in the fifteen feature specs and is not repeated here. Two of them, `legal-agents` and `billing`, are drafted and unscheduled (D51). A task here says which feature spec tasks it waits on under "Needs".
+This list holds only the roadmap's own work: gate records, datasets, scenario runs, approvals, the recording and submission, the review of drafted backlog specs, and retiring the old spec. Product work is in the sixteen feature specs and is not repeated here. Three of them are drafted and unscheduled: `legal-agents` and `billing` (D51), and `mobile-app` (D52). A task here says which feature spec tasks it waits on under "Needs".
 
 Tasks 2.2 and 2.3 are done; they record the owner-approved D50 ownership decisions and the completed old-spec deletion (Requirements 23.1 to 23.5). The evidence for every other task's state is in `design.md`, "Current state and gaps". Tasks marked "(blocked: owner)" wait on a decision or an access only the owner can give. Tasks marked "(blocked: RM2)" and similar wait on the numbered roadmap question in `requirements.md`, section "Open questions".
 
@@ -205,7 +205,7 @@ The order of milestones is M0, M1, M2, M3, M4, M6, M7, M5 (Requirement 1). The g
     - _Requirements: 20.1, 20.2, 20.3, 20.4, 20.6_
     - _Old tasks: 11.1 to 11.6, 12.1 to 12.17_
   - [ ] 8.3 Prepare the steering update list
-    - Hand the owner the list S1 to S9 in `design.md`, "Steering handoff", with the source of each. Do not edit steering.
+    - Hand the owner the list S1 to S10 in `design.md`, "Steering handoff", with the source of each. Do not edit steering.
     - Needs: nothing.
     - _Requirements: 22.1, 22.2, 22.3_
     - _Old task: 10.2 (conventions)_
@@ -214,6 +214,11 @@ The order of milestones is M0, M1, M2, M3, M4, M6, M7, M5 (Requirement 1). The g
     - Needs: nothing.
     - _Requirements: 20.1, 20.3, 20.4, 20.6_
     - _Old tasks: 11.5, 12.1 to 12.17_
+  - [ ] 8.5 Review the drafted `mobile-app` spec with the owner
+    - The spec is drafted from the owner's direction of 2026-11-28 (D52). Its groundwork and chat exist on unmerged branches; nothing is released. Walk the owner through its open questions (the index, theme 19, and RM8): when the apps ship, how builds are made, push, app identity, account deletion and the privacy defaults. This task edits nothing in that spec and schedules none of its tasks.
+    - Needs: nothing.
+    - _Requirements: 20.6, 20.7_
+    - _Old task: none_
 
 - [ ] 9. Open questions
   - [ ] 9.1 Take the owner through the index
@@ -228,7 +233,7 @@ The order of milestones is M0, M1, M2, M3, M4, M6, M7, M5 (Requirement 1). The g
 - Old task ids in the `_Old task:_` lines refer to the retired `public-platform` spec. The full mapping is in `design.md`, "Old spec trace".
 - Do not enable a category or turn on an advice flag to obtain a recording or a passing run (Requirements 16.6, 18.5).
 - Frozen datasets are never inputs to prompt or phrasing tuning (steering: evaluation reference boundary). Task 3.6 is the guard.
-- `legal-agents` and `billing` are drafted, unscheduled specs, and the rest of deferred group 11 is backlog. No task here builds them or schedules their tasks.
+- `legal-agents`, `billing` and `mobile-app` are drafted, unscheduled specs, and the rest of deferred group 11 is backlog. No task here builds them or schedules their tasks.
 
 ## Task Dependency Graph
 
@@ -247,6 +252,7 @@ Tasks in a wave can start once every task in earlier waves they depend on is com
         "7.1",
         "8.3",
         "8.4",
+        "8.5",
         "9.1"
       ]
     },
