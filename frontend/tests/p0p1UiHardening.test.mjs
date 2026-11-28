@@ -119,6 +119,8 @@ test("P1.4: documentsExtendedApi calls exact backend endpoints and refuses unaut
     if (id === "./api") {
       return {
         ApiError: FakeApiError,
+        apiUrl: (path) => path,
+        sessionToken: async () => { throw new Error("Not signed in: no session token available."); },
         req: async (method, path, body) => {
           reqCalls.push({ method, path, body });
           return { ok: true };

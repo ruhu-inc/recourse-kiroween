@@ -138,6 +138,11 @@ class Settings(BaseSettings):
     clerk_issuer: str = ""
     # Comma-separated allowed `azp` origins, e.g. https://app.example.com
     clerk_authorized_parties: str = ""
+    # Native iOS and Android apps (Clerk's native SDKs) send no Origin, so
+    # their session tokens carry no `azp`. When true, a token with no `azp` is
+    # accepted; a token that has one must still match the list above. Tokens
+    # are still signed by this Clerk instance and checked for issuer and expiry.
+    clerk_allow_native_sessions: bool = False
     # Firm invitation emails, sent over SMTP so any provider works (Resend,
     # Postmark, SES, Google Workspace). Empty host: no email is sent and the
     # inviter copies the invitation link instead. Links use public_app_url.

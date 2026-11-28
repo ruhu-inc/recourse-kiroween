@@ -1,0 +1,14 @@
+{
+  "name": "@recourse/tokens",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "The Recourse design tokens for the mobile apps, generated from frontend/src/design/tokens.css (run scripts/build-tokens.mjs).",
+  "exports": {
+    ".": "./src/tokens.ts"
+  },
+  "scripts": {
+    "build": "node scripts/build-tokens.mjs",
+    "check": "node scripts/build-tokens.mjs --check"
+  }
+}

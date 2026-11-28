@@ -22,6 +22,7 @@ import { turnContent } from "./lib/turnContent";
 import { matterTitle } from "./lib/matters";
 import { agentFromLink } from "./lib/handles";
 import { entryFromLink } from "./lib/entry";
+import { PRACTICE_TABS, parseRoute, routePath, type AppRoute, type PracticeTab } from "./lib/routes";
 import { rememberDocumentName } from "./lib/documentNames";
 import { ContactStepper } from "./components/ContactStepper";
 import { InvitationPrompt } from "./components/InvitationPrompt";
@@ -129,6 +130,47 @@ export function applyNotificationNavigation(
 }
 
 
+// Where each page lives in the address bar (see lib/routes.ts). A chat is
+// /m/<id>; the other pages have a path of their own.
+export function routeOf(view: AppView, matterId: string | null, practiceTab: string): AppRoute {
+  switch (view) {
+    case "chat": return matterId ? { name: "matter", matterId } : { name: "home" };
+    case "directory": return { name: "lawyers" };
+    case "budgets": return { name: "usage" };
+    case "practice": return { name: "practice", tab: asPracticeTab(practiceTab) };
+    default: return { name: view };
+  }
+}
+
+function asPracticeTab(tab: string): PracticeTab {
+  return (PRACTICE_TABS as readonly string[]).includes(tab) ? (tab as PracticeTab) : "inbox";
+}
+
+// The page a route shows, for routes that are a page rather than a chat.
+function viewOf(route: AppRoute | null): AppView | null {
+  switch (route?.name) {
+    case "lawyers": return "directory";
+    case "usage": return "budgets";
+    case "notifications": case "memory": case "operator": case "practice": return route.name;
+    default: return null;
+  }
+}
+
+// The address the app opened at. An emailed invitation's /invite/<id> becomes
+// /?invite=<id>, which the invitation prompt already reads (and keeps until a
+// guest has signed in). Null when the page is not the app's own (the design
+// preview), in which case the address bar is left alone.
+function initialRoute(): AppRoute | null {
+  if (typeof window === "undefined") return null;
+  const route = parseRoute(window.location.pathname);
+  if (route?.name !== "invite") return route;
+  const url = new URL(window.location.href);
+  url.pathname = "/";
+  url.searchParams.set("invite", route.inviteId);
+  window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+  return { name: "home" };
+}
+
 export function App() {
   // Signed-out visitors use the app as guests; `handoff` is what to open
   // right after signing in (their guest chat, or their words when it couldn't
@@ -173,6 +215,8 @@ export function App() {
   const nearBottomRef = useRef(true);
   const prevItemCountRef = useRef(0);
   const [hasNewActivity, setHasNewActivity] = useState(false);
+  // The address the app opened at; null keeps the address bar as it is.
+  const [startRoute] = useState(initialRoute);
   // "Talk to this agent" on a public page opens the app at `?agent=@handle`:
   // Find a lawyer, searching for that handle (Requirement 36.9).
   const [agentLink] = useState(() => agentFromLink(window.location.search));
@@ -181,7 +225,8 @@ export function App() {
   // An emailed firm invitation opens the app at `?invite=<id>`.
   const [inviteLink] = useState(() => new URLSearchParams(window.location.search).get("invite"));
   const [view, setView] = useState<AppView>(
-    agentLink || entry === "directory" ? "directory" : entry === "practice" ? "practice" : "chat");
+    agentLink || entry === "directory" ? "directory" : entry === "practice" ? "practice"
+      : viewOf(startRoute) ?? "chat");
   useEffect(() => {
     if (guest.active || (!agentLink && !entry && !inviteLink)) return;
     const url = new URL(window.location.href);
@@ -190,7 +235,8 @@ export function App() {
     url.searchParams.delete("invite");
     window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
   }, [agentLink, entry]);
-  const [practiceTab, setPracticeTab] = useState(entry === "practice" ? "agent" : "inbox");
+  const [practiceTab, setPracticeTab] = useState<string>(entry === "practice" ? "agent"
+    : startRoute?.name === "practice" ? startRoute.tab : "inbox");
   const [chosenRole, setChosenRole] = useState<AccountRole | null>(savedRole);
   const [account, setAccount] = useState<AccountView | null>(null);
   const [accountChecked, setAccountChecked] = useState(false);
@@ -237,10 +283,18 @@ export function App() {
       // the API until they send something, unless a guest chat already exists.
       setPractice({ agents: 0, awaitingReview: 0 });
       setAccountChecked(true);
-      if (guest.started) { void loadAgent(); void reloadMatters(); } else setMatters([]);
+      if (guest.started) {
+        void loadAgent(); void reloadMatters();
+        if (startRoute?.name === "matter") void openMatter(startRoute.matterId);
+      } else setMatters([]);
       return;
     }
     void loadAgent();
+    // Opened at a chat's address (a link, a reload, a notification): open it
+    // now, so the address stays put while the list of chats loads.
+    if (startRoute?.name === "matter" && !handoff.openMatterId && !handoff.draft) {
+      void openMatter(startRoute.matterId);
+    }
     api.coverage().then(setCoverage).catch(() => undefined);
     api
       .listMatters()
@@ -259,6 +313,49 @@ export function App() {
       .catch((e) => setError(friendlyError(e)));
     loadPractice();
     loadAccount();
+  }, []);
+
+  // Keep the address bar on the page shown, so reload, Back, Forward and
+  // shared links work, and the phone apps can open the same paths. The first
+  // sync replaces the entry the app opened at; later moves add an entry.
+  const routeMatter = view === "chat" ? selectedMatter.current : null;
+  const firstRouteSync = useRef(true);
+  useEffect(() => {
+    if (!startRoute) return;
+    // Read the open chat now, not from render: opening one sets it at once.
+    const route = routeOf(view, view === "chat" ? selectedMatter.current : null, practiceTab);
+    const path = routePath(route);
+    const first = firstRouteSync.current;
+    firstRouteSync.current = false;
+    if (window.location.pathname === path) return;
+    const url = path + window.location.search + window.location.hash;
+    if (first) window.history.replaceState(window.history.state, "", url);
+    else window.history.pushState(null, "", url);
+  }, [view, routeMatter, practiceTab]);
+
+  // Back and Forward show the page in the address.
+  const showRoute = useRef<(route: AppRoute | null) => void>(() => undefined);
+  showRoute.current = (route) => {
+    if (!route) return;
+    if (route.name === "home") {
+      if (view !== "chat" || selectedMatter.current) newChat();
+    } else if (route.name === "matter") {
+      if (selectedMatter.current !== route.matterId) void openMatter(route.matterId);
+      else setView("chat");
+    } else if (route.name === "practice") {
+      openPractice(route.tab);
+    } else if (route.name === "lawyers" && guest.active) {
+      guest.requireSignIn("directory");
+    } else {
+      const next = viewOf(route);
+      if (next) { setNavOpen(false); setView(next); }
+    }
+  };
+  useEffect(() => {
+    if (!startRoute) return;
+    const onPop = () => showRoute.current(parseRoute(window.location.pathname));
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
   }, []);
 
   async function loadAgent() {

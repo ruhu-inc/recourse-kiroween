@@ -1,7 +1,7 @@
 // Extended API helpers for private documents (delete, replace, readings,
 // contract sets, guarded recipient shared-document reads), held requests,
 // active mandates, and professional delegation policies.
-import { ApiError, req, type Mandate, type MatterDocument } from "./api";
+import { ApiError, apiUrl, req, sessionToken, type Mandate, type MatterDocument } from "./api";
 
 export { ApiError };
 
@@ -237,14 +237,8 @@ export interface SaveDelegationDraftBody {
   policy: Record<string, unknown>;
 }
 
-interface ClerkLikeGlobal {
-  Clerk?: {
-    session?: {
-      getToken?: () => Promise<string | null>;
-    };
-  };
-}
-
+// The caller's own token provider when given; otherwise the signed-in session
+// the API client already uses. Fails closed when neither has a token.
 async function resolveSessionToken(
   customProvider?: () => Promise<string | null>,
 ): Promise<string> {
@@ -253,12 +247,7 @@ async function resolveSessionToken(
     if (!token) throw new Error("Not signed in: no session token available.");
     return token;
   }
-  const clerkGetToken = (globalThis as unknown as ClerkLikeGlobal).Clerk?.session?.getToken;
-  if (typeof clerkGetToken === "function") {
-    const token = await clerkGetToken();
-    if (token) return token;
-  }
-  throw new Error("Not signed in: no session token available.");
+  return sessionToken();
 }
 
 export function deleteDocument(matterId: string, documentId: string): Promise<void> {
@@ -276,7 +265,7 @@ export async function replaceDocument(
 ): Promise<{ document: MatterDocument; deduplicated: boolean }> {
   const token = await resolveSessionToken(options?.getToken);
   const path = `/v1/matters/${encodeURIComponent(matterId)}/documents/${encodeURIComponent(documentId)}/replace`;
-  const res = await fetch(path, {
+  const res = await fetch(apiUrl(path), {
     method: "POST",
     cache: "no-store",
     headers: {
