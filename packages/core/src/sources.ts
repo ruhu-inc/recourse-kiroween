@@ -20,6 +20,21 @@ export function siteOf(url: string): string | null {
   }
 }
 
+// The only links an answer may open: http(s) pages without credentials, and
+// in-page references (#...). Anything else renders as plain text.
+export function safeLink(url: string): string | undefined {
+  if (url.startsWith("#")) return url;
+  try {
+    const parsed = new URL(url);
+    if (["https:", "http:"].includes(parsed.protocol) && !parsed.username && !parsed.password) {
+      return url;
+    }
+  } catch {
+    // Generated links must identify a web source or an in-page reference.
+  }
+  return undefined;
+}
+
 export function answerSources(text: string): AnswerSource[] {
   const seen = new Set<string>();
   const sources: AnswerSource[] = [];

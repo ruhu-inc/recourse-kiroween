@@ -87,6 +87,22 @@ jobs:
         env:
           VITE_CLERK_PUBLISHABLE_KEY: pk_test_cGxhY2Vob2xkZXIuY2xlcmsuaW52YWxpZCQ=
         run: npm run build
+  mobile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install dependencies
+        working-directory: mobile
+        run: npm ci
+      - name: Typecheck (app and the shared packages it compiles)
+        working-directory: mobile
+        run: npm run typecheck
+      - name: Tests
+        working-directory: mobile
+        run: npm test -- --ci
   spec:
     runs-on: ubuntu-latest
     steps:

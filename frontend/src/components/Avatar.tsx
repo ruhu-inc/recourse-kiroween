@@ -12,7 +12,8 @@ import type { Presence } from "./AgentPresence";
 import { AgentFace } from "./AgentFace";
 import { colorHue, useAgentAppearance, type AgentAppearance } from "../lib/agentAppearance";
 
-export type AvatarKind = "own-agent" | "agent" | "person";
+export type { AvatarKind } from "../lib/timeline";
+import type { AvatarKind } from "../lib/timeline";
 export type AvatarSize = "xs" | "sm" | "md" | "lg" | "xl";
 
 const HUES = 8;

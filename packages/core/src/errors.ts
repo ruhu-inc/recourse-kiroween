@@ -20,7 +20,7 @@ export function friendlyError(error: unknown): string {
   if (status === 429) return BUSY;
   if (status !== null && status >= 500) return SERVER;
   // fetch() rejects with a TypeError when the network is unreachable.
-  if (status === null && (error instanceof TypeError || /failed to fetch|network ?error|load failed/i.test(message))) {
+  if (status === null && (error instanceof TypeError || /failed to fetch|network ?error|network request failed|load failed/i.test(message))) {
     return OFFLINE;
   }
   if (!message || /^request failed \(\d+\)$/.test(message)) {
