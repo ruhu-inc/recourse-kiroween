@@ -1,0 +1,52 @@
+docs/06-research-and-decisions.md
+  s_625f39cc3dfc68::t_df4b15be74ebf2 527-543
+backend/tests/test_spec_plan.py
+  s_625f39cc3dfc68::t_d9f7fd342ea23e 43
+README.md
+  s_625f39cc3dfc68::t_d9f7fd342ea23e 79
+.kiro/specs/roadmap/implementation-plan.json
+  s_625f39cc3dfc68::t_4f27544ac9026d 5,21,488-526
+manifest.json
+  s_625f39cc3dfc68::t_04f989e53085c2 115-129,132-133,222-223,227-228,232-233,237-238,297-298,307-308,312-313,342-343,392-393
+scripts/refresh_spec_manifest.py
+  s_625f39cc3dfc68::t_d9f7fd342ea23e 34
+KIRO_USAGE.md
+  s_625f39cc3dfc68::t_d9f7fd342ea23e 197
+KIRO_START_HERE.md
+  s_625f39cc3dfc68::t_d9f7fd342ea23e 9,16,28
+.kiro/specs/roadmap/requirements.md
+  s_625f39cc3dfc68::t_b7c213d3993f3c 50,353,365,367,404,423,436,696-712
+  s_625f39cc3dfc68::t_0192bce1451941 713
+.kiro/specs/mobile-app/tasks.md
+  s_625f39cc3dfc68::t_071882d36b5642 1-192,274
+  s_625f39cc3dfc68::t_e6bef3efd4a045 193-273
+.kiro/specs/operations/design.md
+  s_625f39cc3dfc68::t_d9f7fd342ea23e 535
+.kiro/specs/mobile-app/design.md
+  s_625f39cc3dfc68::t_444e595469c420 1-106
+.kiro/specs/mobile-app/requirements.md
+  s_625f39cc3dfc68::t_21ae4d151aa6f6 1-210
+.kiro/specs/roadmap/design.md
+  s_625f39cc3dfc68::t_f798bbd2bd9a0a 5,12,45,94,129-132,272-273,319,425,457,526,535,552
+  s_625f39cc3dfc68::t_d6ffbf356e1495 320
+Recourse-Platform-Foundation.md
+  s_625f39cc3dfc68::t_04f989e53085c2 25,39,1835-1851,3939,4242,4254,4256,4293,4312,4325,4585-4602,4611,4618,4651,4700,4735-4738,4878-4879,4925-4926,5031,5063,5132,5141,5158,5521,5724,5733-5737,5752,5771,21669-22267,23272
+.kiro/specs/roadmap/tasks.md
+  s_625f39cc3dfc68::t_da7186a53fffdc 5,208,217-221,236,255
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9816738bf8c9d616860269b535e4a7c6c8af512b",
+  "prompts": {},
+  "sessions": {
+    "s_625f39cc3dfc68": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dce0c79c-ebed-4647-8c47-46bb8569933e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
