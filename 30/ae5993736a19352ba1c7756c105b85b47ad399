@@ -1,0 +1,27 @@
+mobile/src/app/sign-in.tsx
+  s_625f39cc3dfc68::t_f2517d1162e427 9-10,29,31
+mobile/tsconfig.json
+  s_625f39cc3dfc68::t_6986bb60b6c772 8-23
+mobile/src/__tests__/Markdown.test.tsx
+  s_625f39cc3dfc68::t_521fe33456b1d2 7
+mobile/src/components/SignInUnavailable.tsx
+  s_625f39cc3dfc68::t_f2517d1162e427 1-18
+mobile/src/app/(app)/_layout.tsx
+  s_625f39cc3dfc68::t_f2517d1162e427 3-4,11-12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "30ae5993736a19352ba1c7756c105b85b47ad399",
+  "prompts": {},
+  "sessions": {
+    "s_625f39cc3dfc68": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dce0c79c-ebed-4647-8c47-46bb8569933e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
