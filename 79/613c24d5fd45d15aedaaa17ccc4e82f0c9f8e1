@@ -1,0 +1,24 @@
+mobile/src/components/IconButton.tsx
+  s_625f39cc3dfc68::t_e0209994a02a0d 1-26
+mobile/src/components/SideMenu.tsx
+  s_625f39cc3dfc68::t_c5d987ba2e043e 19-23,44-50,85-86,89
+mobile/src/app/(app)/m/[matterId]/index.tsx
+  s_625f39cc3dfc68::t_fc6312b52e23bd 134
+  s_625f39cc3dfc68::t_9ee6f7bb583a37 9,17-18,21,23,35-37,114-118,122,124-131,133,135-139,142
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "79613c24d5fd45d15aedaaa17ccc4e82f0c9f8e1",
+  "prompts": {},
+  "sessions": {
+    "s_625f39cc3dfc68": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dce0c79c-ebed-4647-8c47-46bb8569933e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
