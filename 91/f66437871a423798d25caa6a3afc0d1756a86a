@@ -1,0 +1,23 @@
+mobile/src/components/SideMenu.tsx
+  s_625f39cc3dfc68::t_985930e68ce8f4 1-76,78-109
+  s_625f39cc3dfc68::t_fe87c4ffe936d8 77
+mobile/src/app/(app)/index.tsx
+  s_625f39cc3dfc68::t_b84d4cd4084168 1-4,10,15,17,32,66-70,72-73,75,77-79,81-89,91-94,103-104,106-107
+  s_625f39cc3dfc68::t_eec0501e7fa369 95-102
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "91f66437871a423798d25caa6a3afc0d1756a86a",
+  "prompts": {},
+  "sessions": {
+    "s_625f39cc3dfc68": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dce0c79c-ebed-4647-8c47-46bb8569933e",
+        "model": "unknown"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
