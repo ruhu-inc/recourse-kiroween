@@ -39,6 +39,8 @@ export default function Conversation() {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  // The footer floats over the conversation; the list leaves room for it.
+  const [footerHeight, setFooterHeight] = useState(0);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
 
   async function refreshMatter(matter: string) {
@@ -142,7 +144,9 @@ export default function Conversation() {
       <SideMenu open={menuOpen} onClose={() => setMenuOpen(false)} unread={unread} current={id} />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}
         keyboardVerticalOffset={Platform.OS === "ios" ? 100 : 0}>
-        <ScrollView ref={scroll} contentContainerStyle={{ padding: space[4], gap: space[5], paddingBottom: space[6] }}
+        <View style={{ flex: 1 }}>
+        <ScrollView ref={scroll}
+          contentContainerStyle={{ padding: space[4], gap: space[5], paddingBottom: footerHeight + space[4] }}
           onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: false })}
           keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
           {!inquiry.jurisdiction ? (
@@ -154,7 +158,21 @@ export default function Conversation() {
           ) : null}
         </ScrollView>
 
-        <View style={{ paddingHorizontal: space[4], paddingTop: space[2], gap: space[3], borderTopWidth: 1, borderTopColor: c.divider }}>
+        {/* Floats over the conversation, which scrolls under it and fades out
+            into the page above the message box. No divider line. */}
+        <View pointerEvents="box-none"
+          onLayout={(e) => {
+            const h = Math.round(e.nativeEvent.layout.height);
+            if (h !== footerHeight) {
+              setFooterHeight(h);
+              requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: false }));
+            }
+          }}
+          style={{
+            position: "absolute", left: 0, right: 0, bottom: 0,
+            paddingHorizontal: space[4], paddingTop: space[8], gap: space[3],
+            backgroundImage: `linear-gradient(to bottom, ${c.bg}00 0px, ${c.bg} ${space[8]}px)`,
+          }}>
           {notice ? <Txt tone="muted" size="sm" accessibilityLiveRegion="polite">{notice}</Txt> : null}
           {error ? <ErrorText>{error}</ErrorText> : null}
           <FactCheckCard facts={openQuestions} agentName={agentName}
@@ -207,6 +225,7 @@ export default function Conversation() {
           <Composer value={draft} onChange={setDraft} onSend={() => void send()} busy={busy}
             placeholder={`Message ${agentName}…`} />
           <View style={{ height: space[2] }} />
+        </View>
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
