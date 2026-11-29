@@ -1,17 +1,20 @@
-// Home: start a new chat in your own words, or pick up a recent one.
+// Home: start a new chat in your own words. Everything else (notifications,
+// memory, your chats, your account) is one tap away in the side menu, so the
+// screen is the question and the message box, with the box at the bottom
+// where the thumb and the keyboard are.
 import { useRef, useState } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from "react-native";
 import { router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useQueryClient } from "@tanstack/react-query";
-import { Bell, Brain, CircleUserRound } from "lucide-react-native";
+import { Menu } from "lucide-react-native";
 import { api } from "@recourse/core/api";
 import { friendlyError } from "@recourse/core/errors";
-import { matterTitle, openedOn } from "@recourse/core/matters";
 import { routePath } from "@recourse/core/routes";
 import { Composer } from "@/components/Composer";
+import { SideMenu } from "@/components/SideMenu";
 import { Button, ErrorText, Heading, Txt } from "@/components/ui";
-import { keys, useAgentName, useMatters } from "@/lib/queries";
+import { keys, useAgentName } from "@/lib/queries";
 import { useNotifications } from "@/lib/useNotifications";
 import { radius, space, TOUCH, usePalette } from "@/theme";
 
@@ -25,8 +28,8 @@ export default function Home() {
   const c = usePalette();
   const client = useQueryClient();
   const agentName = useAgentName();
-  const matters = useMatters();
   const notifications = useNotifications();
+  const [menuOpen, setMenuOpen] = useState(false);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -60,62 +63,48 @@ export default function Home() {
 
   const unread = notifications.data?.unreadCount ?? 0;
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: c.bg }} edges={["top", "left", "right"]}>
-      <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: space[4], height: TOUCH + space[2] }}>
-        <Txt weight="semibold" size="lg" style={{ flex: 1 }}>Recourse</Txt>
-        <IconButton label={unread ? `Notifications, ${unread} unread` : "Notifications"}
-          onPress={() => router.push("/notifications")} badge={unread}>
-          <Bell size={22} color={c.text} />
+    <SafeAreaView style={{ flex: 1, backgroundColor: c.bg }}>
+      <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: space[2], height: TOUCH + space[2] }}>
+        <IconButton label={unread ? `Menu, ${unread} unread notifications` : "Menu"}
+          onPress={() => setMenuOpen(true)} badge={unread}>
+          <Menu size={22} color={c.text} />
         </IconButton>
-        <IconButton label="What your agent remembers" onPress={() => router.push("/memory")}>
-          <Brain size={22} color={c.text} />
-        </IconButton>
-        <IconButton label="Account" onPress={() => router.push("/account")}>
-          <CircleUserRound size={22} color={c.text} />
-        </IconButton>
+        <Txt weight="semibold" size="lg" style={{ flex: 1, textAlign: "center" }}>Recourse</Txt>
+        <View style={{ width: TOUCH }} />
       </View>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        <ScrollView contentContainerStyle={{ padding: space[4], gap: space[4], paddingBottom: space[12] }}
-          keyboardShouldPersistTaps="handled">
-          <Heading style={{ marginTop: space[6] }}>What's going on?</Heading>
-          <Composer value={draft} onChange={setDraft} onSend={() => void start()} busy={busy}
-            placeholder="Tell me what happened, in your own words…" />
-          {error ? <ErrorText>{error}</ErrorText> : null}
-          <Txt tone="subtle" size="sm">{agentName} can make mistakes, so check important points.</Txt>
-          <View style={{ gap: space[2] }}>
-            {STARTERS.map((s) => (
-              <Button key={s} label={s} variant="secondary" onPress={() => setDraft(s)}
-                style={{ alignSelf: "flex-start" }} />
-            ))}
-          </View>
-          <Txt tone="muted" size="sm">
-            Private. Recourse helps you understand and prepare your matter. It isn't a lawyer and doesn't give legal advice.
-          </Txt>
 
-          <Heading level={2} style={{ marginTop: space[4] }}>Chats</Heading>
-          {matters.isPending ? <Txt tone="muted">Loading your chats…</Txt> : null}
-          {matters.error ? (
-            <View style={{ gap: space[2] }}>
-              <ErrorText>{friendlyError(matters.error)}</ErrorText>
-              <Button label="Try again" variant="secondary" onPress={() => void matters.refetch()} />
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+        <View style={{ flex: 1, paddingHorizontal: space[4], paddingTop: space[6] }}>
+          <Heading>What's going on?</Heading>
+        </View>
+
+        <View style={{ gap: space[3], paddingBottom: space[2] }}>
+          {/* Starters sit just above the box and step aside once you type. */}
+          {!draft.trim() ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled"
+              contentContainerStyle={{ paddingHorizontal: space[4], gap: space[2] }}>
+              {STARTERS.map((s) => (
+                <Button key={s} label={s} variant="secondary" onPress={() => setDraft(s)} />
+              ))}
+            </ScrollView>
+          ) : null}
+          <View style={{ paddingHorizontal: space[4], gap: space[2] }}>
+            {error ? <ErrorText>{error}</ErrorText> : null}
+            <Composer value={draft} onChange={setDraft} onSend={() => void start()} busy={busy}
+              placeholder="Tell me what happened, in your own words…" />
+            <View style={{ gap: space[1] }}>
+              <Txt tone="subtle" size="sm" style={{ textAlign: "center" }}>
+                {agentName} can make mistakes, so check important points.
+              </Txt>
+              <Txt tone="subtle" size="sm" style={{ textAlign: "center" }}>
+                Private. Recourse helps you understand and prepare your matter. It isn't a lawyer and doesn't give legal advice.
+              </Txt>
             </View>
-          ) : null}
-          {matters.data && matters.data.length === 0 ? (
-            <Txt tone="muted">Your conversations will appear here.</Txt>
-          ) : null}
-          {matters.data?.map((m) => (
-            <Pressable key={m.id} accessibilityRole="button"
-              onPress={() => router.push(routePath({ name: "matter", matterId: m.id }) as never)}
-              style={({ pressed }) => ({
-                paddingVertical: space[3], paddingHorizontal: space[3], borderRadius: radius.md, gap: 2,
-                backgroundColor: pressed ? c.surfaceHover : "transparent",
-              })}>
-              <Txt weight="medium" numberOfLines={1}>{matterTitle(m)}</Txt>
-              <Txt tone="subtle" size="sm">{openedOn(m.created_at)}</Txt>
-            </Pressable>
-          ))}
-        </ScrollView>
+          </View>
+        </View>
       </KeyboardAvoidingView>
+
+      <SideMenu open={menuOpen} onClose={() => setMenuOpen(false)} unread={unread} />
     </SafeAreaView>
   );
 }
