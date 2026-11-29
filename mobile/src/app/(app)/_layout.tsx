@@ -1,6 +1,7 @@
 // Everything here needs a signed-in account. Signed-out visitors go to sign in.
 import { Redirect, Stack } from "expo-router";
-import { useAuth, useClerk } from "@clerk/expo";
+import { useAuth, useClerk, useSession } from "@clerk/expo";
+import { PendingAccountTask } from "@/components/PendingAccountTask";
 import { SignInUnavailable } from "@/components/SignInUnavailable";
 import { Loading } from "@/components/ui";
 import { font, usePalette } from "@/theme";
@@ -9,8 +10,10 @@ export default function SignedInLayout() {
   const c = usePalette();
   const { isLoaded, isSignedIn } = useAuth();
   const { status } = useClerk();
+  const { session } = useSession();
   if (status === "error") return <SignInUnavailable />;
   if (!isLoaded) return <Loading label="Loading your account" />;
+  if (!isSignedIn && session?.currentTask) return <PendingAccountTask taskKey={session.currentTask.key} />;
   if (!isSignedIn) return <Redirect href="/sign-in" />;
   return (
     <Stack screenOptions={{
