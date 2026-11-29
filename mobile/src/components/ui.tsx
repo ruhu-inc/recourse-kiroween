@@ -49,7 +49,7 @@ export function Button({ label, onPress, variant = "primary", disabled, busy, ac
   const off = disabled || busy;
   const look = {
     primary: { bg: c.primary, fg: c.onPrimary, border: c.primary },
-    secondary: { bg: c.surface, fg: c.text, border: c.borderStrong },
+    secondary: { bg: c.surface, fg: c.text, border: c.border },
     danger: { bg: c.surface, fg: c.dangerText, border: c.dangerBorder },
     link: { bg: "transparent", fg: c.text, border: "transparent" },
   }[variant];
@@ -84,7 +84,7 @@ export function Field({ label, style, ...rest }: TextInputProps & { label?: stri
       {...rest}
       accessibilityLabel={rest.accessibilityLabel ?? label}
       style={[{
-        minHeight: TOUCH, borderWidth: 1, borderColor: c.borderStrong, borderRadius: radius.md,
+        minHeight: TOUCH, borderWidth: 1, borderColor: c.border, borderRadius: radius.lg,
         paddingHorizontal: space[3], paddingVertical: space[2], color: c.text, backgroundColor: c.field,
         fontFamily: font.sans, fontSize: text.lg,
       }, style]}

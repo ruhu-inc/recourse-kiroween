@@ -3,25 +3,26 @@
 // screen is the question and the message box, with the box at the bottom
 // where the thumb and the keyboard are.
 import { useRef, useState } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from "react-native";
+import { KeyboardAvoidingView, Platform, Pressable, View } from "react-native";
 import { router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useQueryClient } from "@tanstack/react-query";
-import { Menu } from "lucide-react-native";
+import { Briefcase, FileText, House, Menu, type LucideIcon } from "lucide-react-native";
 import { api } from "@recourse/core/api";
 import { friendlyError } from "@recourse/core/errors";
 import { routePath } from "@recourse/core/routes";
 import { Composer } from "@/components/Composer";
+import { IconButton } from "@/components/IconButton";
 import { SideMenu } from "@/components/SideMenu";
-import { Button, ErrorText, Heading, Txt } from "@/components/ui";
+import { ErrorText, Heading, Txt } from "@/components/ui";
 import { keys, useAgentName } from "@/lib/queries";
 import { useNotifications } from "@/lib/useNotifications";
 import { radius, space, TOUCH, usePalette } from "@/theme";
 
-const STARTERS = [
-  "My landlord won't return my deposit",
-  "I was dismissed without notice",
-  "Check a contract before I sign it",
+const STARTERS: { label: string; icon: LucideIcon }[] = [
+  { label: "My landlord won't return my deposit", icon: House },
+  { label: "I was dismissed without notice", icon: Briefcase },
+  { label: "Check a contract before I sign it", icon: FileText },
 ];
 
 export default function Home() {
@@ -79,14 +80,21 @@ export default function Home() {
         </View>
 
         <View style={{ gap: space[3], paddingBottom: space[2] }}>
-          {/* Starters sit just above the box and step aside once you type. */}
+          {/* Starters sit just above the box as plain rows, and step aside once you type. */}
           {!draft.trim() ? (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled"
-              contentContainerStyle={{ paddingHorizontal: space[4], gap: space[2] }}>
-              {STARTERS.map((s) => (
-                <Button key={s} label={s} variant="secondary" onPress={() => setDraft(s)} />
+            <View style={{ paddingHorizontal: space[2] }}>
+              {STARTERS.map(({ label, icon: Icon }) => (
+                <Pressable key={label} accessibilityRole="button" onPress={() => setDraft(label)}
+                  style={({ pressed }) => ({
+                    flexDirection: "row", alignItems: "center", gap: space[3], minHeight: TOUCH,
+                    paddingHorizontal: space[2], borderRadius: radius.md,
+                    backgroundColor: pressed ? c.surfaceHover : "transparent",
+                  })}>
+                  <Icon size={20} color={c.textMuted} />
+                  <Txt tone="muted" style={{ flex: 1 }}>{label}</Txt>
+                </Pressable>
               ))}
-            </ScrollView>
+            </View>
           ) : null}
           <View style={{ paddingHorizontal: space[4], gap: space[2] }}>
             {error ? <ErrorText>{error}</ErrorText> : null}
@@ -106,26 +114,5 @@ export default function Home() {
 
       <SideMenu open={menuOpen} onClose={() => setMenuOpen(false)} unread={unread} />
     </SafeAreaView>
-  );
-}
-
-function IconButton({ label, onPress, children, badge = 0 }: {
-  label: string; onPress: () => void; children: React.ReactNode; badge?: number;
-}) {
-  const c = usePalette();
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
-      style={({ pressed }) => ({
-        width: TOUCH, height: TOUCH, alignItems: "center", justifyContent: "center",
-        borderRadius: radius.full, backgroundColor: pressed ? c.surfaceHover : "transparent",
-      })}>
-      {children}
-      {badge > 0 ? (
-        <View style={{
-          position: "absolute", top: 8, right: 8, width: 9, height: 9, borderRadius: 5,
-          backgroundColor: c.text, borderWidth: 1.5, borderColor: c.bg,
-        }} />
-      ) : null}
-    </Pressable>
   );
 }
