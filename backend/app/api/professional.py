@@ -327,6 +327,7 @@ async def check_handle(
     handle: str = Query(max_length=64),
     profile_id: str | None = Query(default=None, max_length=64),
     organisation_id: str | None = Query(default=None, max_length=64),
+    account: bool = Query(default=False),
     principal: Principal = Depends(get_principal),
     session: AsyncSession = Depends(get_session),
 ) -> HandleCheckResponse:
@@ -348,7 +349,10 @@ async def check_handle(
             raise not_found() from exc
         organisation = await session.get(Organisation, organisation_id)
     result = await handle_service.check(
-        session, handle, user_id=principal.user_id, profile=profile, organisation=organisation)
+        session, handle, user_id=principal.user_id, profile=profile, organisation=organisation,
+        account=account and profile is None and organisation is None)
+    # Never name a person's private handle as the look-alike (D54).
+    result = await handle_service.hide_private_holder(session, result)
     return HandleCheckResponse(**result.__dict__)
 
 
@@ -378,8 +382,7 @@ async def claim_handle(
     except handle_service.FirmPrefixTaken as exc:
         raise Problem(409, "handle_taken", exc.message) from exc
     except handle_service.HandleTaken as exc:
-        detail = (f"@{exc.handle} is taken." if exc.similar_to in (None, exc.handle)
-                  else f"Too similar to @{exc.similar_to}.")
+        detail = await handle_service.taken_message(session, exc.handle, exc.similar_to)
         raise Problem(409, "handle_taken", detail) from exc
     except handle_service.RenameTooSoon as exc:
         raise Problem(429, "rename_too_soon",

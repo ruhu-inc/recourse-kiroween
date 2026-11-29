@@ -476,8 +476,11 @@ async def test_account_role_is_recorded_per_person_and_grants_nothing(client):
     person = "u_" + uuid.uuid4().hex
     first = await client.get("/v1/account", headers=_auth(person))
     assert first.status_code == 200
-    assert first.json() == {"account_role": None, "has_practice": False, "is_operator": False,
-                            "is_guest": False}
+    body = first.json()
+    # Every person gets a private handle of their own on first use (D54).
+    assert body.pop("handle")
+    assert body == {"account_role": None, "has_practice": False, "is_operator": False,
+                    "is_guest": False}
     chosen = await client.put(
         "/v1/account/role", json={"account_role": "professional"}, headers=_auth(person))
     assert chosen.status_code == 200 and chosen.json()["account_role"] == "professional"

@@ -91,8 +91,7 @@ async def claim_firm_handle(
     except handle_service.FirmPrefixTaken as exc:
         raise Problem(409, "handle_taken", exc.message) from exc
     except handle_service.HandleTaken as exc:
-        detail = (f"@{exc.handle} is taken." if exc.similar_to in (None, exc.handle)
-                  else f"Too similar to @{exc.similar_to}.")
+        detail = await handle_service.taken_message(session, exc.handle, exc.similar_to)
         raise Problem(409, "handle_taken", detail) from exc
     except handle_service.RenameTooSoon as exc:
         raise Problem(429, "rename_too_soon",

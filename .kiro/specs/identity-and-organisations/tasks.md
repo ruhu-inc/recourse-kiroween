@@ -99,6 +99,26 @@ This list holds only work that remains. Everything the code already does (see "C
     - Backend, with Hypothesis: token acceptance (property 1), test path never in production (2), one user per subject (3), no self-granted operator (4), role grants nothing (5), one personal agent (6), authority follows the membership (7), a firm keeps a manager (8), stale revision loses (9), not found equals not yours (10), names never show a subject (11). The names and statements are in `design.md`, "Correctness Properties".
     - _Requirements: 1.1, 1.3, 1.4, 1.5, 1.6, 2.1, 2.2, 2.3, 2.4, 2.5, 3.2, 3.4, 5.1, 5.3, 6.2, 6.3, 7.6, 9.1, 9.3, 9.4, 9.5, 11.3, 11.4, 13.5, 13.8, 13.9, 13.10, 15.4, 15.9, 16.1, 16.7, 21.1, 21.2, 21.6_
     - _Old task: 2.3, 3.1_
+- [ ] 7. A private handle for every person (D54)
+  - [x] 7.1 Store person handles
+    - Migration: `agent_handles.account_user_id` (nullable, foreign key to `users`, indexed), the owner check widened to exactly one of `profile_id`, `organisation_id`, `account_user_id` (reserved rows none), a partial unique index on `account_user_id` where `state = 'active'`, and `users.handle_renamed_at`. Agree the table change with `professional-presence`, which owns `agent_handles`.
+    - _Requirements: 22.1, 22.5, 22.8_
+  - [x] 7.2 Create, rename and check person handles
+    - In `handle_service`: `ensure_person_handle` (two words from `handle_words` and a number, retried on a collision, through `handles.validate`), `claim_person` (atomic 30-day limit on `users.handle_renamed_at`, firm-prefix and look-alike checks, own previous handles reclaimable) and the `account` mode of `check`. `resolve` returns nothing for a person row.
+    - _Requirements: 22.2, 22.5, 22.6, 22.7, 22.8, 22.9, 22.10_
+    - Needs: 7.1
+  - [x] 7.3 Account routes for the handle
+    - `AccountView.handle`; `GET /v1/account` creates the handle for a non-guest account; `PUT /v1/account/handle`; `account=true` on `GET /v1/handles/check`. Map errors as in `professional-presence` Requirement 14 and 17.
+    - _Requirements: 22.1, 22.3, 22.4, 22.6, 22.7, 22.9_
+    - Needs: 7.2
+  - [x] 7.4 Tests for person handles
+    - Creation is idempotent under concurrent first calls; a generated handle never contains the user's name or email; rename, the 30-day limit and the exempt first change; taking back an own previous handle; a person handle and an agent handle can never share a skeleton; firm prefix applies; `GET /v1/handles/{handle}` and lawyer search answer 404 for a person handle; no other account's response contains it (property 13).
+    - _Requirements: 22.1 to 22.11_
+    - Needs: 7.3
+  - [ ] 7.5 Show and change the handle in the apps
+    - Web account area and the mobile account screen: show `@handle`, a field with a fixed `@`, the debounced check, and the rename rules in plain words. Say that only the person sees it.
+    - _Requirements: 22.3, 22.4_
+    - Needs: 7.3
 ## Notes
 - Tasks marked "(blocked: open question N)" wait on an answer in `requirements.md`, section "Open questions".
 - Old task IDs (the `_Old task:` lines) refer to the retired `public-platform` spec.
@@ -139,7 +159,27 @@ Tasks in a wave can start once every task in earlier waves they depend on is com
       "id": 1,
       "tasks": [
         "1.3",
-        "6.4"
+        "6.4",
+        "7.1"
+      ]
+    },
+    {
+      "id": 2,
+      "tasks": [
+        "7.2"
+      ]
+    },
+    {
+      "id": 3,
+      "tasks": [
+        "7.3"
+      ]
+    },
+    {
+      "id": 4,
+      "tasks": [
+        "7.4",
+        "7.5"
       ]
     }
   ]

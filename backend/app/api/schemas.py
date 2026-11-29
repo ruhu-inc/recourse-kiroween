@@ -129,6 +129,9 @@ class AccountView(BaseModel):
     is_operator: bool = False
     # A signed-out visitor using guest chat (.kiro/drafts/guest-chat.md).
     is_guest: bool = False
+    # The person's own handle, without the @ (D54). Private: only its owner is
+    # ever shown it. Null for a guest.
+    handle: str | None = None
 
 
 class GuestSessionResponse(BaseModel):
@@ -154,6 +157,10 @@ class GuestClaimResponse(BaseModel):
 
 class AccountRoleUpdate(BaseModel):
     account_role: Literal["personal", "professional"]
+
+
+class AccountHandleUpdate(BaseModel):
+    handle: str = Field(max_length=64)
 
 
 # The looks a person can choose for their own agent: a body shape, a face and a
