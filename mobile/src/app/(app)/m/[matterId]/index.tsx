@@ -171,7 +171,9 @@ export default function Conversation() {
             </Txt>
           ) : null}
           {work.error ? (
-            <View style={{ flexDirection: "row", alignItems: "center", gap: space[3] }}>
+            // Wraps so "Check again" moves under the message on a narrow screen
+            // instead of running off the edge.
+            <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space[3] }}>
               <ErrorText>Response status could not be refreshed.</ErrorText>
               <Button variant="link" label="Check again" onPress={work.refresh} />
             </View>
