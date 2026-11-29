@@ -439,7 +439,7 @@ This is the roadmap's index. It repeats no options: each question's options and 
 
 | Question | Where | Notes |
 |---|---|---|
-| Clerk organisations and roles, or the application's own tables | identity Q1 | Steering says Clerk; code uses its own tables. |
+| Clerk organisations and roles, or the application's own tables | identity Q1 | Decided 2026-11-29 (D53): option (a). The application's tables are the only source; Clerk Organizations is off. |
 | What a signed-out visitor sees (guidance, directory, "For lawyers") | identity Q2, personal Q1 | One page serves both. Owner: personal Q1 (task 5); identity Q2 points to it (C7). |
 | A per-agent credential, and the personal agent card | identity Q3 | Old R10.1 and task 3.1. |
 | Who sets a person's name | identity Q4 | |

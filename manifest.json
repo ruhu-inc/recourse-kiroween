@@ -54,18 +54,18 @@
     },
     {
       "path": ".kiro/specs/identity-and-organisations/design.md",
-      "bytes": 44979,
-      "sha256": "d2192924d0653c89d7323826966ce47798b11ac0914578382dcfd517829f6f2e"
+      "bytes": 45396,
+      "sha256": "be33100317192417bd170adf2c10d0bd14c8ae43150e4c11a392508f2962f843"
     },
     {
       "path": ".kiro/specs/identity-and-organisations/requirements.md",
-      "bytes": 42359,
-      "sha256": "52f3ca53bdd47837d87fc2f5a6cd249fcfc664ed45be194294f09f795156ef24"
+      "bytes": 42973,
+      "sha256": "b8d4c65514c161832ca778aa36218a963e9efe4f5c9c567cdb8b050f42055740"
     },
     {
       "path": ".kiro/specs/identity-and-organisations/tasks.md",
-      "bytes": 12060,
-      "sha256": "7129684c7bb45249d7746ed8a5a07dbaab85523cce1fa89e1bfc256b92075e0b"
+      "bytes": 12129,
+      "sha256": "7a46a977adb2638dc6b59da40cd74dd3f7f6b1ae92280e1f0afe5318414ed6c8"
     },
     {
       "path": ".kiro/specs/legal-agents/design.md",
@@ -229,8 +229,8 @@
     },
     {
       "path": ".kiro/specs/roadmap/requirements.md",
-      "bytes": 73275,
-      "sha256": "526ad218a3555884d4932f2811123258500fe525878aad2443cc1a5bf1a01408"
+      "bytes": 73340,
+      "sha256": "edf5b8cac1047b43c46b8b4c07764bb5ac726a6e44772fa5d581eca363dfea5c"
     },
     {
       "path": ".kiro/specs/roadmap/tasks.md",
@@ -284,8 +284,8 @@
     },
     {
       "path": ".kiro/steering/stack.md",
-      "bytes": 4967,
-      "sha256": "2d9dfbb47cb6f8e542c22920d999c1cbc131667393678a7afc1d5a0fa3862b66"
+      "bytes": 5127,
+      "sha256": "efbda1a33d415df33a8dcec8d7aea5c04968466ad06ec835d0fcc4e7b8e3c5cb"
     },
     {
       "path": ".kiro/steering/trust-and-implementation.md",
@@ -309,8 +309,8 @@
     },
     {
       "path": "Recourse-Platform-Foundation.md",
-      "bytes": 3072379,
-      "sha256": "559955183aa7366914349f3e2d505187564b9af23628b3e6bd11946a510963c6"
+      "bytes": 3076720,
+      "sha256": "df262e61b0f900f2cd4b3ba6ecd91a6a0a28a4fb62b427cb7d639a34dc2cc0bd"
     },
     {
       "path": "docs/01-product-specification.md",
@@ -339,8 +339,8 @@
     },
     {
       "path": "docs/06-research-and-decisions.md",
-      "bytes": 75452,
-      "sha256": "12231a94495b2fcd90a90442b255af73c917af205948419c1c20e0a0e97ab3a3"
+      "bytes": 78468,
+      "sha256": "d2428ad9b361ffacd0e29f6edf044352554c377e7e78d62a6e3aae538e9d3a5f"
     },
     {
       "path": "docs/07-agent-network-memory-and-runtime.md",

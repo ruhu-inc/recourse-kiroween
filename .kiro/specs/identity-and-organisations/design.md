@@ -295,6 +295,8 @@ Status values: **Built** (code does it), **Partial** (code does part of it), **N
 | 11.3, 11.4, 11.7 | Built | `authority.py:23` to `:62` | none |
 | 11.5 | Built | No permission check opens a matter; matter routes use `_load_owned` | none |
 | 11.6 | Built | `firm_service.create` writes `edit,manage_team,publish` | none |
+| 11.8 | Built | `core/auth.py` reads `sub`, `exp`, `iat`, `iss`, `azp` and the verified email only; authority comes from `authority.py` | No test asserts that an organisation claim in a token is ignored. |
+| 11.9 | Configuration | Clerk Organizations is a dashboard setting, not code (D53) | The owner turns it off on each instance; nothing in the repository checks it. |
 | 12.1 to 12.5 | Built | `firm_service.py:56` to `:73`; `builder.py:66` | `FirmRequest` has no test of the 255 limit or of extra fields. |
 | 12.6 | Built | Nothing writes `legal_aid` | Open question 6. |
 | 13.1, 13.2 | Built | `firm_service.py:17` to `:53`; `builder.py:112` | none |
@@ -335,7 +337,7 @@ These are true of the code and not worth a criterion today. Each could cause a p
 9. **`preferred_language` is unused.** The column exists with default `en`.
 10. **Team lists show every member to every member.** Any active member of an active firm sees all membership rows, including inactive ones and each person's permissions.
 ## Differences from the old spec
-1. **Clerk organisations and roles.** The steering stack and docs/06 say "Clerk organisations for firms. Clerk roles for lawyer / user / staff hierarchy". The code reads no Clerk organisation or role. Firms, members and permissions are application tables, with a fixed set of eight permissions that is finer than any Clerk role. This spec describes the code and asks the owner to choose (Open question 1).
+1. **Clerk organisations and roles.** The steering stack and docs/06 say "Clerk organisations for firms. Clerk roles for lawyer / user / staff hierarchy". The code reads no Clerk organisation or role. Firms, members and permissions are application tables, with a fixed set of eight permissions that is finer than any Clerk role. D53 (2026-11-29) keeps the code's model: the tables are the only source, and the steering now says so (Open question 1).
 2. **Signed-out entry.** The old R01.1 says a visitor is offered guidance, lawyer discovery and professional onboarding. The code shows only sign-in to a signed-out visitor. This spec records the code and asks (Open question 2).
 3. **Old R02.1 and R02.4.** The old text speaks of inquiries only. This spec states the rule for every record (Requirements 20 and 21), because the trust steering requires private records to stay private across users, organisations and agent tools. The matter's own rules stay in `matters-and-memory`.
 4. **Operators and attribution.** The old spec has no operator requirement apart from R08.1. This spec owns operator identity, internal person identifiers and safe name resolution. `professional-presence` owns verification records, pause, suspension, reports, support access and data requests; `operations` owns the generic operator-action record. The current verification reviewer subject is a defect at that handoff, not a second naming rule.
