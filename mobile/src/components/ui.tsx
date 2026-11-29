@@ -86,7 +86,7 @@ export function Field({ label, style, ...rest }: TextInputProps & { label?: stri
       style={[{
         minHeight: TOUCH, borderWidth: 1, borderColor: c.border, borderRadius: radius.lg,
         paddingHorizontal: space[3], paddingVertical: space[2], color: c.text, backgroundColor: c.field,
-        fontFamily: font.sans, fontSize: text.lg,
+        fontFamily: font.sans, fontSize: text.base,
       }, style]}
     />
   );

@@ -40,7 +40,7 @@ export function Composer({ value, onChange, onSend, placeholder, busy, label = "
         style={{
           flex: open ? undefined : 1, maxHeight: MAX_TEXT_HEIGHT, minHeight: open ? undefined : SEND,
           paddingTop: open ? space[1] : space[2], paddingBottom: open ? space[1] : space[2], paddingRight: open ? space[2] : 0,
-          color: c.text, fontFamily: font.sans, fontSize: text.lg,
+          color: c.text, fontFamily: font.sans, fontSize: text.base, lineHeight: text.base * 1.45,
         }}
       />
       <View style={{ flexDirection: "row", justifyContent: "flex-end" }}>
