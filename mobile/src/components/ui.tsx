@@ -1,6 +1,6 @@
 // Small building blocks in the web app's visual language: quiet greys, one
 // black primary action, Title Case labels, 44pt touch targets.
-import type { ReactNode } from "react";
+import { useRef, type ComponentRef, type ReactNode } from "react";
 import {
   ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View,
   type StyleProp, type TextInputProps, type TextProps, type TextStyle, type ViewStyle,
@@ -36,7 +36,7 @@ export function Heading({ children, level = 1, style }: {
   );
 }
 
-export function Button({ label, onPress, variant = "primary", disabled, busy, accessibilityLabel, style }: {
+export function Button({ label, onPress, variant = "primary", disabled, busy, accessibilityLabel, style, textStyle }: {
   label: string;
   onPress: () => void;
   variant?: "primary" | "secondary" | "link" | "danger";
@@ -44,6 +44,7 @@ export function Button({ label, onPress, variant = "primary", disabled, busy, ac
   busy?: boolean;
   accessibilityLabel?: string;
   style?: StyleProp<ViewStyle>;
+  textStyle?: StyleProp<TextStyle>;
 }) {
   const c = usePalette();
   const off = disabled || busy;
@@ -68,10 +69,10 @@ export function Button({ label, onPress, variant = "primary", disabled, busy, ac
         style,
       ]}>
       {busy && <ActivityIndicator size="small" color={look.fg} style={{ marginRight: space[2] }} />}
-      <Text style={{
+      <Text style={[{
         color: look.fg, fontFamily: font.sansMedium, fontSize: text.base,
         textDecorationLine: variant === "link" ? "underline" : "none",
-      }}>{label}</Text>
+      }, textStyle]}>{label}</Text>
     </Pressable>
   );
 }
@@ -98,6 +99,34 @@ export function Field({ label, style, ...rest }: TextInputProps & { label?: stri
     </View>
   );
 }
+
+// A field whose label sits inside the box: the placeholder when empty, a small
+// line above the text once filled. Used on the sign-in screens.
+export function InlineField({ label, value, style, ...rest }: TextInputProps & { label: string; value: string }) {
+  const c = usePalette();
+  const input = useRef<ComponentRef<typeof TextInput>>(null);
+  const filled = value.length > 0;
+  return (
+    <Pressable accessible={false} onPress={() => input.current?.focus()}
+      style={[{
+        height: INLINE_FIELD, justifyContent: "center", paddingHorizontal: space[4],
+        borderWidth: 1, borderColor: c.border, borderRadius: radius.lg, backgroundColor: c.field,
+      }, style]}>
+      {filled ? <Txt size="xs" tone="muted" importantForAccessibility="no">{label}</Txt> : null}
+      <TextInput
+        ref={input}
+        placeholder={label}
+        placeholderTextColor={c.textSubtle}
+        {...rest}
+        value={value}
+        accessibilityLabel={rest.accessibilityLabel ?? label}
+        style={{ color: c.text, fontFamily: font.sans, fontSize: text.base, padding: 0 }}
+      />
+    </Pressable>
+  );
+}
+
+export const INLINE_FIELD = 56;
 
 export function Card({ children, style, tone = "default" }: {
   children: ReactNode; style?: StyleProp<ViewStyle>; tone?: "default" | "sunken" | "warning";
