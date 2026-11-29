@@ -1,0 +1,36 @@
+.kiro/specs/roadmap/requirements.md
+  s_625f39cc3dfc68::t_4c0e7051b26c50 442
+.kiro/specs/identity-and-organisations/requirements.md
+  s_625f39cc3dfc68::t_acab1919fb8713 166-167,286
+.kiro/steering/stack.md
+  s_625f39cc3dfc68::t_acab1919fb8713 67
+docs/06-research-and-decisions.md
+  s_625f39cc3dfc68::t_7af541021a4709 156,555
+  s_625f39cc3dfc68::t_9895fb3b243156 544-554,556-557
+.kiro/specs/identity-and-organisations/design.md
+  s_625f39cc3dfc68::t_4c0e7051b26c50 298-299
+  s_625f39cc3dfc68::t_acab1919fb8713 340
+.kiro/specs/identity-and-organisations/tasks.md
+  s_625f39cc3dfc68::t_acab1919fb8713 47-48
+  s_625f39cc3dfc68::t_4c0e7051b26c50 49
+Recourse-Platform-Foundation.md
+  s_625f39cc3dfc68::t_650a1f718eaafa 1463,1852-1865,4345,6034-6035,6154,6463-6464,6505,6564-6566,23829
+manifest.json
+  s_625f39cc3dfc68::t_650a1f718eaafa 57-58,62-63,67-68,232-233,287-288,312-313,342-343
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ce994b4a28013085fde2a28a06a897fc1b6de077",
+  "prompts": {},
+  "sessions": {
+    "s_625f39cc3dfc68": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dce0c79c-ebed-4647-8c47-46bb8569933e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
