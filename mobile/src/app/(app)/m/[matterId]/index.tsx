@@ -6,6 +6,7 @@ import { KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useQueryClient } from "@tanstack/react-query";
+import { Menu, SquarePen } from "lucide-react-native";
 import { api, type FactView } from "@recourse/core/api";
 import { friendlyError } from "@recourse/core/errors";
 import { factLabel } from "@recourse/core/factLabels";
@@ -13,10 +14,13 @@ import { matterTitle } from "@recourse/core/matters";
 import { turnContent } from "@recourse/core/timeline";
 import { Composer } from "@/components/Composer";
 import { FactCheckCard } from "@/components/FactCheckCard";
+import { IconButton } from "@/components/IconButton";
+import { SideMenu } from "@/components/SideMenu";
 import { Timeline } from "@/components/Timeline";
 import { Button, Card, ErrorText, Loading, Txt } from "@/components/ui";
-import { keys, useAgentName, useCoverage, useSummary, useTimeline } from "@/lib/queries";
+import { keys, useAgentName, useCoverage, useMatters, useSummary, useTimeline } from "@/lib/queries";
 import { useConversationWork } from "@/lib/useConversationWork";
+import { useNotifications } from "@/lib/useNotifications";
 import { space, usePalette } from "@/theme";
 
 export default function Conversation() {
@@ -28,6 +32,9 @@ export default function Conversation() {
   const summary = useSummary(id);
   const timeline = useTimeline(id);
   const coverage = useCoverage();
+  const matters = useMatters();
+  const notifications = useNotifications();
+  const [menuOpen, setMenuOpen] = useState(false);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
@@ -104,16 +111,35 @@ export default function Conversation() {
   const pending = work.pending;
   const busy = sending || (!!pending && pending.state !== "paused");
   const covered = coverage.data?.jurisdictions ?? [];
+  const unread = notifications.data?.unreadCount ?? 0;
+  // The same title the chat list shows: the summary alone has no preview of
+  // the first message, so it would say "New matter".
+  const listed = matters.data?.find((m) => m.id === id);
+  const title = matterTitle(listed ? { ...inquiry, ...listed } : inquiry);
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: c.bg }} edges={["bottom", "left", "right"]}>
+      {/* The menu replaces Back; new chat sits on the right beside Facts. */}
       <Stack.Screen options={{
-        title: matterTitle(inquiry),
+        title,
+        headerBackVisible: false,
+        headerLeft: () => (
+          <IconButton label={unread ? `Menu, ${unread} unread notifications` : "Menu"}
+            onPress={() => setMenuOpen(true)} badge={unread}>
+            <Menu size={22} color={c.text} />
+          </IconButton>
+        ),
         headerRight: () => (
-          <Button variant="link" label="Facts" accessibilityLabel="Matter facts"
-            onPress={() => router.push(`/m/${encodeURIComponent(id)}/facts` as never)} />
+          <View style={{ flexDirection: "row", alignItems: "center", gap: space[1] }}>
+            <Button variant="link" label="Facts" accessibilityLabel="Matter facts" style={{ alignSelf: "center" }}
+              onPress={() => router.push(`/m/${encodeURIComponent(id)}/facts` as never)} />
+            <IconButton label="New chat" onPress={() => router.dismissTo("/")}>
+              <SquarePen size={20} color={c.text} />
+            </IconButton>
+          </View>
         ),
       }} />
+      <SideMenu open={menuOpen} onClose={() => setMenuOpen(false)} unread={unread} current={id} />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}
         keyboardVerticalOffset={Platform.OS === "ios" ? 100 : 0}>
         <ScrollView ref={scroll} contentContainerStyle={{ padding: space[4], gap: space[5], paddingBottom: space[6] }}

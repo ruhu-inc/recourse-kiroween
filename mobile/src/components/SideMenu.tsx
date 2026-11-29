@@ -16,7 +16,11 @@ import { radius, space, TOUCH, usePalette } from "@/theme";
 
 const SLIDE_MS = 220;
 
-export function SideMenu({ open, onClose, unread }: { open: boolean; onClose: () => void; unread: number }) {
+// `current` is the chat on screen, when the menu is opened from one: picking it
+// just closes the menu, and picking another replaces it rather than stacking.
+export function SideMenu({ open, onClose, unread, current }: {
+  open: boolean; onClose: () => void; unread: number; current?: string;
+}) {
   const c = usePalette();
   const insets = useSafeAreaInsets();
   const { width: screen } = useWindowDimensions();
@@ -35,6 +39,13 @@ export function SideMenu({ open, onClose, unread }: { open: boolean; onClose: ()
   function go(path: string) {
     onClose();
     router.push(path as never);
+  }
+
+  function openChat(matterId: string) {
+    onClose();
+    if (matterId === current) return;
+    const path = routePath({ name: "matter", matterId }) as never;
+    if (current) router.replace(path); else router.push(path);
   }
 
   return (
@@ -71,11 +82,11 @@ export function SideMenu({ open, onClose, unread }: { open: boolean; onClose: ()
             <Txt tone="muted" style={{ paddingHorizontal: space[3] }}>Your conversations will appear here.</Txt>
           ) : null}
           {matters.data?.map((m) => (
-            <Pressable key={m.id} accessibilityRole="button"
-              onPress={() => go(routePath({ name: "matter", matterId: m.id }))}
+            <Pressable key={m.id} accessibilityRole="button" accessibilityState={{ selected: m.id === current }}
+              onPress={() => openChat(m.id)}
               style={({ pressed }) => ({
                 paddingVertical: space[2], paddingHorizontal: space[3], borderRadius: radius.md, gap: 2,
-                backgroundColor: pressed ? c.surfaceHover : "transparent",
+                backgroundColor: pressed ? c.surfaceHover : m.id === current ? c.surfaceSelected : "transparent",
               })}>
               <Txt weight="medium" numberOfLines={1}>{matterTitle(m)}</Txt>
               <Txt tone="subtle" size="sm">{openedOn(m.created_at)}</Txt>
