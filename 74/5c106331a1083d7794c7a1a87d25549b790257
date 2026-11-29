@@ -1,0 +1,19 @@
+mobile/src/app/(app)/m/[matterId]/index.tsx
+  s_625f39cc3dfc68::t_ac9ee47fc18eed 174-176
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "745c106331a1083d7794c7a1a87d25549b790257",
+  "prompts": {},
+  "sessions": {
+    "s_625f39cc3dfc68": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dce0c79c-ebed-4647-8c47-46bb8569933e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
