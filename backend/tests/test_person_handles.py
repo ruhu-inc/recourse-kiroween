@@ -3,6 +3,7 @@
 import asyncio
 import re
 import uuid
+from datetime import UTC, datetime, timedelta
 
 import pytest_asyncio
 from sqlalchemy import select, text
@@ -76,16 +77,24 @@ async def test_every_account_gets_one_private_automatic_handle_on_first_use(clie
 
 async def test_a_person_renames_once_freely_then_once_every_30_days(client, session):
     sub = "person_" + uuid.uuid4().hex
-    automatic = (await _account(client, sub))["handle"]
+    first = await _account(client, sub)
+    automatic = first["handle"]
+    assert first["handle_rename_after"] is None
     mine = "ada-" + _word()
     renamed = await _rename(client, sub, "@" + mine.upper())
     assert renamed.status_code == 200 and renamed.json()["handle"] == mine
+    # The account says when the next change is allowed: about 30 days away.
+    after = datetime.fromisoformat(renamed.json()["handle_rename_after"])
+    assert timedelta(days=29) < after - datetime.now(UTC) <= timedelta(days=30)
+    assert (await _account(client, sub))["handle_rename_after"] == renamed.json()[
+        "handle_rename_after"]
     # Naming the handle you already hold changes nothing and is not limited.
     assert (await _rename(client, sub, mine)).status_code == 200
     soon = await _rename(client, sub, "ada-" + _word())
     assert soon.status_code == 429 and soon.json()["code"] == "rename_too_soon"
     # After the limit you may take back your own previous handle.
     await _cooldown_over(session, sub)
+    assert (await _account(client, sub))["handle_rename_after"] is None
     back = await _rename(client, sub, automatic)
     assert back.status_code == 200 and back.json()["handle"] == automatic
 

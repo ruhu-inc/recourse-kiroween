@@ -479,6 +479,7 @@ async def test_account_role_is_recorded_per_person_and_grants_nothing(client):
     body = first.json()
     # Every person gets a private handle of their own on first use (D54).
     assert body.pop("handle")
+    assert body.pop("handle_rename_after") is None
     assert body == {"account_role": None, "has_practice": False, "is_operator": False,
                     "is_guest": False}
     chosen = await client.put(

@@ -54,8 +54,8 @@
     },
     {
       "path": ".kiro/specs/identity-and-organisations/design.md",
-      "bytes": 47386,
-      "sha256": "59a2b33ca00e0ca01818f06591afc307565049200c51c2977dd412d9b6666e96"
+      "bytes": 47725,
+      "sha256": "d959aa5006c035fc8282103e3d8c3dbfcaf631c72b848517770d2921504653e3"
     },
     {
       "path": ".kiro/specs/identity-and-organisations/requirements.md",
@@ -64,8 +64,8 @@
     },
     {
       "path": ".kiro/specs/identity-and-organisations/tasks.md",
-      "bytes": 14511,
-      "sha256": "4c94e56f9a3a1449ab8ff32e1bb4d7cc0b08b484cdaec32c2d270699593d8566"
+      "bytes": 14817,
+      "sha256": "5570f13fb4aadf6b2ddf636a9f08b9b9f50c00f6a500597925ada7345c835484"
     },
     {
       "path": ".kiro/specs/legal-agents/design.md",
@@ -309,8 +309,8 @@
     },
     {
       "path": "Recourse-Platform-Foundation.md",
-      "bytes": 3088541,
-      "sha256": "02a6e674183cf95cb34726f10ea4ae1d2026881ccd3661eea2f4e343c825364d"
+      "bytes": 3089186,
+      "sha256": "fa995c3e08307ceacc394d976ec320474f1c41464c5e566b7cd23321af6a864d"
     },
     {
       "path": "docs/01-product-specification.md",

@@ -132,6 +132,8 @@ class AccountView(BaseModel):
     # The person's own handle, without the @ (D54). Private: only its owner is
     # ever shown it. Null for a guest.
     handle: str | None = None
+    # When the person may next change their handle; null when they may now.
+    handle_rename_after: datetime | None = None
 
 
 class GuestSessionResponse(BaseModel):

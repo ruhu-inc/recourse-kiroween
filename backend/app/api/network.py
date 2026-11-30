@@ -13,6 +13,7 @@ All authority is owner-scoped and derived from the authenticated principal:
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query
@@ -103,12 +104,19 @@ async def _account(
     owns_profile = await session.scalar(
         select(LawyerProfile.id).where(LawyerProfile.owner_user_id == user.id).limit(1))
     own_handle = await handle_service.person_current(session, user.id)
+    rename_after = None
+    if user.handle_renamed_at is not None:
+        rename_after = user.handle_renamed_at + timedelta(
+            days=handle_service.RENAME_COOLDOWN_DAYS)
+        if rename_after <= datetime.now(UTC):
+            rename_after = None
     return AccountView(
         account_role=user.account_role,
         has_practice=owns_profile is not None,
         is_operator=is_operator,
         is_guest=user.is_guest,
         handle=own_handle.handle if own_handle else None,
+        handle_rename_after=rename_after,
     )
 
 

@@ -115,8 +115,9 @@ This list holds only work that remains. Everything the code already does (see "C
     - Creation is idempotent under concurrent first calls; a generated handle never contains the user's name or email; rename, the 30-day limit and the exempt first change; taking back an own previous handle; a person handle and an agent handle can never share a skeleton; firm prefix applies; `GET /v1/handles/{handle}` and lawyer search answer 404 for a person handle; no other account's response contains it (property 13).
     - _Requirements: 22.1 to 22.11_
     - Needs: 7.3
-  - [ ] 7.5 Show and change the handle in the apps
+  - [x] 7.5 Show and change the handle in the apps
     - Web account area and the mobile account screen: show `@handle`, a field with a fixed `@`, the debounced check, and the rename rules in plain words. Say that only the person sees it.
+    - Done: web "Your handle" page at `/account` (sidebar Account section) and the mobile Account screen. `AccountView.handle_rename_after` says when the next change is allowed, so both apps show the date instead of a refused save. The screens live on branch mobile-phase-1 and need this branch's backend.
     - _Requirements: 22.3, 22.4_
     - Needs: 7.3
 ## Notes
