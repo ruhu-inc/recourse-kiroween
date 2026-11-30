@@ -3,14 +3,14 @@
 // the agents that act for them. On phones this is a drawer opened from the top
 // bar, and behaves as a modal dialog while open.
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
-import { Bell, Bot, Brain, Briefcase, Gauge, Handshake, Inbox, MessageSquare, MessagesSquare, Receipt, Scale, Send, Shield, SquarePen, UserSearch, Users, X } from "lucide-react";
+import { AtSign, Bell, Bot, Brain, Briefcase, Gauge, Handshake, Inbox, MessageSquare, MessagesSquare, Receipt, Scale, Send, Shield, SquarePen, UserSearch, Users, X } from "lucide-react";
 import type { AccountRole } from "../lib/accountRole";
 import { BrandMark } from "./BrandMark";
 import { ThemeToggle } from "./ThemeToggle";
 import type { MatterItem } from "../lib/api";
 import { matterTitle } from "../lib/matters";
 
-export type AppView = "chat" | "practice" | "directory" | "notifications" | "memory" | "budgets" | "operator";
+export type AppView = "chat" | "practice" | "directory" | "notifications" | "memory" | "budgets" | "handle" | "operator";
 const PRACTICE_NAV = [
   { id: "inbox", label: "Inbox", icon: Inbox },
   { id: "agent", label: "Agents", icon: Bot },
@@ -24,7 +24,8 @@ const PRACTICE_NAV = [
 
 export function AppSidebar({
   matters, selectedId, view, role, practiceTab, practice, unreadNotifications = 0, isOperator = false, agent, coverage, open, onClose, onNewChat, onOpenMatter,
-  onOpenPractice, onOpenDirectory, onOpenNotifications, onOpenMemory, onOpenBudgets, onOpenOperator, onSwitchRole,
+  onOpenPractice, onOpenDirectory, onOpenNotifications, onOpenMemory, onOpenBudgets, onOpenHandle, onOpenOperator, onSwitchRole,
+  handle,
   guestCard,
 }: {
   matters: MatterItem[] | null;
@@ -46,6 +47,9 @@ export function AppSidebar({
   onOpenNotifications?: () => void;
   onOpenMemory?: () => void;
   onOpenBudgets?: () => void;
+  // The person's own private handle (D54), shown under "Your handle".
+  onOpenHandle?: () => void;
+  handle?: string | null;
   onOpenOperator?: () => void;
   // Personal accounts can set up a practice; a professional without an agent yet
   // can go back to personal use.
@@ -155,6 +159,13 @@ export function AppSidebar({
           <button className="nav-item" aria-current={view === "memory" ? "page" : undefined} onClick={onOpenMemory}>
             <Brain size={15} aria-hidden="true" />
             <span className="nav-label">What my agent remembers</span>
+          </button>
+        )}
+        {onOpenHandle && (
+          <button className="nav-item" aria-current={view === "handle" ? "page" : undefined} onClick={onOpenHandle}>
+            <AtSign size={15} aria-hidden="true" />
+            <span className="nav-label">Your handle
+              {handle && <span className="nav-sub">@{handle}</span>}</span>
           </button>
         )}
         <button

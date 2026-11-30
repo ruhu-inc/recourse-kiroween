@@ -52,3 +52,12 @@ export function handleFromName(name: string): string {
   }
   return slug;
 }
+
+// The day a handle may next be changed, in words ("29 December 2026"), or null
+// when it may be changed now. `iso` is the server's `handle_rename_after`.
+export function renameDate(iso: string | null | undefined, now = new Date()): string | null {
+  if (!iso) return null;
+  const when = new Date(iso);
+  if (Number.isNaN(when.getTime()) || when <= now) return null;
+  return when.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+}

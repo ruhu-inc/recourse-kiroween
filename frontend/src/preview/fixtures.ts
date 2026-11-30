@@ -277,6 +277,8 @@ function previewInvite(id: string, email: string, permissions: string[], sentAt:
 }
 const previewInvites = [previewInvite("inv-1", "j.ward@haleokafor.law", ["review"], "2026-11-09T09:00:00Z")];
 
+const personHandle: { current: string; renameAfter: string | null } = { current: "quiet-river-482", renameAfter: null };
+
 export function installFixtures() {
   Object.assign(api, {
     disclosures: () => delay({ disclosures: [] }),
@@ -348,7 +350,17 @@ export function installFixtures() {
       job_id: jobId, state: "done", outcome: "review_opened", reply_message_id: null,
       review_opened: true, waiting_for_review: true, reply_text: null,
     }),
-    account: () => delay({ account_role: null, has_practice: true, is_operator: true }),
+    account: () => delay({ account_role: null, has_practice: true, is_operator: true,
+      handle: personHandle.current, handle_rename_after: personHandle.renameAfter }),
+    // The person's own private handle (D54): one change, then 30 days to wait.
+    setAccountHandle: (handle: string) => {
+      if (handle !== personHandle.current) {
+        personHandle.current = handle;
+        personHandle.renameAfter = new Date(Date.now() + 30 * 86_400_000).toISOString();
+      }
+      return delay({ account_role: "professional", has_practice: true, is_operator: true,
+        handle: personHandle.current, handle_rename_after: personHandle.renameAfter });
+    },
     // Records what was saved, so browser tests can check it reached the account.
     setAccountRole: (role: "personal" | "professional") => {
       (globalThis as { __savedAccountRole?: string }).__savedAccountRole = role;

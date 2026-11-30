@@ -11,7 +11,13 @@ export const keys = {
   timeline: (id: string) => ["matter", id, "timeline"] as const,
   notifications: ["notifications"] as const,
   memories: ["memories"] as const,
+  account: ["account"] as const,
 };
+
+/** The account: role, and the person's own private handle (D54). */
+export function useAccount() {
+  return useQuery({ queryKey: keys.account, queryFn: () => api.account() });
+}
 
 export function useMatters() {
   return useQuery({ queryKey: keys.matters, queryFn: async () => (await api.listMatters()).matters });

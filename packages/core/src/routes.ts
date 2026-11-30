@@ -17,6 +17,7 @@ export type AppRoute =
   | { name: "notifications" }
   | { name: "memory" }
   | { name: "usage" }
+  | { name: "account" }
   | { name: "operator" }
   | { name: "practice"; tab: PracticeTab }
   | { name: "invite"; inviteId: string };
@@ -32,6 +33,7 @@ const PAGES: Record<string, AppRoute> = {
   notifications: { name: "notifications" },
   memory: { name: "memory" },
   usage: { name: "usage" },
+  account: { name: "account" },
   operator: { name: "operator" },
 };
 

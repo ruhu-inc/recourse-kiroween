@@ -13,6 +13,7 @@ test("every route survives a round trip through its path", () => {
     { name: "notifications" },
     { name: "memory" },
     { name: "usage" },
+    { name: "account" },
     { name: "operator" },
     { name: "invite", inviteId: "inv-42" },
     ...PRACTICE_TABS.map((tab) => ({ name: "practice", tab })),

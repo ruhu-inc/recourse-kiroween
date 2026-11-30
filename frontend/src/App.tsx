@@ -44,6 +44,7 @@ import { FactCheckCard } from "./components/FactCheckCard";
 import { SetupChecklist } from "./components/SetupChecklist";
 import { DropOverlay, useFileDrop } from "./components/FileDrop";
 import { ChatSettingsDialog } from "./components/ChatSettingsDialog";
+import { HandlePage } from "./components/HandlePage";
 import { MatterTimeline, type TimelineItem } from "./components/MatterTimeline";
 import { NotificationsPanel } from "./components/NotificationsPanel";
 import { OperatorConsole } from "./components/OperatorConsole";
@@ -137,6 +138,7 @@ export function routeOf(view: AppView, matterId: string | null, practiceTab: str
     case "chat": return matterId ? { name: "matter", matterId } : { name: "home" };
     case "directory": return { name: "lawyers" };
     case "budgets": return { name: "usage" };
+    case "handle": return { name: "account" };
     case "practice": return { name: "practice", tab: asPracticeTab(practiceTab) };
     default: return { name: view };
   }
@@ -151,6 +153,7 @@ function viewOf(route: AppRoute | null): AppView | null {
   switch (route?.name) {
     case "lawyers": return "directory";
     case "usage": return "budgets";
+    case "account": return "handle";
     case "notifications": case "memory": case "operator": case "practice": return route.name;
     default: return null;
   }
@@ -1055,6 +1058,12 @@ export function App() {
         if (isNarrowViewport()) setInspectorOpen(false);
         setView("budgets");
       }}
+      onOpenHandle={!account?.handle ? undefined : () => {
+        setNavOpen(false);
+        if (isNarrowViewport()) setInspectorOpen(false);
+        setView("handle");
+      }}
+      handle={account?.handle}
       onOpenOperator={() => {
         if (!isOperator) return;
         setNavOpen(false);
@@ -1170,6 +1179,18 @@ export function App() {
         {sidebar}
         <main className="practice">
           <UsageBudgetsPanel scope="personal" />
+        </main>
+      </div>
+    );
+  }
+
+  if (view === "handle") {
+    return (
+      <div className={practiceAppClass}>
+        {mobileBar}
+        {sidebar}
+        <main className="practice">
+          <HandlePage account={account} loading={!accountChecked} onChanged={setAccount} />
         </main>
       </div>
     );

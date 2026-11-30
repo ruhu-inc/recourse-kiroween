@@ -16,7 +16,11 @@ export function friendlyError(error: unknown): string {
   const raw = error instanceof Error ? error.message : String(error ?? "");
   const message = raw.replace(/^Error:\s*/, "").trim();
 
+  const code = (error as { code?: unknown } | null)?.code;
   if (status === 401) return SIGNED_OUT;
+  // A 429 is usually load, but a rule with its own wording (such as changing
+  // a handle once every 30 days) keeps the server's sentence.
+  if (status === 429 && code === "rename_too_soon" && message) return message;
   if (status === 429) return BUSY;
   if (status !== null && status >= 500) return SERVER;
   // fetch() rejects with a TypeError when the network is unreachable.

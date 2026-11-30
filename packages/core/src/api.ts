@@ -199,7 +199,13 @@ export interface RegistryAgent {
 
 // How the person uses Recourse, recorded on their account. It shapes the app
 // and grants nothing; `has_practice` is true once they own a professional profile.
-export interface AccountView { account_role: "personal" | "professional" | null; has_practice: boolean; is_operator?: boolean }
+export interface AccountView {
+  account_role: "personal" | "professional" | null; has_practice: boolean; is_operator?: boolean;
+  // The person's own handle, without the @ (D54). Only they ever see it.
+  handle?: string | null;
+  // When the handle may next be changed; null when it may be changed now.
+  handle_rename_after?: string | null;
+}
 
 // A suggested lawyer or firm agent, with the plain reasons it was suggested.
 export interface LawyerMatch extends RegistryAgent { reasons: string[] }
@@ -686,6 +692,8 @@ export const api = {
   account: () => req<AccountView>("GET", "/v1/account"),
   setAccountRole: (role: "personal" | "professional") =>
     req<AccountView>("PUT", "/v1/account/role", { account_role: role }),
+  setAccountHandle: (handle: string) =>
+    req<AccountView>("PUT", "/v1/account/handle", { handle }),
   lawyerMatches: (matterId: string | null, q = "") => {
     const params = new URLSearchParams();
     if (matterId) params.set("matter_id", matterId);
@@ -710,9 +718,13 @@ export const api = {
       { check_type: "bar_membership", evidence_reference: evidenceReference }
     ),
   myProfiles: () => req<Profile[]>("GET", "/v1/profiles/mine"),
-  checkHandle: (handle: string, profileId?: string | null, signal?: AbortSignal, organisationId?: string | null) => {
+  // With `account`, checks a handle for the person themself: their current and
+  // previous handles count as available (identity Requirement 22.9).
+  checkHandle: (handle: string, profileId?: string | null, signal?: AbortSignal, organisationId?: string | null,
+    account?: boolean) => {
     const params = new URLSearchParams({ handle });
-    if (profileId) params.set("profile_id", profileId);
+    if (account) params.set("account", "true");
+    else if (profileId) params.set("profile_id", profileId);
     else if (organisationId) params.set("organisation_id", organisationId);
     return req<HandleCheck>("GET", `/v1/handles/check?${params}`, undefined, undefined, signal);
   },
