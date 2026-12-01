@@ -57,6 +57,7 @@ from app.models.legal_agents import (
 from app.models.network import AgentMandate
 from app.models.professional import AgentConfiguration, LawyerProfile
 from app.models.screening import CLEARED, ConflictScreening, SubstantiveConsent
+from app.research.pipeline_identity import deployed_identity
 from app.services import professional_service, screening, task_service
 from app.services.authority import (
     PERM_EDIT,
@@ -68,6 +69,10 @@ from app.services.authority import (
 from app.services.durable_step import hash_payload
 
 DEFAULT_CAPABILITY_VERSION_KEY = "platform-legal-v1"
+# Who produced a work product's body (see complete_work_order).
+PREPARED_BY_AGENT = "legal_agent_runner"
+PREPARED_BY_PERSON = "person"
+HUMAN_AUTHORED_LIMIT = "prepared_by_a_person_not_a_legal_agent"
 FORBIDDEN_CONTEXT_KEYS = frozenset(
     {
         "raw_text",
@@ -186,7 +191,11 @@ def compute_capability_hash(
     extraction_version: str,
     orchestration_version: str,
 ) -> str:
-    """Deterministic SHA-256 hash over the 6 capability component versions."""
+    """Deterministic SHA-256 hash over the 6 capability component digests.
+
+    The components come from `app.research.pipeline_identity`, so the result
+    equals the deployed pipeline hash when the version matches deployed code.
+    """
     return hash_payload(
         {
             "model_version": model_version,
@@ -197,6 +206,21 @@ def compute_capability_hash(
             "orchestration_version": orchestration_version,
         }
     )
+
+
+def _require_deployed_capability(cap: LegalAgentCapabilityVersion) -> None:
+    """Refuse a capability version whose hash is not the code now deployed.
+
+    Evaluation and enablement are bound to one exact pipeline. When prompts,
+    validators, retrieval, orchestration or models change, the version must be
+    registered, evaluated and enabled again rather than silently run new code.
+    """
+    if cap.component_hash != deployed_identity().pipeline_hash:
+        raise LegalAgentCapabilityError(
+            f"Capability version '{cap.version_key}' does not match the deployed pipeline; "
+            "register, evaluate and enable the deployed version instead.",
+            code="capability_not_deployed",
+        )
 
 
 def owner_principal_id_for_profile(profile: LawyerProfile) -> str:
@@ -312,23 +336,12 @@ async def ensure_catalogue_seeded(
         )
     ).scalar_one_or_none()
     if cap is None:
+        components = deployed_identity().components()
         cap = LegalAgentCapabilityVersion(
             version_key=DEFAULT_CAPABILITY_VERSION_KEY,
             supplier="platform",
-            model_version="legal-model-v1",
-            prompts_version="prompts-v1",
-            validators_version="validators-v1",
-            retrieval_version="retrieval-v1",
-            extraction_version="extractor-v1",
-            orchestration_version="orchestrator-v1",
-            component_hash=compute_capability_hash(
-                model_version="legal-model-v1",
-                prompts_version="prompts-v1",
-                validators_version="validators-v1",
-                retrieval_version="retrieval-v1",
-                extraction_version="extractor-v1",
-                orchestration_version="orchestrator-v1",
-            ),
+            **components,
+            component_hash=compute_capability_hash(**components),
             state="draft",
             evaluation_evidence_refs=[],
         )
@@ -370,39 +383,26 @@ async def register_capability_version(
     *,
     version_key: str,
     supplier: str = "platform",
-    model_version: str,
-    prompts_version: str,
-    validators_version: str,
-    retrieval_version: str,
-    extraction_version: str,
-    orchestration_version: str,
     evaluation_evidence_refs: list[str] | None = None,
 ) -> LegalAgentCapabilityVersion:
-    """Register a platform-supplied capability version. Refuses external/firm suppliers."""
+    """Register the deployed pipeline as a platform capability version.
+
+    The component versions are content digests of the code this process runs,
+    never caller-supplied labels, so a registered hash always names real code.
+    Refuses external and firm suppliers.
+    """
     if supplier != "platform":
         raise LegalAgentCapabilityError(
             "Only platform-supplied capabilities are accepted; "
             "firm-supplied and external capabilities are refused.",
             code="unsupported_capability_supplier",
         )
-    component_hash = compute_capability_hash(
-        model_version=model_version,
-        prompts_version=prompts_version,
-        validators_version=validators_version,
-        retrieval_version=retrieval_version,
-        extraction_version=extraction_version,
-        orchestration_version=orchestration_version,
-    )
+    components = deployed_identity().components()
     cap = LegalAgentCapabilityVersion(
         version_key=version_key,
         supplier="platform",
-        model_version=model_version,
-        prompts_version=prompts_version,
-        validators_version=validators_version,
-        retrieval_version=retrieval_version,
-        extraction_version=extraction_version,
-        orchestration_version=orchestration_version,
-        component_hash=component_hash,
+        **components,
+        component_hash=compute_capability_hash(**components),
         state="draft",
         evaluation_evidence_refs=list(evaluation_evidence_refs or []),
     )
@@ -440,6 +440,7 @@ async def enable_task_type_scope(
         raise LegalAgentCapabilityError("Capability version not found or not platform-supplied.")
     if cap.state == "suspended" or cap.suspended_at is not None:
         raise LegalAgentSuspendedError("Cannot enable a suspended capability version.")
+    _require_deployed_capability(cap)
 
     tt = (
         await session.execute(
@@ -1041,6 +1042,7 @@ async def evaluate_inherited_authority(
         )
     if capability_version.state == "suspended" or capability_version.suspended_at is not None:
         raise LegalAgentSuspendedError("Capability version is suspended.")
+    _require_deployed_capability(capability_version)
     if task_type_version.state == "suspended" or task_type_version.suspended_at is not None:
         raise LegalAgentSuspendedError("Task type is suspended.")
     if instance.status == "suspended" or instance.suspended_at is not None:
@@ -2179,8 +2181,16 @@ async def complete_work_order(
     used_tokens: int = 0,
     used_cost_usd_nanos: int = 0,
     docx_diff_payload: dict[str, Any] | None = None,
+    prepared_by: str = PREPARED_BY_PERSON,
 ) -> tuple[LegalWorkOrder, LegalWorkProduct, bool]:
     """Deliver a private LegalWorkProduct for a work order.
+
+    `prepared_by` says who produced the body. Only the legal-agent runner, which
+    metered its own model calls, passes PREPARED_BY_AGENT; the product is then
+    labelled AI-prepared and its usage is accounted. Anything posted by a person
+    through the API is labelled human-authored: it is not AI work, it carries no
+    agent validation, and the person's token and cost figures are not recorded
+    as model usage.
 
     - Archives late results inertly if the work order or child task is cancelled/expired.
     - Re-evaluates inherited authority (monotonic non-widening) and live manifest freshness.
@@ -2189,6 +2199,15 @@ async def complete_work_order(
     """
     if status not in WORK_PRODUCT_STATUSES:
         raise LegalWorkOrderConflictError(f"Invalid work product status: {status}")
+    if prepared_by not in (PREPARED_BY_AGENT, PREPARED_BY_PERSON):
+        raise LegalWorkOrderConflictError(f"Invalid prepared_by: {prepared_by}")
+    ai_prepared = prepared_by == PREPARED_BY_AGENT
+    if not ai_prepared:
+        used_tokens = 0
+        used_cost_usd_nanos = 0
+        if validation_results:
+            validation_results = {"asserted_by_person": dict(validation_results)}
+        limits = [*(limits or []), HUMAN_AUTHORED_LIMIT]
 
     wo = await _load_owned_work_order(
         session, order_id=order_id, actor_user_id=actor_user_id, lock=True
@@ -2239,7 +2258,7 @@ async def complete_work_order(
             capability_version_id=wo.capability_version_id,
             status="no_supported_result",
             is_private=True,
-            ai_prepared=True,
+            ai_prepared=ai_prepared,
             human_reviewed=False,
             archived_inert=True,
             body={"archived_inert": True, "original_state": wo.state},
@@ -2412,7 +2431,7 @@ async def complete_work_order(
         capability_version_id=wo.capability_version_id,
         status=final_status,
         is_private=True,
-        ai_prepared=True,
+        ai_prepared=ai_prepared,
         human_reviewed=False,
         archived_inert=False,
         body=sanitized_body,

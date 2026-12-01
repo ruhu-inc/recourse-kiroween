@@ -20,7 +20,9 @@ from app.api.schemas import (
     HandleResolution,
     ProfileModerationReasonRequest,
     ProfileResponse,
+    RevokeVerificationRequest,
     SubmitVerificationEvidenceRequest,
+    VerificationDecisionResponse,
     VerificationRecordResponse,
 )
 from app.core.auth import Principal, get_principal
@@ -30,6 +32,7 @@ from app.models.identity import AgentIdentity
 from app.models.professional import (
     AgentConfiguration,
     LawyerProfile,
+    Verification,
 )
 from app.services import professional_service as svc
 from app.services.authority import PERM_EDIT, PERM_PUBLISH, agents_user_can_act_for
@@ -220,6 +223,13 @@ async def submit_verification_evidence(
     )
 
 
+def _verification_response(record: Verification) -> VerificationRecordResponse:
+    return VerificationRecordResponse(
+        id=record.id, profile_id=record.profile_id, check_type=record.check_type,
+        state=record.state, reviewer=record.reviewer, expires_at=record.expires_at,
+    )
+
+
 @router.post("/verifications/{verification_id}/decide",
              response_model=VerificationRecordResponse)
 async def decide_verification(
@@ -228,21 +238,70 @@ async def decide_verification(
     principal: Principal = Depends(get_principal),
     session: AsyncSession = Depends(get_session),
 ) -> VerificationRecordResponse:
-    """OPERATOR-ONLY: approve or reject a verification. Owners cannot reach this."""
+    """OPERATOR-ONLY: approve or reject a pending verification. Owners cannot reach this."""
     if not principal.is_operator:
         raise not_found()  # 404, not 403 — do not reveal the operator surface
     try:
         record = await svc.decide_verification(
             session, verification_id=verification_id,
             operator_subject=principal.auth_subject, approve=body.approve,
-            expires_at=body.expires_at,
+            expires_at=body.expires_at, reason=body.reason,
+            operator_user_id=principal.user_id,
         )
     except svc.OwnershipError as exc:
         raise not_found() from exc
-    return VerificationRecordResponse(
-        id=record.id, profile_id=record.profile_id, check_type=record.check_type,
-        state=record.state, reviewer=record.reviewer, expires_at=record.expires_at,
-    )
+    except svc.VerificationConflictError as exc:
+        raise conflict("verification_own_profile", str(exc)) from exc
+    except svc.VerificationStateError as exc:
+        raise conflict("verification_state_conflict", str(exc)) from exc
+    return _verification_response(record)
+
+
+@router.post("/verifications/{verification_id}/revoke",
+             response_model=VerificationRecordResponse)
+async def revoke_verification(
+    verification_id: str,
+    body: RevokeVerificationRequest,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> VerificationRecordResponse:
+    """OPERATOR-ONLY: revoke a verified record, with a reason."""
+    if not principal.is_operator:
+        raise not_found()
+    try:
+        record = await svc.revoke_verification(
+            session, verification_id=verification_id,
+            operator_subject=principal.auth_subject, reason=body.reason,
+            operator_user_id=principal.user_id,
+        )
+    except svc.OwnershipError as exc:
+        raise not_found() from exc
+    except svc.VerificationConflictError as exc:
+        raise conflict("verification_own_profile", str(exc)) from exc
+    except svc.VerificationStateError as exc:
+        raise conflict("verification_state_conflict", str(exc)) from exc
+    return _verification_response(record)
+
+
+@router.get("/verifications/{verification_id}/history",
+            response_model=list[VerificationDecisionResponse])
+async def verification_history(
+    verification_id: str,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> list[VerificationDecisionResponse]:
+    """OPERATOR-ONLY: every decision recorded on a verification, oldest first."""
+    if not principal.is_operator:
+        raise not_found()
+    rows = await svc.verification_history(session, verification_id)
+    return [
+        VerificationDecisionResponse(
+            prior_state=r.prior_state, resulting_state=r.resulting_state,
+            decided_by_subject=r.decided_by_subject, reason=r.reason,
+            expires_at=r.expires_at, created_at=r.created_at.isoformat(),
+        )
+        for r in rows
+    ]
 
 
 @router.post("/agents/{profile_id}/versions", response_model=ConfigResponse, status_code=201)

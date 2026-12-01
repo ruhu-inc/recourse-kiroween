@@ -80,6 +80,11 @@ def deployment_errors(settings: Settings, component: Component) -> list[str]:
          "LIVE_LEGAL_CORPUS_ENABLED requires OPEN_ALVARY_API_KEY"),
         (not (settings.alvary_handoff_enabled or settings.autonomous_release_enabled),
          "Prerelease deployment requires handoff and autonomous release flags off"),
+        # Web grounding calls Gemini from the request, outside the model
+        # budget ledger (no reservation, allowance or ModelCall). It stays off
+        # in deployments until it runs as a metered, task-bound job.
+        (not settings.web_grounding_enabled,
+         "WEB_GROUNDING_ENABLED must be off until grounding is metered by the budget ledger"),
         (not settings.guest_chat_enabled
          or len(settings.guest_token_secret.get_secret_value().strip()) >= GUEST_SECRET_MIN_LENGTH,
          f"GUEST_TOKEN_SECRET must be at least {GUEST_SECRET_MIN_LENGTH} characters "

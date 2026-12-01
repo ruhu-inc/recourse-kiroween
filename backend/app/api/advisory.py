@@ -23,7 +23,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.auth import Principal, get_principal
 from app.core.problem import Problem, not_found
 from app.db.session import get_session
-from app.models.advisory import AdviceAdmissionDecision, AdvisoryCategoryApproval
+from app.models.advisory import (
+    AdviceAdmissionDecision,
+    AdvisoryCategoryApproval,
+    AdvisoryCategoryVersion,
+)
+from app.research.pipeline_identity import deployed_identity
 from app.services import advisory_category as svc
 
 router = APIRouter(prefix="/v1/operator", tags=["operator"])
@@ -101,6 +106,32 @@ async def _operator_or_approver(session: AsyncSession, principal: Principal) -> 
     if await svc.is_qualified_approver(session, principal.user_id):
         return
     raise not_found()
+
+
+async def _may_read_admission(
+    session: AsyncSession, principal: Principal, decision: AdviceAdmissionDecision,
+) -> bool:
+    """Staff, or a currently qualified approver named on the decision's category.
+
+    An admission decision carries predicates, routing and authority for one
+    person's matter, so being a verified lawyer somewhere is not enough.
+    """
+    if principal.is_operator:
+        return True
+    if not decision.category_key or decision.category_version is None:
+        return False
+    category = (await session.execute(
+        select(AdvisoryCategoryVersion).where(
+            AdvisoryCategoryVersion.category_key == decision.category_key,
+            AdvisoryCategoryVersion.version == decision.category_version,
+        )
+    )).scalar_one_or_none()
+    if category is None:
+        return False
+    roster = {e.get("user_id") for e in category.qualified_approvers or []}
+    if principal.user_id not in roster:
+        return False
+    return await svc.is_qualified_approver(session, principal.user_id)
 
 
 def _problem(exc: svc.CategoryError) -> Problem:
@@ -295,14 +326,25 @@ async def get_category_receipt(
     return svc.receipt_view(row)
 
 
+@router.get("/pipeline-identity")
+async def get_pipeline_identity(principal: Principal = Depends(get_principal)) -> dict[str, Any]:
+    """The deployed research pipeline's hash and the content digests it is made of.
+
+    A category's producing_pipeline_hash and an evaluation run must name this
+    hash; a code, prompt or model change produces a new one.
+    """
+    _operator(principal)
+    identity = deployed_identity()
+    return {"pipeline_hash": identity.pipeline_hash, "components": identity.components()}
+
+
 @router.get("/advice-admissions/{decision_id}")
 async def get_admission(
     decision_id: str, principal: Principal = Depends(get_principal),
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
-    await _operator_or_approver(session, principal)
     d = await session.get(AdviceAdmissionDecision, decision_id)
-    if d is None:
+    if d is None or not await _may_read_admission(session, principal, d):
         raise not_found()
     return {
         "id": d.id,

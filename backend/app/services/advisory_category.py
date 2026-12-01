@@ -45,6 +45,9 @@ from app.services import task_service
 from app.services.durable_step import hash_payload
 
 MIN_APPROVERS = 2
+# A roster entry with this function may give any category approval; otherwise
+# the entry must name the specific function, such as `category_activation`.
+GENERAL_REVIEW_FUNCTION = "category_review"
 KNOWN_CLAIM_KINDS = frozenset({
     "document_observation", "legal_rule", "application", "commercial_suggestion",
     "service_information"})
@@ -408,6 +411,40 @@ def activation_blockers(row: AdvisoryCategoryVersion) -> list[str]:
     return blockers
 
 
+async def evaluation_run_blockers(
+    session: AsyncSession, row: AdvisoryCategoryVersion,
+) -> list[str]:
+    """Bind the typed evidence to a stored, server-scored run of the deployed pipeline.
+
+    The evidence fields are otherwise only what an operator typed. Activation
+    needs the named run to exist, to cover the same dataset and pipeline, to
+    carry exactly the gate results the server computed, and to have passed;
+    and the pipeline must be the one this deployment runs.
+    """
+    from app.research.pipeline_identity import deployed_pipeline_hash
+    from app.services.evaluation_runs import get_run
+
+    ev = row.evaluation_evidence if isinstance(row.evaluation_evidence, dict) else None
+    if ev is None:
+        return ["typed evaluation_evidence record is missing"]
+    blockers: list[str] = []
+    if row.producing_pipeline_hash != deployed_pipeline_hash():
+        blockers.append("producing_pipeline_hash is not the pipeline deployed now")
+    run = await get_run(session, str(ev.get("run_hash") or ""))
+    if run is None:
+        blockers.append("evaluation_evidence.run_hash does not name a recorded evaluation run")
+        return blockers
+    if ev.get("dataset_hash") != run.dataset_hash:
+        blockers.append("evaluation_evidence.dataset_hash does not match the recorded run")
+    if row.producing_pipeline_hash != run.pipeline_hash:
+        blockers.append("the recorded run evaluated a different pipeline")
+    if ev.get("gate_results") != run.gate_results:
+        blockers.append("evaluation_evidence.gate_results do not match the recorded run")
+    if not run.passed:
+        blockers.append("the recorded evaluation run did not pass its gates")
+    return blockers
+
+
 # --- Qualified category approver resolution (Req 19.4, 19.10) ---------------
 
 
@@ -616,12 +653,26 @@ async def record_approval(
     if kind == APPROVAL_ACTIVATION and not row.evaluation_evidence_hash:
         raise ApprovalError("record typed evaluation_evidence before activation approval")
 
+    required_function = f"category_{kind}"
+    roster_entry = next(
+        (e for e in row.qualified_approvers or [] if e.get("user_id") == approver_user_id),
+        None,
+    )
+    if roster_entry is None:
+        raise ApprovalError("the approver is not on this category's qualified_approvers roster")
+    functions = set((roster_entry.get("scope") or {}).get("review_functions") or [])
+    if not functions & {required_function, GENERAL_REVIEW_FUNCTION}:
+        raise ApprovalError(
+            f"the approver's roster entry does not include the {required_function} "
+            f"or {GENERAL_REVIEW_FUNCTION} review function"
+        )
+
     verified_scope = await resolve_qualified_approver_scope(
         session,
         user_id=approver_user_id,
         jurisdictions=row.scope.get("jurisdictions", []),
         topic_families=row.scope.get("topic_families", []),
-        required_function=f"category_{kind}",
+        required_function=required_function,
     )
 
     existing = (await session.execute(select(AdvisoryCategoryApproval).where(
@@ -655,8 +706,14 @@ async def record_approval(
 
 async def _qualified_approvals(
     session: AsyncSession, row: AdvisoryCategoryVersion, kind: str, *,
-    after: datetime | None = None,
+    after: datetime | None = None, operator_user_id: str | None = None,
 ) -> list[AdvisoryCategoryApproval]:
+    """Approvals that still count now.
+
+    An approval counts only while its approver is on the roster, still holds a
+    current verification covering the category, and is neither the draft's
+    author nor the operator making the transition.
+    """
     stmt = select(AdvisoryCategoryApproval).where(
         AdvisoryCategoryApproval.category_version_id == row.id,
         AdvisoryCategoryApproval.kind == kind,
@@ -665,9 +722,14 @@ async def _qualified_approvals(
     if after is not None:
         stmt = stmt.where(AdvisoryCategoryApproval.updated_at > after)
     rows = list((await session.execute(stmt)).scalars())
+    roster = {e.get("user_id") for e in row.qualified_approvers or []}
     by_user: dict[str, AdvisoryCategoryApproval] = {}
     for approval in rows:
         if approval.approver_user_id == row.created_by_user_id:
+            continue
+        if operator_user_id and approval.approver_user_id == operator_user_id:
+            continue
+        if approval.approver_user_id not in roster:
             continue
         if not approval.verified_scope:
             continue
@@ -677,7 +739,20 @@ async def _qualified_approvals(
         if kind == APPROVAL_ACTIVATION and not approval.evaluation_evidence_hash:
             continue
         by_user[approval.approver_user_id] = approval
-    return list(by_user.values())
+    current: list[AdvisoryCategoryApproval] = []
+    for user_id, approval in by_user.items():
+        try:
+            await resolve_qualified_approver_scope(
+                session,
+                user_id=user_id,
+                jurisdictions=row.scope.get("jurisdictions", []),
+                topic_families=row.scope.get("topic_families", []),
+                required_function=f"category_{kind}",
+            )
+        except ApprovalError:
+            continue  # verification revoked, expired or narrowed since approving
+        current.append(approval)
+    return current
 
 
 async def advance(
@@ -703,7 +778,8 @@ async def advance(
             raise ApprovalError(
                 "approved_for_pilot requires the current roadmap pilot-entry approval record id"
             )
-        approvals = await _qualified_approvals(session, row, APPROVAL_PILOT_ENTRY)
+        approvals = await _qualified_approvals(
+            session, row, APPROVAL_PILOT_ENTRY, operator_user_id=operator_user_id)
         if len(approvals) < MIN_APPROVERS:
             raise ApprovalError(
                 f"{MIN_APPROVERS} distinct qualified pilot-entry approvals for the current "
@@ -718,7 +794,7 @@ async def advance(
             for a in approvals
         ]
     elif target == ACTIVE:
-        blockers = activation_blockers(row)
+        blockers = activation_blockers(row) + await evaluation_run_blockers(session, row)
         if blockers:
             raise CategoryInvalid("cannot activate: " + "; ".join(blockers))
         if not roadmap_ids:
@@ -727,7 +803,7 @@ async def advance(
             )
         after = row.suspended_at if prior_state == SUSPENDED else None
         approvals = await _qualified_approvals(
-            session, row, APPROVAL_ACTIVATION, after=after
+            session, row, APPROVAL_ACTIVATION, after=after, operator_user_id=operator_user_id
         )
         if len(approvals) < MIN_APPROVERS:
             raise ApprovalError(

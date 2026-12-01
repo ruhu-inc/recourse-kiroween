@@ -171,10 +171,17 @@ async def test_expired_verification_does_not_count(session):
     rec = await svc.submit_verification_evidence(session, profile_id=profile.id,
                                                  owner_user_id=u.id, check_type="bar",
                                                  evidence_reference="d")
-    # Operator approves but with an already-past expiry.
+    # An approval cannot be given an expiry that has already passed...
+    with pytest.raises(svc.VerificationStateError):
+        await svc.decide_verification(session, verification_id=rec.id,
+                                      operator_subject="ops", approve=True,
+                                      expires_at="2020-01-01")
+    # ...and a verification whose expiry has since passed no longer counts.
     await svc.decide_verification(session, verification_id=rec.id,
                                   operator_subject="ops", approve=True,
-                                  expires_at="2020-01-01")
+                                  expires_at="2027-10-31")
+    rec.expires_at = "2020-01-01"
+    await session.commit()
     assert await svc.is_verified(session, profile.id) is False  # expired
 
 

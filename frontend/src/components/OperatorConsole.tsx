@@ -464,6 +464,7 @@ function VerificationsSuspensionsTab() {
   const [verificationId, setVerificationId] = useState("");
   const [approveDecision, setApproveDecision] = useState(true);
   const [expiresAt, setExpiresAt] = useState("");
+  const [verReason, setVerReason] = useState("");
   const [confirmReject, setConfirmReject] = useState(false);
   const [verBusy, setVerBusy] = useState(false);
   const [verError, setVerError] = useState<string | null>(null);
@@ -490,11 +491,17 @@ function VerificationsSuspensionsTab() {
       setVerError("Verification expiry must use YYYY-MM-DD.");
       return;
     }
+    const cleanReason = verReason.trim();
+    if (!approveDecision && !cleanReason) {
+      setVerError("Give a reason for rejecting this verification.");
+      return;
+    }
     setVerBusy(true);
     try {
       const record = await operatorApi.decideVerification(id, {
         approve: approveDecision,
         ...(cleanExpiry ? { expires_at: cleanExpiry } : {}),
+        ...(cleanReason ? { reason: cleanReason } : {}),
       });
       setVerResult(record);
       setConfirmReject(false);
@@ -616,7 +623,7 @@ function VerificationsSuspensionsTab() {
               </div>
 
               <div className="op-field">
-                <label htmlFor={verExpiryInput}>Expiry date (optional, YYYY-MM-DD)</label>
+                <label htmlFor={verExpiryInput}>Expiry date (optional, YYYY-MM-DD; default one year)</label>
                 <input
                   id={verExpiryInput}
                   type="text"
@@ -626,6 +633,20 @@ function VerificationsSuspensionsTab() {
                   disabled={verBusy || !approveDecision}
                 />
               </div>
+            </div>
+
+            <div className="op-field">
+              <label htmlFor={`${verIdInput}-reason`}>
+                {approveDecision ? "Note (optional)" : "Reason for rejection"}
+              </label>
+              <input
+                id={`${verIdInput}-reason`}
+                type="text"
+                maxLength={500}
+                value={verReason}
+                onChange={(e) => setVerReason(e.target.value)}
+                disabled={verBusy}
+              />
             </div>
 
             {verError && (
@@ -701,7 +722,7 @@ function VerificationsSuspensionsTab() {
                 </div>
                 <div className="op-kv">
                   <dt>Expires</dt>
-                  <dd>{verResult.expires_at ?? "Never"}</dd>
+                  <dd>{verResult.expires_at ?? "Not set"}</dd>
                 </div>
               </dl>
             </div>

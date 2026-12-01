@@ -159,9 +159,24 @@ class Verification(Base, IdMixin, TimestampMixin):
     check_type: Mapped[str] = mapped_column(String(64), nullable=False)
     evidence_reference: Mapped[str | None] = mapped_column(String(255), nullable=True)
     reviewer: Mapped[str] = mapped_column(String(255), nullable=False)
-    # pending | verified | expired | revoked
+    # pending | verified | rejected | revoked (expiry is read from expires_at)
     state: Mapped[str] = mapped_column(String(32), default="pending", nullable=False)
     checked_at: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    expires_at: Mapped[str | None] = mapped_column(String(32), nullable=True)
+
+
+class VerificationDecision(Base, IdMixin, TimestampMixin):
+    """Append-only history of every operator decision on a verification record."""
+
+    __tablename__ = "verification_decisions"
+
+    verification_id: Mapped[str] = mapped_column(
+        ForeignKey("verifications.id"), index=True, nullable=False)
+    profile_id: Mapped[str] = mapped_column(ForeignKey("lawyer_profiles.id"), nullable=False)
+    prior_state: Mapped[str] = mapped_column(String(32), nullable=False)
+    resulting_state: Mapped[str] = mapped_column(String(32), nullable=False)
+    decided_by_subject: Mapped[str] = mapped_column(String(255), nullable=False)
+    reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
     expires_at: Mapped[str | None] = mapped_column(String(32), nullable=True)
 
 

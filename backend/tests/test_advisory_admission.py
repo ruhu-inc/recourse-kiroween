@@ -29,7 +29,9 @@ from app.models.professional import LawyerProfile, Verification
 from app.models.research import LegalAssessmentRevision
 from app.research import adapter, admission, release
 from app.research.assessing import load_assessment
+from app.research.pipeline_identity import deployed_pipeline_hash
 from app.services import advisory_category as cats
+from app.services import evaluation_runs
 from app.services.task_service import database_time
 from tests.conftest import TEST_DB_URL, auth_headers, requires_pg
 from tests.research_helpers import FakeAlvary, ScriptedModel, unit, world
@@ -45,26 +47,70 @@ def fake(monkeypatch):
     return f
 
 
+DATASET_HASH = "d" * 64
+
+
+def passing_cases(n=30):
+    """A frozen set where every case passes every docs/11 section 7 gate."""
+    return [{
+        "case_id": f"case-{i:03d}", "issue_family": "notice_options",
+        "labelled_by": "reviewer-1", "checked_by": "reviewer-2",
+        "critical_failure": False, "material_issues_expected": 2, "material_issues_found": 2,
+        "mandatory_review_case": i % 6 == 0, "boundary_correct": True,
+        "supported": i % 6 != 0, "useful": True if i % 6 != 0 else None,
+        "evidence_faithful": True,
+    } for i in range(n)]
+
+
+def _canonical_run():
+    cases = evaluation_runs.normalise_cases(passing_cases())
+    pipeline = deployed_pipeline_hash()
+    return (evaluation_runs.compute_run_hash(DATASET_HASH, pipeline, cases),
+            evaluation_runs.compute_gates(cases), pipeline)
+
+
+async def record_passing_run(session):
+    """Store the canonical passing run that typed_evidence() names."""
+    run = await evaluation_runs.record_run(
+        session, dataset_hash=DATASET_HASH, pipeline_hash=deployed_pipeline_hash(),
+        cases=passing_cases(), recorded_by="test-runner")
+    await session.commit()
+    return run
+
+
 def typed_evidence(**over):
+    run_hash, gates, pipeline = _canonical_run()
     base = {
-        "dataset_hash": "d" * 64,
-        "run_hash": "r" * 64,
-        "producing_pipeline_hash": "p" * 64,
+        "dataset_hash": DATASET_HASH,
+        "run_hash": run_hash,
+        "producing_pipeline_hash": pipeline,
         "reviewer_id": "reviewer-1",
         "review_scope": {
             "jurisdictions": ["ng"],
             "topic_families": ["t"],
             "review_functions": ["category_evaluation"],
         },
-        "gate_results": {
-            "notice_options": {"passed": True, "recall": 0.98},
-        },
+        "gate_results": gates,
     }
     base.update(over)
     return base
 
 
-def fields(**over):
+def roster(*users):
+    return [
+        {
+            "user_id": u if isinstance(u, str) else u.id,
+            "scope": {
+                "jurisdictions": ["ng"],
+                "topic_families": ["t"],
+                "review_functions": ["category_review"],
+            },
+        }
+        for u in users
+    ]
+
+
+def fields(approvers=("approver-1", "approver-2"), **over):
     base = {
         "title": "Test-only notice options",
         "scope": {"jurisdictions": ["ng"], "topic_families": ["t"]},
@@ -77,28 +123,11 @@ def fields(**over):
         "evaluation_evidence": typed_evidence(),
         "contract_family": "services_contract",
         "supported_languages": ["en"],
-        "qualified_approvers": [
-            {
-                "user_id": "approver-1",
-                "scope": {
-                    "jurisdictions": ["ng"],
-                    "topic_families": ["t"],
-                    "review_functions": ["category_review"],
-                },
-            },
-            {
-                "user_id": "approver-2",
-                "scope": {
-                    "jurisdictions": ["ng"],
-                    "topic_families": ["t"],
-                    "review_functions": ["category_review"],
-                },
-            },
-        ],
+        "qualified_approvers": roster(*approvers),
         "generator_version": admission.CURRENT_GENERATOR_VERSION,
         "validator_version": admission.CURRENT_VALIDATOR_VERSION,
         "prompt_version": admission.CURRENT_PROMPT_VERSION,
-        "producing_pipeline_hash": "p" * 64,
+        "producing_pipeline_hash": deployed_pipeline_hash(),
         "effective_at": "2026-01-01T00:00:00+00:00",
         "expires_at": "2028-01-01T00:00:00+00:00",
     }
@@ -142,8 +171,9 @@ async def people(session, n=3):
 async def activate(session, key="notice_options", **over):
     """Create and activate a category the lawful way, entirely inside a test."""
     creator, a1, a2 = await people(session)
+    await record_passing_run(session)
     row = await cats.create_draft(session, operator_user_id=creator.id, category_key=key,
-                                  fields=fields(**over))
+                                  fields=fields(approvers=(a1, a2), **over))
     for u in (a1, a2):
         await cats.record_approval(session, approver_user_id=u.id, category_id=row.id,
                                    kind="pilot_entry")
@@ -209,11 +239,12 @@ async def test_nothing_is_seeded_active(session):
 
 async def test_lifecycle_needs_distinct_authorised_approvers(session):
     creator, a1, a2 = await people(session)
+    await record_passing_run(session)
     row = await cats.create_draft(session, operator_user_id=creator.id,
-                                  category_key="k1", fields=fields())
+                                  category_key="k1", fields=fields(approvers=(a1, a2)))
     assert (row.state, row.version) == (DRAFT, 1)
     again = await cats.create_draft(session, operator_user_id=creator.id,
-                                    category_key="k1", fields=fields())
+                                    category_key="k1", fields=fields(approvers=(a1, a2)))
     assert again.version == 2
     with pytest.raises(cats.ApprovalError):
         await cats.advance(session, category_id=row.id, target=APPROVED_FOR_PILOT)
@@ -278,7 +309,8 @@ async def test_lifecycle_needs_distinct_authorised_approvers(session):
 ])
 async def test_unspecified_or_incomplete_categories_cannot_activate(session, scope, over, why):
     creator, a1, a2 = await people(session)
-    f = fields(**over)
+    await record_passing_run(session)
+    f = fields(approvers=(a1, a2), **over)
     if scope is not None:
         f["scope"] = scope
     row = await cats.create_draft(session, operator_user_id=creator.id, category_key="k",
@@ -310,7 +342,7 @@ async def test_unspecified_or_incomplete_categories_cannot_activate(session, sco
 async def test_editing_a_draft_voids_its_approvals(session):
     creator, a1, a2 = await people(session)
     row = await cats.create_draft(session, operator_user_id=creator.id, category_key="k",
-                                  fields=fields())
+                                  fields=fields(approvers=(a1, a2)))
     for u in (a1, a2):
         await cats.record_approval(session, approver_user_id=u.id, category_id=row.id,
                                    kind="pilot_entry")
@@ -353,12 +385,15 @@ async def test_suspension_is_immediate_and_reactivation_needs_fresh_approvals(se
 @pytest_asyncio.fixture
 async def ops(session, monkeypatch):
     subs = ["op_a_" + uuid.uuid4().hex, "op_b_" + uuid.uuid4().hex, "op_c_" + uuid.uuid4().hex]
+    approvers = []
     for sub in subs[1:]:
         u = User(auth_subject=sub, display_name="Qualified Operator")
         session.add(u)
         await session.flush()
         await qualify(session, u)
+        approvers.append(u)
     await session.commit()
+    await record_passing_run(session)
     monkeypatch.setenv("OPERATOR_SUBJECTS", ",".join(subs))
     get_settings.cache_clear()
     engine = create_async_engine(TEST_DB_URL)
@@ -371,20 +406,21 @@ async def ops(session, monkeypatch):
     app = create_app()
     app.dependency_overrides[db_session.get_session] = _override
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
-        yield c, subs
+        yield c, subs, approvers
     await engine.dispose()
     get_settings.cache_clear()
 
 
 async def test_operator_api_walks_the_gates_and_hides_from_everyone_else(ops):
-    client, (author, b, c) = ops
+    client, (author, b, c), approvers = ops
     h = {k: auth_headers(v) for k, v in zip("abc", (author, b, c), strict=True)}
     outsider = auth_headers("nobody_" + uuid.uuid4().hex)
     path = "/v1/operator/advisory-categories"
     assert (await client.post(path, headers=outsider, json={
         "category_key": "k", **fields()})).status_code == 404
     assert (await client.get(path, headers=outsider)).status_code == 404
-    made = await client.post(path, headers=h["a"], json={"category_key": "k", **fields()})
+    made = await client.post(path, headers=h["a"], json={
+        "category_key": "k", **fields(approvers=approvers)})
     assert made.status_code == 201, made.text
     cid, rev = made.json()["id"], made.json()["revision"]
     assert made.json()["state"] == "draft" and made.json()["activation_blockers"] == []
@@ -404,14 +440,16 @@ async def test_operator_api_walks_the_gates_and_hides_from_everyone_else(ops):
             "kind": "pilot_entry", "statement": "ok", "evidence_refs": ["doc-1"]})
         assert r.status_code == 201 and r.json()["state_changed"] is False
     assert (await client.get(f"{path}/{cid}", headers=h["b"])).json()["state"] == "draft"
-    up = await client.post(f"{path}/{cid}/transitions", headers=h["b"], json={
+    # An approver's own transition would not count their approval, so the
+    # author (an operator who cannot approve) moves the category on.
+    up = await client.post(f"{path}/{cid}/transitions", headers=h["a"], json={
         "target": "approved_for_pilot",
         "roadmap_approval_record_ids": ["rm-pilot-entry-1"],
     })
     assert up.status_code == 200 and up.json()["state"] == "approved_for_pilot"
     for who in ("b", "c"):
         await client.post(f"{path}/{cid}/approvals", headers=h[who], json={"kind": "activation"})
-    live = await client.post(f"{path}/{cid}/transitions", headers=h["c"], json={
+    live = await client.post(f"{path}/{cid}/transitions", headers=h["a"], json={
         "target": "active",
         "roadmap_approval_record_ids": ["rm-pilot-complete-1"],
     })
@@ -457,7 +495,7 @@ async def test_explanation_only_findings_need_no_receipt(session, fake):
 async def test_an_approved_for_pilot_category_does_not_admit(session, fake):
     creator, a1, a2 = await people(session)
     row = await cats.create_draft(session, operator_user_id=creator.id, category_key="p",
-                                  fields=fields())
+                                  fields=fields(approvers=(a1, a2)))
     for u in (a1, a2):
         await cats.record_approval(session, approver_user_id=u.id, category_id=row.id,
                                    kind="pilot_entry")
@@ -652,12 +690,25 @@ def test_narrower_intersects_permissions_and_accumulates_restrictions():
 
 async def test_admission_receipt_is_operator_readable(
         ops, session, fake, enable_autonomous_release):
-    client, (op, *_rest) = ops
-    await activate(session)
+    client, (op, *_rest), _approvers = ops
+    category = await activate(session)
     _, _, _, [receipt], _ = await run_consequential(session, fake)
-    r = await client.get(f"/v1/operator/advice-admissions/{receipt.id}",
-                         headers=auth_headers(op))
+    url = f"/v1/operator/advice-admissions/{receipt.id}"
+    r = await client.get(url, headers=auth_headers(op))
     assert r.status_code == 200 and r.json()["decision"] == "admit_automatic"
-    assert (await client.get(f"/v1/operator/advice-admissions/{receipt.id}",
-                             headers=auth_headers("x_" + uuid.uuid4().hex))).status_code == 404
+    assert (await client.get(
+        url, headers=auth_headers("x_" + uuid.uuid4().hex))).status_code == 404
+
+    # A verified lawyer who is not on this category's roster cannot read
+    # another person's admission decision.
+    stranger = User(auth_subject="lawyer_" + uuid.uuid4().hex, display_name="Stranger")
+    session.add(stranger)
+    await session.flush()
+    await qualify(session, stranger)
+    await session.commit()
+    assert (await client.get(url, headers=auth_headers(stranger.auth_subject))).status_code == 404
+
+    # A currently qualified approver named on the category's roster can.
+    approver = await session.get(User, category.qualified_approvers[0]["user_id"])
+    assert (await client.get(url, headers=auth_headers(approver.auth_subject))).status_code == 200
     assert (await session.get(AdvisoryCategoryVersion, receipt.category_version_id)) is not None

@@ -21,7 +21,7 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass
-from datetime import UTC, date
+from datetime import UTC, date, timedelta
 from typing import Any
 
 from sqlalchemy import select
@@ -33,6 +33,7 @@ from app.models.professional import (
     AgentCoverageRecord,
     LawyerProfile,
     Verification,
+    VerificationDecision,
 )
 from app.services import release_gate as gate
 from app.services.authority import PERM_EDIT, PERM_PUBLISH, PROFESSIONAL_TYPES, can_act_for_agent
@@ -64,6 +65,19 @@ class CoverageError(RuntimeError):
 
 class ProfileStateError(RuntimeError):
     """A pause, resume, suspend or lift transition is not permitted."""
+
+
+class VerificationStateError(RuntimeError):
+    """A verification decision is not permitted from the record's current state."""
+
+
+class VerificationConflictError(RuntimeError):
+    """The operator may not decide a verification of their own profile or firm."""
+
+
+# A verification without an explicit expiry lapses after this many days, so a
+# qualification is re-checked at least yearly.
+DEFAULT_VERIFICATION_DAYS = 365
 
 
 @dataclass(frozen=True)
@@ -504,22 +518,123 @@ async def submit_verification_evidence(
     return record
 
 
-async def decide_verification(
-    session: AsyncSession, *, verification_id: str, operator_subject: str,
-    approve: bool, expires_at: str | None,
-) -> Verification:
-    """Operator-only decision. The caller must be a platform operator (enforced
-    at the endpoint). Owners cannot reach this path."""
-    record = await session.get(Verification, verification_id)
+async def _locked_verification(
+    session: AsyncSession, verification_id: str,
+) -> tuple[Verification, LawyerProfile]:
+    record = (await session.execute(
+        select(Verification).where(Verification.id == verification_id)
+        .with_for_update().execution_options(populate_existing=True)
+    )).scalar_one_or_none()
     if record is None:
         raise OwnershipError("verification not found")
-    from datetime import date
+    profile = await session.get(LawyerProfile, record.profile_id)
+    if profile is None:
+        raise OwnershipError("verification not found")
+    return record, profile
+
+
+async def _refuse_own_profile(
+    session: AsyncSession, profile: LawyerProfile, operator_user_id: str | None,
+) -> None:
+    """An operator never decides the verification of their own profile or firm."""
+    if not operator_user_id:
+        return
+    if profile.owner_user_id == operator_user_id:
+        raise VerificationConflictError("operators cannot decide their own verification")
+    if profile.organisation_id:
+        member = (await session.execute(select(Membership.id).where(
+            Membership.user_id == operator_user_id,
+            Membership.organisation_id == profile.organisation_id,
+        ).limit(1))).scalar_one_or_none()
+        if member is not None:
+            raise VerificationConflictError(
+                "operators cannot decide a verification for their own firm")
+
+
+def _record_decision(
+    session: AsyncSession, record: Verification, *, prior_state: str, operator_subject: str,
+    reason: str | None,
+) -> None:
+    session.add(VerificationDecision(
+        verification_id=record.id, profile_id=record.profile_id, prior_state=prior_state,
+        resulting_state=record.state, decided_by_subject=operator_subject,
+        reason=reason, expires_at=record.expires_at,
+    ))
+
+
+async def decide_verification(
+    session: AsyncSession, *, verification_id: str, operator_subject: str,
+    approve: bool, expires_at: str | None, reason: str | None = None,
+    operator_user_id: str | None = None,
+) -> Verification:
+    """Operator-only decision on a pending record (the endpoint enforces operator).
+
+    Only a pending record can be decided; a decided record is revoked, not
+    re-decided. Rejection needs a reason. Approval without an expiry lapses after
+    DEFAULT_VERIFICATION_DAYS. Every decision is appended to the history.
+    """
+    from app.services.task_service import database_time
+
+    record, profile = await _locked_verification(session, verification_id)
+    if record.state != "pending":
+        raise VerificationStateError(f"a {record.state} verification cannot be decided again")
+    await _refuse_own_profile(session, profile, operator_user_id)
+    cleaned = (reason or "").strip()[:500] or None
+    if not approve and cleaned is None:
+        raise VerificationStateError("a rejection needs a reason")
+    today = (await database_time(session)).date()
+    if approve:
+        if expires_at is None:
+            expiry = today + timedelta(days=DEFAULT_VERIFICATION_DAYS)
+        else:
+            expiry = date.fromisoformat(expires_at)
+            if expiry <= today:
+                raise VerificationStateError("a verification must expire after today")
+        record.expires_at = expiry.isoformat()
+    else:
+        record.expires_at = None
+    prior = record.state
     record.state = "verified" if approve else "rejected"
     record.reviewer = operator_subject
-    record.checked_at = date.today().isoformat()
-    record.expires_at = expires_at
+    record.checked_at = today.isoformat()
+    _record_decision(session, record, prior_state=prior, operator_subject=operator_subject,
+                     reason=cleaned)
     await session.commit()
     return record
+
+
+async def revoke_verification(
+    session: AsyncSession, *, verification_id: str, operator_subject: str, reason: str,
+    operator_user_id: str | None = None,
+) -> Verification:
+    """Operator-only revocation of a verified record. Needs a reason; recorded."""
+    from app.services.task_service import database_time
+
+    record, profile = await _locked_verification(session, verification_id)
+    if record.state != "verified":
+        raise VerificationStateError(f"a {record.state} verification cannot be revoked")
+    await _refuse_own_profile(session, profile, operator_user_id)
+    cleaned = reason.strip()[:500]
+    if not cleaned:
+        raise VerificationStateError("a revocation needs a reason")
+    prior = record.state
+    record.state = "revoked"
+    record.reviewer = operator_subject
+    record.checked_at = (await database_time(session)).date().isoformat()
+    _record_decision(session, record, prior_state=prior, operator_subject=operator_subject,
+                     reason=cleaned)
+    await session.commit()
+    return record
+
+
+async def verification_history(
+    session: AsyncSession, verification_id: str,
+) -> list[VerificationDecision]:
+    return list((await session.execute(
+        select(VerificationDecision)
+        .where(VerificationDecision.verification_id == verification_id)
+        .order_by(VerificationDecision.created_at, VerificationDecision.id)
+    )).scalars())
 
 
 def _require_verified_identity(profile: LawyerProfile, config: AgentConfiguration) -> None:

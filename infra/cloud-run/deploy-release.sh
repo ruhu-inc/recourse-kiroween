@@ -10,6 +10,16 @@ P=recourse-513902
 R=europe-west1
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 
+cd "$ROOT"
+# The services pin an image built from a clean commit (build-release-image.sh);
+# the website must come from that same committed tree, never from local edits.
+if [[ -n "$(git status --porcelain)" ]]; then
+  echo "Refusing to release: the working tree has uncommitted changes." >&2
+  git status --short >&2
+  exit 1
+fi
+echo "== Releasing commit $(git rev-parse --short=12 HEAD)"
+
 # Public pages with a blank still to fill in (<mark class="todo">) must not go live.
 if TODO="$(grep -rl 'class="todo"' "$ROOT/frontend/public" 2>/dev/null)"; then
   echo "Refusing to release: these pages still have details to fill in:" >&2
@@ -30,6 +40,8 @@ NPM_CACHE="$(mktemp -d)"
 npm ci --cache "$NPM_CACHE" --no-audit --no-fund
 rm -rf "$NPM_CACHE"
 rm -rf dist
+# Type-check first: vite build alone strips types without checking them.
+npx tsc -b
 npx vite build --mode production
 if grep -qE 'pk_test_[A-Za-z0-9]{20,}' dist/assets/*.js; then
   echo "Refusing to publish: the build contains a development Clerk key." >&2

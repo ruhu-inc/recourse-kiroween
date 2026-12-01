@@ -426,7 +426,11 @@ async def complete_work_order(
     principal: Principal = Depends(get_principal),
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
-    """Deliver a firm-private LegalWorkProduct (or archive inertly if cancelled/expired)."""
+    """Deliver a firm-private LegalWorkProduct (or archive inertly if cancelled/expired).
+
+    Work posted here is labelled human-authored, never AI-prepared; the runner
+    that will execute work orders calls the service directly.
+    """
     try:
         wo, product, archived_inert = await svc.complete_work_order(
             session,
@@ -441,6 +445,8 @@ async def complete_work_order(
             used_tokens=body.used_tokens,
             used_cost_usd_nanos=body.used_cost_usd_nanos,
             docx_diff_payload=body.docx_diff_payload,
+            # A person posting through the API is never the metered agent runner.
+            prepared_by=svc.PREPARED_BY_PERSON,
         )
         await session.commit()
         return {

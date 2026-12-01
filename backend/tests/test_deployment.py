@@ -77,6 +77,7 @@ def test_complete_configuration_is_not_live_verification(component):
     ("model_budget_rates", {}, "MODEL_BUDGET_RATES"),
     ("alvary_handoff_enabled", True, "flags off"),
     ("autonomous_release_enabled", True, "flags off"),
+    ("web_grounding_enabled", True, "WEB_GROUNDING_ENABLED"),
 ])
 def test_development_or_incomplete_configuration_cannot_start(field, value, expected):
     settings = deployment_settings(**{field: value})

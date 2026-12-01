@@ -239,6 +239,8 @@ export interface OperatorCapabilitiesReport {
 export interface DecideVerificationRequest {
   approve: boolean;
   expires_at?: string | null;
+  /** Required when rejecting; kept in the verification history. */
+  reason?: string | null;
 }
 
 export interface VerificationDecisionRecord {

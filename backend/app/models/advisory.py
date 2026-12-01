@@ -211,3 +211,24 @@ class AdviceAdmissionDecision(Base, IdMixin, TimestampMixin):
     input_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     output_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class EvaluationRun(Base, IdMixin, TimestampMixin):
+    """A recorded evaluation of one exact pipeline on one exact dataset.
+
+    Written once by the release runner, never through the public API. The run
+    hash and the gate results are computed by the server from the stored case
+    results, so a category's evaluation evidence must name a run that exists and
+    must carry exactly the gate results the server computed for it.
+    """
+    __tablename__ = "evaluation_runs"
+    __table_args__ = (UniqueConstraint("run_hash", name="uq_evaluation_runs_run_hash"),)
+
+    run_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    dataset_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    pipeline_hash: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
+    case_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    case_results: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
+    gate_results: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    passed: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    recorded_by: Mapped[str] = mapped_column(String(255), nullable=False)
