@@ -1,0 +1,21 @@
+scripts/check_runtime_image.py
+  s_625f39cc3dfc68::t_47ad1a979b3415 124
+  s_625f39cc3dfc68::t_5a7e27bf61a68b 125
+  s_625f39cc3dfc68::t_6a73546a735789 126
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "57824def93b8846c61e4a25da6e75be2e6218329",
+  "prompts": {},
+  "sessions": {
+    "s_625f39cc3dfc68": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dce0c79c-ebed-4647-8c47-46bb8569933e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
