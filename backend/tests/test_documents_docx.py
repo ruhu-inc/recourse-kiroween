@@ -16,6 +16,7 @@ def _reject(data: bytes, code: str, s: DocumentSettings = S) -> None:
     assert exc.value.code == code
 
 
+@pytest.mark.scenario("RDA14")
 def test_plain_docx_extracts_with_anchor_byte_ranges():
     ex = extract_docx(docx_bytes(para("Héllo") + para("世界 clause 2")), S)
     assert [b.ref for b in ex.blocks] == ["p1", "p2"]
@@ -54,6 +55,7 @@ def test_embedded_objects_rejected():
             "docx_active_content")
 
 
+@pytest.mark.scenario("RDA10")
 def test_decompression_bomb_rejected_by_ratio_and_size():
     bomb = docx_bytes(para("x"), extra={"word/junk.xml": b"0" * 20_000_000})
     _reject(bomb, "docx_expansion_ratio")
@@ -87,6 +89,7 @@ def test_not_a_zip_and_not_wordprocessingml():
     _reject(b"PK\x03\x04garbage", "docx_unreadable")
 
 
+@pytest.mark.scenario("B13")
 def test_tracked_changes_and_comments_detected():
     body = ('<w:p><w:ins w:id="1"><w:r><w:t>added</w:t></w:r></w:ins>'
             '<w:del w:id="2"><w:r><w:delText>gone</w:delText></w:r></w:del></w:p>')

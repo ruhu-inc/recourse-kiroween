@@ -41,6 +41,7 @@ async def _outbox_count(session, task_id, key):
     )).scalar()
 
 
+@pytest.mark.scenario("A12")
 async def test_worker_restart_resumes_without_stale_commit(session):
     task = await _seed(session)
     task_id = task.id

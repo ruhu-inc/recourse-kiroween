@@ -157,6 +157,7 @@ async def built(client, session, *, mode="automatic", publish=True, transform=No
     return headers, profile, draft
 
 
+@pytest.mark.scenario("B17")
 async def test_confirmed_workflow_requires_exact_coverage_and_explicit_verified_publication(
     client, session
 ):
@@ -204,6 +205,7 @@ async def test_actual_worker_respects_the_policy_and_records_a_closed_workflow(
     assert execution.state == "completed" and execution.cursor == "after:answer"
 
 
+@pytest.mark.scenario("B17")
 async def test_unsupported_requirement_stays_visible_and_blocks_simulation(client, session):
     headers, profile, draft = await setup(client)
     user_id = (await client.get("/v1/professional/firms", headers=headers)).json()["user_id"]
@@ -234,6 +236,7 @@ async def test_unsupported_requirement_stays_visible_and_blocks_simulation(clien
     assert not response.json()["blockers"]
 
 
+@pytest.mark.scenario("B19")
 async def test_changing_confirmed_intent_invalidates_requirement_coverage(client, session):
     headers, profile, draft = await built(client, session, publish=False)
     proposed = (
@@ -350,6 +353,7 @@ async def test_reminders_stop_when_client_authority_or_interest_changes(
     assert row.state == "stopped" and row.result_message_id is None
 
 
+@pytest.mark.scenario("A11")
 async def test_assigned_review_approval_and_timeout_never_imply_silent_approval(
     client, session, enable_autonomous_release
 ):
@@ -451,6 +455,7 @@ async def test_thread_level_control_needs_an_assigned_reviewer_not_just_the_perm
             thread_id=thread_id)
 
 
+@pytest.mark.scenario("A13")
 @pytest.mark.parametrize(
     "dimension", ["tokens", "cost_usd_nanos", "model_calls", "tool_calls", "messages"]
 )
@@ -482,6 +487,7 @@ def test_quiet_hours_cover_overnight_and_dst_fold():
     assert quiet_until(datetime(2026, 10, 25, 12, tzinfo=UTC), quiet) is None
 
 
+@pytest.mark.scenario("B19")
 async def test_compiler_dependency_change_invalidates_publication(client, session, monkeypatch):
     from app.services import builder_policy
 

@@ -58,6 +58,7 @@ async def test_two_matters_same_agents_route_to_correct_thread(session):
     assert msg.in_reply_to == inbound2.id
 
 
+@pytest.mark.scenario("A10")
 async def test_edited_content_invalidates(session):
     lawyer, *_, review = await _gate(session)
     with pytest.raises(rv.ReviewStateError, match="invalidated"):
@@ -67,6 +68,7 @@ async def test_edited_content_invalidates(session):
     assert review.state == rv.INVALIDATED
 
 
+@pytest.mark.scenario("A10")
 async def test_changed_configuration_invalidates(session):
     from app.models.professional import AgentConfiguration
     lawyer, *_, review = await _gate(session)
@@ -78,6 +80,7 @@ async def test_changed_configuration_invalidates(session):
                          reply_scope=SCOPE, approved_content=review.draft_content)
 
 
+@pytest.mark.scenario("A11")
 async def test_only_authorised_reviewer(session):
     from app.models.identity import User
     _, *_, review = await _gate(session)

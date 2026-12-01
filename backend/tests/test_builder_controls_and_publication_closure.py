@@ -189,6 +189,7 @@ async def test_unlinked_legacy_config_cannot_publish_even_with_generic_coverage(
     assert await svc.published_configuration(session, profile["id"]) is None
 
 
+@pytest.mark.scenario("A02")
 async def test_publish_route_requires_exact_tested_hash_and_firm_reviewer(client):
     """Compatibility /publish route enforces exact tested-hash approval and firm reviewer."""
     headers, profile = await _setup_verified_profile(client, firm=True, assign_reviewer=False)
@@ -326,6 +327,7 @@ async def test_publication_error_codes_are_typed_not_substring_matched(client, m
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.scenario("A06")
 async def test_restrict_narrows_live_agent_and_refuses_widening(client, session):
     """Task 6.1: restrict immediately publishes a narrower version and revokes the old one,
     while refusing any attempt to widen authority."""
@@ -529,6 +531,7 @@ async def test_firm_permissions_for_restrict_and_pause(client, session):
     assert resumed.status_code == 200, resumed.text
 
 
+@pytest.mark.scenario("A14")
 async def test_rollback_creates_new_version_through_full_gates_and_refuses_reviving_grants(
     client, session
 ):

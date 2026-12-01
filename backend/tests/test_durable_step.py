@@ -59,6 +59,7 @@ async def test_guarded_step_commits_and_advances_revision(session):
     assert row[1] == 1
 
 
+@pytest.mark.scenario("B02")
 async def test_stale_lease_cannot_commit(session):
     """B02: a stale fencing token must not commit after replacement."""
     task = await _seed_task(session, token=5)
@@ -77,6 +78,7 @@ async def test_stale_lease_cannot_commit(session):
     assert row[1] == 0
 
 
+@pytest.mark.scenario("B01")
 async def test_reused_step_id_with_changed_input_rejected(session):
     """B01: a reused step_id with different inputs is a conflict."""
     task = await _seed_task(session)
@@ -151,6 +153,7 @@ async def test_action_identity_cannot_move_to_another_step(session):
     assert count == 1
 
 
+@pytest.mark.scenario("B01")
 @settings(
     max_examples=25, deadline=None,
     suppress_health_check=[HealthCheck.function_scoped_fixture],

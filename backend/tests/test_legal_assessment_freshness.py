@@ -127,6 +127,7 @@ def test_overall_action_picks_most_restrictive():
     }
 
 
+@pytest.mark.scenario("RDA07")
 def test_lawyer_review_never_keeps_stale_conclusion_alive():
     a = multi()
     review = ReviewRecord(
@@ -145,6 +146,7 @@ def test_lawyer_review_never_keeps_stale_conclusion_alive():
     assert not untouched.review_invalidated
 
 
+@pytest.mark.scenario("RDA06")
 def test_newer_version_with_same_words_is_still_stale():
     report = propagate_staleness(
         assessment(), [DependencyEvent("newer_version", "v1", same_words=True)]

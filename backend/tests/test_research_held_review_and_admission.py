@@ -107,6 +107,7 @@ async def _run_lawyer_review_plan(session: AsyncSession, fake: FakeAlvary):
     return client_user, matter, started.plan, row, snap, outcome
 
 
+@pytest.mark.scenario("RDA21")
 async def test_runner_emits_held_review_idempotently_and_hides_from_client(api_env):
     session: AsyncSession = api_env["session"]
     fake: FakeAlvary = api_env["fake"]
@@ -155,6 +156,7 @@ async def test_runner_emits_held_review_idempotently_and_hides_from_client(api_e
     assert "HOLD-ONLY-FINDING" not in client_detail.text
 
 
+@pytest.mark.scenario("RDA21")
 async def test_held_assessment_reviewer_api_and_cross_firm_404_isolation(api_env):
     session: AsyncSession = api_env["session"]
     fake: FakeAlvary = api_env["fake"]
@@ -493,6 +495,7 @@ async def test_snapshot_change_invalidates_and_blocks_approval_and_reconcile_swe
     assert rev_expired.state == "expired"
 
 
+@pytest.mark.scenario("B08")
 async def test_professional_agent_admission_holds_unverified_substantive_output(
     session: AsyncSession, enable_autonomous_release,
 ):

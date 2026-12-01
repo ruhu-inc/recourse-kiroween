@@ -52,6 +52,7 @@ async def _linked_task(session):
     return personal, lawyer, professional, mandate, task, thread, message, job
 
 
+@pytest.mark.scenario("A12")
 async def test_pause_and_resume_preserve_state_and_fence_worker_claims(session):
     personal, _, _, _, task, _, _, job = await _linked_task(session)
     task_id, owner_id = task.id, personal.owner_user_id
@@ -119,6 +120,7 @@ async def test_resume_rechecks_revoked_disclosure_permission(session):
     assert task.state == "paused"
 
 
+@pytest.mark.scenario("A15")
 async def test_control_cancel_works_after_mandate_revocation_without_new_processing(session):
     personal, _, professional, mandate, task, thread, _, job = await _linked_task(session)
     mandate.state = "revoked"

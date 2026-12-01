@@ -42,6 +42,7 @@ class _FakeResult:
         return list(self._items)
 
 
+@pytest.mark.scenario("RDA14")
 @pytest.mark.asyncio
 async def test_inspect_anchor_verifies_hash_labels_and_hides_storage_ref() -> None:
     """Req 15.1-15.5: verified quote, locator, OCR & tracked-change labels, no storage_ref."""
@@ -315,6 +316,7 @@ async def test_review_scope_and_anchor_http_routes(monkeypatch: pytest.MonkeyPat
         assert anc_wrong_matter.status_code == 404
 
 
+@pytest.mark.scenario("RDA17")
 @requires_pg
 @pytest.mark.asyncio
 async def test_pg_anchor_and_scope_owner_isolation_rda17(session: AsyncSession) -> None:

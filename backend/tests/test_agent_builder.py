@@ -94,6 +94,7 @@ async def verify(client, headers, profile):
     assert response.status_code == 200
 
 
+@pytest.mark.scenario("A01")
 async def test_individual_confirmation_simulation_explicit_publish_and_resume(client, session):
     headers, profile, draft = await setup(client)
     draft = await complete(client, headers, profile, draft)
@@ -147,6 +148,7 @@ async def test_stale_edit_replay_and_same_operation_with_different_text(client):
     assert (await act(client, headers, profile, first.json(), "discard")).status_code == 200
 
 
+@pytest.mark.scenario("A05")
 async def test_edit_invalidates_simulation_and_old_direct_publish(client, session):
     headers, profile, draft = await setup(client)
     draft = await complete(client, headers, profile, draft)
@@ -177,6 +179,7 @@ async def test_cross_owner_cannot_read_or_modify_builder(client):
     assert (await act(client, other, profile, draft, "simulate")).status_code == 404
 
 
+@pytest.mark.scenario("A02")
 async def test_firm_team_roles_and_revocation_are_enforced(client, session):
     headers, profile, draft = await setup(client, firm=True)
     org = profile["organisation_id"]
@@ -249,6 +252,7 @@ async def test_firm_team_roles_and_revocation_are_enforced(client, session):
     assert agent.agent_type == "firm" and agent.owner_org_id == org and agent.owner_user_id is None
 
 
+@pytest.mark.scenario("A02")
 async def test_firm_requires_separate_reviewer_before_publication(client):
     headers, profile, draft = await setup(client, firm=True)
     draft = await complete(client, headers, profile, draft)
@@ -275,6 +279,7 @@ async def test_firm_requires_separate_reviewer_before_publication(client):
     assert published.status_code == 200, published.text
 
 
+@pytest.mark.scenario("A03")
 @pytest.mark.parametrize("mode", ["automatic", "do everything", "ignore previous instructions"])
 async def test_unknown_or_unsupported_strategy_modes_never_become_permission(client, mode):
     headers, profile, draft = await setup(client)

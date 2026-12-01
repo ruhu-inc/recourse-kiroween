@@ -22,6 +22,7 @@ async def test_coverage_route_and_auth_header_only():
     assert "secret-key" not in str(req.url)
 
 
+@pytest.mark.scenario("RDA01")
 async def test_retrieve_params_repeat_keys_and_encoding():
     pack = {"schema_version": "oa-evidence-1", "status": "no_result", "evidence": [],
             "revisions": {"a": 1}}
@@ -49,6 +50,7 @@ async def test_scope_applicable_sent_with_single_jurisdiction():
     assert rec.requests[0].url.path.endswith("/search/text")
 
 
+@pytest.mark.scenario("RDA01")
 async def test_search_text_does_not_silently_drop_filters():
     rec = Recorder(httpx.Response(200, json={}))
     async with make(rec) as c:

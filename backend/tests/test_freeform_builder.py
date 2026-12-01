@@ -64,6 +64,7 @@ async def generate(client, headers, profile, draft):
     return response.json()
 
 
+@pytest.mark.scenario("A01")
 async def test_ai_generation_is_budgeted_private_and_never_applies_or_publishes(client, session):
     headers, profile, draft = await setup(client)
     queued = await generate(client, headers, profile, draft)
@@ -93,6 +94,7 @@ async def test_ai_generation_is_budgeted_private_and_never_applies_or_publishes(
     assert provider.calls == 1
 
 
+@pytest.mark.scenario("A03")
 async def test_unknown_requirement_quote_fails_closed_and_does_not_change_draft(client, session):
     headers, profile, draft = await setup(client)
     queued = await generate(client, headers, profile, draft)
@@ -309,6 +311,7 @@ def _proposal(config=None, rules=None):
     })
 
 
+@pytest.mark.scenario("B20")
 @pytest.mark.parametrize("values, advanced, proposed, relaxed", [
     # The reported case: an unrelated request comes back with a weaker review mode.
     ({"review_mode": "prohibited"}, {},
@@ -348,6 +351,7 @@ async def _prohibit_reviews(client, headers, profile, draft):
     return draft
 
 
+@pytest.mark.scenario("A03")
 async def test_a_generated_proposal_cannot_relax_a_prohibition(client, session):
     headers, profile, draft = await setup(client)
     draft = await _prohibit_reviews(client, headers, profile, draft)
@@ -364,6 +368,7 @@ async def test_a_generated_proposal_cannot_relax_a_prohibition(client, session):
     assert json.loads(row.values)["review_mode"] == "prohibited"
 
 
+@pytest.mark.scenario("B20")
 async def test_confirming_a_stored_proposal_cannot_relax_a_prohibition(client, session):
     """The same rule holds at confirmation, whatever put the proposal there."""
     from tests.test_agent_builder import act

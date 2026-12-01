@@ -296,6 +296,7 @@ async def test_lifecycle_needs_distinct_authorised_approvers(session):
     assert row.state == ACTIVE and row.activated_at is not None
 
 
+@pytest.mark.scenario("B05")
 @pytest.mark.parametrize("scope,over,why", [
     ({"jurisdictions": ["test"], "topic_families": ["t"]}, {}, "fixture"),
     ({"jurisdictions": ["fixture_land"], "topic_families": ["t"]}, {}, "fixture"),
@@ -356,6 +357,7 @@ async def test_editing_a_draft_voids_its_approvals(session):
         await cats.update_draft(session, category_id=row.id, expected_revision=1, fields={})
 
 
+@pytest.mark.scenario("B28")
 async def test_suspension_is_immediate_and_reactivation_needs_fresh_approvals(session):
     row = await activate(session)
     with pytest.raises(cats.CategoryInvalid):
@@ -508,6 +510,7 @@ async def test_an_approved_for_pilot_category_does_not_admit(session, fake):
     assert outcome["release_outcome"] == "lawyer_review"
 
 
+@pytest.mark.scenario("RDA19")
 async def test_active_category_with_every_predicate_true_releases_as_answer(
         session, fake, enable_autonomous_release):
     category = await activate(session)
@@ -544,6 +547,7 @@ async def test_the_activation_flag_still_gates_an_active_category(session, fake)
     assert flags["autonomous_release_enabled"] == "false"
 
 
+@pytest.mark.scenario("B07")
 async def test_an_unknown_predicate_never_becomes_permission(
         session, fake, enable_autonomous_release):
     await activate(session, required_facts=["contract_type", "party_role"])
@@ -554,6 +558,7 @@ async def test_an_unknown_predicate_never_becomes_permission(
     assert receipt.decision == "review_required"
 
 
+@pytest.mark.scenario("B07")
 async def test_unlabelled_issue_families_are_unknown_not_true(
         session, fake, enable_autonomous_release):
     await activate(session, scope={"jurisdictions": ["ng"], "topic_families": ["t"],
@@ -581,6 +586,7 @@ async def test_matching_jurisdiction_but_wrong_topic_is_not_admitted(
     assert {p["id"]: p["result"] for p in receipt.predicates}["topic_in_scope"] == "false"
 
 
+@pytest.mark.scenario("B06")
 @pytest.mark.parametrize("kw,code", [
     ({"also_commercial": True}, "claim_kind_not_permitted"),
     ({"rec_type": "terminate_now"}, "recommendation_type_not_permitted"),
@@ -598,6 +604,7 @@ async def test_output_boundary_rejects_what_the_category_does_not_permit(
     assert code in codes
 
 
+@pytest.mark.scenario("B08")
 async def test_a_trigger_in_the_request_holds_even_a_clean_output(
         session, fake, enable_autonomous_release):
     await activate(session)
@@ -607,6 +614,7 @@ async def test_a_trigger_in_the_request_holds_even_a_clean_output(
     assert {p["id"]: p["result"] for p in receipt.predicates}["request_boundary"] == "false"
 
 
+@pytest.mark.scenario("B06")
 async def test_a_planner_label_cannot_grant_what_the_category_does_not_permit(
         session, fake, enable_autonomous_release):
     await activate(session, permitted_recommendation_types=["information_request"])

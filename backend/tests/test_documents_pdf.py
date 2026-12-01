@@ -44,6 +44,7 @@ def _stream(payload: bytes):
     return stream
 
 
+@pytest.mark.scenario("RDA10")
 @pytest.mark.parametrize("extra", [
     b"/OpenAction << /S /JavaScript /JS (app.alert(1)) >> ",
     b"/OpenAction << /S /Launch /F (calc.exe) >> ",
