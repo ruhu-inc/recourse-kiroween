@@ -1,0 +1,84 @@
+.kiro/drafts/multilingual/tasks.md
+  h_137cc690990511 14,20,25-28
+backend/app/api/translations.py
+  h_137cc690990511 56-57
+backend/app/core/problem.py
+  h_137cc690990511 25,32-34,44-45
+backend/app/services/languages.py
+  h_137cc690990511 12,83-151
+backend/app/services/personal_agent.py
+  h_137cc690990511 54-55,62-78,80,82
+backend/tests/test_languages.py
+  h_137cc690990511 64-130
+frontend/src/App.tsx
+  h_137cc690990511 1485-1500,1503-1550
+frontend/src/components/AnchorViewer.tsx
+  h_137cc690990511 5,93
+frontend/src/components/ChatSettingsDialog.tsx
+  h_137cc690990511 6,16,42-43,48
+frontend/src/components/DisclosurePreview.tsx
+  h_137cc690990511 9,32,38,41,49,54,58,60-61,76,80-81,83,88-89,93,100,108-109,113,126,128,135,137,143,157,161,166,168,173-174,178,183,185,193,195,198,202-203,205,208,213,216,218,221-222,225,227-231
+frontend/src/components/DocumentPane.tsx
+  h_137cc690990511 8,11,13,52-53,60-63,93,102,104-105,108-122,124-126,128,131,133-170,179,187-189,192-196,204
+frontend/src/components/DocumentReview.tsx
+  h_137cc690990511 190
+frontend/src/components/FactsPanel.tsx
+  h_137cc690990511 13,42,85,93,96,105,107,114-115,119,121,129,136,143-144,153,155,168,171,177,186
+frontend/src/components/JurisdictionConfirmation.tsx
+  h_137cc690990511 2,6,16,18,32-33,36,42-43,45-46,50,54,58
+frontend/src/components/LawyerDirectory.tsx
+  h_137cc690990511 10,43,48,50,55-56,58,60-61,67,71,75-78,81-82,93-94,97-98,101,104,111,129,131-139
+frontend/src/components/MatterManage.tsx
+  h_137cc690990511 3,5,33,56,66-72,77,93,102,107-108,114,123-124,131-132,141-143,149-151,154,161-162,166,169,172,176,180-181,183,190-192,194-195,198
+frontend/src/components/MemoryPage.tsx
+  h_137cc690990511 4,6-8,24-25,38,52-85,90,105-111,117,125-126,134,142-143,149,154,160-161,166,181,186-187,190-191,194-195,197,201,203-204,210-212,214,223-230,234-235,237,240,245,247-248,252,255,257,263,265-266,268-269,272
+frontend/src/components/NotificationsPanel.tsx
+  h_137cc690990511 7,36,38,41,43,49-50,56,58,70,73-74,95,98,107,116,125
+frontend/src/components/RecentMatters.tsx
+  h_137cc690990511 7,23,25,34-40,47,69,77,84,91
+frontend/src/components/SettingsDialog.tsx
+  h_137cc690990511 7,66-68
+frontend/src/components/SourcedResearchPanel.tsx
+  h_137cc690990511 22,172,175-176,212
+frontend/src/components/TranslatablePassage.tsx
+  h_137cc690990511 1-116
+frontend/src/i18n/clerkLocalization.ts
+  h_137cc690990511 1-127
+frontend/src/i18n/messages/ar.ts
+  h_137cc690990511 172-174,219-520
+frontend/src/i18n/messages/en.ts
+  h_137cc690990511 166-168,206-472
+frontend/src/i18n/messages/fr.ts
+  h_137cc690990511 168-170,208-474
+frontend/src/i18n/messages/pt.ts
+  h_137cc690990511 169-171,209-475
+frontend/src/i18n/messages/sw.ts
+  h_137cc690990511 164-166,204-470
+frontend/src/lib/errors.ts
+  h_137cc690990511 1-85
+frontend/src/main.tsx
+  h_137cc690990511 11-12,15-26,55,62
+frontend/src/styles.css
+  h_137cc690990511 588-599,1276-1277,1464,1479
+frontend/tests/i18n.test.mjs
+  h_137cc690990511 89,95-100,103,107,112-145
+frontend/tests/jurisdiction-confirmation.test.mjs
+  h_137cc690990511 48
+frontend/tests/timeline-consent.test.mjs
+  h_137cc690990511 31
+frontend/tests/translation.test.mjs
+  h_137cc690990511 120-172
+packages/core/src/api.ts
+  h_137cc690990511 441-448,453,462-467,470-471
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "58a2cae288d040dffd3593303aa9a12e4223ac24",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
