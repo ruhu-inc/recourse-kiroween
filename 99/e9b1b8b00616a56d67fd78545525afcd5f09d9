@@ -1,0 +1,77 @@
+backend/app/api/advisory.py
+  s_1af564794cffa3::t_853ff0e288e0ab 26-31,111-136,329-340,347
+backend/app/api/legal_agents.py
+  s_1af564794cffa3::t_6f8f5d6b20ba6f 429-433,448-449
+backend/app/api/professional.py
+  s_1af564794cffa3::t_8db3c858e40b44 23,25,35,226-232,241,248-249,253-304
+backend/app/api/schemas.py
+  s_1af564794cffa3::t_7647a3dc4645d8 544-545,555-567
+backend/app/core/deployment.py
+  s_1af564794cffa3::t_715550715fd0e1 83-87
+backend/app/db/migrations/versions/f3b9d2a6c815_evaluation_runs_and_verification_history.py
+  s_03efba1e9609d6::t_8a9adc37275b5a 1-72
+backend/app/models/__init__.py
+  s_1af564794cffa3::t_7f80d6bd676404 7,152,177,217-218
+backend/app/models/advisory.py
+  s_1af564794cffa3::t_584d055e55de5d 214-234
+backend/app/models/professional.py
+  s_1af564794cffa3::t_f80d3c528c2399 162,168-182
+backend/app/research/pipeline_identity.py
+  s_1af564794cffa3::t_ce195e8a18393c 1-128
+backend/app/services/advisory_category.py
+  s_1af564794cffa3::t_2418e896bb279f 48-50,414-447,656-669,675,709,711-716,725,730-733,742-755,781-782,797,806
+backend/app/services/evaluation_runs.py
+  s_1af564794cffa3::t_bf5e934f0635ba 1-264
+backend/app/services/legal_agents.py
+  s_1af564794cffa3::t_9e95dfad2ec5d7 60,72-75,194-198,211-225,339,343-344,388-393,400,404-405,443,1045,2184,2188-2194,2202-2210,2261,2434
+backend/app/services/professional_agent.py
+  s_1af564794cffa3::t_38722614bba03f 39,580
+backend/app/services/professional_service.py
+  s_1af564794cffa3::t_1af5f7461fac30 24,36,70-82,521-564,567-568,570-596,599-601,606-639
+backend/tests/test_advisory_admission.py
+  s_1af564794cffa3::t_730c1c5a550396 32,34,50-80,82,84-86,93,99-113,126,130,174,176,242,244,247,312-313,345,388,394,396,409,415,422-423,443-445,452,498,693-694,696-697,699-713
+backend/tests/test_advisory_category_controls.py
+  s_1af564794cffa3::t_87a73d54b99432 33,37-44,90,189-190,215-220,357,362,364-367,438
+backend/tests/test_deployment.py
+  s_1af564794cffa3::t_a61d20cc6a6016 80
+backend/tests/test_legal_agents_m8.py
+  s_1af564794cffa3::t_d823cb27c3dfb4 1132-1134
+backend/tests/test_p0_runtime_and_notifications.py
+  s_03efba1e9609d6::t_acb167370faad9 243,248-254
+backend/tests/test_professional_service.py
+  s_1af564794cffa3::t_26d88f3277ea25 174-179,182-184
+backend/tests/test_release_blockers.py
+  s_1af564794cffa3::t_441f1fe985789d 1-283
+frontend/src/components/LegalAgentsPanel.tsx
+  s_1af564794cffa3::t_e96008bb347b52 1731-1733
+frontend/src/components/OperatorConsole.tsx
+  s_1af564794cffa3::t_6c609ab49bb307 467,494-498,504,626,638-651,725
+frontend/src/lib/operatorApi.ts
+  s_1af564794cffa3::t_be9905e9e730fd 242-243
+infra/cloud-run/deploy-release.sh
+  s_1af564794cffa3::t_cd232da746c558 13-22,43-44
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "99e9b1b8b00616a56d67fd78545525afcd5f09d9",
+  "prompts": {},
+  "sessions": {
+    "s_03efba1e9609d6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a9d8478fc3aba951b",
+        "model": "unknown"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    },
+    "s_1af564794cffa3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2aa2603f-66a6-42ed-bdf2-7f62e8a4d9d9",
+        "model": "unknown"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
