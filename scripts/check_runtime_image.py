@@ -121,7 +121,9 @@ else:
                     time.sleep(0.25)
             else:
                 raise RuntimeError(component + " did not start within 60 seconds")
-            assert status == (200 if component == "api" else 404), status
+            # The worker answers /healthz too; see
+            # test_p03_worker_healthz_reconcile_sweeps_and_oneshot_outbox_drain.
+            assert status == 200, status
             assert cache == "no-store, private", cache
             route = "/v1/my-agent" if component == "api" else "/tasks/process-job"
             body = None if component == "api" else b'{"job_id":"synthetic-image-check"}'
