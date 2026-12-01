@@ -3,10 +3,10 @@
 // their account at the foot. Built on React Native's Modal and Animated, so
 // it needs no navigation library of its own.
 import { useEffect, useRef, useState } from "react";
-import { Animated, Modal, Pressable, ScrollView, useWindowDimensions, View } from "react-native";
+import { AccessibilityInfo, Animated, Modal, Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Bell, Brain, CircleUserRound, type LucideIcon } from "lucide-react-native";
+import { Bell, Brain, CircleUserRound, UserSearch, type LucideIcon } from "lucide-react-native";
 import { friendlyError } from "@recourse/core/errors";
 import { matterTitle, openedOn } from "@recourse/core/matters";
 import { routePath } from "@recourse/core/routes";
@@ -28,13 +28,21 @@ export function SideMenu({ open, onClose, unread, current }: {
   const matters = useMatters();
   // Kept mounted until the slide-out finishes, then the Modal closes.
   const [shown, setShown] = useState(open);
+  const [reduceMotion, setReduceMotion] = useState(false);
   const progress = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
+    void AccessibilityInfo.isReduceMotionEnabled().then(setReduceMotion).catch(() => {});
+    const sub = AccessibilityInfo.addEventListener("reduceMotionChanged", setReduceMotion);
+    return () => sub.remove();
+  }, []);
+
+  useEffect(() => {
     if (open) setShown(true);
-    Animated.timing(progress, { toValue: open ? 1 : 0, duration: SLIDE_MS, useNativeDriver: true })
+    const duration = reduceMotion ? 0 : SLIDE_MS;
+    Animated.timing(progress, { toValue: open ? 1 : 0, duration, useNativeDriver: true })
       .start(({ finished }) => { if (finished && !open) setShown(false); });
-  }, [open, progress]);
+  }, [open, progress, reduceMotion]);
 
   function go(path: string) {
     onClose();
@@ -63,6 +71,8 @@ export function SideMenu({ open, onClose, unread, current }: {
           <Txt weight="semibold" size="lg">Recourse</Txt>
         </View>
         <ScrollView contentContainerStyle={{ paddingHorizontal: space[2], paddingBottom: space[4] }}>
+          <MenuRow icon={UserSearch} label="Find a Lawyer" onPress={() => go("/lawyers")}
+            accessibilityLabel="Find a lawyer" />
           <MenuRow icon={Bell} label="Notifications" onPress={() => go("/notifications")}
             accessibilityLabel={unread ? `Notifications, ${unread} unread` : "Notifications"}
             trailing={unread ? <Txt tone="muted" size="sm">{unread}</Txt> : null} />

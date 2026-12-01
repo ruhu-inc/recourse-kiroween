@@ -2,6 +2,7 @@
 // session.tsx). Keys name the resource, never its content.
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@recourse/core/api";
+import { documentsSettling } from "@recourse/core/documentPolling";
 
 export const keys = {
   matters: ["matters"] as const,
@@ -9,6 +10,10 @@ export const keys = {
   myAgent: ["my-agent"] as const,
   summary: (id: string) => ["matter", id, "summary"] as const,
   timeline: (id: string) => ["matter", id, "timeline"] as const,
+  documents: (id: string) => ["matter", id, "documents"] as const,
+  documentText: (matterId: string, documentId: string) => ["matter", matterId, "document", documentId, "text"] as const,
+  documentFacts: (matterId: string, documentId: string) => ["matter", matterId, "document", documentId, "facts"] as const,
+  lawyerMatches: (matterId: string | null, q: string) => ["lawyer-matches", matterId ?? "none", q] as const,
   notifications: ["notifications"] as const,
   memories: ["memories"] as const,
   account: ["account"] as const,
@@ -39,4 +44,36 @@ export function useSummary(id: string) {
 
 export function useTimeline(id: string) {
   return useQuery({ queryKey: keys.timeline(id), queryFn: async () => (await api.timeline(id)).turns });
+}
+
+export function useMatterDocuments(id: string) {
+  return useQuery({
+    queryKey: keys.documents(id),
+    queryFn: async () => (await api.listDocuments(id)).documents,
+    refetchInterval: (query) => {
+      const docs = query.state.data;
+      return docs && documentsSettling(docs) ? 3000 : false;
+    },
+  });
+}
+
+export function useDocumentText(matterId: string, documentId: string) {
+  return useQuery({
+    queryKey: keys.documentText(matterId, documentId),
+    queryFn: () => api.documentText(matterId, documentId),
+  });
+}
+
+export function useDocumentFacts(matterId: string, documentId: string) {
+  return useQuery({
+    queryKey: keys.documentFacts(matterId, documentId),
+    queryFn: async () => (await api.documentFacts(matterId, documentId)).facts,
+  });
+}
+
+export function useLawyerMatches(matterId: string | null, query: string) {
+  return useQuery({
+    queryKey: keys.lawyerMatches(matterId, query),
+    queryFn: () => api.lawyerMatches(matterId, query),
+  });
 }

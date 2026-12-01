@@ -223,6 +223,26 @@ export interface TranslationView {
   error_code: string | null;
 }
 
+export interface DeviceRegistration {
+  id: string;
+  platform: "ios" | "android";
+  app_version: string;
+  created_at?: string;
+}
+
+export interface AccountDeletionRetentionItem {
+  record_class: string;
+  action: "deleted" | "retained";
+  reason: string;
+}
+
+export interface AccountDeletionResponse {
+  id: string;
+  state: "queued" | "pending" | "completed";
+  requested_at: string;
+  retention_summary?: AccountDeletionRetentionItem[];
+}
+
 // A suggested lawyer or firm agent, with the plain reasons it was suggested.
 export interface LawyerMatch extends RegistryAgent { reasons: string[] }
 export interface LawyerMatches {
@@ -488,13 +508,25 @@ export async function reqRaw(
   return res;
 }
 // Uploads a file as the raw request body; its type is declared in Content-Type
-// and checked again by the server against the file's own bytes.
-async function upload<T>(path: string, file: Blob): Promise<T> {
+// and checked again by the server against the file's own bytes. When an
+// idempotencyKey is supplied, retries after a dropped connection reuse it.
+async function upload<T>(
+  path: string,
+  file: Blob,
+  options?: { idempotencyKey?: string; contentType?: string },
+): Promise<T> {
   const token = await authToken();
+  const headers: Record<string, string> = {
+    "Content-Type": options?.contentType || file.type || "application/octet-stream",
+    Authorization: `Bearer ${token}`,
+  };
+  if (options?.idempotencyKey) {
+    headers["Idempotency-Key"] = options.idempotencyKey;
+  }
   const res = await fetch(apiUrl(path), {
     method: "POST",
     cache: "no-store",
-    headers: { "Content-Type": file.type || "application/octet-stream", Authorization: `Bearer ${token}` },
+    headers,
     body: file,
   });
   if (!res.ok) throw await problemError(res, `upload failed (${res.status})`);
@@ -620,8 +652,16 @@ export const api = {
   addFact: (id: string, key: string, value: string, origin = "user_assertion") =>
     req<FactView>("POST", `/v1/inquiries/${id}/facts`, { key, value, origin }),
   listMatters: () => req<{ matters: MatterItem[] }>("GET", "/v1/inquiries"),
-  uploadDocument: (matterId: string, file: Blob) =>
-    upload<{ document: MatterDocument; deduplicated: boolean }>(`/v1/matters/${matterId}/documents`, file),
+  uploadDocument: (
+    matterId: string,
+    file: Blob,
+    options?: { idempotencyKey?: string; contentType?: string },
+  ) =>
+    upload<{ document: MatterDocument; deduplicated: boolean }>(
+      `/v1/matters/${matterId}/documents`,
+      file,
+      options,
+    ),
   listDocuments: (matterId: string) =>
     req<{ documents: MatterDocument[] }>("GET", `/v1/matters/${matterId}/documents`),
   documentFacts: (matterId: string, documentId: string) =>
@@ -712,6 +752,12 @@ export const api = {
     req<AccountView>("PUT", "/v1/account/handle", { handle }),
   setAccountLanguage: (language: string) =>
     req<AccountView>("PUT", "/v1/account/language", { language }),
+  registerDevice: (body: { platform: "ios" | "android"; token: string; app_version: string }) =>
+    req<DeviceRegistration>("POST", "/v1/devices", body),
+  unregisterDevice: (deviceId: string) =>
+    req<void>("DELETE", `/v1/devices/${encodeURIComponent(deviceId)}`),
+  requestAccountDeletion: (body: { client_request_id: string; confirmation: string }) =>
+    req<AccountDeletionResponse>("POST", "/v1/account/deletion", body),
   translate: (body: { matter_id: string; text: string; target_language: string; client_request_id: string }) =>
     req<TranslationView>("POST", "/v1/translations", body),
   translation: (id: string) => req<TranslationView>("GET", `/v1/translations/${encodeURIComponent(id)}`),

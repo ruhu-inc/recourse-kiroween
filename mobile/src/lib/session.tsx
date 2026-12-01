@@ -9,6 +9,8 @@ import { useEffect, useRef } from "react";
 import { useAuth } from "@clerk/expo";
 import { QueryClient } from "@tanstack/react-query";
 import { setTokenProvider } from "@recourse/core/api";
+import { clearDocumentNames } from "./documentNames";
+import { registerPushDevice, unregisterPushDevice } from "./pushNotifications";
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -36,7 +38,15 @@ export function ApiSession() {
 
   useEffect(() => {
     if (!isLoaded) return;
-    if (wasSignedIn.current && !isSignedIn) queryClient.clear();
+    if (isSignedIn && !wasSignedIn.current) {
+      // No-op when push project id or native notifications module is not configured.
+      void registerPushDevice();
+    }
+    if (wasSignedIn.current && !isSignedIn) {
+      void unregisterPushDevice();
+      clearDocumentNames();
+      queryClient.clear();
+    }
     wasSignedIn.current = !!isSignedIn;
   }, [isLoaded, isSignedIn]);
 

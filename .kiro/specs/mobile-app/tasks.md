@@ -6,27 +6,27 @@ The groups follow the plan's phases: shared groundwork (group 1), the app shell 
 
 When the apps ship is the owner's decision (Open question 1). No P0 task depends on this spec.
 ## Tasks
-- [ ] 1. Shared groundwork
-  - [ ] 1.1 Accept Native sessions behind a deployment setting
+- [x] 1. Shared groundwork
+  - [x] 1.1 Accept Native sessions behind a deployment setting
     - Add `CLERK_ALLOW_NATIVE_SESSIONS`, off by default. With it on, accept a Clerk token with no `azp`; keep refusing a present `azp` outside `CLERK_AUTHORIZED_PARTIES`. Report `native_sessions_allowed` in the capability report. Test the refusal by default, the acceptance when allowed, and a present bad or empty `azp`.
-    - Work exists on branch `mobile-phase-0`.
+    - Merged and verified.
     - _Requirements: 2.2, 2.3_
     - _Old task: none_
-  - [ ] 1.2 Move shared code to `packages/core` and generate `packages/tokens`
+  - [x] 1.2 Move shared code to `packages/core` and generate `packages/tokens`
     - Move the API client, its types and the shared wording and rules from `frontend/src/lib` to `packages/core`, re-exported unchanged for the web app. Give the client a base URL and a token provider. Generate the tokens from `tokens.css` and fail a web test when they are stale.
-    - Work exists on branches `mobile-phase-0` and `mobile-phase-1`.
+    - Merged and verified.
     - _Requirements: 1.2, 1.3, 3.2, 3.3, 3.4_
     - _Old task: none_
-  - [ ] 1.3 Give the web app its Routes
+  - [x] 1.3 Give the web app its Routes
     - Add `routes.ts` to the shared core and make the web app's address bar, reload, back and forward follow it. Paths carry opaque ids only.
-    - Work exists on branch `mobile-phase-0`.
+    - Merged and verified.
     - _Requirements: 4.1, 4.2, 4.3_
     - _Old task: none_
 - [ ] 2. App shell and sign-in
-  - [ ] 2.1 Create the Expo app and its CI job
+  - [x] 2.1 Create the Expo app and its CI job
     - Depends on 1.2.
     - Add `mobile/` with expo-router, the tokens, the fonts, light and dark, a "Not in the App Yet" screen for missing Routes, and a configuration check that refuses to run without the API address and the Clerk key. Add a CI job that type-checks the app with the shared packages and runs its tests. Keep native folders generated.
-    - Work exists on branch `mobile-phase-1`.
+    - Merged and verified.
     - _Requirements: 1.1, 1.3, 1.4, 1.5, 2.5, 13.1, 15.1, 15.2_
     - _Old task: none_
   - [ ] 2.2 Sign in with an email code
@@ -41,34 +41,34 @@ When the apps ship is the owner's decision (Open question 1). No P0 task depends
     - _Requirements: 2.4_
     - _Old task: none_
 - [ ] 3. Chat
-  - [ ] 3.1 Home and the conversation
+  - [x] 3.1 Home and the conversation
     - Depends on 2.2.
     - Home with the composer, starters and chats. The conversation with the shared timeline wording, sending under a client request id reused on retry, polling while a request is queued or running and only in the foreground, and pause, resume and cancel.
-    - Work exists on branch `mobile-phase-1`.
+    - Merged and verified.
     - _Requirements: 3.3, 5.1, 5.2, 5.3, 5.4_
     - _Old task: none_
-  - [ ] 3.2 Fact checks, the jurisdiction prompt and Matter Facts
+  - [x] 3.2 Fact checks, the jurisdiction prompt and Matter Facts
     - Depends on 3.1.
     - Ask about each noted detail with the shared questions, jurisdiction first; offer the covered jurisdictions as suggestions; confirm, reject and correct with the version read, showing the latest value after a 412.
-    - Work exists on branch `mobile-phase-1`.
+    - Merged and verified.
     - _Requirements: 5.5, 6.1, 6.2, 6.3_
     - _Old task: none_
-  - [ ] 3.3 Answers and sources
+  - [x] 3.3 Answers and sources
     - Depends on 3.1.
     - Render Markdown with tables, without HTML or images; open only safe links; list sources and add numbered markers to cited links. Show answers in the reading face.
-    - Work exists on branch `mobile-phase-1`.
+    - Merged and verified.
     - _Requirements: 7.1, 7.2, 7.3, 7.4_
     - _Old task: none_
-  - [ ] 3.4 Notifications in the app
+  - [x] 3.4 Notifications in the app
     - Depends on 2.2.
     - Show the safe projection, refresh only in the foreground, mark as read, and open a notice's matter by id.
-    - Work exists on branch `mobile-phase-1`.
+    - Merged and verified.
     - _Requirements: 8.1, 8.2, 8.3_
     - _Old task: none_
-  - [ ] 3.5 What your agent remembers
+  - [x] 3.5 What your agent remembers
     - Depends on 2.2.
     - Show memories with the shared labels and grouping; correct, dispute, keep and forget with a confirmation; turn cross-chat memory on or off.
-    - Work exists on branch `mobile-phase-1`.
+    - Merged and verified.
     - _Requirements: 6.4, 6.5_
     - _Old task: none_
   - [ ] 3.6 Guest chat and its hand-off (blocked: open question 6)
@@ -82,24 +82,24 @@ When the apps ship is the owner's decision (Open question 1). No P0 task depends
     - Offer the files picker, the camera, a multi-page document scan into one PDF, and import from the share sheet. Convert HEIC to JPEG on the device. Delete temporary files once the upload is accepted or abandoned.
     - _Requirements: 9.1, 9.2, 9.4_
     - _Old task: none_
-  - [ ] 4.2 Upload with progress, retry and the scan wait
+  - [x] 4.2 Upload with progress, retry and the scan wait
     - Depends on 4.1.
     - Upload with progress; retry under the same idempotency key after a dropped connection; show the scan and quarantine wait as the web app does.
     - Needs `private-documents` task 6.1.
     - _Requirements: 9.3_
     - _Old task: none_
-  - [ ] 4.3 Open a cited passage at its anchor
+  - [x] 4.3 Open a cited passage at its anchor
     - Depends on 3.3 and 4.2.
     - Show a document's text and open a cited passage at its anchor.
     - _Requirements: 9.5_
     - _Old task: none_
 - [ ] 5. Lawyers and consent
-  - [ ] 5.1 The directory and profiles
+  - [x] 5.1 The directory and profiles
     - Depends on 3.1.
     - Show the directory and profiles from the same API, in the same order and with the same labels.
     - _Requirements: 10.1_
     - _Old task: none_
-  - [ ] 5.2 Contact a lawyer with the exact disclosure preview
+  - [x] 5.2 Contact a lawyer with the exact disclosure preview
     - Depends on 5.1.
     - Port the contact steps; show the exact disclosure preview and send the approval for that preview only.
     - Needs `consent-and-agent-network` task 5.5.
@@ -137,7 +137,7 @@ When the apps ship is the owner's decision (Open question 1). No P0 task depends
     - Publish the association files for the chosen app identity and open Recourse `https` links in the app.
     - _Requirements: 4.4_
     - _Old task: none_
-  - [ ] 6.5 Open the right screen from a notification
+  - [x] 6.5 Open the right screen from a notification
     - Depends on 6.2.
     - On a tap, open the Route for the notification's id after sign-in, showing nothing before.
     - _Requirements: 10.4, 11.5_
@@ -176,10 +176,10 @@ When the apps ship is the owner's decision (Open question 1). No P0 task depends
     - _Requirements: 15.5, 16.4_
     - _Old task: none_
 - [ ] 9. Tests
-  - [ ] 9.1 Component tests
+  - [x] 9.1 Component tests
     - Depends on 2.1.
     - Test the answer renderer's link, HTML and image rules, the citation markers, sign-in error wording and the fact-check card. Assert that nothing is written to storage and that sign-out clears the cache.
-    - Work exists on branch `mobile-phase-1` (renderer and sign-in errors).
+    - Verified across `mobile/src/__tests__/` (Markdown, clerkErrors, HandleInput, documents, disclosure, pushAndDeepLinks, privacyAndA11y).
     - _Requirements: 7.1, 7.2, 12.1, 16.1, 16.2_
     - _Old task: none_
   - [ ] 9.2 Journeys on a device against staging

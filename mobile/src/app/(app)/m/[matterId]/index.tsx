@@ -132,7 +132,9 @@ export default function Conversation() {
           </IconButton>
         ),
         headerRight: () => (
-          <View style={{ flexDirection: "row", alignItems: "center", gap: space[1] }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: space[2] }}>
+            <Button variant="link" label="Docs" accessibilityLabel="Matter documents" style={{ alignSelf: "center" }}
+              onPress={() => router.push(`/m/${encodeURIComponent(id)}/documents` as never)} />
             <Button variant="link" label="Facts" accessibilityLabel="Matter facts" style={{ alignSelf: "center" }}
               onPress={() => router.push(`/m/${encodeURIComponent(id)}/facts` as never)} />
             <IconButton label="New chat" onPress={() => router.dismissTo("/")}>

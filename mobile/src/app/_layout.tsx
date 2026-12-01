@@ -17,6 +17,7 @@ import { JetBrainsMono_400Regular } from "@expo-google-fonts/jetbrains-mono";
 import { setApiBaseUrl } from "@recourse/core/api";
 import { API_BASE_URL, CLERK_PUBLISHABLE_KEY, missingConfig } from "@/config";
 import { ApiSession, queryClient } from "@/lib/session";
+import { PrivacyCover } from "@/components/PrivacyCover";
 import { Heading, Txt } from "@/components/ui";
 import { space, usePalette } from "@/theme";
 
@@ -65,6 +66,7 @@ export default function RootLayout() {
           headerShown: false,
           contentStyle: { backgroundColor: c.bg },
         }} />
+        <PrivacyCover />
       </QueryClientProvider>
     </ClerkProvider>
   );

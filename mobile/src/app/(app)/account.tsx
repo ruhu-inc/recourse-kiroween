@@ -2,7 +2,7 @@
 // pages and app version, and signing out. Deleting the account in the app (an
 // App Store requirement) waits on owner decisions; see the mobile plan.
 import { useCallback, useState } from "react";
-import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from "react-native";
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from "react-native";
 import Constants from "expo-constants";
 import { router } from "expo-router";
 import { useAuth, useUser } from "@clerk/expo";
@@ -13,7 +13,9 @@ import { friendlyError } from "@recourse/core/errors";
 import { normalizeHandle, renameDate } from "@recourse/core/handles";
 import { HandleInput, type HandleStatus } from "@/components/HandleInput";
 import { Button, Card, ErrorText, Txt } from "@/components/ui";
+import { clearDocumentNames } from "@/lib/documentNames";
 import { openLegalPage } from "@/lib/legal";
+import { unregisterPushDevice } from "@/lib/pushNotifications";
 import { keys, useAccount } from "@/lib/queries";
 import { queryClient } from "@/lib/session";
 import { font, space, text, TOUCH, usePalette } from "@/theme";
@@ -28,8 +30,10 @@ export default function Account() {
   async function leave() {
     setBusy(true); setError("");
     try {
+      await unregisterPushDevice();
       await signOut();
       // Nothing about your matters stays on the device after signing out.
+      clearDocumentNames();
       queryClient.clear();
       router.replace("/sign-in");
     } catch {
@@ -39,10 +43,8 @@ export default function Account() {
     }
   }
 
-  // Not built yet: deleting needs owner decisions first (published agents and
-  // firms, billing records, packages already shared with lawyers).
   function askToDelete() {
-    Alert.alert("Delete Your Account", "You can't delete your account from the app yet.", [{ text: "OK" }]);
+    router.push("/delete-account" as never);
   }
 
   const email = user?.primaryEmailAddress?.emailAddress;
