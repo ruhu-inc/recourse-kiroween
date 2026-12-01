@@ -14,9 +14,9 @@ The owner directed on 1 December 2026:
 - **Save, not Follow.** A person can save a lawyer's or firm's profile to come back to it. Saved profiles are listed under Profile.
 - **No feed and no separate Updates page.** Notifications get filters instead.
 - **Verification stays,** and it should say what was checked.
-- **No business accounts yet.** A business owner uses their own account and adds business details. Business organisations, with shared matters and team permissions, are built only when a customer needs them (section 13).
+- **No business accounts.** A business owner uses their own account and adds business details. Large businesses that need shared matters and team permissions use Alvary (section 13).
 
-**Open conflict with the Alvary scope decision.** `alvary-lessons-for-legal-agents.md` records that Alvary, a separate Ruhu product, serves large organisations and law firms, and that Recourse should not rebuild it. Section 13 keeps large businesses as Recourse's last step. One of the two must change (decision 1 in section 16).
+**Alvary serves large organisations** (owner, 2026-12-01: "Alvary has this, and that is the project"). Alvary is a separate Ruhu product with organisations, shared matters, permissions and enterprise features. Recourse doesn't rebuild them. It serves individuals, small businesses, lawyers and firms.
 
 ## 2. Where Recourse Is Today
 
@@ -34,7 +34,7 @@ The owner directed on 1 December 2026:
 | Publication | A profile is `draft`, `published`, `paused` or `suspended` | `LawyerProfile` |
 | Verification | One record per profile. Whether it is current is computed when read, never by a sweeper. There is no firm-level verification | professional-presence Requirement 7.4 |
 | Public pages | Show no verification date. A verified domain appears beside the handle, never as the Verified badge | professional-presence Requirements 36.2 and 37.9 |
-| Handles | Professional agents only. Personal accounts, personal agents and legal agents can't obtain one | professional-presence Requirement 14.12 |
+| Handles | Professional agents and firms only. Personal accounts, personal agents and legal agents can't obtain one. Changes in 6.2 | professional-presence Requirement 14.12 |
 | Matching | Lawyer matches ordered by score, ties broken by display name. There is no live availability | consent-and-agent-network Requirement 2.5; professional-presence Requirement 11.5 |
 | Notifications | In-app only, for events that need a person to act. Fixed lists of types and object types, 32-character object IDs, safe status codes, no content | operations Requirement 35; `app/models/notification.py` |
 | Matters | Always owned by one person | `Inquiry.owner_user_id` |
@@ -44,7 +44,7 @@ The owner directed on 1 December 2026:
 ## 3. Principles
 
 1. **One person, one sign-in.** A person never needs a second login.
-2. **The personal space is private.** No firm a person belongs to can see their own chats, matters, memory, saved profiles, business details, law watches or plan invoices, whatever permissions it grants.
+2. **The personal space is private.** No firm a person belongs to can see their own chats, matters, memory, saved profiles, business details or plan invoices, whatever permissions it grants.
 3. **Firms are made from a person's account.** Never at sign-up, and never through Clerk (D53).
 4. **Choices choose screens. Authority comes from permissions and verification.** This is the existing rule in Requirement 7.6.
 5. **What a lawyer receives is what the person approved.** Anything about a person or their business reaches a lawyer only as a copy taken from an approved disclosure, never read live from the person's profile.
@@ -53,9 +53,9 @@ The owner directed on 1 December 2026:
 ## 4. Rules for Every Step
 
 - **Languages.** Every new label, badge, filter, notification and error is added to all five catalogues (en, fr, pt, ar, sw). Strings about consent, sharing, verification and payment go through the multilingual draft's review for sensitive text. The API returns stable codes, not English text. Dates use `Intl`. Handles and domains are isolated left to right inside Arabic text.
-- **Not found looks the same as not yours.** A business detail, saved profile or law watch that doesn't belong to the caller returns 404 (identity-and-organisations Requirement 21).
+- **Not found looks the same as not yours.** A business detail or saved profile that doesn't belong to the caller returns 404 (identity-and-organisations Requirement 21).
 - **Retention, export and deletion** for every new table come from operations Requirement 29 classes, never from invented periods. Section 15 lists what is needed.
-- **Built ready for organisations.** `saved_profiles` and subscriptions carry `owner_user_id` and a nullable `owner_organisation_id` from the start, using the existing pattern on agents. Step 6 then needs no table changes for them.
+- **Firms pay for their own plan.** Subscriptions carry `owner_user_id` or `owner_organisation_id`, one of the two, using the existing pattern on agents, because a firm is already an organisation.
 
 ## 5. Who Uses Recourse
 
@@ -65,9 +65,11 @@ The owner directed on 1 December 2026:
 | Small businesses and sole traders | The owner's own account, with business details (section 7) | New, small |
 | Lawyers | Their account plus a verified professional profile | Exists |
 | Law firms | A `firm` organisation with members and permissions | Exists |
-| Large businesses with legal or HR teams | A business organisation with shared matters, or Alvary (section 1) | Later (section 13) |
+| Large businesses with legal or HR teams | Alvary, not Recourse (section 13) | None |
 
-## 6. Sign-Up and the First Question
+## 6. Sign-Up, the First Question and Handles
+
+### 6.1 The First Question
 
 Sign-up is the same for everyone. Afterwards, one question:
 
@@ -85,6 +87,40 @@ Rules:
 - Skip the question when the person already chose before signing in. The onboarding benchmark (`.kiro/drafts/onboarding-benchmark.md`, item 3) proposes carrying the path through sign-in.
 - The business prompt can be dismissed. Dismissing it is saved on the account and is not shown again. The person can add business details later under Profile, or when starting a matter.
 - `account_role` keeps its two values. A business owner is `personal`.
+
+### 6.2 Everyone Has a Handle
+
+Owner decision, 2026-12-01: "everyone must have a handle on the product". This reverses docs/14 section 1 and professional-presence Requirement 14.12, which gave handles only to professional agents. The privacy reason they gave still holds: a lasting name must not let a firm recognise the same person across matters. So the rules below keep the handle away from matters.
+
+**Who has one:**
+
+| Who | Handle |
+|---|---|
+| Every account (individuals, business owners, lawyers, firm staff) | Yes, one per person, names the person |
+| Professional agent (lawyer or firm) | Yes, as today, separate from the person's own handle |
+| Firm organisation | Yes, as today (the firm's prefix) |
+| Personal agent | No. It keeps the private name the person chose |
+| Legal agent | No. It is never public |
+| Guest | No. A handle is given when the guest chat is claimed into an account |
+
+**Getting one:**
+- At sign-up, after the first question, Recourse suggests a handle built from the person's name and shows it with **Keep** and **Change**. The person can't finish onboarding without one. Skipping keeps the suggestion.
+- The same format, reserved words, look-alike check and single namespace as agent handles (docs/14 sections 3 to 5, `app/services/handles.py`). A person's handle and an agent's handle can never collide.
+- A person can change their handle at most once every 30 days, like a firm handle. An old handle is never given to anyone else.
+- Accounts that exist before this ships get a suggested handle and a one-time prompt to keep or change it, as the agent-handle migration did (Requirement 14.13).
+- Every reference stores the user ID, never the handle (docs/14 principle 8).
+
+**What a person's handle shows, and to whom:**
+- The handle page shows the display name and handle, and for a lawyer, links to the professional profiles they publish. Nothing else in phase 1: no matters, no topics, no saved profiles, no businesses, no activity.
+- Only signed-in people can open it. It isn't in search engines or in the lawyer directory. Finding a person needs their exact handle.
+
+**Keeping it off matters (the privacy rule):**
+- A lawyer never receives a person's handle through a matter, a screening request, a share package, a consultation brief, a quote or an invoice. On the lawyer's side the person still appears as "Enquirer", or by what they chose to share.
+- A person can choose to share their handle on a matter. It is then a field in the disclosure preview like any other, included in the package hash, and blocked by the send guard when not shared (consent-and-agent-network Requirement 15.12).
+- Agents never put a person's handle into a message unless it was shared on that matter.
+
+**Deletion:** deleting an account retires its handle. It is never reissued, and the page returns 404.
+
 
 ## 7. Business Details
 
@@ -123,7 +159,7 @@ When a matter is for a business, the business is the client. A lawyer needs that
 
 - One person owns the matter. If they leave the business, the matter goes with them.
 - Colleagues can't see or work on it.
-- **Moving to a business organisation later** (section 13) covers new matters only. A Step 3 matter marked as a business matter stays with the person unless the owner decides to allow a one-time, consented transfer (decision 5). The business details screen says so.
+- Recourse has no business organisations (section 13).
 
 ### 7.6 Data
 
@@ -143,14 +179,13 @@ When a matter is for a business, the business is the client. A lawyer needs that
 ### 8.2 What Saving Does
 
 1. **"Saved by you" first in lawyer matches.** Among a matter's matches, those the person saved and that have a positive match score appear in a "Saved by you" group above the rest. Each group keeps the order consent-and-agent-network Requirement 2.5 sets: best score first, ties by display name. A saved profile that doesn't match the matter is not shown. This needs an amendment to Requirement 2.5. Payment never changes the order (billing Requirement 1.6).
-2. **Notice of changes that affect trust,** through `saved_profile_changed` (9.3). The person is told when a saved profile:
+2. **Notice of changes that affect trust,** through `saved_profile_changed` (9.2). The person is told when a saved profile:
    - no longer has current verification;
    - leaves `published` (paused, suspended or returned to draft);
    - is deleted;
    - for a firm profile, when its organisation is no longer active.
 
    Whether a profile is current stays computed when read (professional-presence Requirement 7.4). A scheduled job only *detects* these changes to send the notice, at most 24 hours after they happen. "A lawyer left their firm" has no clean event in the model today, so it is not a trigger.
-3. **Later, explanations when the law changes.** When a section you watch changes, a note on it from a firm you saved appears with the change (section 9). This needs firm publishing, which does not exist yet.
 
 ### 8.3 Privacy
 
@@ -164,53 +199,32 @@ The saved entry stays as **Unavailable professional**, with no name kept, and is
 ### 8.5 Data
 
 `saved_profiles`:
-- `owner_user_id`, and a nullable `owner_organisation_id` for section 13;
+- `owner_user_id`;
 - `target_profile_id`, nullable so the tombstone in 8.4 can keep the row;
 - `created_at`.
 
-An owner can save a target only once. Deleted with the owner's account.
+An owner can save a target only once. Part of the owner's account export, and deleted with the owner's account.
 
 ## 9. Notifications Instead of Updates
 
 ### 9.1 Filters
 
-The notifications page gets three filters: **Needs You**, **Law Changes** and **Saved**. There is no feed and no separate Updates page. The chat stays the home screen.
+The notifications page gets two filters: **Needs You** and **Saved**. There is no feed and no separate Updates page. The chat stays the home screen.
 
 | Filter | Notification types |
 |---|---|
 | Needs You | The six existing types: `screening_requested`, `screening_updated`, `exact_consent_requested`, `request_held`, `review_needed`, `consultation_update` |
-| Law Changes | `law_changed` |
 | Saved | `saved_profile_changed` |
 
-### 9.2 Law Changes
+### 9.2 New Notification Type
 
-This needs Search the Law, which needs its own spec. That spec, or this one, owns `law_watches`.
-
-- **Watches.** A watch is recorded when a person saves a section from Search the Law, or when an agent cites a section in a matter. A watch holds:
-  - its owner: the person, or the matter;
-  - the Open Alvary work and provision;
-  - the version last seen.
-
-  **Limits:** a person can hold up to 200 watches and a matter up to 500. Both numbers are for the owner to confirm.
-- **Checking.** A scheduled worker asks Open Alvary what has changed since its last successful check, once a day. Open Alvary already exposes `list_changes` and `check_currentness`. Ruhu owns Open Alvary, so a "changes since" endpoint can be added there if those are not enough. When Open Alvary can't be reached, the worker keeps its last successful checkpoint, tries again next time, and never notifies from partial data.
-- **Notifying.**
-  - One `law_changed` notification per person and per changed work per day. A large amendment that touches 40 watched sections gives one notification, which says how many sections changed.
-  - The deduplication key is the person, the work and the version.
-  - The notification carries no matter content.
-- **Rechecking.** For a watch on a matter, the agent marks each earlier answer whose citation records point at the old version as out of date, and offers to recheck it. This matters more than the notification itself.
-- **Deletion.** Deleting a matter deletes its watches in the same transaction (matters-and-memory Requirement 25), so a deleted matter never produces a notice.
-- **Downgrade.** If a person moves from Personal to Free, their watches stay but no longer notify. Rechecks inside a matter continue.
-
-### 9.3 New Notification Types
-
-operations Requirement 35 covers only events that need a person to act. It needs widening to include notices about the law and about saved profiles.
+operations Requirement 35 covers only events that need a person to act. It needs widening to include notices about saved profiles.
 
 | Type | Object type | Object id | Status codes | Deduplication key |
 |---|---|---|---|---|
-| `law_changed` | `law_watch` (new) | The watch's row id | `amended`, `repealed`, `replaced` | Person, work, version |
 | `saved_profile_changed` | `saved_profile` (new) | The saved row's id | `verification_lapsed`, `unpublished`, `suspended`, `deleted`, `firm_inactive` | Saved row, status code, day |
 
-Both object IDs fit the existing 32-character column. Listing re-checks that the caller still owns the watch or saved row (operations Requirement 35.4 and 35.5).
+The object ID fits the existing 32-character column. Listing re-checks that the caller still owns the saved row (operations Requirement 35.4 and 35.5).
 
 ## 10. Verification
 
@@ -223,7 +237,7 @@ Both object IDs fit the existing 32-character column. Listing re-checks that the
 
 Rules:
 
-- **Public pages show no verification date** (professional-presence Requirement 36.2). Whether signed-in views should say what was checked and when, for example "Licensed to practise in Lagos · checked 12 Nov 2026", is decision 2.
+- **Public pages show no verification date** (professional-presence Requirement 36.2). Whether signed-in views should say what was checked and when, for example "Licensed to practise in Lagos · checked 12 Nov 2026", is decision 1.
 - **Verification is never sold.** A plan never grants a badge.
 - **A check that is no longer current removes the badge when read,** and anyone who saved the profile is told within 24 hours (8.2).
 
@@ -233,126 +247,77 @@ All prices and allowances are **Owner decides**. This table fixes only who each 
 
 | Plan | For | Adds |
 |---|---|---|
-| Free | Everyone | The personal agent, search with a monthly limit, finding a lawyer, saved profiles, business details |
-| Personal | Individuals and small business owners | Specialist agents (docs/15), more searches, law-change notices, invoices in a business's name. A day pass for one-off needs |
+| Free | Everyone | The personal agent with a monthly allowance, finding a lawyer, saved profiles, business details |
+| Personal | Individuals and small business owners | Specialist agents (docs/15), a larger allowance, invoices in a business's name. A day pass for one-off needs |
 | Firm | Lawyers and firms, priced per lawyer | Agents, legal agents (docs/13), billing clients, the team |
-| Business | Later, with business organisations | Seats, shared matters, Enterprise features (section 13) |
 
 Rules:
 
 - **The account holder pays.** A person pays for their own plan, and a firm pays for its own.
 - **A plan buys allowance, never authority.** It never skips a coverage, evidence, advice, consent or handover rule.
 - **A plan raises allowances only within the platform ceilings** in `usage-budgets`. It never lifts a ceiling, and model-call budgets stay internal and are never a price.
-- **Payment never affects lawyers' ranking,** neither saved profiles nor search results.
+- **Payment never affects lawyers' ranking,** neither saved profiles nor matches.
 - **Card and mobile money,** with a free trial on card. These come from the Yamalé comparison.
 - **The same gates as billing Requirement 16:** subscriptions are off by default in every deployment, need provider secrets and a live check, and need counsel review before they are turned on.
 - **Separate from `billing`,** which covers lawyers charging their clients. Subscriptions need their own spec.
 
 ## 12. Order of Work
 
-1. **Saved profiles under Profile,** with trust notices. Small, and useful to everyone.
-2. **Notification filters:** Needs You, Law Changes, Saved.
-3. **Business details** on a matter, in disclosures and on invoices (section 7).
-4. **Search the Law,** which needs its own spec, and then **law-change notices with rechecks** (9.2). This is where Recourse goes further than Yamalé, because Open Alvary is Ruhu's.
-5. **Plans and payment,** together with the docs/15 specialist agents.
-6. **Business organisations,** only when the trigger in section 13 is met, and only if decision 1 keeps large businesses in Recourse.
+1. **Handles for everyone** (6.2), with the sign-up step and the prompt for existing accounts.
+2. **Saved profiles under Profile,** with trust notices. Small, and useful to everyone.
+3. **Notification filters:** Needs You and Saved.
+4. **Business details** on a matter, in disclosures and on invoices (section 7).
+5. **Plans and payment,** together with the docs/15 specialist agents. This needs the Subscriptions spec.
 
-Steps 1 to 5 don't change who owns a matter or who can see it.
+None of these steps changes who owns a matter or who can see it.
 
-## 13. Later: Business Organisations
+## 13. Not Planned: Business Organisations
 
-**Trigger:** a customer whose staff must work on the same matters, and who needs those matters to stay with the company when someone leaves.
+Large businesses with legal or HR teams use **Alvary**, which already has organisations, shared matters, team permissions, single sign-on and audit export (owner decision, 2026-12-01). Recourse does not build these.
 
-The design, kept here so nothing is lost by waiting:
+A business owner in Recourse uses their own account and adds business details to a matter (section 7). Firms keep the `firm` organisations Recourse already has.
 
-### 13.1 Organisations and Permissions
+If a real need appears later, business organisations can be reconsidered then. The earlier design (permissions, acting as an organisation, matters the business owns, enterprise features) is in commit `a09b453` of this file, so nothing is lost.
 
-- Add `business` to `org_type`, with a country, an optional registration number and a domain. A person's business details can fill in the organisation's details.
-- `POST /v1/organisations` with `org_type`, `name` and `country`. It replaces `POST /v1/professional/firms`, which stays as an alias for firms.
-- Invitations: the existing `firm_invitations` table gains an organisation type. Whether it is physically renamed is a migration choice, not a product one.
-- A permission set for businesses, checked only against a business. A permission name means only what it means for the organisation's own type:
-
-| Permission | Allows | Founder gets it |
-|---|---|---|
-| `manage_team` | Invite and remove members, change permissions | Yes |
-| `manage_billing` | Choose the plan, pay, see invoices | Yes |
-| `create_matter` | Start a matter for the business | Yes |
-| `see_all_matters` | See every matter the business owns | Yes |
-| `share` | Approve sharing a business matter with a lawyer | Yes |
-| `save_profiles` | Save and remove lawyers and firms for the business | Yes |
-
-Whether `manage_billing` should instead reuse the firms' `manage_budget` is decision 7.
-
-### 13.2 Acting As
-
-- The account menu switches between "yourself" and each organisation the person belongs to.
-- The client names the organisation it is acting for with each request, for example in a `Recourse-Acting-As` header.
-- **The person acting always comes from the token.** The header only selects an organisation context. The server accepts it only after checking an active membership of an active organisation, on every request. An unknown or lapsed value returns 404 (Requirement 21).
-- This needs identity-and-organisations Requirements 3.7 and 20 amended to allow that one header, under that check.
-- Each change records both the person and the organisation. Switching never moves data.
-
-### 13.3 Matters the Business Owns
-
-- Add `owner_organisation_id` beside `owner_user_id`. When it is set, the business owns the matter and `owner_user_id` records who created it.
-- **Who can see it:** its creator, members with `see_all_matters`, and members it is shared with inside the business.
-- **Which agent works on it:** one agent for each business, a new `agent_type` of `business`, with its own memory partition. A member's personal agent never sees business matters, and the reverse.
-- **Sharing with lawyers:** only a member with `share` can approve. The consent record names both the person and the business.
-- **Law watches** on a business matter belong to the matter. Notices go to every member who can see it.
-- **Deletion:**
-  - Deleting a member's account never deletes the business's matters.
-  - Closing a business reuses matter deletion for each matter (`.kiro/drafts/cued-lessons/02-account-deletion.md`).
-  - The last member with `manage_team` can't leave until someone else holds it.
-
-### 13.4 Enterprise Features
-
-- **Single sign-on** through Clerk's enterprise connections. It decides only how a person proves who they are. Membership and permissions still come from Recourse's tables (D53).
-- **Joining by domain.** A person whose verified sign-in email is on the business's verified domain is *offered* the chance to join. They are never added automatically, and they get no permissions until a member with `manage_team` grants them. A domain is verified the same way as `FirmDomain`.
-- **Audit log export** of who acted for the business and when, with no matter content.
-- **A choice of data region** and an admin console.
-
-### 13.5 Business Verification
-
-Optional, at this stage: the company register number and a verified domain. It exists for trust between parties, not as a public status.
-
-## 14. What Changes in Steps 1 to 5
+## 14. What Changes
 
 | Area | Change |
 |---|---|
-| New tables | `saved_profiles`, `business_details`, `law_watches`, subscriptions |
+| New tables | `saved_profiles`, `business_details`, subscriptions |
 | Matters | Nullable copied business fields |
 | Screening, share packages, briefs, quotes and invoices | Business fields copied from the approved disclosure, never read live |
 | Send guard | Unshared business details blocked like unshared facts |
 | Lawyer matches | The "Saved by you" group |
-| Notifications | New types, object types and status codes; the three filters; a daily detection job; a daily Open Alvary check |
-| First screen | Three choices instead of two; the dismissible business prompt |
+| Notifications | A new type, object type and status codes; the two filters; a daily detection job |
+| First screen | Three choices instead of two; the dismissible business prompt; choosing a handle |
+| Handles | `agent_handles` (or a sibling table in the same namespace) also names users; existing accounts get a suggested handle and a prompt |
 | Frontend | Save on profiles; Saved and Your Businesses under Profile; "This is for a business" on a matter; the notification filters; all strings in five languages |
 
 ## 15. Specs This Affects
 
-| Spec | Steps 1 to 5 | Step 6 only |
-|---|---|---|
-| `identity-and-organisations` | Requirement 18 (three choices, the business prompt). Requirement 21 (404 for business details, saved profiles and law watches) | Requirements 3.7, 8, 11 to 15, 19, 20 and 21 |
-| `matters-and-memory` | The copied business fields on a matter; matter export; deleting watches with the matter (Requirement 25) | Organisation ownership, the business agent's memory, member visibility |
-| `consent-and-agent-network` | Requirement 2.5 (the "Saved by you" group). Business fields in previews and hashes. Requirement 11 (`needs_reconsent` when they change). Requirement 15.12 (the send guard) | Who may approve for a business |
-| `screening-and-consultation` | Requirement 2 (the business name as the client party). Requirement 9 (fresh screening when it changes). The business fields in briefs, labelled "as stated by the client" | |
-| `professional-presence` | Saved profiles, their privacy, tombstones and trust notices. Requirement 7 (detection without a sweeper changing state). Requirements 36.2 and 37.9 only if decision 2 changes them. Requirement 14.12 only if decision 3 changes it | |
-| `billing` | Requirements 2 and 5 (the business named as client from the approved snapshot). Requirement 12.2 (the business as payer) | |
-| `usage-budgets` | How plans set allowances within platform ceilings | Business scope; `manage_billing` and `manage_budget` |
-| `operations` | Requirement 29 (retention, export and deletion for the four new tables). Requirement 35 (the wider scope, types, object types, status codes, filters) | |
-| Multilingual draft | All new strings in five catalogues; sensitive-string review | |
-| New specs | Search the Law (with law watches) and Subscriptions | |
+| Spec | Change |
+|---|---|
+| `identity-and-organisations` | Requirement 18 (three choices, the business prompt, choosing a handle). Requirement 21 (404 for business details, saved profiles and a deleted person's handle) |
+| `matters-and-memory` | The copied business fields on a matter; matter export (Requirement 25) |
+| `consent-and-agent-network` | Requirement 2.5 (the "Saved by you" group). Business fields in previews and hashes. Requirement 11 (`needs_reconsent` when they change). Requirement 15.12 (the send guard) |
+| `screening-and-consultation` | Requirement 2 (the business name as the client party). Requirement 9 (fresh screening when it changes). The business fields in briefs, labelled "as stated by the client" |
+| `professional-presence` | Saved profiles, their privacy, tombstones and trust notices. Requirement 7 (detection without a sweeper changing state). Requirements 36.2 and 37.9 only if decision 1 changes them. Requirement 14.12 and a new requirement for person handles (6.2) |
+| `billing` | Requirements 2 and 5 (the business named as client from the approved snapshot). Requirement 12.2 (the business as payer) |
+| `usage-budgets` | How plans set allowances within platform ceilings |
+| `operations` | Requirement 29 (retention, export and deletion for the three new tables). Requirement 35 (the wider scope, the new type, object type, status codes and filters) |
+| Multilingual draft | All new strings in five catalogues; sensitive-string review |
+| New spec | Subscriptions |
 
 Check for an active Kiro pass before editing any spec in `.kiro/specs/`.
 
 ## 16. Decisions Needed
 
-1. **Large businesses: Recourse or Alvary.** The Alvary scope decision says Alvary serves large organisations. If that holds, section 13 belongs to Alvary, and Recourse stops at individuals, small businesses and small practices.
-2. **What a badge shows.** Whether signed-in views name the check and its date, and whether public pages keep professional-presence Requirement 36.2 (no date) and 37.9 (the domain beside the badge, not in it). Recommendation: keep both public rules, and name the check and date only in signed-in views.
-3. **Personal handles.** Recommendation: none by default, with an opt-in only to publish or to be found, never linked to matters. This would change professional-presence Requirement 14.12, and needs the linkability risk in docs/14 section 1 rechecked.
-4. **Saved counts.** Whether a firm sees a banded count at all.
-5. **Step 3 matters at Step 6.** Whether a business matter created in a personal account can later be moved, once and with consent, into a business organisation.
-6. **Watch limits and the law-change cadence:** the numbers in 9.2.
-7. **Business permissions:** `manage_billing` or the firms' `manage_budget`.
-8. **The trigger for business organisations.** Whether section 13's trigger is right, or whether a number of seats should also count.
-9. **Plans:** prices, allowances, the payment providers for card and mobile money, and which country to price in first.
-10. **Retention classes** for business details, saved profiles, law watches and subscription records (operations Requirement 29).
+1. **What a badge shows.** Whether signed-in views name the check and its date, and whether public pages keep professional-presence Requirement 36.2 (no date) and 37.9 (the domain beside the badge, not in it). Recommendation: keep both public rules, and name the check and date only in signed-in views.
+2. **Saved counts.** Whether a firm sees a banded count at all.
+3. **Plans:** prices, allowances, the payment providers for card and mobile money, and which country to price in first.
+4. **Retention classes** for business details, saved profiles and subscription records (operations Requirement 29).
+
+Decided:
+- Large businesses use Alvary, not Recourse (section 13).
+- Everyone has a handle (6.2).
+- No law search page and no law-change alerts. People ask legal questions in chat and see the law there.
