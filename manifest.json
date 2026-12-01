@@ -124,8 +124,8 @@
     },
     {
       "path": ".kiro/specs/mobile-app/tasks.md",
-      "bytes": 12660,
-      "sha256": "04424c91f551d88aff30597d75ea39d2a010b3a3d5714ff644b486c0b9c5f86e"
+      "bytes": 12531,
+      "sha256": "c8976aa9db00893c8e1a97f8f78a43efe49eb3b16f207d21c6c77889561057d8"
     },
     {
       "path": ".kiro/specs/operations/design.md",
@@ -309,8 +309,8 @@
     },
     {
       "path": "Recourse-Platform-Foundation.md",
-      "bytes": 3078517,
-      "sha256": "0bf8d0a0f581eb944c5e1b20531fdea4abdd0e0b8b199f4f91c8f9652b4fa74c"
+      "bytes": 3078388,
+      "sha256": "e3cc5152644969cd182dcb26e5fe9c13b9688116317c7d1eed615e6d19f5e6bd"
     },
     {
       "path": "docs/01-product-specification.md",
