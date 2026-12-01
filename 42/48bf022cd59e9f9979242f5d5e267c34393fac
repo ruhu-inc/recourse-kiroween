@@ -1,0 +1,35 @@
+website/site.css
+  s_12e2949886d5d2::t_a925d92b2fbac1 164-165,494
+  s_12e2949886d5d2::t_f8713128e79535 157-163,166-378,380-382,387-493
+  s_12e2949886d5d2::t_b15bd816e783e6 383-386,495-510
+  s_12e2949886d5d2::t_aa4941aa7d4ade 515-535
+  s_12e2949886d5d2::t_e95593c4089542 540-542
+  s_12e2949886d5d2::t_85fcf8873e28ca 536-539
+  s_12e2949886d5d2::t_570c9695f6fb71 379
+  s_12e2949886d5d2::t_5811b5a0d569dd 511-514
+website/index.html
+  s_12e2949886d5d2::t_a925d92b2fbac1 199
+  s_12e2949886d5d2::t_f8713128e79535 8,32,36-92,95-160,163-171,173-182,187-198,200
+  s_12e2949886d5d2::t_dbf6b402f4d35f 31
+website/motion.js
+  s_12e2949886d5d2::t_f8713128e79535 1-125
+website/lawyers/index.html
+  s_12e2949886d5d2::t_f8713128e79535 7,16,29-33,36-68,70-94,97-106,109-114,116-124,128-135,140-151,153
+  s_12e2949886d5d2::t_a925d92b2fbac1 152
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4248bf022cd59e9f9979242f5d5e267c34393fac",
+  "prompts": {},
+  "sessions": {
+    "s_12e2949886d5d2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "87439281-2dcf-4943-bf25-39c911759e7d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
