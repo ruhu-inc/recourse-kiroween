@@ -5,7 +5,7 @@ import { friendlyError } from "../lib/errors";
 import { useEffect, useRef, useState } from "react";
 import { Copy, Globe, RefreshCw, Trash2 } from "lucide-react";
 import { api, type Firm, type FirmDomain } from "../lib/api";
-import { normalizeHandle, profileLink } from "../lib/handles";
+import { handleSaveError, nextRenameDay, normalizeHandle, profileLink } from "../lib/handles";
 import { AgentHandle, HandleField, type HandleStatus } from "./HandleField";
 import { useToast } from "./Toast";
 
@@ -45,7 +45,7 @@ function FirmHandle({ firm, manager, onChanged }: { firm: Firm; manager: boolean
       await api.claimFirmHandle(firm.id, normalizeHandle(value), firm.handle_revision ?? 0);
       await onChanged();
       setEditing(false);
-    } catch (e) { setError(friendlyError(e)); }
+    } catch (e) { setError(handleSaveError(e, firm.handle_rename_after)); }
     finally { setBusy(false); }
   }
   return <div className="firm-presence-part">
@@ -73,7 +73,7 @@ function FirmHandle({ firm, manager, onChanged }: { firm: Firm; manager: boolean
       <HandleField value={value} onChange={setValue} organisationId={firm.id} current={firm.handle}
         label={firm.handle ? "New firm handle" : "Firm handle"} onStatus={setStatus}
         purpose="Letters, numbers and single hyphens. People use it to find your firm and its agents." />
-      {active && <p className="muted small">Links to @{firm.handle} will lead here. You can change it again in 30 days.</p>}
+      {active && <p className="muted small">Links to @{firm.handle} will lead here. You can change it again after {nextRenameDay()}.</p>}
       {error && <p className="error" role="alert">{error}</p>}
       <div className="builder-actions">
         <button className="primary" disabled={busy || status === "unavailable" || status === "checking"

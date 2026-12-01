@@ -10,7 +10,7 @@ import { AgentHandle, HandleField, type HandleStatus } from "./HandleField";
 import { FirmPresence } from "./FirmPresence";
 import { LiveAgentControls } from "./LiveAgentControls";
 import { useToast } from "./Toast";
-import { handleFromName, normalizeHandle, profileLink } from "../lib/handles";
+import { handleFromName, handleSaveError, nextRenameDay, normalizeHandle, profileLink } from "../lib/handles";
 import { api, type BuilderAction, type BuilderView, type Firm, type FirmInvitation, type Profile, type TeamMember } from "../lib/api";
 
 const labels: Record<string, string> = {
@@ -80,7 +80,7 @@ export function ProfessionalBuilder({ show = "all" }: { show?: "all" | "agent" |
       const wanted = normalizeHandle(handle);
       if (wanted && wanted !== profile.handle) {
         try { await api.claimHandle(profile.id, wanted); }
-        catch (e) { setError(`Your agent was created, but @${wanted} could not be held: ${String(e).replace(/^Error: /, "")} Choose another from the agent's page.`); }
+        catch (e) { setError(`Your agent was created, but @${wanted} could not be held. ${handleSaveError(e)} Choose another from the agent's page.`); }
       }
       await refresh(); setSelected(profile.id); setShowCreate(false);
       setName(""); setJurisdictions(""); setTopics(""); setHandle(""); setHandleEdited(false);
@@ -191,7 +191,7 @@ function HandleSummary({ profile, onChanged }: { profile: Profile; onChanged: ()
   async function save() {
     setBusy(true); setError("");
     try { await api.claimHandle(profile.id, normalizeHandle(value)); await onChanged(); setEditing(false); }
-    catch (e) { setError(String(e).replace(/^Error: /, "")); }
+    catch (e) { setError(handleSaveError(e, profile.handle_rename_after)); }
     finally { setBusy(false); }
   }
   if (!editing) {
@@ -217,7 +217,7 @@ function HandleSummary({ profile, onChanged }: { profile: Profile; onChanged: ()
   return <form className="handle-edit" onSubmit={e => { e.preventDefault(); if (status !== "unavailable") save(); }}>
     <HandleField value={value} onChange={setValue} profileId={profile.id} current={profile.handle}
       label={profile.handle ? "New handle" : "Handle"} onStatus={setStatus} />
-    {published && <p className="muted small">Links to @{profile.handle} will lead here. You can change it again in 30 days.</p>}
+    {published && <p className="muted small">Links to @{profile.handle} will lead here. You can change it again after {nextRenameDay()}.</p>}
     {error && <p className="error" role="alert">{error}</p>}
     <div className="builder-actions">
       <button className="primary" disabled={busy || status === "unavailable" || status === "checking"
