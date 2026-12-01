@@ -1,0 +1,23 @@
+.kiro/specs/professional-agent-builder/tasks.md
+  s_1af564794cffa3::t_c8646030b9a8b8 5-7,67-68,72-73,103-105,109-110
+Recourse-Platform-Foundation.md
+  s_1af564794cffa3::t_27eb661f39f5b2 17123-17125,17185-17186,17190-17191,17221-17223,17227-17228
+manifest.json
+  s_1af564794cffa3::t_087b8a42cc67ef 187-188,312-313
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4286e77c07158d79eeaadb54e2e27a71775d2fd1",
+  "prompts": {},
+  "sessions": {
+    "s_1af564794cffa3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2aa2603f-66a6-42ed-bdf2-7f62e8a4d9d9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
