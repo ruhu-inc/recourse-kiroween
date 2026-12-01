@@ -28,6 +28,7 @@ test("a sharing approval is shown as the person's consent, not a lawyer review",
 const { turnContent } = loadSource("../src/lib/turnContent.ts");
 const { summaryLine, hadSomethingToMatch } = loadSource("../src/components/LawyerDirectory.tsx", (id) => {
   if (id.startsWith("lucide-react") || id === "react") return require(id);
+  if (id === "../i18n/i18n") return loadSource("../src/i18n/i18n.ts");
   return new Proxy({}, { get: () => () => null });
 });
 

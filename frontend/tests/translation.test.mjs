@@ -117,3 +117,56 @@ test("once translated, the menu offers the original; with nothing to translate i
   });
   assert.equal(root.root.findAll((n) => n.props["aria-label"] === "Translate").length, 0);
 });
+
+test("TranslatablePassage keeps quoted law original visible and labels translation as explanation", async () => {
+  const mockApi = {
+    translate: async () => ({
+      id: "tr-law-1", state: "done", target_language: "en",
+      source_language: "fr", text: "The tenant is entitled to return of the deposit.",
+      same_language: false, error_code: null,
+    }),
+  };
+  const tr = loadTranslation(mockApi);
+  const TranslateMenu = loadMenu();
+  const { TranslatablePassage } = loadSource("../src/components/TranslatablePassage.tsx", (id) => {
+    if (id === "../lib/translation") return tr;
+    if (id === "./TranslateMenu") return { TranslateMenu };
+    if (id === "../i18n/i18n") return loadSource("../src/i18n/i18n.ts");
+    return require(id);
+  });
+  let root;
+  const scope = { matterId: "m-law", languages: ["en", "fr"], enabled: true, agentLanguage: null, autoPeers: false };
+  act(() => {
+    root = TestRenderer.create(
+      React.createElement(tr.TranslationContext.Provider, { value: scope },
+        React.createElement(TranslatablePassage, {
+          text: "Le locataire a droit à la restitution du dépôt.",
+          kind: "law",
+          quoted: true,
+        }),
+      ),
+      { createNodeMock: () => ({ focus() {}, contains: () => false, querySelector: () => null, querySelectorAll: () => [] }) },
+    );
+  });
+  const icon = root.root.findByProps({ "aria-label": "Translate" });
+  act(() => icon.props.onClick());
+  const enItem = root.root.findAll((n) => n.props.role === "menuitem").find((n) => n.props.lang === "en");
+  await act(async () => {
+    enItem.props.onClick();
+    await new Promise((r) => setTimeout(r, 10));
+  });
+  const fullText = textOf(root.root.children);
+  assert.match(fullText, /Le locataire a droit/, "original law passage stays visible unchanged");
+  assert.match(fullText, /Explanation by Recourse from French \(not the law's text\)/);
+  assert.match(fullText, /The tenant is entitled to return of the deposit\./);
+
+  // When disabled (e.g. consent/shared/approved text), no Translate icon appears.
+  act(() => {
+    root.update(
+      React.createElement(tr.TranslationContext.Provider, { value: { ...scope, enabled: false } },
+        React.createElement(TranslatablePassage, { text: "Original", kind: "law" }),
+      ),
+    );
+  });
+  assert.equal(root.root.findAll((n) => n.props["aria-label"] === "Translate").length, 0);
+});

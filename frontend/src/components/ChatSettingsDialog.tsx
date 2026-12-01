@@ -3,6 +3,7 @@
 // inside, returns to the opener on close, and Escape closes it.
 import { useEffect, useRef, type KeyboardEvent } from "react";
 import { X } from "lucide-react";
+import { useT } from "../i18n/i18n";
 import { MatterManage } from "./MatterManage";
 
 export function ChatSettingsDialog({ matterId, title, agentName, onDeleted, onClose }: {
@@ -12,6 +13,7 @@ export function ChatSettingsDialog({ matterId, title, agentName, onDeleted, onCl
   onDeleted: () => void;
   onClose: () => void;
 }) {
+  const t = useT();
   const panel = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -37,13 +39,13 @@ export function ChatSettingsDialog({ matterId, title, agentName, onDeleted, onCl
     <div className="look-dialog chat-settings" role="dialog" aria-modal="true" aria-labelledby="chat-settings-title"
       ref={panel} onKeyDown={onKeyDown}>
       <header className="look-head">
-        <h2 id="chat-settings-title">Chat settings</h2>
-        <button type="button" className="icon-btn dialog-close" aria-label="Close" onClick={onClose}>
+        <h2 id="chat-settings-title">{t("matters.chatSettings")}</h2>
+        <button type="button" className="icon-btn dialog-close" aria-label={t("common.close")} onClick={onClose}>
           <X size={18} aria-hidden="true" />
         </button>
       </header>
       <p className="look-lede">
-        For “{title}”: export a copy, choose whether {agentName} remembers it, or delete it.
+        {t("matters.chatSettingsLede", { title, agent: agentName })}
       </p>
       <MatterManage key={matterId} matterId={matterId} matterTitle={title} onDeleted={() => { onClose(); onDeleted(); }} />
     </div>

@@ -10,6 +10,7 @@
 // on a phone, since only confirmed facts can ever be shared.
 import { titleCase } from "../lib/titleCase";
 import React, { useEffect, useRef, useState, type ReactNode } from "react";
+import { useT } from "../i18n/i18n";
 import type { FactView } from "../lib/api";
 import { factLabel } from "../lib/factLabels";
 
@@ -38,6 +39,7 @@ export function FactsPanel({
   // Further sections of the matter panel, such as its documents.
   children?: ReactNode;
 }) {
+  const t = useT();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -80,7 +82,7 @@ export function FactsPanel({
       id="matter-facts"
       className={open ? "facts-panel open" : "facts-panel"}
       ref={panel}
-      aria-label="Matter facts"
+      aria-label={t("facts.title")}
       {...(open ? { role: "dialog", "aria-modal": true } : {})}
       onKeyDown={(e) => {
         if (e.key === "Escape") onClose?.();
@@ -88,10 +90,10 @@ export function FactsPanel({
       }}
     >
       <div className="panel-title">
-        Matter facts
+        {t("facts.title")}
         {onClose && (
           <button className="link-btn facts-close" onClick={onClose}>
-            Back to conversation
+            {t("facts.backToChat")}
           </button>
         )}
       </div>
@@ -100,23 +102,23 @@ export function FactsPanel({
       {/* Facts that need a decision come first. */}
       {candidates.length > 0 && (
         <>
-          <div className="panel-subtitle">Awaiting Your Confirmation</div>
+          <div className="panel-subtitle">{t("facts.awaitingConfirmation")}</div>
           <p className="muted">
-            Proposed from what you wrote. Not used or shared until you confirm.
+            {t("facts.awaitingNote")}
           </p>
           {candidates.map((f) => (
             <div key={f.id} className="fact candidate">
               <span className="fact-key">
                 {titleCase(factLabel(f.key))}
                 {!f.controlled_key && (
-                  <span className="badge neutral" title="Not a standard field name">
-                    custom
+                  <span className="badge neutral" title={t("facts.customTitle")}>
+                    {t("facts.custom")}
                   </span>
                 )}
               </span>
-              <span className="fact-value">{f.value}</span>
+              <span className="fact-value" dir="auto">{f.value}</span>
               {f.source_quote && (
-                <span className="fact-quote">&ldquo;{f.source_quote}&rdquo;</span>
+                <span className="fact-quote" dir="auto">&ldquo;{f.source_quote}&rdquo;</span>
               )}
               <div className="fact-actions">
                 <button
@@ -124,22 +126,22 @@ export function FactsPanel({
                   disabled={busyId === f.id}
                   onClick={() => run(f.id, () => onConfirm(f))}
                 >
-                  Confirm
+                  {t("facts.confirm")}
                 </button>
                 <button
                   className="secondary"
                   disabled={busyId === f.id}
                   onClick={() => run(f.id, () => onReject(f))}
                 >
-                  Reject
+                  {t("facts.reject")}
                 </button>
               </div>
             </div>
           ))}
         </>
       )}
-      <div className="panel-subtitle">Confirmed</div>
-      {confirmed.length === 0 && <p className="muted">No confirmed facts yet.</p>}
+      <div className="panel-subtitle">{t("facts.confirmed")}</div>
+      {confirmed.length === 0 && <p className="muted">{t("facts.noConfirmed")}</p>}
       {confirmed.map((f) => (
         <div key={f.id} className="fact">
           <span className="fact-key">{titleCase(factLabel(f.key))}</span>
@@ -148,8 +150,9 @@ export function FactsPanel({
               <input
                 className="disclosure-input"
                 value={draft}
+                dir="auto"
                 onChange={(e) => setDraft(e.target.value)}
-                aria-label={`New value for ${factLabel(f.key)}`}
+                aria-label={t("facts.newValueFor", { field: factLabel(f.key) })}
               />
               <div className="fact-actions">
                 <button
@@ -162,16 +165,16 @@ export function FactsPanel({
                     }).finally(() => setEditingId(null))
                   }
                 >
-                  Save correction
+                  {t("facts.saveCorrection")}
                 </button>
                 <button className="secondary" onClick={() => setEditingId(null)}>
-                  Cancel
+                  {t("facts.cancel")}
                 </button>
               </div>
             </>
           ) : (
             <>
-              <span className="fact-value">{f.value}</span>
+              <span className="fact-value" dir="auto">{f.value}</span>
               <div className="fact-actions">
                 <button
                   className="link-btn"
@@ -180,7 +183,7 @@ export function FactsPanel({
                     setDraft(f.value);
                   }}
                 >
-                  Correct
+                  {t("facts.correct")}
                 </button>
               </div>
             </>

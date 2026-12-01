@@ -1482,54 +1482,72 @@ export function App() {
         )}
       </main>
       {summary && reading && (
-        <DocumentPane
-          matterId={summary.inquiry.id}
-          target={reading}
-          width={readingWidth}
-          onResize={(px) => { setReadingWidth(px); saveReadingWidth(px); }}
-          onClose={() => setReading(null)}
-        />
+        <TranslationContext.Provider value={{
+          matterId: summary.inquiry.id,
+          languages: account?.chat_languages ?? [],
+          enabled: !guest.active,
+          agentLanguage: (account?.chat_languages ?? []).length === 1
+            ? account!.chat_languages![0] : null,
+          autoPeers: false,
+        }}>
+          <DocumentPane
+            matterId={summary.inquiry.id}
+            target={reading}
+            width={readingWidth}
+            onResize={(px) => { setReadingWidth(px); saveReadingWidth(px); }}
+            onClose={() => setReading(null)}
+          />
+        </TranslationContext.Provider>
       )}
       {summary && !reading && !guest.active && (
-        <MatterInspector
-          open={inspectorOpen}
-          onClose={() => setInspectorOpen(false)}
-          activeTab={inspectorTab}
-          onTabChange={setInspectorTab}
-          matterId={summary.inquiry.id}
-          defaultJurisdiction={summary.inquiry.jurisdiction}
-          defaultTopic={summary.inquiry.topic}
-          facts={{
-            confirmed: summary.confirmed_facts,
-            candidates: summary.open_questions,
-            notice: factNotice,
-            error,
-            onConfirm: confirmFact,
-            onReject: rejectFact,
-            onCorrect: correctFact,
-          }}
-          docs={{
-            documents,
-            uploads,
-            onChanged: () => void loadDocuments(summary.inquiry.id),
-            onAttach: addFiles,
-          }}
-          sharing={{
-            version: disclosureVersion,
-            onSent: () => refreshMatter(summary.inquiry.id),
-          }}
-          notices={{
-            notifications: notifications.notifications,
-            unreadCount: notifications.unreadCount,
-            loading: notifications.loading,
-            error: notifications.error,
-            onRefresh: () => void notifications.refresh(),
-            onMarkRead: (id) => void notifications.markRead(id),
-            onOpenNotice: openNotificationTarget,
-          }}
-          timelineItems={items}
-          lawyers={{ jurisdictionConfirmed: !needsJurisdiction, onContact: contactFromLawyers }}
-        />
+        <TranslationContext.Provider value={{
+          matterId: summary.inquiry.id,
+          languages: account?.chat_languages ?? [],
+          enabled: !guest.active,
+          agentLanguage: (account?.chat_languages ?? []).length === 1
+            ? account!.chat_languages![0] : null,
+          autoPeers: false,
+        }}>
+          <MatterInspector
+            open={inspectorOpen}
+            onClose={() => setInspectorOpen(false)}
+            activeTab={inspectorTab}
+            onTabChange={setInspectorTab}
+            matterId={summary.inquiry.id}
+            defaultJurisdiction={summary.inquiry.jurisdiction}
+            defaultTopic={summary.inquiry.topic}
+            facts={{
+              confirmed: summary.confirmed_facts,
+              candidates: summary.open_questions,
+              notice: factNotice,
+              error,
+              onConfirm: confirmFact,
+              onReject: rejectFact,
+              onCorrect: correctFact,
+            }}
+            docs={{
+              documents,
+              uploads,
+              onChanged: () => void loadDocuments(summary.inquiry.id),
+              onAttach: addFiles,
+            }}
+            sharing={{
+              version: disclosureVersion,
+              onSent: () => refreshMatter(summary.inquiry.id),
+            }}
+            notices={{
+              notifications: notifications.notifications,
+              unreadCount: notifications.unreadCount,
+              loading: notifications.loading,
+              error: notifications.error,
+              onRefresh: () => void notifications.refresh(),
+              onMarkRead: (id) => void notifications.markRead(id),
+              onOpenNotice: openNotificationTarget,
+            }}
+            timelineItems={items}
+            lawyers={{ jurisdictionConfirmed: !needsJurisdiction, onContact: contactFromLawyers }}
+          />
+        </TranslationContext.Provider>
       )}
       {summary && settingsOpen && (
         <ChatSettingsDialog

@@ -585,6 +585,18 @@ legend { font-size: var(--text-sm); font-weight: var(--weight-semibold); padding
 .account-language-row { padding-inline: var(--space-2); }
 [dir="rtl"] .flip-rtl { transform: scaleX(-1); }
 
+/* Translatable source passages and document readings (Requirements 7.1–7.2, 11.1, 11.7) */
+.passage-wrap { display: flex; flex-direction: column; gap: var(--space-2); }
+.passage-row { display: flex; align-items: flex-start; gap: var(--space-2); }
+.passage-row > blockquote { flex: 1; min-width: 0; }
+.passage-actions { flex-shrink: 0; }
+.source-explanation {
+  padding-inline-start: var(--space-3);
+  border-inline-start: 2px solid var(--color-border-strong, var(--color-border));
+}
+.source-explanation-text { margin: var(--space-1) 0 0; }
+.document-pane-actions { display: flex; align-items: center; gap: var(--space-1); flex-shrink: 0; }
+
 /* Settings: Language, Theme and Your Agent. */
 .settings-section { padding: var(--space-4) 0 0; margin-top: var(--space-4); border-top: var(--border-width) solid var(--color-divider); }
 .settings-section h3 { margin: 0 0 var(--space-1); font-size: var(--text-base); }
@@ -1261,6 +1273,8 @@ button.contact-step-btn:hover { color: var(--color-text); }
   .empty-state h1 { font-size: var(--text-3xl); }
 }
 @keyframes slide-in { from { transform: translateX(-16px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes slide-in-rtl { from { transform: translateX(16px); opacity: 0; } to { transform: none; opacity: 1; } }
+[dir="rtl"] .sidebar.open { animation-name: slide-in-rtl; }
 
 /* =============================================================================
    Professional console
@@ -1447,7 +1461,7 @@ button.contact-step-btn:hover { color: var(--color-text); }
   background: var(--color-surface-sunken);
   border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-lg);
-  border-bottom-left-radius: var(--radius-xs);
+  border-end-start-radius: var(--radius-xs);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   max-width: 92%;
@@ -1462,7 +1476,7 @@ button.contact-step-btn:hover { color: var(--color-text); }
   background: var(--color-highlight);
   border-color: var(--color-highlight-border);
   border-radius: var(--radius-lg);
-  border-bottom-right-radius: var(--radius-xs);
+  border-end-end-radius: var(--radius-xs);
 }
 .builder-turn.owner > strong { color: var(--color-highlight-text); }
 .builder-turn p { margin: var(--space-1) 0 0; }

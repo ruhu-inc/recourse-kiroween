@@ -5,9 +5,12 @@
 // marked too. On phones it is a full-screen sheet.
 import { createContext, useContext, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { X } from "lucide-react";
+import { useT } from "../i18n/i18n";
 import { api, type DocumentText } from "../lib/api";
 import { documentName } from "../lib/documentNames";
+import { languageName, useMessageTranslation, useTranslationScope } from "../lib/translation";
 import { segmentText } from "./DocumentReview";
+import { TranslateMenu } from "./TranslateMenu";
 
 export interface DocumentTarget { documentId?: string; anchorId?: string }
 
@@ -46,12 +49,18 @@ export function DocumentPane({ matterId, target, width, onResize, onClose, clien
   onClose: () => void;
   client?: Pick<typeof api, "documentText" | "inspectAnchor">;
 }) {
+  const t = useT();
+  const scope = useTranslationScope();
   const [documentId, setDocumentId] = useState(target.documentId ?? null);
   const [text, setText] = useState<DocumentText | null>(null);
   const [failed, setFailed] = useState(false);
   const [active, setActive] = useState<string | null>(target.anchorId ?? null);
   const body = useRef<HTMLDivElement | null>(null);
   const heading = useRef<HTMLHeadingElement | null>(null);
+  const translation = useMessageTranslation(text?.text ?? "", false);
+  const tr = translation.state;
+  const isTranslated = tr.state === "translated" && !tr.same;
+  const canTranslate = Boolean(text?.text) && scope.enabled && Boolean(scope.matterId) && scope.languages.length > 0;
 
   useEffect(() => { heading.current?.focus(); }, [target.documentId, target.anchorId]);
 
@@ -81,7 +90,7 @@ export function DocumentPane({ matterId, target, width, onResize, onClose, clien
       ?.scrollIntoView({ block: "center" });
   }, [text]);
 
-  const name = (documentId && documentName(documentId)) || "Document";
+  const name = (documentId && documentName(documentId)) || t("documents.defaultName");
   const missing = Boolean(text && target.anchorId && !text.anchors.some((a) => a.anchor_id === target.anchorId && a.in_text));
 
   return (
@@ -90,32 +99,75 @@ export function DocumentPane({ matterId, target, width, onResize, onClose, clien
       <ResizeHandle width={width} onResize={onResize} />
       <header className="document-pane-head">
         <div className="document-pane-heading">
-          <h2 id="document-pane-title" ref={heading} tabIndex={-1}>{name}</h2>
+          <h2 id="document-pane-title" ref={heading} tabIndex={-1} dir="auto">{name}</h2>
           <p className="muted small">
-            {text?.page_count ? `${text.page_count} ${text.page_count === 1 ? "page" : "pages"} · ` : ""}
-            Only you can see this document.
+            {text?.page_count ? `${t("documents.pages", { count: text.page_count })} · ` : ""}
+            {t("documents.onlyYouSee")}
           </p>
         </div>
-        <button type="button" className="icon-btn" aria-label="Close document" onClick={onClose}>
-          <X size={16} aria-hidden="true" />
-        </button>
+        <div className="document-pane-actions">
+          {canTranslate && (
+            <TranslateMenu
+              languages={scope.languages}
+              shownIn={tr.state === "translated" ? tr.target : null}
+              active={isTranslated}
+              from={tr.state === "translated" ? tr.from : null}
+              onPick={translation.translate}
+              onOriginal={translation.showOriginal}
+            />
+          )}
+          <button type="button" className="icon-btn" aria-label={t("documents.closeDocument")} onClick={onClose}>
+            <X size={16} aria-hidden="true" />
+          </button>
+        </div>
       </header>
-      <div className="document-pane-body" ref={body} tabIndex={0} aria-label={`Text of ${name}`}>
-        {!text && !failed && <p className="muted" role="status">Loading the document…</p>}
-        {failed && <p className="muted">This document's text can't be shown here. It may still be checked or read.</p>}
+      <div className="document-pane-body" ref={body} tabIndex={0} aria-label={t("documents.textOf", { name })}>
+        {!text && !failed && <p className="muted" role="status">{t("documents.loading")}</p>}
+        {failed && <p className="muted">{t("documents.loadFailed")}</p>}
         {missing && <p className="doc-review-warning">
-          The cited passage is from an earlier version of this document, so it isn't marked here.
+          {t("documents.missingAnchor")}
         </p>}
         {text?.ocr_unverified && <p className="doc-review-warning">
-          This text was read from an image and may contain mistakes.
+          {t("documents.ocrUnverified")}
         </p>}
-        {text && <div className="document-pane-page">
-          {segmentText(text.text, text.anchors).map((s, i) => s.anchorId
-            ? <mark key={i} data-anchor={s.anchorId} className={s.anchorId === active ? "active" : undefined}
-              onClick={() => setActive(s.anchorId)}>{s.text}</mark>
-            : <span key={i}>{s.text}</span>)}
-        </div>}
-        {text?.truncated && <p className="muted small">Only the first part of this document is shown.</p>}
+        {tr.state === "translating" && (
+          <div className="translating" role="status">
+            <p className="translate-note">{t("translate.translating", { language: languageName(tr.target) })}</p>
+            <span className="skeleton-line" />
+            <span className="skeleton-line short" />
+          </div>
+        )}
+        {tr.state === "translated" && (
+          <p className="translate-note">
+            {tr.same
+              ? t("translate.sameLanguage", { language: languageName(tr.target) })
+              : tr.from
+                ? t("translate.translatedFrom", { language: languageName(tr.from) })
+                : t("translate.translatedBy")}
+            {!tr.same && (
+              <>
+                {" · "}
+                <button type="button" className="link-btn" onClick={translation.showOriginal}>
+                  {t("translate.showOriginal")}
+                </button>
+              </>
+            )}
+          </p>
+        )}
+        {tr.state === "failed" && <p className="translate-note" role="status">{t("translate.failed")}</p>}
+        {text && tr.state !== "translating" && (
+          isTranslated ? (
+            <div className="document-pane-page" dir="auto" lang={tr.target}>{tr.text}</div>
+          ) : (
+            <div className="document-pane-page" dir="auto">
+              {segmentText(text.text, text.anchors).map((s, i) => s.anchorId
+                ? <mark key={i} data-anchor={s.anchorId} className={s.anchorId === active ? "active" : undefined}
+                  onClick={() => setActive(s.anchorId)}>{s.text}</mark>
+                : <span key={i}>{s.text}</span>)}
+            </div>
+          )
+        )}
+        {text?.truncated && <p className="muted small">{t("documents.truncated")}</p>}
       </div>
     </aside>
   );
@@ -124,6 +176,7 @@ export function DocumentPane({ matterId, target, width, onResize, onClose, clien
 // The pane's left edge. Dragging or arrow keys change the width; Home and End
 // jump to the narrowest and widest.
 function ResizeHandle({ width, onResize }: { width: number; onResize: (px: number) => void }) {
+  const t = useT();
   const drag = useRef<{ x: number; width: number } | null>(null);
   function onPointerDown(e: PointerEvent<HTMLDivElement>) {
     drag.current = { x: e.clientX, width };
@@ -131,11 +184,16 @@ function ResizeHandle({ width, onResize }: { width: number; onResize: (px: numbe
   }
   function onPointerMove(e: PointerEvent<HTMLDivElement>) {
     if (!drag.current) return;
-    onResize(clampReadingWidth(drag.current.width + (drag.current.x - e.clientX)));
+    const isRtl = typeof document !== "undefined" && document.documentElement.dir === "rtl";
+    const delta = isRtl ? e.clientX - drag.current.x : drag.current.x - e.clientX;
+    onResize(clampReadingWidth(drag.current.width + delta));
   }
   function onKey(e: KeyboardEvent<HTMLDivElement>) {
-    const next = e.key === "ArrowLeft" ? width + READING_WIDTH.step
-      : e.key === "ArrowRight" ? width - READING_WIDTH.step
+    const isRtl = typeof document !== "undefined" && document.documentElement.dir === "rtl";
+    const widenKey = isRtl ? "ArrowRight" : "ArrowLeft";
+    const narrowKey = isRtl ? "ArrowLeft" : "ArrowRight";
+    const next = e.key === widenKey ? width + READING_WIDTH.step
+      : e.key === narrowKey ? width - READING_WIDTH.step
         : e.key === "Home" ? READING_WIDTH.min : e.key === "End" ? READING_WIDTH.max : null;
     if (next === null) return;
     e.preventDefault();
@@ -143,7 +201,7 @@ function ResizeHandle({ width, onResize }: { width: number; onResize: (px: numbe
   }
   return (
     <div className="document-pane-resize" role="separator" aria-orientation="vertical" tabIndex={0}
-      aria-label="Resize document" aria-valuemin={READING_WIDTH.min} aria-valuemax={READING_WIDTH.max} aria-valuenow={width}
+      aria-label={t("documents.resize")} aria-valuemin={READING_WIDTH.min} aria-valuemax={READING_WIDTH.max} aria-valuenow={width}
       onPointerDown={onPointerDown} onPointerMove={onPointerMove}
       onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}
       onKeyDown={onKey} />

@@ -187,7 +187,7 @@ export function DocumentReview({ matterId, documents, startId, onClose, onChange
           )}
           {hasNext && (
             <button type="button" className="secondary doc-review-next" disabled={busy !== null} onClick={() => setIndex((i) => i + 1)}>
-              Next Document <ArrowRight size={15} aria-hidden="true" />
+              Next Document <ArrowRight size={15} aria-hidden="true" className="flip-rtl" />
             </button>
           )}
           <button type="button" className="icon-btn" aria-label="Close review" onClick={onClose}>

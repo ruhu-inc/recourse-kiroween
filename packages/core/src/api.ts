@@ -438,11 +438,19 @@ export class ApiError extends Error {
   // sign-in cases, why ("free_replies_used", "account_needed").
   code: string | null;
   reason: string | null;
-  constructor(status: number, message: string, code: string | null = null, reason: string | null = null) {
+  params: Record<string, string | number> | null;
+  constructor(
+    status: number,
+    message: string,
+    code: string | null = null,
+    reason: string | null = null,
+    params: Record<string, string | number> | null = null,
+  ) {
     super(message);
     this.status = status;
     this.code = code;
     this.reason = reason;
+    this.params = params;
   }
 }
 
@@ -451,9 +459,16 @@ async function problemError(res: Response, fallback: string): Promise<ApiError> 
   const problem = await res.json().catch(() => ({ message: res.statusText }));
   const body = (problem && typeof problem === "object" && "detail" in problem && typeof problem.detail === "object")
     ? problem.detail : problem;
+  const rawParams = body && typeof body === "object" && "params" in body && body.params && typeof body.params === "object"
+    ? Object.fromEntries(
+        Object.entries(body.params as Record<string, unknown>)
+          .filter(([, v]) => typeof v === "string" || typeof v === "number") as [string, string | number][],
+      )
+    : null;
   return new ApiError(res.status, body?.message ?? fallback,
     typeof body?.code === "string" ? body.code : null,
-    typeof body?.reason === "string" ? body.reason : null);
+    typeof body?.reason === "string" ? body.reason : null,
+    rawParams && Object.keys(rawParams).length > 0 ? rawParams : null);
 }
 
 // True when the server answered that this needs an account (a guest hit a limit

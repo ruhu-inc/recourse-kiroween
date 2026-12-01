@@ -4,6 +4,7 @@
 // Never displays private content and never treats a notice as consent,
 // authority, approval, delivery, engagement or completion.
 import { Bell, Check, ChevronRight, RefreshCw } from "lucide-react";
+import { useT } from "../i18n/i18n";
 import { EmptyState } from "./EmptyState";
 import { Skeleton } from "./Skeleton";
 import {
@@ -32,30 +33,29 @@ export function NotificationsPanel({
   /** The person's own name for a matter, so each notice says what it is about. */
   matterName?: (matterId: string) => string | null;
 }) {
+  const t = useT();
   return (
-    <section className="notifications-view" aria-label="Notifications">
+    <section className="notifications-view" aria-label={t("notifications.title")}>
       <header className="notifications-header">
         <div>
-          <h1>Notifications</h1>
+          <h1>{t("notifications.title")}</h1>
           <p className="notifications-note">
-            Updates on your chats, lawyers and billing. A notification only tells
-            you something changed: it is never consent, authority, approval,
-            delivery, engagement or a completed action.
+            {t("notifications.note")}
           </p>
         </div>
         <div className="notifications-actions">
           <span className="notifications-summary" aria-live="polite">
             {unreadCount === 0
-              ? "All caught up"
-              : `${unreadCount} unread`}
+              ? t("notifications.allCaughtUp")
+              : t("notifications.unreadCount", { count: unreadCount })}
           </span>
           <button
             type="button"
             className="secondary"
             onClick={onRefresh}
-            aria-label="Refresh notifications"
+            aria-label={t("notifications.refreshAria")}
           >
-            <RefreshCw size={14} aria-hidden="true" /> Refresh
+            <RefreshCw size={14} aria-hidden="true" /> {t("notifications.refresh")}
           </button>
         </div>
       </header>
@@ -67,11 +67,11 @@ export function NotificationsPanel({
       )}
 
       {loading && notifications.length === 0 ? (
-        <Skeleton label="Loading notifications" variant="lines" count={3} />
+        <Skeleton label={t("notifications.loading")} variant="lines" count={3} />
       ) : notifications.length === 0 ? (
         <div className="notifications-empty">
-          <EmptyState icon={<Bell size={22} />} title="No notifications right now">
-            When a lawyer replies, a quote arrives or a review finishes, it will appear here.
+          <EmptyState icon={<Bell size={22} />} title={t("notifications.emptyTitle")}>
+            {t("notifications.emptyBody")}
           </EmptyState>
         </div>
       ) : (
@@ -92,10 +92,10 @@ export function NotificationsPanel({
                   <div className="notification-meta">
                     <span className="notification-type">{notice.typeLabel}</span>
                     {notice.matterId && matterName?.(notice.matterId) && (
-                      <span className="notification-matter">{matterName(notice.matterId)}</span>
+                      <span className="notification-matter" dir="auto">{matterName(notice.matterId)}</span>
                     )}
                     <span className="sr-only">
-                      {notice.isUnread ? "Unread" : "Read"}
+                      {notice.isUnread ? t("notifications.unread") : t("notifications.read")}
                     </span>
                     <time
                       className="notification-time"
@@ -104,7 +104,7 @@ export function NotificationsPanel({
                       {formatNotificationTime(notice.createdAt)}
                     </time>
                   </div>
-                  <p className="notification-status">{notice.statusText}</p>
+                  <p className="notification-status" dir="auto">{notice.statusText}</p>
                 </div>
                 <div className="notification-controls">
                   {notice.isUnread && (
@@ -113,7 +113,7 @@ export function NotificationsPanel({
                       className="link-btn"
                       onClick={() => onMarkRead(notice.id)}
                     >
-                      <Check size={14} aria-hidden="true" /> Mark as read
+                      <Check size={14} aria-hidden="true" /> {t("notifications.markAsRead")}
                     </button>
                   )}
                   {canOpen && (
@@ -122,7 +122,7 @@ export function NotificationsPanel({
                       className="secondary"
                       onClick={() => onOpenNotice(notice)}
                     >
-                      Open <ChevronRight size={14} aria-hidden="true" />
+                      {t("notifications.open")} <ChevronRight size={14} aria-hidden="true" className="flip-rtl" />
                     </button>
                   )}
                 </div>
