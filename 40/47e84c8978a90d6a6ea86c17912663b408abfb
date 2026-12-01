@@ -1,0 +1,123 @@
+backend/app/agents/conversation.py
+  s_aa9e8372c89c67::t_a7f8a4545bd2c3 32,47
+frontend/src/styles/ux-research.css
+  s_aa9e8372c89c67::t_f79d01edf91e8c 442,653,685-686,696
+backend/app/services/languages.py
+  s_aa9e8372c89c67::t_3fec0822ab2994 1-81
+frontend/src/lib/guestContext.ts
+  s_aa9e8372c89c67::t_ad09e9fc48a19c 6-7,56-57,59-68
+frontend/src/main.tsx
+  s_aa9e8372c89c67::t_ad09e9fc48a19c 11,38-40,51
+  s_aa9e8372c89c67::t_c55653ae186097 12,44
+backend/app/services/personal_agent.py
+  s_aa9e8372c89c67::t_840485e74e2893 14
+  s_aa9e8372c89c67::t_a7f8a4545bd2c3 53,61-62
+frontend/src/components/SignInPrompt.tsx
+  s_aa9e8372c89c67::t_4ad90d6b1dd260 7,14,23,33,58,62-63
+backend/app/services/extraction.py
+  s_aa9e8372c89c67::t_a7f8a4545bd2c3 77-78
+frontend/src/lib/api.ts
+  s_aa9e8372c89c67::t_535f9e146f7ab2 202-203,205-207,674-675
+  s_aa9e8372c89c67::t_c55653ae186097 204
+frontend/src/styles/ux-billing.css
+  s_aa9e8372c89c67::t_f79d01edf91e8c 314,505,526,532-533,597-598
+frontend/src/styles/ux-budgets.css
+  s_aa9e8372c89c67::t_f79d01edf91e8c 244,323,379-380
+frontend/src/styles/ux-lawyer-work.css
+  s_aa9e8372c89c67::t_f79d01edf91e8c 13,20,25
+frontend/tests/i18n.test.mjs
+  s_aa9e8372c89c67::t_900ac135b771ef 99
+  s_aa9e8372c89c67::t_02ad7addd4314f 1-66,68-98,100-103
+  s_aa9e8372c89c67::t_eb642dd9d602da 67
+backend/tests/test_api_network.py
+  s_aa9e8372c89c67::t_83dab7109ee0fd 480,497-513
+  s_aa9e8372c89c67::t_c1ae734f0faa6c 514-515
+frontend/src/i18n/i18n.ts
+  s_aa9e8372c89c67::t_57ed213f7fdd5a 1-176
+frontend/src/styles/ux-inspector.css
+  s_aa9e8372c89c67::t_f79d01edf91e8c 65,446
+frontend/src/i18n/LanguagePicker.tsx
+  s_aa9e8372c89c67::t_ba6f3d21997b82 1-47
+frontend/src/design/tokens.css
+  s_aa9e8372c89c67::t_4390a0b21c7e2a 122
+.kiro/drafts/multilingual/requirements.md
+  s_aa9e8372c89c67::t_2c6d78096b37a1 1-7,9-109,111-151
+  s_aa9e8372c89c67::t_0be317e217e8d0 8,110
+frontend/src/styles/ux-consultation.css
+  s_aa9e8372c89c67::t_f79d01edf91e8c 30,36
+frontend/src/i18n/messages/en.ts
+  s_aa9e8372c89c67::t_a5fb776ad53801 1-154
+frontend/src/styles/ux-legal-agents.css
+  s_aa9e8372c89c67::t_f79d01edf91e8c 206,598,656,692,791
+frontend/src/styles/ux-operator.css
+  s_aa9e8372c89c67::t_f79d01edf91e8c 293,314,416,586
+frontend/src/components/Composer.tsx
+  s_aa9e8372c89c67::t_b353a9b38aef08 80
+  s_aa9e8372c89c67::t_4ad90d6b1dd260 8,53,95,98,100,113-114
+frontend/src/components/Onboarding.tsx
+  s_aa9e8372c89c67::t_4ad90d6b1dd260 8,10,13,15,19,21,26,31-33,38-39,44
+frontend/src/i18n/messages/fr.ts
+  s_aa9e8372c89c67::t_e924722b057071 1-56,62-156
+  s_aa9e8372c89c67::t_eb642dd9d602da 57-61
+frontend/src/styles/ux-memory.css
+  s_aa9e8372c89c67::t_f79d01edf91e8c 15
+backend/app/services/conversation_work.py
+  s_aa9e8372c89c67::t_a2490b6e2f63d3 20,224-225,272
+frontend/src/i18n/messages/pt.ts
+  s_aa9e8372c89c67::t_238defe9b0eada 1-57,63-157
+  s_aa9e8372c89c67::t_eb642dd9d602da 58-62
+frontend/src/components/AppSidebar.tsx
+  s_aa9e8372c89c67::t_0b6fee0aab7605 12-14,17-25,31,59-60,62,87,91,96,100-101,108,110,120-121,123,126,140,143-144,152,154,163,172,181,188-189,193,198-201
+frontend/src/styles.css
+  s_aa9e8372c89c67::t_4390a0b21c7e2a 544-567
+  s_aa9e8372c89c67::t_f79d01edf91e8c 138,239,265,355,375,493-494,498,513,593,600,605,613,616,675,693,727,779,792,812,831,915,936,965,975-976,1030,1139,1187,1280,1311,1392,1402,1418,1426,1506,1516-1517,1531,1560,1578,1607,1633,1639,1652,1681,1691,1781,1813,1830,1836-1837,1854,1868,1903,1914,1919,1981,1983,1988,2016,2022,2081,2083,2093,2095,2121,2208,2227,2294,2312,2322,2338,2355,2370,2467,2476,2478-2479,2493,2516,2555,2579,2598
+frontend/src/styles/ux-cards.css
+  s_aa9e8372c89c67::t_f79d01edf91e8c 169,175,221,255
+frontend/src/i18n/messages/sw.ts
+  s_aa9e8372c89c67::t_6cb9c0651f2507 1-152
+backend/app/api/network.py
+  s_aa9e8372c89c67::t_4941bc4a808f1c 27,70,141
+  s_aa9e8372c89c67::t_980df249009bbb 102
+  s_aa9e8372c89c67::t_4b4564a9151a43 132-140,142-149
+frontend/src/App.tsx
+  s_aa9e8372c89c67::t_c55653ae186097 59,972-974
+  s_aa9e8372c89c67::t_e073afaa8677b4 58,131
+  s_aa9e8372c89c67::t_535f9e146f7ab2 90,281-284,406-407,804-805,809-810,976-977,979-980,988,994-995,1007,1013-1017,1144,1147,1157-1158,1163-1165,1176,1178-1180,1308-1309,1313,1316,1320,1323-1324,1330-1331,1342-1343,1349
+frontend/src/i18n/languages.ts
+  s_aa9e8372c89c67::t_28dfd3af29bdd0 1-46
+backend/app/api/schemas.py
+  s_aa9e8372c89c67::t_d5add8355efcd5 132-137
+.kiro/drafts/multilingual/design.md
+  s_aa9e8372c89c67::t_120dccb7e6bec2 1-61,63-89
+  s_aa9e8372c89c67::t_0be317e217e8d0 62
+backend/app/core/config.py
+  s_aa9e8372c89c67::t_5747fb7be6a538 160-163
+frontend/src/styles/ux-console.css
+  s_aa9e8372c89c67::t_f79d01edf91e8c 77,132,136,221,542,697
+.kiro/drafts/multilingual/tasks.md
+  s_aa9e8372c89c67::t_5c82b912069f9d 1-2,4-5,12,20-34
+  s_aa9e8372c89c67::t_98be063d61adac 3,6-11,13-19
+frontend/src/lib/titleCase.ts
+  s_aa9e8372c89c67::t_ad09e9fc48a19c 6-8,21
+backend/tests/test_languages.py
+  s_aa9e8372c89c67::t_a19824b669913e 1-24,28-63
+  s_aa9e8372c89c67::t_29b66fb5d52c53 25-27
+frontend/src/i18n/messages/ar.ts
+  s_aa9e8372c89c67::t_7bc8231dd80b25 1-160
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4047e84c8978a90d6a6ea86c17912663b408abfb",
+  "prompts": {},
+  "sessions": {
+    "s_aa9e8372c89c67": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b50acc8e-1f6c-4e96-9f2f-e9bc4eb87484",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
