@@ -64,7 +64,10 @@ export function friendlyError(error: unknown): string {
   const message = raw.replace(/^Error:\s*/, "").trim();
 
   if (status === 401) return t("errors.signedOut");
-  if (status === 429) return t("errors.busy");
+  if (status === 429) {
+    if (code === "rename_too_soon" && message) return message;
+    return t("errors.busy");
+  }
   if (status !== null && status >= 500) return t("errors.server");
   // fetch() rejects with a TypeError when the network is unreachable.
   if (status === null && (error instanceof TypeError || /failed to fetch|network ?error|load failed/i.test(message))) {
