@@ -51,14 +51,14 @@
         }
       },
       {
-        "source": "/healthz",
+        "source": "/health",
         "run": {
           "serviceId": "recourse-api",
           "region": "europe-west1"
         }
       },
       {
-        "source": "/readyz",
+        "source": "/ready",
         "run": {
           "serviceId": "recourse-api",
           "region": "europe-west1"

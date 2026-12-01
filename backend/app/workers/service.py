@@ -607,8 +607,8 @@ def create_worker_app() -> FastAPI:
     async def _problem_handler(_: Request, exc: Problem) -> JSONResponse:
         return JSONResponse(status_code=exc.status_code, content=exc.detail)
 
-    @app.get("/healthz")
-    async def healthz() -> dict[str, str]:
+    @app.get("/health")
+    async def health() -> dict[str, str]:
         return {"status": "ok"}
 
     @app.post("/tasks/process-job")

@@ -632,7 +632,7 @@ This is the roadmap's index. It repeats no options: each question's options and 
 | What the first deployment is called (`staging` or `production`) | operations Q2 | |
 | API docs routes in staging | operations Q3 | Served on the run.app URL today. |
 | Framework error shape | operations Q4 | Decided 2026-11-12: custom application errors use Problem; FastAPI `{detail:[...]}` is used only for request-schema validation failure. |
-| `/readyz` failure code | operations Q5 | |
+| `/ready` failure code | operations Q5 | |
 | Infrastructure as code (scripts, Terraform or prose) | operations Q6 | Terraform needs a decision record. |
 | Public identifiers in tracked files (AWS account, project id, Clerk subject) | operations Q7 | Owner deferred. |
 | Pinned dependencies and actions | operations Q12 | |

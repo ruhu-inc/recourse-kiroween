@@ -22,7 +22,7 @@ The public-identifier question (the AWS account ID, the GCP project ID, the oper
     - Add a table-driven test of `Settings._check_worker_limits`: accept the defaults; refuse step >= request, request > lease, deadline <= request and deadline > 1800.
     - _Requirements: 3.7_
     - _Old task: 1.4_
-  - [ ] 2.2 Test `/readyz` failure
+  - [ ] 2.2 Test `/ready` failure
     - Point the engine at an unreachable URL and assert a non-2xx Problem body, a correlation ID and no database text.
     - _Requirements: 11.3, 15.12_
     - _Old task: 1.5_
@@ -36,7 +36,7 @@ The public-identifier question (the AWS account ID, the GCP project ID, the oper
     - _Requirements: 21.5, 21.7_
     - _Old task: 1.4_
   - [ ] 2.5 Test the Hosting file
-    - Assert `/v1`, `/v1/**`, `/healthz` and `/readyz` rewrite to `recourse-api` in `europe-west1`, no worker path and no `/docs` rewrite exist, the global headers include `no-store`, `nosniff` and `no-referrer`, and only `/assets/**` is immutable.
+    - Assert `/v1`, `/v1/**`, `/health` and `/ready` rewrite to `recourse-api` in `europe-west1`, no worker path and no `/docs` rewrite exist, the global headers include `no-store`, `nosniff` and `no-referrer`, and only `/assets/**` is immutable.
     - _Requirements: 11.6, 13.5, 14.4, 22.2, 22.3_
     - _Old task: 1.5_
   - [ ] 2.6 Add the property tests
@@ -57,8 +57,8 @@ The public-identifier question (the AWS account ID, the GCP project ID, the oper
     - Add tests on the API and the worker: an unknown route, a wrong method, and an invalid body that carries a marker value which must not appear in the response.
     - _Requirements: 12.5, 12.6, 12.8, 13.1_
     - _Old task: 1.5_
-  - [ ] 4.2 Return 503 from `/readyz` (blocked: open question 5)
-    - Catch the database error in `health.readyz`, record it with `record_failure`, and return a Problem body with status 503 and `retryable` true.
+  - [ ] 4.2 Return 503 from `/ready` (blocked: open question 5)
+    - Catch the database error in `health.ready`, record it with `record_failure`, and return a Problem body with status 503 and `retryable` true.
     - _Requirements: 11.3_
     - _Old task: 1.5_
 - [ ] 5. API docs are hidden in every deployed environment

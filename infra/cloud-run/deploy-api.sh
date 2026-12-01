@@ -20,8 +20,8 @@ echo "== URL: $U"
 check() {
   printf '%-34s %s\n' "$1" "$(curl -s -o /dev/null -w '%{http_code}' "$2")"
 }
-check "healthz (expect 200)" "$U/healthz"
-check "readyz (expect 200)" "$U/readyz"
+check "health (expect 200)" "$U/health"
+check "ready (expect 200)" "$U/ready"
 check "my-agent, no sign-in (expect 401)" "$U/v1/my-agent"
 check "docs page (expect 404)" "$U/docs"
 echo "== Done. Paste this output back to Kiro."

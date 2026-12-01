@@ -112,7 +112,7 @@ else:
             deadline = time.monotonic() + 60
             while time.monotonic() < deadline:
                 try:
-                    status, cache = request(base, "/healthz")
+                    status, cache = request(base, "/health")
                     break
                 except (urllib.error.URLError, TimeoutError, ConnectionError):
                     state = json.loads(docker("inspect", name))[0]["State"]
@@ -121,8 +121,8 @@ else:
                     time.sleep(0.25)
             else:
                 raise RuntimeError(component + " did not start within 60 seconds")
-            # The worker answers /healthz too; see
-            # test_p03_worker_healthz_reconcile_sweeps_and_oneshot_outbox_drain.
+            # The worker answers /health too; see
+            # test_p03_worker_health_reconcile_sweeps_and_oneshot_outbox_drain.
             assert status == 200, status
             assert cache == "no-store, private", cache
             route = "/v1/my-agent" if component == "api" else "/tasks/process-job"

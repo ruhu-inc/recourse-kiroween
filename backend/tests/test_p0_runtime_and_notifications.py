@@ -7,7 +7,7 @@ Covers:
 2. P0.2: `OBJ_REFERRAL` & `OBJ_BILLING` notification object types, Alembic migration
    `d1e5b7c8a905 -> c9f3a6d4e204` upgrade/downgrade round-trip, referral notifications
    reaching professionals via `GET /v1/notifications`, and content-free billing notifications.
-3. P0.3: Worker `GET /healthz`, `/tasks/reconcile` passes (`expire_overdue_unpaid_invoices`,
+3. P0.3: Worker `GET /health`, `/tasks/reconcile` passes (`expire_overdue_unpaid_invoices`,
    `expire_overdue_quotes`, `reconcile_matter_deletion`), and `workers/run.py` outbox drain.
 4. P1.2/P1.6: `AccountView.is_operator` on `GET /v1/account` and owner-only
    `GET /v1/inquiries/{matter_id}/mandates`.
@@ -861,23 +861,23 @@ async def test_p02_referral_and_billing_notifications_end_to_end(
             assert forbidden not in dump
 
 
-# --- P0.3: Worker /healthz, /tasks/reconcile sweeps & run.py outbox drain ---
+# --- P0.3: Worker /health, /tasks/reconcile sweeps & run.py outbox drain ---
 
 
 @requires_pg
 @pytest.mark.asyncio
-async def test_p03_worker_healthz_reconcile_sweeps_and_oneshot_outbox_drain(
+async def test_p03_worker_health_reconcile_sweeps_and_oneshot_outbox_drain(
     session: AsyncSession, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _configure_worker_env(monkeypatch)
     dispatcher = _RecordingDispatcher()
     _api, worker, maker = await _make_clients(session, dispatcher)
 
-    # 1. Worker /healthz returns 200 {"status": "ok"} without auth.
+    # 1. Worker /health returns 200 {"status": "ok"} without auth.
     async with AsyncClient(
         transport=ASGITransport(app=worker), base_url="http://worker.test"
     ) as w_c:
-        hz = await w_c.get("/healthz")
+        hz = await w_c.get("/health")
         assert hz.status_code == 200
         assert hz.json() == {"status": "ok"}
 

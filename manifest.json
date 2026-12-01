@@ -54,13 +54,13 @@
     },
     {
       "path": ".kiro/specs/identity-and-organisations/design.md",
-      "bytes": 45396,
-      "sha256": "be33100317192417bd170adf2c10d0bd14c8ae43150e4c11a392508f2962f843"
+      "bytes": 45394,
+      "sha256": "b32819f38e19000233ca802f9de966f7daa93a78f642b8162622f0c6cd5cc633"
     },
     {
       "path": ".kiro/specs/identity-and-organisations/requirements.md",
-      "bytes": 42973,
-      "sha256": "b8d4c65514c161832ca778aa36218a963e9efe4f5c9c567cdb8b050f42055740"
+      "bytes": 42971,
+      "sha256": "ed876f50cac4506974e4bb8a4d4b36d602341ce990a80fa905bbe77899a2e48d"
     },
     {
       "path": ".kiro/specs/identity-and-organisations/tasks.md",
@@ -129,18 +129,18 @@
     },
     {
       "path": ".kiro/specs/operations/design.md",
-      "bytes": 77614,
-      "sha256": "6e577d9323b4c17d039cc10702f2a3c84379b49ffd9ba0242423eb1fed436a15"
+      "bytes": 77922,
+      "sha256": "c19920bae3dd09f46c16c06f9600ae92ba2c245b88d9118f7c27581c4ccea50d"
     },
     {
       "path": ".kiro/specs/operations/requirements.md",
-      "bytes": 70941,
-      "sha256": "2f609888c35396ccd46de2cfbf7525277c2f8e9e6ec2ec4153c83e78e468dd21"
+      "bytes": 70933,
+      "sha256": "f529480652a4de1acb4496dbb03f994d282a9ccb1de58d9dab3262500bca1d11"
     },
     {
       "path": ".kiro/specs/operations/tasks.md",
-      "bytes": 26663,
-      "sha256": "1d78a2199d10a682a6611b8ca29dacfd163304f5c349ecd3fc1515ef1107d488"
+      "bytes": 26658,
+      "sha256": "a9f838ff05c4845d37907aa75c2b7f9dffdc551af8b0269419f8daa1837d4ba8"
     },
     {
       "path": ".kiro/specs/personal-agent/design.md",
@@ -229,8 +229,8 @@
     },
     {
       "path": ".kiro/specs/roadmap/requirements.md",
-      "bytes": 73340,
-      "sha256": "edf5b8cac1047b43c46b8b4c07764bb5ac726a6e44772fa5d581eca363dfea5c"
+      "bytes": 73339,
+      "sha256": "cd83dba9ee1338cfa17d2d0364755dc23f26ba7e570722cee174745f8bd34f84"
     },
     {
       "path": ".kiro/specs/roadmap/tasks.md",
@@ -309,8 +309,8 @@
     },
     {
       "path": "Recourse-Platform-Foundation.md",
-      "bytes": 3076720,
-      "sha256": "df262e61b0f900f2cd4b3ba6ecd91a6a0a28a4fb62b427cb7d639a34dc2cc0bd"
+      "bytes": 3077010,
+      "sha256": "edba2b27c2fe2e9bb2c85563437dc7f247ac1edf4b68bd066634c5b25cf979bc"
     },
     {
       "path": "docs/01-product-specification.md",

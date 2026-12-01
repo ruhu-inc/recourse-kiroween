@@ -77,7 +77,7 @@ _Traces to old spec: R02.1; R08.4 (test-only path isolated; deployment-wide fixt
 3. THE Recourse_Platform SHALL NOT store the auth subject as a name.
 4. WHEN several first requests for one subject arrive at once, THE Recourse_Platform SHALL end with exactly one user row.
 5. THE Recourse_Platform SHALL require a Principal on every `/v1` route, except `GET /v1/coverage`.
-6. THE Recourse_Platform SHALL serve `GET /healthz` and `GET /readyz` without sign-in.
+6. THE Recourse_Platform SHALL serve `GET /health` and `GET /ready` without sign-in.
 7. THE Recourse_Platform SHALL NOT take the user id, owner, role or operator flag from a request body, query or header.
 _Traces to old spec: R02.1; R02.4 (direct identifiers do not confer access); old tasks 2.1, 2.3_
 ### Requirement 4: Deployments refuse incomplete sign-in settings

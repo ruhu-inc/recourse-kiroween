@@ -215,7 +215,7 @@ enforces the same allowlist independently through
 ## 5. Firebase Hosting and configuration checks
 
 The root `firebase.json` serves the actual Vite build and rewrites `/v1`,
-`/healthz` and `/readyz` to `recourse-api` in `europe-west1`. Other navigation
+`/health` and `/ready` to `recourse-api` in `europe-west1`. Other navigation
 uses `index.html`. No worker URL is exposed through a Hosting rewrite. The
 client's relative API URLs therefore stay same-origin, with Clerk bearer
 authentication. The rewrites pin a Cloud Run revision to the Hosting release;
@@ -306,7 +306,7 @@ home is the product and can be used before signing in):
 
 | Host | Serves |
 |---|---|
-| `getrecourse.tech` | This app (Firebase Hosting site `recourse-513902`, with `/v1`, `/healthz`, `/readyz` and `/@handle` rewritten to `recourse-api`). Marketing pages are added as static pages under paths on the same site (`/lawyers`, `/pricing`, `/privacy`, `/terms`, ...). |
+| `getrecourse.tech` | This app (Firebase Hosting site `recourse-513902`, with `/v1`, `/health`, `/ready` and `/@handle` rewritten to `recourse-api`). Marketing pages are added as static pages under paths on the same site (`/lawyers`, `/pricing`, `/privacy`, `/terms`, ...). |
 | `www.getrecourse.tech`, `app.getrecourse.tech` | Redirect to `getrecourse.tech`. |
 | `clerk.getrecourse.tech`, `accounts.getrecourse.tech`, `clkmail.` and two `_domainkey` records | Clerk production instance. |
 

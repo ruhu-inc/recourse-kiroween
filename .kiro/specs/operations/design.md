@@ -5,7 +5,7 @@ The design has six parts:
 1. **Configure.** `Settings` in `app/core/config.py` loads environment variables once (`get_settings` is cached). `ENVIRONMENT` is `development`, `staging` or `production`. The default is `development` for local runs and tests only. The runtime image sets `production`, and `require_deployment_settings` refuses `development` on Cloud Run (Requirement 2).
 2. **Check and refuse.** `deployment_errors(settings, component)` in `app/core/deployment.py` lists failed checks as safe messages. `require_deployment_settings` raises `RuntimeError` in `staging` and `production`. `create_app()` (`app/main.py`) and `create_worker_app()` (`app/workers/service.py`) call it before they build the app. `python -m app.core.deployment` prints the same result as JSON.
 3. **Report.** `capability_report(settings)` in `app/core/capabilities.py` builds one JSON report from settings and local state. `GET /v1/operator/capabilities` serves it to operators. `log_capabilities` writes it to the startup log, but not visibly yet (gap, task 3.1).
-4. **Observe.** `RequestEvents` (`app/core/telemetry.py`) writes one JSON line per request and turns an unhandled error into a generic 500. `PrivateResponseHeaders` sets `no-store, private`. `Problem` (`app/core/problem.py`) is the body for custom application errors; FastAPI request-schema validation keeps the framework `{detail: [...]}` body with rejected input removed (Requirement 12, decided in Open question 4). `/healthz` and `/readyz` are in `app/api/health.py`. In-app notifications (Requirement 35) are this feature's one notification record; none exists in code yet.
+4. **Observe.** `RequestEvents` (`app/core/telemetry.py`) writes one JSON line per request and turns an unhandled error into a generic 500. `PrivateResponseHeaders` sets `no-store, private`. `Problem` (`app/core/problem.py`) is the body for custom application errors; FastAPI request-schema validation keeps the framework `{detail: [...]}` body with rejected input removed (Requirement 12, decided in Open question 4). `/health` and `/ready` are in `app/api/health.py`. In-app notifications (Requirement 35) are this feature's one notification record; none exists in code yet.
 5. **Deploy.** One image (`backend/Dockerfile`) runs both components through `app/server.py`. Two Cloud Run service files, a Cloud Tasks queue, a Cloud Scheduler job, Secret Manager, Firebase Hosting and AWS federation make up the deployment. The API persists requests and dispatches authenticated worker wakes; only the private worker calls models, through LiteLLM (Requirement 21.4, 21.6). CI builds and checks the image and the specification package.
 6. **Prove and retain.** Evidence files in `backend/evidence/` record local and synthetic checks. This feature owns the base evidence format (Requirements 24 and 25.1); the roadmap extends it for gates and owns the gates. Live readiness evidence (old task 10.11) is not recorded yet. The data lifecycle (retention classes, backups, provider handling, incidents) is mostly not written.
 The code has one rule that runs through all six parts: configured is not live. Every report says `live_access: not_verified` until a credentialed check is recorded.
@@ -15,7 +15,7 @@ This feature does not own the behaviour of the worker, the budgets, the research
 ```mermaid
 flowchart LR
     U[Client browser] -->|HTTPS| FH[Firebase Hosting<br/>site recourse-513902]
-    FH -->|/v1/**, /healthz, /readyz rewrite| API[Cloud Run recourse-api<br/>min 1, timeout 300 s<br/>public, Clerk-guarded]
+    FH -->|/v1/**, /health, /ready rewrite| API[Cloud Run recourse-api<br/>min 1, timeout 300 s<br/>public, Clerk-guarded]
     FH -->|everything else| STATIC[frontend/dist]
     API -->|Cloud SQL connector, IAM auth| SQL[(Cloud SQL recourse-pg<br/>europe-west1<br/>includes notification records)]
     API -->|create task, OIDC as tasks-invoker| CT[Cloud Tasks queue recourse-jobs]
@@ -76,10 +76,11 @@ Each rule has one owner. The other specs point to it and keep only their own sid
 ### Endpoints
 | Endpoint | Auth | Success | Errors |
 |---|---|---|---|
-| `GET /healthz` (API) | none | 200 `{"status": "ok"}` | none |
-| `GET /readyz` (API) | none | 200 `{"status": "ready"}` after `SELECT 1` | database failure: 500 `internal_error` |
+| `GET /health` (API) | none | 200 `{"status": "ok"}` | none |
+| `GET /ready` (API) | none | 200 `{"status": "ready"}` after `SELECT 1` | database failure: 500 `internal_error` |
 | `GET /v1/operator/capabilities` | signed-in operator | 200 capability report | 401 no sign-in; 404 not an operator |
 | `POST /tasks/process-job`, `POST /tasks/reconcile` (worker) | OIDC invoker | see `durable-runtime` | 401, 403, 503 |
+The health paths end in `h` and `y`, not `z`: Cloud Run reserves some paths ending in `z`, and on 2026-12-01 the live service answered `/healthz` with Google's own 404 before the request reached the API. Google's Cloud Run known-issues page recommends avoiding every path that ends in `z`, so `/readyz` became `/ready` too.
 The worker has no health route. The API serves docs routes (`/docs`, `/redoc`, `/openapi.json`) only in `development` (Requirement 14.1).
 Proposed, not built: `GET /v1/notifications` (the signed-in principal's notices, newest first, with `after_id` and `limit`) and `POST /v1/notifications/{id}/read`. Both return only the caller's notices and answer 404 for an object the caller may not see (Requirement 35.4, 35.5). Route names are a proposal for the owning task; the requirements fix the behaviour, not the paths.
 The error contract has two shapes, chosen by where the failure happens (Requirement 12, Open question 4 decided 2026-11-12):
@@ -98,7 +99,7 @@ Built today: only the Problem handler, for `Problem` and for the unhandled 500. 
 | `app/core/telemetry.py` | `RequestEvents`, `record_failure`, `exception_name`, `configure_events`, `quiet_library_logs`, `ResponseInterrupted`, the `correlation_id` context variable. |
 | `app/core/problem.py` | `Problem`, `not_found`, `conflict`, `unauthorized`. |
 | `app/core/response_headers.py` | `PrivateResponseHeaders`. |
-| `app/api/health.py` | `/healthz`, `/readyz`. |
+| `app/api/health.py` | `/health`, `/ready`. |
 | Planned, not built: notification model, service and route | One durable, content-free notification record, its deduplicated writer and the principal-scoped list route (Requirement 35). Proposed names `app/models/notification.py`, `app/services/notifications.py`, `app/api/notifications.py`; the owning task chooses the final names. |
 | Planned, not built: validation handlers | A Starlette `HTTPException` handler and a `RequestValidationError` handler in both app factories (Requirement 12.5, 12.6). |
 | `app/server.py` | `server_command`, `main`. Builds the gunicorn command and `exec`s it. |
@@ -315,7 +316,7 @@ The repo uses Hypothesis (`backend/.hypothesis`). Each property below is checkab
 | A caller lists a notification for an object it may not see, or whose authority was withdrawn | The notification is omitted; no existence signal | Not built (proposed notification service) |
 | A model call is attempted from the API process | Not reachable: no router builds a provider | `workers.service` and `workers.run` are the only callers of `get_provider`; test is `durable-runtime` task 4.5 |
 | `VERTEX_LOCATION` is not `global` for `vertex_ai/gemini-3.8-flash` in a deployment | Deployment check message naming `VERTEX_LOCATION` | Not built: the check accepts `europe-west1` or `global` today (task 18) |
-| `/readyz` cannot reach the database | The exception becomes a 500 `internal_error` | `health.readyz`, `RequestEvents` |
+| `/ready` cannot reach the database | The exception becomes a 500 `internal_error` | `health.ready`, `RequestEvents` |
 | A non-operator calls the capability route | 404 `not_found` | `api.capabilities.capabilities` |
 | A worker call is not from an allowed invoker | 401 or 403 | `workers.auth` (owned by `durable-runtime`) |
 | Dispatch is not configured and the sweep runs | 503 `dispatch_not_configured`, so the scheduler job fails visibly | `workers.service.reconcile` |
@@ -335,7 +336,7 @@ The repo uses Hypothesis (`backend/.hypothesis`). Each property below is checkab
 | 8 Capability report | `test_worker_service.py::test_capability_report_states_configuration_not_live_access`, `::test_capability_endpoint_is_operator_only`; `test_reply_scope.py::test_capability_report_states_substantive_responses_are_gated`; `test_documents_api.py::test_capability_report_documents_blocked` |
 | 9 Report completeness | none (tasks 6.1 to 6.4; the notifications entry follows task 17) |
 | 10 Startup log | none |
-| 11 Health | `test_smoke.py::test_app_builds_and_registers_health_routes` (registration only); `check_runtime_image.py` (200 on the API, 404 on the worker). No test of `/readyz` failing. |
+| 11 Health | `test_smoke.py::test_app_builds_and_registers_health_routes` (registration only); `check_runtime_image.py` (200 on the API, 404 on the worker). No test of `/ready` failing. |
 | 12 Error body | `test_operational_events.py::test_problem_body_header_and_failure_event_share_the_same_id`, `::test_unhandled_error_returns_private_safe_response_without_traceback`. No test of an unknown route, a wrong method or a schema-validation 422 on either component (task 4.1). |
 | 13 Headers | `test_response_headers.py` (8 statuses, streaming); `check_runtime_image.py`; Hosting headers: none |
 | 14 Docs routes | `test_deployment.py::test_production_apps_hide_docs_and_refuse_unconfigured_startup`, `::test_api_docs_are_served_only_in_development` |
@@ -363,7 +364,7 @@ The repo uses Hypothesis (`backend/.hypothesis`). Each property below is checkab
 - A test that the startup capability lines are written at the default `LOG_LEVEL`.
 - A test that a scrubbed traceback holds no marker from a message, an argument or a local variable.
 - A test that `_check_worker_limits` accepts and refuses the right orderings.
-- A test that `/readyz` fails with a Problem body and no database text.
+- A test that `/ready` fails with a Problem body and no database text.
 - A test that the two AWS policy files stay within the stated actions and resources, and that the trust policy names only the worker (task 2.4 and task 18).
 - A test that the deployment check refuses `VERTEX_LOCATION` other than `global` for `vertex_ai/gemini-3.8-flash` and that the code default matches (task 18).
 - A test that no API router or injected dependency reaches a model provider (`durable-runtime` task 4.5).
@@ -405,10 +406,10 @@ Status values: **Built** (code does it), **Partial** (code does part of it), **N
 | 10.1, 10.2, 10.4 | Partial | `log_capabilities` calls `log.info` on the `recourse.capabilities` logger | Nothing configures that logger. The root logger defaults to WARNING, so the lines do not appear. Task 3.1 |
 | 10.3 | Built | The lines carry the state, model ID, region and detail only | none |
 | 11.1, 11.2 | Built | `api/health.py` | none |
-| 11.3 | Partial | `readyz` raises; `RequestEvents` returns 500 `internal_error` with a correlation ID | Open question 5 (503), task 4.2 |
+| 11.3 | Partial | `ready` raises; `RequestEvents` returns 500 `internal_error` with a correlation ID | Open question 5 (503), task 4.2 |
 | 11.4 | Built | The worker has no health route; `check_runtime_image.py` asserts 404 | none |
 | 11.5 | Built | The two responses are fixed strings | none |
-| 11.6 | Built | `firebase.json` rewrites `/healthz`, `/readyz` | none |
+| 11.6 | Built | `firebase.json` rewrites `/health`, `/ready` | none |
 | 12.1 to 12.4, 12.7 | Built | `Problem`; `_problem_handler` in both app factories; `RequestEvents`; `test_problem_body_header_and_failure_event_share_the_same_id` | The status is not in the body; it is the HTTP status |
 | 12.5, 12.6, 12.8 | Not built | An unknown route returns the framework 404 `{"detail": "Not Found"}`, a wrong method the framework 405, and a schema failure the framework 422 with rejected input; no `RequestValidationError` or Starlette `HTTPException` handler exists in either factory | Task 4.1 (Open question 4 is decided, so the task is not blocked): unknown route and method become the Problem body; the 422 keeps `{detail: [...]}` with rejected input, `ctx` and narrative removed. Tests on both components |
 | 13.1 to 13.4 | Built | `PrivateResponseHeaders`; `RequestEvents`; `test_response_headers.py` | The 500 built in `RequestEvents` sets the two headers itself |
@@ -504,7 +505,7 @@ Dated facts that earlier versions of this design held as current. They are kept 
 These are true of the code and not worth a criterion today. Each could cause a problem later.
 1. `get_settings` and `get_document_settings` are cached. A test that changes the environment must clear the cache.
 2. `main.py` and `workers/service.py` build `app` at import time, so importing either module runs the deployment check and registers the routes. `test_smoke.py` relies on that.
-3. `/readyz` uses the module-level engine, which the app does not close until shutdown.
+3. `/ready` uses the module-level engine, which the app does not close until shutdown.
 4. `RequestEvents` is the outermost middleware (added last), so its 500 body and headers replace those of any inner failure.
 5. The README header of `infra/cloud-run/README.md` still says "No Recourse cloud resource has been created or changed during this review", while `documents-setup.md` and the service files record created and deployed resources.
 6. The README environment table says `VERTEX_LOCATION` is `europe-west1`; the service files use `global` (D39). Task 9.3 fixes the README row.

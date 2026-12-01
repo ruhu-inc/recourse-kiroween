@@ -162,12 +162,12 @@ _Traces to old spec: R08.5; audit 3 A8; old tasks 1.4_
 ### Requirement 11: Health endpoints
 **User Story:** As an operator, I want a liveness check and a readiness check, so that Cloud Run and Hosting can tell a running process from a usable one.
 #### Acceptance Criteria
-1. WHEN `GET /healthz` is called on the API, THE Recourse_Platform SHALL respond 200 `{"status": "ok"}` without a sign-in and without a database call.
-2. WHEN `GET /readyz` is called on the API and the database answers `SELECT 1`, THE Recourse_Platform SHALL respond 200 `{"status": "ready"}` without a sign-in.
+1. WHEN `GET /health` is called on the API, THE Recourse_Platform SHALL respond 200 `{"status": "ok"}` without a sign-in and without a database call.
+2. WHEN `GET /ready` is called on the API and the database answers `SELECT 1`, THE Recourse_Platform SHALL respond 200 `{"status": "ready"}` without a sign-in.
 3. IF the database does not answer, THEN THE Recourse_Platform SHALL respond with a non-2xx problem body that carries a correlation ID and no database error text.
 4. THE Recourse_Platform SHALL expose no health route on the private worker. Cloud Run reaches it by its TCP port, and an unauthenticated request to it is refused.
 5. THE Recourse_Platform SHALL NOT put any setting, version, hostname or tenant data in a health response.
-6. THE Recourse_Platform SHALL forward `/healthz` and `/readyz` through Firebase Hosting to the API.
+6. THE Recourse_Platform SHALL forward `/health` and `/ready` through Firebase Hosting to the API.
 _Traces to old spec: R08.5 (operations); steering stack.md; audit 3 A8; old tasks 1.5_
 ### Requirement 12: Error body
 **User Story:** As a client developer or an operator, I want every error to have one shape with a correlation ID, so that I can match a failure to a log line without seeing private detail.
@@ -295,7 +295,7 @@ _Traces to old spec: stack steering (Region, Services, LLM routing); R08.6; docs
 **User Story:** As a client, I want the web app and the API to share one address, so that sign-in works and no worker address is exposed.
 #### Acceptance Criteria
 1. THE Recourse_Platform SHALL serve `frontend/dist` from Firebase Hosting and use `index.html` for every path that is not an API path.
-2. THE Recourse_Platform SHALL forward `/v1`, `/v1/**`, `/healthz` and `/readyz` to `recourse-api` in `europe-west1`.
+2. THE Recourse_Platform SHALL forward `/v1`, `/v1/**`, `/health` and `/ready` to `recourse-api` in `europe-west1`.
 3. THE Recourse_Platform SHALL NOT forward any worker path through Hosting.
 4. THE Recourse_Platform SHALL keep API requests to the same origin as the app, authenticated by the Clerk bearer token.
 5. THE Recourse_Platform SHALL build the frontend with the production Clerk publishable key for a release, and SHALL stop the release if the bundle holds a `pk_test_` key.
@@ -419,7 +419,7 @@ _Traces to old spec: R08.1 (accountable operation); old task 9.3 (referenced); s
 ### Requirement 33: Alerts and monitoring
 **User Story:** As an operator, I want to be told when the platform is failing, so that I find out before a client does.
 #### Acceptance Criteria
-1. THE Recourse_Platform SHALL alert the operator when the reconcile scheduler job fails, when `/readyz` fails, when the 5xx rate rises, when jobs stay queued longer than the redispatch window, when the Cloud Tasks queue backs up, and when a model rate is within 14 days of expiry.
+1. THE Recourse_Platform SHALL alert the operator when the reconcile scheduler job fails, when `/ready` fails, when the 5xx rate rises, when jobs stay queued longer than the redispatch window, when the Cloud Tasks queue backs up, and when a model rate is within 14 days of expiry.
 2. THE Recourse_Platform SHALL test each alert with a synthetic failure before the pilot.
 3. THE Recourse_Platform SHALL restrict log reader access to named operators and SHALL set a retention period for general logs.
 4. THE Recourse_Platform SHALL keep payload debugging off for provider and SQL logs on private matters.
@@ -452,7 +452,7 @@ Each question lists the options and what the code does today. Tasks that wait on
 2. **What the owner calls the first deployment.** The service files say `staging`; the Hosting site serves them. Options: (a) keep `staging` until the pilot, then switch to `production`; (b) deploy as `production` now. Today: `staging` serves `/docs` and `/openapi.json` because main.py hides them only in `production` (Requirement 14). Staging and production otherwise run the same checks.
 3. **Docs routes in staging.** (Decided 2026-11-12: option (a), the stricter choice. `main.py` serves `/docs`, `/redoc` and `/openapi.json` only when `environment == "development"`. The owner can relax it, for example to serve them in staging, by changing that condition.) Original text: Requirement 14 says disable them in every deployed environment. Options: (a) change the condition to `environment == "development"`; (b) keep them in staging and rely on Hosting not forwarding them; (c) protect them with operator sign-in. Today: option (b) by accident. `deploy-api.sh` expects 404 on `/docs` and would print 200 for a `staging` service.
 4. **Framework error shape. Decided 2026-11-12.** Custom application and domain errors use the Problem body `{code,message,retryable,correlation_id}`. FastAPI returns `{detail:[...]}` only when request-schema validation fails before application handling, and the validation body omits rejected input values and private narrative.
-5. **`/readyz` failure code.** Options: (a) catch the database error and return 503 with a Problem body; (b) keep the generic 500. Today: the error reaches `RequestEvents` and returns 500 `internal_error`. Cloud Run and uptime checks treat any non-2xx as not ready, so both work. 503 says more.
+5. **`/ready` failure code.** Options: (a) catch the database error and return 503 with a Problem body; (b) keep the generic 500. Today: the error reaches `RequestEvents` and returns 500 `internal_error`. Cloud Run and uptime checks treat any non-2xx as not ready, so both work. 503 says more.
 6. **Infrastructure as code.** Requirement 20.9 wants version-controlled definitions. Options: (a) shell scripts of the `gcloud` commands now in `README.md` and `documents-setup.md`, checked in under `infra/`; (b) Terraform, which needs a decision record because the stack steering lists no alternative; (c) keep prose and record each run. Today: only the two Cloud Run service files, two deploy scripts and the two AWS policies are files. The queue, scheduler, service accounts, IAM bindings, secrets, bucket, Cloud SQL and the migration job exist only as prose with dated outcomes.
 7. **Public identifiers.** The AWS account ID `008582146518`, the GCP project ID `recourse-513902`, a Clerk subject (`OPERATOR_SUBJECTS`) and the worker URL appear in docs, service files, scripts and evidence files. The owner has deferred this. Options: (a) keep them; (b) move them to untracked files and substitute them at deploy time; (c) keep project IDs and move the AWS account ID and operator subject. Today: all are tracked. None is a credential. Do not act on this until the owner decides.
 8. **Retention classes and periods.** Requirement 29 needs numbers that only the owner and counsel can give. Options: (a) approve a first list before the pilot, with periods marked provisional; (b) keep the pilot to labelled sample matters and defer. Today: no class is defined. Documents are purged after deletion; the bucket keeps 7 days of soft-delete and object versions; Cloud SQL backups are on, with no stated window and no restore test.

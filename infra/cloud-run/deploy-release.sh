@@ -55,8 +55,8 @@ firebase deploy --project "$P" --only hosting
 
 U="$(gcloud run services describe recourse-api --project="$P" --region="$R" --format='value(status.url)')"
 check() { printf '%-36s %s\n' "$1" "$(curl -s -o /dev/null -w '%{http_code}' "$2")"; }
-check "API readyz (expect 200)" "$U/readyz"
+check "API ready (expect 200)" "$U/ready"
 check "API my-agent, no sign-in (expect 401)" "$U/v1/my-agent"
 check "Website (expect 200)" "https://$P.web.app/"
-check "Website -> API readyz (expect 200)" "https://$P.web.app/readyz"
+check "Website -> API ready (expect 200)" "https://$P.web.app/ready"
 echo "== Done. Paste this output back to Kiro."

@@ -12,8 +12,8 @@ export default defineConfig({
     proxy: {
       // Dev: proxy API calls to the FastAPI backend.
       "/v1": api,
-      "/healthz": api,
-      "/readyz": api,
+      "/health": api,
+      "/ready": api,
       // Public profile pages are served by the API (Firebase Hosting rewrites
       // /@** in production). Vite's own /@vite, /@fs, /@id and /@react-refresh
       // paths are left alone.

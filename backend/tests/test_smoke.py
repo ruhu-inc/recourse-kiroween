@@ -19,5 +19,5 @@ def test_config_defaults_match_locked_decisions() -> None:
 def test_app_builds_and_registers_health_routes() -> None:
     app = create_app()
     paths = {route.path for route in app.routes}
-    assert "/healthz" in paths
-    assert "/readyz" in paths
+    assert "/health" in paths
+    assert "/ready" in paths

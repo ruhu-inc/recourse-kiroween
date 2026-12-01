@@ -77,7 +77,7 @@ Custom application errors use the Problem shape `{code, message, retryable, corr
 | Endpoint | Request | Success | Errors |
 |---|---|---|---|
 | any `/v1` route except `GET /v1/coverage` | `Authorization: Bearer <token>` | route runs | 401 `unauthorized` ("missing bearer token", "malformed token", "invalid token: <ExceptionClass>", "token was issued for an unauthorised party", "unsupported token", "authentication is not configured") |
-| `GET /healthz`, `GET /readyz`, `GET /v1/coverage` | none | per route | none for auth |
+| `GET /health`, `GET /ready`, `GET /v1/coverage` | none | per route | none for auth |
 | `GET /v1/account` | none | `AccountView {account_role: str or null, has_practice: bool}` | 404 if the user row is gone |
 | `PUT /v1/account/role` | `{account_role: "personal" or "professional"}` | `AccountView` | 422 on any other value; 404 |
 | `GET /v1/my-agent` | none | `MyAgentResponse {agent_id, agent_type, display_name, status}` | none expected |

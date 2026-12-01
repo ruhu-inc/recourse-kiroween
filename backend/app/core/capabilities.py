@@ -154,7 +154,7 @@ def capability_report(settings: Settings) -> dict[str, Any]:
         "state": "configured",
         "mode": settings.database_connection_mode,
         "iam_authentication": settings.database_connection_mode == "cloud_sql_iam",
-        "detail": "connection configured; reachability is reported by /readyz",
+        "detail": "connection configured; reachability is reported by /ready",
         "live_access": NOT_VERIFIED,
     }
     return {
