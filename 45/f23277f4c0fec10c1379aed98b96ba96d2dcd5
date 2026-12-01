@@ -1,0 +1,21 @@
+infra/cloud-run/api-service.yaml
+  s_6f93cc1a756fa6::t_4562f7b28975db 29
+infra/cloud-run/worker-service.yaml
+  s_6f93cc1a756fa6::t_e08de1f5f811dc 27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "45f23277f4c0fec10c1379aed98b96ba96d2dcd5",
+  "prompts": {},
+  "sessions": {
+    "s_6f93cc1a756fa6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "35f8caed-6b8b-45e8-8bc2-34dbeced03af",
+        "model": "unknown"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
