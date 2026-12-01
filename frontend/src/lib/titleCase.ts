@@ -3,6 +3,9 @@
 // each part of a hyphenated word is capitalised ("Non-Binding"); words that
 // already carry capitals or digits ("ID", "UK", "@handle", "2FA") are kept.
 // CSS `text-transform: capitalize` can't do this: it would give "Facts To Share".
+// Title Case is an English convention: other interface languages keep their own
+// capitalisation, as written in their catalogue (.kiro/drafts/multilingual, R4.4).
+import { getLanguage } from "../i18n/i18n";
 
 const SMALL = new Set([
   "a", "an", "and", "as", "at", "but", "by", "for", "from", "in", "into", "nor",
@@ -15,6 +18,7 @@ function capitalise(part: string): string {
 }
 
 export function titleCase(text: string): string {
+  if (getLanguage() !== "en") return text;
   const words = text.trim().split(/\s+/);
   return words.map((word, index) => {
     const lower = word.toLowerCase();

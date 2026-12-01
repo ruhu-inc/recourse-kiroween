@@ -24,6 +24,7 @@ from app.api.schemas import (
     AGENT_AVATAR_COLORS,
     AGENT_AVATAR_SHAPES,
     AGENT_AVATAR_STYLES,
+    AccountLanguageUpdate,
     AccountRoleUpdate,
     AccountView,
     AgentAppearance,
@@ -66,7 +67,7 @@ from app.models.network import (
 )
 from app.models.professional import AgentConfiguration, LawyerProfile
 from app.models.screening import DisclosureRequest
-from app.services import disclosures, message_budget, people, reply_scope, screening
+from app.services import disclosures, languages, message_budget, people, reply_scope, screening
 from app.services import inbox as inbox_svc
 from app.services import inquiry_service as inquiry_svc
 from app.services import mandate_service as mandate_svc
@@ -98,6 +99,7 @@ async def _account(
         has_practice=owns_profile is not None,
         is_operator=is_operator,
         is_guest=user.is_guest,
+        preferred_language=user.preferred_language,
     )
 
 
@@ -123,6 +125,24 @@ async def set_account_role(
     if user is None:
         raise not_found()
     user.account_role = body.account_role
+    await session.commit()
+    return await _account(session, user, is_operator=principal.is_operator)
+
+
+@router.put("/account/language", response_model=AccountView)
+async def set_account_language(
+    body: AccountLanguageUpdate,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> AccountView:
+    """Save the interface language the person chose. Only offered languages."""
+    code = body.language.strip().lower()
+    if code not in languages.offered_codes():
+        raise Problem(422, "language_not_offered", "That language isn't offered yet")
+    user = await session.get(User, principal.user_id)
+    if user is None:
+        raise not_found()
+    user.preferred_language = code
     await session.commit()
     return await _account(session, user, is_operator=principal.is_operator)
 

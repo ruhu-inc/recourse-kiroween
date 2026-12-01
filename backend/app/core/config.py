@@ -157,6 +157,10 @@ class Settings(BaseSettings):
     # enabled, and guest tokens are never accepted while the secret is empty.
     # The secret signs guest tokens (HS256, kid "guest") and keys the hash of
     # the client network address; the raw address is never stored.
+    # Languages the personal agent may converse in, comma-separated
+    # (.kiro/drafts/multilingual, Requirement 9). A language is added only
+    # after its evaluation passes. English is always chat-ready.
+    chat_ready_languages: str = "en"
     guest_chat_enabled: bool = False
     guest_token_secret: SecretStr = SecretStr("")
     guest_free_replies: int = Field(default=3, ge=0, le=100)

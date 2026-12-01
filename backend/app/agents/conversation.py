@@ -29,6 +29,7 @@ async def prepare(
     confirmed_facts: dict[str, str],
     extracted: ExtractedFacts | None = None,
     checkpoint: Callable[[ExtractedFacts], Awaitable[None]] | None = None,
+    conversation_language: str = "en",
 ) -> tuple[ExtractedFacts, AgentReply]:
     async def extract(state: PreparationState) -> dict[str, object]:
         try:
@@ -43,6 +44,7 @@ async def prepare(
         reply = await explain(
             provider, narrative=state["narrative"], history=state["history"],
             confirmed_facts=state["confirmed_facts"], has_sources=False,
+            conversation_language=conversation_language,
         )
         return {"reply": reply}
 

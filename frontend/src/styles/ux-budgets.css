@@ -241,7 +241,7 @@
 }
 
 .ub-meter-left {
-  margin-left: auto;
+  margin-inline-start: auto;
   font-weight: var(--weight-semibold);
   color: var(--color-text);
 }
@@ -320,7 +320,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-4);
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 
 /* -- Notices ---------------------------------------------------------------- */
@@ -376,8 +376,8 @@
 }
 
 .ub-panel .ub-history > :not(summary) {
-  margin-left: 0;
-  margin-right: 0;
+  margin-inline-start: 0;
+  margin-inline-end: 0;
 }
 
 .ub-panel .ub-history > :last-child {

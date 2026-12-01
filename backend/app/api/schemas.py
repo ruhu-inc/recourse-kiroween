@@ -129,6 +129,12 @@ class AccountView(BaseModel):
     is_operator: bool = False
     # A signed-out visitor using guest chat (.kiro/drafts/guest-chat.md).
     is_guest: bool = False
+    # The interface language the person chose (.kiro/drafts/multilingual).
+    preferred_language: str = "en"
+
+
+class AccountLanguageUpdate(BaseModel):
+    language: str = Field(min_length=2, max_length=16)
 
 
 class GuestSessionResponse(BaseModel):

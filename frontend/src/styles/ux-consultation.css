@@ -27,13 +27,13 @@
 .cx-payload > div { display: grid; grid-template-columns: minmax(0, 10rem) minmax(0, 1fr); gap: var(--space-2); }
 .cx-payload dt { color: var(--color-text-muted); font-size: var(--text-sm); }
 .cx-payload dd { margin: 0; overflow-wrap: anywhere; }
-.cx-questions { margin: 0; padding-left: var(--space-5); }
+.cx-questions { margin: 0; padding-inline-start: var(--space-5); }
 .cx-gate {
   padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm);
   background: var(--color-danger-bg); color: var(--color-danger-text); border: var(--border-width) solid var(--color-danger-border);
 }
 .cx-gate p, .cx-gate ul { margin: 0; }
-.cx-gate ul { padding-left: var(--space-5); margin-top: var(--space-1); }
+.cx-gate ul { padding-inline-start: var(--space-5); margin-top: var(--space-1); }
 .cx-decide { display: grid; gap: var(--space-2); }
 .cx-decision-choice { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: var(--space-3); }
 @media (max-width: 860px) {

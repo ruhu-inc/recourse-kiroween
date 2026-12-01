@@ -439,7 +439,7 @@
   width: 100%;
   font: inherit;
   color: inherit;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
   transition: background-color var(--duration-fast) var(--ease-standard),
     border-color var(--duration-fast) var(--ease-standard);
@@ -650,7 +650,7 @@
 
 .gr-bullets {
   margin: 0;
-  padding-left: var(--space-5);
+  padding-inline-start: var(--space-5);
   font-size: var(--text-sm);
   line-height: var(--leading-normal);
   color: var(--color-text-muted);
@@ -682,8 +682,8 @@
 
 .gr-quote {
   margin: 0;
-  padding-left: var(--space-3);
-  border-left: var(--border-width-strong) solid var(--color-border-strong);
+  padding-inline-start: var(--space-3);
+  border-inline-start: var(--border-width-strong) solid var(--color-border-strong);
   font-family: var(--font-serif);
   font-style: italic;
   font-size: var(--text-md);
@@ -693,7 +693,7 @@
 }
 
 .gr-cite--doc .gr-quote {
-  border-left-color: var(--color-border-strong);
+  border-inline-start-color: var(--color-border-strong);
 }
 
 .gr-cite-source {

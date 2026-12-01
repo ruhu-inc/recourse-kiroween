@@ -203,7 +203,7 @@
   font-size: var(--text-sm);
   line-height: var(--leading-normal);
 }
-.ux-legal-banner-title:has(svg) + .ux-legal-banner-detail { padding-left: var(--space-6); }
+.ux-legal-banner-title:has(svg) + .ux-legal-banner-detail { padding-inline-start: var(--space-6); }
 
 /* -- Agent cards ------------------------------------------------------------- */
 .ux-legal-agent-grid {
@@ -595,7 +595,7 @@
 }
 
 .ux-legal-row-aside {
-  margin-left: auto;
+  margin-inline-start: auto;
   font-size: var(--text-sm);
   color: var(--color-text-muted);
 }
@@ -653,7 +653,7 @@
   font-size: var(--text-md);
   font-weight: var(--weight-semibold);
   color: var(--color-text);
-  margin-right: var(--space-1);
+  margin-inline-end: var(--space-1);
 }
 .ux-legal-product-kind .num { font-weight: var(--weight-regular); color: var(--color-text-muted); }
 
@@ -689,7 +689,7 @@
 
 .ux-legal-list {
   margin: 0;
-  padding-left: var(--space-5);
+  padding-inline-start: var(--space-5);
   display: flex;
   flex-direction: column;
   gap: var(--space-1-5);
@@ -788,5 +788,5 @@
   .ux-legal-order-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: var(--space-3); gap: var(--space-3); }
   .ux-legal-segmented { display: flex; align-self: stretch; }
   .ux-legal-segment { flex: 1 1 0; padding: 0 var(--space-2); white-space: normal; text-align: center; line-height: var(--leading-tight); }
-  .ux-legal-banner-title:has(svg) + .ux-legal-banner-detail { padding-left: 0; }
+  .ux-legal-banner-title:has(svg) + .ux-legal-banner-detail { padding-inline-start: 0; }
 }

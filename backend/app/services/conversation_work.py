@@ -17,7 +17,7 @@ from app.llm.task_provider import TaskModelProvider
 from app.models.conversation import ConversationRequest, ConversationTurn
 from app.models.durable import DurableTask, ProcessingJob
 from app.models.identity import AgentIdentity, User
-from app.models.inquiry import Fact
+from app.models.inquiry import Fact, Inquiry
 from app.research import legal_guard
 from app.services import (
     conversation_checkpoint,
@@ -221,6 +221,8 @@ async def process(
     try:
         await task_service.validate_task(session, task_id, permissions=True)
         narrative, history, confirmed, _ = await context(session, request)
+        matter_row = await session.get(Inquiry, matter_id)
+        language = matter_row.conversation_language if matter_row else "en"
         continuation = await conversation_checkpoint.load(session, request)
         # No application output or matter lock is held over an external call.
         await session.rollback()
@@ -267,6 +269,7 @@ async def process(
         extracted, reply = await prepare(
             execution, narrative=narrative, history=history, confirmed_facts=confirmed,
             extracted=continuation.extracted if continuation else None, checkpoint=checkpoint,
+            conversation_language=language,
         )
         proposals = conversation_checkpoint.candidates(extracted, narrative)
         candidates = [inquiry_service.FactInput(

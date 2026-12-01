@@ -119,7 +119,7 @@
   --hue-cyan-bg: #d9f2f7; --hue-cyan-fg: #0b5a6b; --hue-cyan-bg-dark: #0e2a31; --hue-cyan-fg-dark: #94dcea;
 
   /* Typography */
-  --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Arabic", "Geeza Pro", Tahoma, sans-serif;
   --font-serif: "Source Serif 4 Variable", "Iowan Old Style", "Charter", Georgia, serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 

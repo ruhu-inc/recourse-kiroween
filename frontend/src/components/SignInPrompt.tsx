@@ -4,12 +4,14 @@
 import { useEffect, useRef, type KeyboardEvent } from "react";
 import { Lock, X } from "lucide-react";
 import { signInMessage, type SignInReason } from "../lib/guestContext";
+import { useT } from "../i18n/i18n";
 
 // One button: Clerk's sign-in also lets someone new create an account.
 export function SignInCard({ reason, onSignIn }: {
   reason: SignInReason;
   onSignIn: () => void;
 }) {
+  const t = useT();
   const { title, body } = signInMessage(reason);
   return (
     <section className="signin-card" aria-label={title}>
@@ -18,7 +20,7 @@ export function SignInCard({ reason, onSignIn }: {
         <h2>{title}</h2>
         <p>{body}</p>
       </div>
-      <button type="button" className="primary" onClick={onSignIn}>Sign in</button>
+      <button type="button" className="primary" onClick={onSignIn}>{t("common.signIn")}</button>
     </section>
   );
 }
@@ -28,6 +30,7 @@ export function SignInDialog({ reason, onSignIn, onClose }: {
   onSignIn: () => void;
   onClose: () => void;
 }) {
+  const t = useT();
   const panel = useRef<HTMLDivElement | null>(null);
   const { title, body } = signInMessage(reason);
 
@@ -52,12 +55,12 @@ export function SignInDialog({ reason, onSignIn, onClose }: {
       ref={panel} onKeyDown={onKeyDown}>
       <header className="look-head">
         <h2 id="signin-dialog-title">{title}</h2>
-        <button type="button" className="icon-btn dialog-close" aria-label="Close" onClick={onClose}>
+        <button type="button" className="icon-btn dialog-close" aria-label={t("common.close")} onClick={onClose}>
           <X size={18} aria-hidden="true" />
         </button>
       </header>
-      <p className="look-lede">{body} New here? You can create an account in the next step.</p>
-      <button type="button" className="primary" onClick={onSignIn}>Sign in</button>
+      <p className="look-lede">{body} {t("signIn.newHere")}</p>
+      <button type="button" className="primary" onClick={onSignIn}>{t("common.signIn")}</button>
     </div>
   </>;
 }

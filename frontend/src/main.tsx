@@ -8,6 +8,8 @@ import "@fontsource-variable/inter";
 import "@fontsource-variable/source-serif-4/opsz.css";
 import "@fontsource-variable/jetbrains-mono";
 import "./styles.css";
+import { initLanguage } from "./i18n/i18n";
+import { PreviewBanner } from "./i18n/LanguagePicker";
 
 // Real Clerk authentication only. With no publishable key the app refuses to
 // render an authenticated experience and shows an explicit "not configured"
@@ -33,15 +35,18 @@ if (!publishableKey) {
     </React.StrictMode>
   );
 } else {
-  root.render(
+  // The interface language is loaded before the first paint, so no screen
+  // starts in English and switches (.kiro/drafts/multilingual, Requirement 2).
+  void initLanguage().finally(() => root.render(
     <React.StrictMode>
       <ClerkProvider publishableKey={publishableKey}>
         <ToastProvider>
+          <PreviewBanner />
           <AuthGate>
             <App />
           </AuthGate>
         </ToastProvider>
       </ClerkProvider>
     </React.StrictMode>
-  );
+  ));
 }

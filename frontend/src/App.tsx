@@ -55,6 +55,8 @@ import {
   type SafeNotificationView,
 } from "./lib/notifications";
 import { useNotifications } from "./lib/useNotifications";
+import { getLanguage, reconcileAccountLanguage, useT, type MessageKey } from "./i18n/i18n";
+import { LanguagePicker } from "./i18n/LanguagePicker";
 import { useConversationWork } from "./lib/useConversationWork";
 import {
   isPreviewChanged,
@@ -85,11 +87,7 @@ import {
 
 // Prompts on the empty chat, in a client's own words. They only fill the
 // message box; nothing is sent until the person sends it.
-const STARTERS = [
-  "My landlord won't return my deposit",
-  "I was dismissed without notice",
-  "Check a contract before I sign it",
-];
+const STARTERS: MessageKey[] = ["home.starters.deposit", "home.starters.dismissed", "home.starters.contract"];
 
 const DEFAULT_GOAL =
   "Ask whether they handle this and what a consultation involves";
@@ -130,6 +128,7 @@ export function applyNotificationNavigation(
 
 
 export function App() {
+  const t = useT();
   // Signed-out visitors use the app as guests; `handoff` is what to open
   // right after signing in (their guest chat, or their words when it couldn't
   // be moved into an existing account).
@@ -279,6 +278,10 @@ export function App() {
       const cached = savedRole();
       if (!current.account_role && cached) current = await api.setAccountRole(cached);
       if (current.account_role) saveRole(current.account_role);
+      // The account's language wins once chosen; an account still on the
+      // default takes the language in use on this device.
+      const toSave = reconcileAccountLanguage(current.preferred_language);
+      if (toSave && !current.is_guest) current = await api.setAccountLanguage(toSave).catch(() => current);
       setAccount(current);
     } catch {
       // Unavailable: the device's cached choice is used meanwhile.
@@ -400,7 +403,8 @@ export function App() {
 
   async function createMatter(): Promise<string> {
     const version = selectionVersion.current;
-    const inq = await api.createInquiry({ conversation_language: "en" });
+    // The conversation starts in the interface language (Requirement 6.1).
+    const inq = await api.createInquiry({ conversation_language: getLanguage() });
     if (version !== selectionVersion.current) return inq.id;
     selectedMatter.current = inq.id;
     resetContactFlow();
@@ -797,13 +801,13 @@ export function App() {
     if (accepted.length) void attach(accepted);
   }
   const fileDrop = useFileDrop(view === "chat" && !busy && !preview && !registry, addFiles);
-  const agentName = agent?.display_name ?? "Your agent";
-  const composerHint = `${agentName} can make mistakes, so check important points.`;
+  const agentName = agent?.display_name ?? t("chat.yourAgent");
+  const composerHint = t("composer.hint", { agent: agentName });
   // What applies to the next message: who can see it, and which law the agent uses.
   const privacyChip = (
     <ComposerChip icon={<Lock size={13} aria-hidden="true" />}
-      title={`Only you and ${agentName} see this chat. Nothing is shared with a lawyer until you approve it.`}>
-      Private
+      title={t("composer.privateTitle", { agent: agentName })}>
+      {t("composer.private")}
     </ComposerChip>
   );
   // The "not confirmed" chip leads to the next step: the proposed jurisdiction
@@ -965,12 +969,15 @@ export function App() {
         setView("operator");
       }}
       onSwitchRole={chooseRole}
+      onLanguageChosen={guest.active ? undefined : (code) => {
+        void api.setAccountLanguage(code).then(setAccount).catch(() => undefined);
+      }}
       guestCard={guest.active ? (
-        <section className="sidebar-section guest-card" aria-label="Save your chats">
-          <h2 className="sidebar-heading">Save Your Chats</h2>
+        <section className="sidebar-section guest-card" aria-label={t("guest.saveChats")}>
+          <h2 className="sidebar-heading">{t("guest.saveChats")}</h2>
           {/* The 24-hour rule applies only to guest chats, which exist only once one has started. */}
-          <p>Keep your chats, add documents and contact lawyers.{guest.started && " Without an account, a chat is deleted after 24 hours."}</p>
-          <button type="button" className="primary" onClick={() => guest.openAuth("sign_in")}>Sign in</button>
+          <p>{t("guest.saveChatsBody")}{guest.started && ` ${t("guest.deletedAfter")}`}</p>
+          <button type="button" className="primary" onClick={() => guest.openAuth("sign_in")}>{t("common.signIn")}</button>
         </section>
       ) : undefined}
       agent={agent && (
@@ -978,14 +985,14 @@ export function App() {
           name={agent.display_name}
           presence={conversation.pending?.state === "running" ? "working" :
             conversation.pending ? "waiting" : presence}
-          detail="Your personal legal agent"
+          detail={t("nav.personalAgent")}
           onChangeLook={() => setLookOpen(true)}
         />
       )}
       coverage={!guest.active && coverage && <details className="coverage-note">
         <summary>
-          <span className="coverage-title">Coverage</span>
-          {coverage.jurisdictions.length ? coverage.jurisdictions.join(", ") : "No reviewed jurisdiction yet"}
+          <span className="coverage-title">{t("nav.coverage")}</span>
+          {coverage.jurisdictions.length ? coverage.jurisdictions.join(", ") : t("nav.noCoverage")}
         </summary>
         <p>{coverage.note}</p>
       </details>}
@@ -997,14 +1004,17 @@ export function App() {
   </>);
   const mobileBar = (
     <header className="mobile-bar">
-      <button className="icon-btn" aria-label="Open menu" aria-expanded={navOpen} aria-controls="app-sidebar"
+      <button className="icon-btn" aria-label={t("nav.openMenu")} aria-expanded={navOpen} aria-controls="app-sidebar"
         onClick={() => setNavOpen(true)}>
         <Menu size={20} aria-hidden="true" />
       </button>
       <BrandMark />
       {guest.active
-        ? <button className="secondary" onClick={() => guest.openAuth("sign_in")}>Sign in</button>
-        : <button className="icon-btn" aria-label="New chat" onClick={newChat}>
+        ? <span className="mobile-bar-actions">
+          <LanguagePicker compact />
+          <button className="secondary" onClick={() => guest.openAuth("sign_in")}>{t("common.signIn")}</button>
+        </span>
+        : <button className="icon-btn" aria-label={t("nav.newChat")} onClick={newChat}>
           <SquarePen size={18} aria-hidden="true" />
         </button>}
     </header>
@@ -1131,10 +1141,10 @@ export function App() {
         {fileDrop.dragging && <DropOverlay
           title={summary ? "Drop to add to this chat" : "Drop to start a chat with these files"}
           hint={ACCEPTED_DOCUMENT_HINT} area={fileDrop.area} />}
-        {loadingMatter ? <p role="status">Loading conversation…</p> : !summary ? (
+        {loadingMatter ? <p role="status">{t("home.loading")}</p> : !summary ? (
           <div className="chat-home">
             {!guest.active && invitationPrompt}
-            <h1>What's going on?</h1>
+            <h1>{t("home.title")}</h1>
             <Composer
               size="lg"
               value={input}
@@ -1144,15 +1154,15 @@ export function App() {
               accept={ACCEPTED_DOCUMENT_TYPES}
               attachHint={ACCEPTED_DOCUMENT_HINT}
               disabled={busy}
-              label="Message your agent"
-              placeholder="Tell me what happened, in your own words…"
+              label={t("composer.label")}
+              placeholder={t("composer.placeholderHome")}
               hint={composerHint}
               tools={privacyChip}
               autoFocus
             />
-            <div className="starters" aria-label="Examples">
-              {STARTERS.map((text) => (
-                <button key={text} className="starter" onClick={() => setInput(text)}>{text}</button>
+            <div className="starters" aria-label={t("home.examples")}>
+              {STARTERS.map((key) => (
+                <button key={key} className="starter" onClick={() => setInput(t(key))}>{t(key)}</button>
               ))}
             </div>
             {pendingRecipient && <div className="home-notice" role="status">
@@ -1163,11 +1173,11 @@ export function App() {
             </div>}
             {uploads.length > 0 && <p className="muted small" role="status">Adding {uploads.map((u) => u.name).join(", ")}…</p>}
             <p className="chat-home-note">
-              Recourse helps you understand and prepare your matter. It isn't a lawyer and doesn't give legal advice.
+              {t("home.note")}
             </p>
-            <nav className="chat-home-links" aria-label="Policies">
-              <a href="/privacy-policy/">Privacy policy</a>
-              <a href="/terms-of-service/">Terms of service</a>
+            <nav className="chat-home-links" aria-label={t("home.policies")}>
+              <a href="/privacy-policy/">{t("home.privacy")}</a>
+              <a href="/terms-of-service/">{t("home.terms")}</a>
             </nav>
             {!guest.active && matters && agent && (() => {
               const unplaced = matters.find((m) => !m.jurisdiction);
@@ -1295,32 +1305,30 @@ export function App() {
                   onReview={guest.active ? undefined : () => { setInspectorTab("facts"); setInspectorOpen(true); }}
                 />
                 {conversation.pending && <div className="composer-status" role="status" aria-live="polite">
-                  <p>{conversation.pending.state === "paused" ? "Response paused." :
-                    conversation.pending.state === "running" ?
-                      "Your agent is preparing a response. You can leave and return to this chat." :
-                      "Your message is saved and waiting to be processed. You can leave and return."}</p>
+                  <p>{conversation.pending.state === "paused" ? t("chat.paused") :
+                    conversation.pending.state === "running" ? t("chat.preparing") : t("chat.waiting")}</p>
                   <button className="link-btn" onClick={() => conversation.control(
                     conversation.pending?.state === "paused" ? "resume" : "pause"
                   ).catch((e) => setError(friendlyError(e)))}>
-                    {conversation.pending.state === "paused" ? "Resume response" : "Pause response"}
+                    {conversation.pending.state === "paused" ? t("chat.resume") : t("chat.pause")}
                   </button>
                   <button className="link-btn" onClick={() => conversation.control("cancel").catch((e) => setError(friendlyError(e)))}>
-                    Cancel response
+                    {t("chat.cancel")}
                   </button>
                 </div>}
                 {conversation.requests[0]?.state === "failed" && <p className="composer-status" role="status">
-                  The response could not be completed. Your message is saved; you can send a new message.
+                  {t("chat.failed")}
                 </p>}
                 {conversation.error && <div className="composer-status" role="alert">
-                  <p>Response status could not be refreshed.</p>
-                  <button className="link-btn" onClick={conversation.refresh}>Check again</button>
+                  <p>{t("chat.statusError")}</p>
+                  <button className="link-btn" onClick={conversation.refresh}>{t("common.checkAgain")}</button>
                 </div>}
                 {guest.active && (signInNeeded || guest.repliesLeft === 0) ? (
                   <SignInCard reason={signInNeeded ?? "free_replies_used"} onSignIn={() => guest.openAuth("sign_in")} />
                 ) : guest.active && guest.repliesLeft !== null && (
                   <p className="guest-allowance" role="status">
-                    {guest.repliesLeft === 1 ? "1 free reply left." : `${guest.repliesLeft} free replies left.`}
-                    {" "}<button className="link-btn" onClick={() => guest.requireSignIn("save_chat")}>Sign in to keep going</button>
+                    {t("chat.freeRepliesLeft", { count: guest.repliesLeft })}
+                    {" "}<button className="link-btn" onClick={() => guest.requireSignIn("save_chat")}>{t("chat.keepGoing")}</button>
                   </p>
                 )}
                 <Composer
@@ -1331,14 +1339,14 @@ export function App() {
                   accept={ACCEPTED_DOCUMENT_TYPES}
                   attachHint={ACCEPTED_DOCUMENT_HINT}
                   disabled={busy}
-                  label="Message your agent"
-                  placeholder={`Message ${agentName}…`}
+                  label={t("composer.label")}
+                  placeholder={t("composer.placeholderChat", { agent: agentName })}
                   hint={composerHint}
                   tools={chatTools}
                 />
                 {needsJurisdiction && (
                   <p className="muted small">
-                    Confirm the jurisdiction above before contacting a lawyer.
+                    {t("chat.confirmJurisdictionFirst")}
                   </p>
                 )}
               </div>

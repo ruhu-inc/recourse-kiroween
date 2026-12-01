@@ -311,7 +311,7 @@
   border-radius: var(--radius-lg);
   background: var(--color-surface);
   color: var(--color-text);
-  text-align: left;
+  text-align: start;
   cursor: pointer;
   transition:
     background-color var(--duration-fast) var(--ease-standard),
@@ -502,7 +502,7 @@
   flex-direction: column;
   gap: var(--space-1);
   margin: 0;
-  padding-left: var(--space-5);
+  padding-inline-start: var(--space-5);
   font-size: var(--text-sm);
   line-height: var(--leading-snug);
   color: var(--color-text);
@@ -523,14 +523,14 @@
 .bill-money td {
   padding: var(--space-2) 0;
   border-bottom: var(--border-width) solid var(--color-divider);
-  text-align: left;
+  text-align: start;
   font-weight: var(--weight-regular);
 }
 
 .bill-money th:last-child,
 .bill-money td:last-child {
-  padding-left: var(--space-4);
-  text-align: right;
+  padding-inline-start: var(--space-4);
+  text-align: end;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
@@ -594,8 +594,8 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-0-5);
-  padding-left: var(--space-3);
-  border-left: var(--border-width-strong) solid var(--color-divider);
+  padding-inline-start: var(--space-3);
+  border-inline-start: var(--border-width-strong) solid var(--color-divider);
   font-size: var(--text-sm);
 }
 

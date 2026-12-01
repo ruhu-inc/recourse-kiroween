@@ -5,49 +5,43 @@ import { useState } from "react";
 import { Briefcase, MessageSquare } from "lucide-react";
 import { BrandMark } from "./BrandMark";
 import type { AccountRole } from "../lib/accountRole";
+import { useT, type MessageKey } from "../i18n/i18n";
 
-const OPTIONS: Array<{ role: AccountRole; title: string; icon: typeof Briefcase; points: string[] }> = [
+const OPTIONS: Array<{ role: AccountRole; title: MessageKey; icon: typeof Briefcase; points: MessageKey[] }> = [
   {
     role: "personal",
-    title: "For my own legal matters",
+    title: "onboarding.personal.title",
     icon: MessageSquare,
-    points: [
-      "Ask legal questions in your own words",
-      "Have contracts and letters read with you",
-      "Find lawyers and firms that fit your matter",
-    ],
+    points: ["onboarding.personal.point1", "onboarding.personal.point2", "onboarding.personal.point3"],
   },
   {
     role: "professional",
-    title: "As a lawyer or law firm",
+    title: "onboarding.professional.title",
     icon: Briefcase,
-    points: [
-      "Create an agent that answers enquiries for you",
-      "Review what it prepares before it is sent",
-      "Manage your team, and still use Recourse for yourself",
-    ],
+    points: ["onboarding.professional.point1", "onboarding.professional.point2", "onboarding.professional.point3"],
   },
 ];
 
 export function Onboarding({ onChoose }: { onChoose: (role: AccountRole) => void }) {
+  const t = useT();
   const [role, setRole] = useState<AccountRole | null>(null);
   return (
     <main className="onboarding">
       <BrandMark />
-      <h1>How will you use Recourse?</h1>
-      <p className="onboarding-lede">This sets what you see first. You can change it later from the menu.</p>
-      <div className="role-options" role="radiogroup" aria-label="How you will use Recourse">
+      <h1>{t("onboarding.title")}</h1>
+      <p className="onboarding-lede">{t("onboarding.lede")}</p>
+      <div className="role-options" role="radiogroup" aria-label={t("onboarding.groupLabel")}>
         {OPTIONS.map(({ role: value, title, icon: Icon, points }) => (
           <button key={value} type="button" role="radio" aria-checked={role === value}
             className="role-option" onClick={() => setRole(value)}>
             <span className="role-icon" aria-hidden="true"><Icon size={22} /></span>
-            <span className="role-title">{title}</span>
-            <ul>{points.map((p) => <li key={p}>{p}</li>)}</ul>
+            <span className="role-title">{t(title)}</span>
+            <ul>{points.map((p) => <li key={p}>{t(p)}</li>)}</ul>
           </button>
         ))}
       </div>
       <button className="primary onboarding-continue" disabled={!role} onClick={() => role && onChoose(role)}>
-        Continue
+        {t("common.continue")}
       </button>
     </main>
   );

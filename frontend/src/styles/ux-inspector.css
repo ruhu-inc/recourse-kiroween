@@ -62,7 +62,7 @@
 /* Inspector container */
 .matter-inspector {
   background: var(--color-surface);
-  border-left: var(--border-width) solid var(--color-border);
+  border-inline-start: var(--border-width) solid var(--color-border);
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -443,7 +443,7 @@
 .new-activity-pill {
   position: absolute;
   bottom: var(--space-4);
-  left: 50%;
+  inset-inline-start: 50%;
   transform: translateX(-50%);
   z-index: var(--z-sticky);
   display: inline-flex;

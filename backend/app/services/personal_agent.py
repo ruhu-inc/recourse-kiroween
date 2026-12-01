@@ -11,6 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from app.llm.base import ChatMessage, ModelProvider, ModelRole
+from app.services import languages
 
 _SYSTEM = (
     "You are a user's personal legal assistant. You help them understand their "
@@ -49,6 +50,7 @@ async def explain(
     confirmed_facts: dict[str, str] | None = None,
     history: list[ChatMessage] | None = None,
     has_sources: bool = False,
+    conversation_language: str = "en",
 ) -> AgentReply:
     facts_block = ""
     if confirmed_facts:
@@ -56,7 +58,8 @@ async def explain(
         facts_block = f"\n\nConfirmed facts on record:\n{lines}"
 
     messages = [
-        ChatMessage(role="system", content=_SYSTEM),
+        ChatMessage(role="system",
+                    content=_SYSTEM + languages.reply_language_rule(conversation_language)),
         *(history or []),
         ChatMessage(
             role="user",

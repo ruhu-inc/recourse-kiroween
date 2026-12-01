@@ -290,7 +290,7 @@
 .op-table td {
   padding: var(--space-2) var(--space-4);
   border-bottom: var(--border-width) solid var(--color-divider);
-  text-align: left;
+  text-align: start;
   white-space: nowrap;
 }
 
@@ -311,7 +311,7 @@
 }
 
 .op-table .op-num-col {
-  text-align: right;
+  text-align: end;
 }
 
 /* -- Layout: list beside detail -------------------------------------------- */
@@ -413,7 +413,7 @@
 
 .op-bullets {
   margin: 0;
-  padding-left: var(--space-5);
+  padding-inline-start: var(--space-5);
   font-size: var(--text-sm);
   color: var(--color-text-muted);
 }
@@ -583,7 +583,7 @@
   background: var(--color-surface);
   color: var(--color-text);
   font: inherit;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
   transition: background-color var(--duration-fast) var(--ease-standard),
     border-color var(--duration-fast) var(--ease-standard);

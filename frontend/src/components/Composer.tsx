@@ -5,6 +5,7 @@
 // mid-composition (IMEs).
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { ArrowUp, Paperclip } from "lucide-react";
+import { useT } from "../i18n/i18n";
 
 // A quiet label inside the composer saying what applies to this message,
 // e.g. the jurisdiction or who can see the chat. With onClick it is a button
@@ -49,6 +50,7 @@ export function Composer({
   size?: "md" | "lg";
   maxLength?: number;
 }) {
+  const t = useT();
   const field = useRef<HTMLTextAreaElement | null>(null);
   const picker = useRef<HTMLInputElement | null>(null);
   const hintId = useId();
@@ -75,6 +77,7 @@ export function Composer({
           ref={field}
           className="composer-input"
           rows={1}
+          dir="auto"
           value={value}
           maxLength={maxLength}
           aria-label={label}
@@ -89,12 +92,12 @@ export function Composer({
             }
           }}
         />
-        <span id={keysId} className="sr-only">Enter sends. Shift and Enter starts a new line.</span>
+        <span id={keysId} className="sr-only">{t("composer.keys")}</span>
         <div className="composer-toolbar">
           {onAttach && <>
-            <button type="button" className="composer-attach" aria-label="Attach a document"
+            <button type="button" className="composer-attach" aria-label={t("composer.attach")}
               aria-describedby={attachHint ? attachId : undefined}
-              title={attachHint ? `Attach a document: ${attachHint}` : "Attach a contract, letter or photo of a document"}
+              title={attachHint ? t("composer.attachWithHint", { hint: attachHint }) : t("composer.attachDefault")}
               disabled={disabled} onClick={() => picker.current?.click()}>
               <Paperclip size={17} aria-hidden="true" />
             </button>
@@ -107,8 +110,8 @@ export function Composer({
               }} />
           </>}
           {tools && <div className="composer-tools">{tools}</div>}
-          <button type="button" className="primary composer-send" aria-label="Send"
-            title="Send (Enter)" disabled={!canSend} onClick={onSend}>
+          <button type="button" className="primary composer-send" aria-label={t("composer.send")}
+            title={t("composer.sendWithKey")} disabled={!canSend} onClick={onSend}>
             <ArrowUp size={18} strokeWidth={2.25} aria-hidden="true" />
           </button>
         </div>

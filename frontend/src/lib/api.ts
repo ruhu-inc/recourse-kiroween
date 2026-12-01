@@ -199,7 +199,12 @@ export interface RegistryAgent {
 
 // How the person uses Recourse, recorded on their account. It shapes the app
 // and grants nothing; `has_practice` is true once they own a professional profile.
-export interface AccountView { account_role: "personal" | "professional" | null; has_practice: boolean; is_operator?: boolean }
+export interface AccountView {
+  account_role: "personal" | "professional" | null; has_practice: boolean; is_operator?: boolean;
+  is_guest?: boolean;
+  // The interface language the person chose (.kiro/drafts/multilingual).
+  preferred_language?: string;
+}
 
 // A suggested lawyer or firm agent, with the plain reasons it was suggested.
 export interface LawyerMatch extends RegistryAgent { reasons: string[] }
@@ -666,6 +671,8 @@ export const api = {
   account: () => req<AccountView>("GET", "/v1/account"),
   setAccountRole: (role: "personal" | "professional") =>
     req<AccountView>("PUT", "/v1/account/role", { account_role: role }),
+  setAccountLanguage: (language: string) =>
+    req<AccountView>("PUT", "/v1/account/language", { language }),
   lawyerMatches: (matterId: string | null, q = "") => {
     const params = new URLSearchParams();
     if (matterId) params.set("matter_id", matterId);

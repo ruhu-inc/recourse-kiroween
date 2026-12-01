@@ -477,7 +477,7 @@ async def test_account_role_is_recorded_per_person_and_grants_nothing(client):
     first = await client.get("/v1/account", headers=_auth(person))
     assert first.status_code == 200
     assert first.json() == {"account_role": None, "has_practice": False, "is_operator": False,
-                            "is_guest": False}
+                            "is_guest": False, "preferred_language": "en"}
     chosen = await client.put(
         "/v1/account/role", json={"account_role": "professional"}, headers=_auth(person))
     assert chosen.status_code == 200 and chosen.json()["account_role"] == "professional"
@@ -492,6 +492,25 @@ async def test_account_role_is_recorded_per_person_and_grants_nothing(client):
     firm = await _publish_professional(client, name="Role Check Firm")
     owner_account = await client.get("/v1/account", headers=_auth(firm["sub"]))
     assert owner_account.json()["has_practice"] is True
+
+
+@requires_pg
+async def test_account_language_is_saved_and_only_offered_languages_are_accepted(client):
+    from app.services import languages
+
+    person = "u_" + uuid.uuid4().hex
+    assert (await client.get("/v1/account", headers=_auth(person))).json()[
+        "preferred_language"] == "en"
+    saved = await client.put("/v1/account/language", json={"language": "EN"}, headers=_auth(person))
+    assert saved.status_code == 200 and saved.json()["preferred_language"] == "en"
+    not_offered = next(lang.code for lang in languages.LANGUAGES if not lang.offered)
+    refused = await client.put(
+        "/v1/account/language", json={"language": not_offered}, headers=_auth(person))
+    assert refused.status_code == 422
+    assert (await client.put("/v1/account/language", json={"language": "xx"},
+                             headers=_auth(person))).status_code == 422
+    assert (await client.get("/v1/account", headers=_auth(person))).json()[
+        "preferred_language"] == "en"
 
 
 def test_stored_looks_parse_with_or_without_a_shape():

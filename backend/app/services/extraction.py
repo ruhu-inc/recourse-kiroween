@@ -74,7 +74,8 @@ _SYSTEM = (
     "law (Requirement 5.8): do not propose it from where the user lives or "
     "comes from when the matter is elsewhere or unstated, nor from their "
     "language or currency. Jurisdiction remains a candidate until the user "
-    "confirms it."
+    "confirms it. Keys are always English snake_case. Write each value in the "
+    "language the user wrote in, and copy each quote exactly as written."
 )
 
 
