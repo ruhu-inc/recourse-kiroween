@@ -200,9 +200,12 @@ def _locator(value: Any) -> str | None:
 
 def legal_citation(
     c: DraftCitation, by_anchor: dict[str, EvidenceSnapshot], plan: ResearchPlan,
+    notes: BuildNotes | None = None,
 ) -> OpenAlvaryCitation:
     snap = by_anchor.get(c.anchor_id)
     start, end, quote = _span(snap.text if snap else None, c.quote)
+    if notes is not None and start != end and quote != c.quote:
+        notes.tolerant_quotes += 1
     quotable = snap.quotation_allowed if snap else False
     _, export = ledger.derive_rights(snap.licence if snap else None)
     return OpenAlvaryCitation(
@@ -227,10 +230,14 @@ def _rights(quotable: bool, export: bool) -> Any:
     return RightsRef(quotation_allowed=quotable, export_allowed=export)
 
 
-def document_citation(c: DraftCitation, ctx: DocumentContext) -> DocumentCitation:
+def document_citation(
+    c: DraftCitation, ctx: DocumentContext, notes: BuildNotes | None = None,
+) -> DocumentCitation:
     entry = ctx.index.get(c.anchor_id)
     fact = next((f for f in ctx.facts if f.anchor_id == c.anchor_id), None)
     start, end, quote = _span(fact.text if fact else None, c.quote)
+    if notes is not None and start != end and quote != c.quote:
+        notes.tolerant_quotes += 1
     if entry is None or fact is None:
         unresolved = VersionRef(id="unresolved", hash="unresolved")
         return DocumentCitation(
@@ -252,6 +259,7 @@ def document_citation(c: DraftCitation, ctx: DocumentContext) -> DocumentCitatio
 class BuildNotes:
     malformed_citations: int = 0
     malformed_findings: int = 0
+    tolerant_quotes: int = 0
     lines: list[str] = field(default_factory=list)
 
 
@@ -265,12 +273,12 @@ def build_findings(
         docs: list[DocumentCitation] = []
         for c in df.legal_citations:
             try:
-                legal.append(legal_citation(c, by_anchor, plan))
+                legal.append(legal_citation(c, by_anchor, plan, notes=notes))
             except ValidationError:
                 notes.malformed_citations += 1
         for c in df.document_citations:
             try:
-                docs.append(document_citation(c, doc_ctx))
+                docs.append(document_citation(c, doc_ctx, notes=notes))
             except ValidationError:
                 notes.malformed_citations += 1
         try:
@@ -495,7 +503,7 @@ async def store_assessment(
     session: AsyncSession, *, plan: ResearchPlan, result: ValidationResult,
     decision: dict[str, Any], draft_obj: DraftAssessment | None,
     snapshots: list[EvidenceSnapshot], doc_ctx: DocumentContext, reply: dict[str, Any],
-    now: datetime,
+    now: datetime, unverified_specifics: dict[str, list[str]] | None = None,
 ) -> LegalAssessmentRevision:
     assessment = result.assessment
     await session.execute(update(LegalAssessmentRevision).where(
@@ -517,12 +525,15 @@ async def store_assessment(
     row.draft_hash = canonical_hash(draft_obj.model_dump(mode="json")) if draft_obj else None
     row.payload = assessment.model_dump(mode="json")
     row.bindings = bindings_of(assessment, snapshots, doc_ctx)
-    row.validation = {
+    validation_payload: dict[str, Any] = {
         "violations": [{"code": v.code, "finding_id": v.finding_id, "ref": v.ref}
                        for v in result.violations],
         "removed_finding_ids": list(result.removed_finding_ids),
         "release_decision": decision,
     }
+    if unverified_specifics:
+        validation_payload["unverified_specifics"] = unverified_specifics
+    row.validation = validation_payload
     row.reply = reply
     row.state = "current"
     row.stale_report = None

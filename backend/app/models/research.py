@@ -100,6 +100,16 @@ class ResearchPlan(Base, IdMixin, TimestampMixin, RevisionMixin):
     # Issue plan was produced (model call made); resumed runs never re-plan.
     planned: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default="false", nullable=False)
+    # Research quality counters and count-only run metrics (R4.6, R6.2, R8.1).
+    repair_rounds_used: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0", nullable=False)
+    support_calls_used: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0", nullable=False)
+    metrics: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, default=dict, server_default="{}", nullable=False)
+
+
+ISSUE_ORIGINS = ("requested", "unasked", "planner")
 
 
 class ResearchIssue(Base, IdMixin, TimestampMixin, RevisionMixin):
@@ -108,6 +118,8 @@ class ResearchIssue(Base, IdMixin, TimestampMixin, RevisionMixin):
     plan_id: Mapped[str] = mapped_column(
         ForeignKey("research_plans.id"), index=True, nullable=False)
     key: Mapped[str] = mapped_column(String(32), nullable=False)
+    origin: Mapped[str] = mapped_column(
+        String(16), default="planner", server_default="planner", nullable=False)
     question: Mapped[str] = mapped_column(Text, nullable=False)
     # Confirmed fact ids only (never candidates).
     fact_ids: Mapped[list[str]] = mapped_column(
@@ -314,3 +326,65 @@ class ResearchReadWindow(Base, IdMixin, TimestampMixin):
     # issue key -> unit refs the model found relevant, validated against unit_refs.
     relevant: Mapped[dict[str, list[str]]] = mapped_column(JSONB, nullable=False)
     result_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+
+
+REQUESTED_ITEM_DISPOSITIONS = (
+    "answered", "lawyer_review", "ask_user", "evidence_gap", "not_applicable", "out_of_scope",
+)
+SUPPORT_VERDICTS = ("supported", "not_supported", "unclear", "unchecked")
+
+
+class ResearchRequestedItem(Base, IdMixin, TimestampMixin):
+    """One part of what the person explicitly asked for (research-quality R1).
+
+    `text` is private matter text (at most 300 chars) and stays untrusted data.
+    `disposition` is computed in application code from its mapped issues.
+    """
+
+    __tablename__ = "research_requested_items"
+    __table_args__ = (
+        UniqueConstraint("plan_id", "key", name="uq_research_requested_item_key"),
+    )
+    plan_id: Mapped[str] = mapped_column(
+        ForeignKey("research_plans.id"), index=True, nullable=False)
+    key: Mapped[str] = mapped_column(String(32), nullable=False)
+    text: Mapped[str] = mapped_column(String(300), nullable=False)
+    issue_keys: Mapped[list[str]] = mapped_column(
+        JSONB, default=list, server_default="[]", nullable=False)
+    disposition: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    reason: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    refused: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false", nullable=False)
+
+
+class ResearchSupportVerdict(Base, IdMixin, TimestampMixin):
+    """Stored claim-support verdict bound by passage and statement hashes (R3.6).
+
+    Holds hashes, verdict and a short reason only; never private matter text.
+    """
+
+    __tablename__ = "research_support_verdicts"
+    __table_args__ = (
+        UniqueConstraint(
+            "plan_id", "run_number", "finding_key", "citation_ref",
+            "passage_hash", "statement_hash",
+            name="uq_research_support_verdict_key",
+        ),
+        CheckConstraint(
+            "verdict IN ('supported', 'not_supported', 'unclear', 'unchecked')",
+            name="ck_research_support_verdict_value",
+        ),
+    )
+    plan_id: Mapped[str] = mapped_column(
+        ForeignKey("research_plans.id"), index=True, nullable=False)
+    run_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    finding_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    citation_ref: Mapped[str] = mapped_column(String(256), nullable=False)
+    passage_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    statement_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    verdict: Mapped[str] = mapped_column(String(24), nullable=False)
+    missing_condition: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false", nullable=False)
+    reason: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    model: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

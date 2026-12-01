@@ -13,25 +13,25 @@ Draft, 2026-12-01. Groups 1 and 2 are built. Group 2's `research_whole_document_
 - [x] 2.4 Add `research_document_coverage`, unread pages in the reply, and the absence rule. _R5.5–5.6_
 
 ## 3. Coverage
-- [ ] 3.1 Requested items in `ProposedPlan`, the `research_requested_items` table, the instruction filter, and an issue added for each item that has none. _R1.1–1.2, R1.7_
-- [ ] 3.2 Add unasked issues: up to 3 per plan, `origin` on issues, requested items first at the limit, and the "Also worth knowing" section of the reply. _R2_
-- [ ] 3.3 Add `research/coverage.py`: dispositions, the requirement that `not_applicable` names a fact, lowering `answer` to `answer_partial`, and reply lines for each unanswered item. _R1.3–1.6_
+- [x] 3.1 Requested items in `ProposedPlan`, the `research_requested_items` table, the instruction filter, and an issue added for each item that has none. _R1.1–1.2, R1.7_
+- [x] 3.2 Add unasked issues: up to 3 per plan, `origin` on issues, requested items first at the limit, and the "Also worth knowing" section of the reply. _R2_
+- [x] 3.3 Add `research/coverage.py`: dispositions, the requirement that `not_applicable` names a fact, lowering `answer` to `answer_partial`, and reply lines for each unanswered item. _R1.3–1.6_
 
 ## 4. Support
-- [ ] 4.1 Add `research/support.py`: batched structured calls, the missing-condition flag, and stored verdicts bound by hashes. _R3.1–3.2, R3.4, R3.6–3.7_
-- [ ] 4.2 Add a `support` field to `EvidenceSet`, the new reason codes in the citation checks, and validation pass 2. _R3.3_
-- [ ] 4.3 Failure handling: wait on a provider failure, and mark `support_unchecked` on budget or invalid output. _R3.5_
-- [ ] 4.4 Satisfy the `claim_support` policy check from stored verdicts behind the flag. _R3.8_
+- [x] 4.1 Add `research/support.py`: batched structured calls, the missing-condition flag, and stored verdicts bound by hashes. _R3.1–3.2, R3.4, R3.6–3.7_
+- [x] 4.2 Add a `support` field to `EvidenceSet`, the new reason codes in the citation checks, and validation pass 2. _R3.3_
+- [x] 4.3 Failure handling: wait on a provider failure, and mark `support_unchecked` on budget or invalid output. _R3.5_
+- [x] 4.4 Satisfy the `claim_support` policy check from stored verdicts behind the flag. _R3.8_
 
 ## 5. Repair
-- [ ] 5.1 Add `research/repair.py`: collect failures and uncovered items with evidence, make the repair call, merge replacements, and loop back to locating quotes. _R4.4–4.7_
-- [ ] 5.2 Commit `repair_rounds_used` before the call, so resumed runs don't repeat a round. _R4.6, R6.4_
+- [x] 5.1 Add `research/repair.py`: collect failures and uncovered items with evidence, make the repair call, merge replacements, and loop back to locating quotes. _R4.4–4.7_
+- [x] 5.2 Commit `repair_rounds_used` before the call, so resumed runs don't repeat a round. _R4.6, R6.4_
 
 ## 6. Runner, budgets and signals
-- [ ] 6.1 Add the new stages to `runner.py` in the order of Requirement 6.1, each persisted and fenced. _R6.1, R6.4_
-- [ ] 6.2 Add the settings and flags, with budget exhaustion handled as unchecked. _R6.2–6.3_
-- [ ] 6.3 Add `research/specifics.py` for unverified specifics, shown to reviewers, never a gate. _R7_
-- [ ] 6.4 Add per-run metrics, as counts only. _R8.1_
+- [x] 6.1 Add the new stages to `runner.py` in the order of Requirement 6.1, each persisted and fenced. _R6.1, R6.4_
+- [x] 6.2 Add the settings and flags, with budget exhaustion handled as unchecked. _R6.2–6.3_
+- [x] 6.3 Add `research/specifics.py` for unverified specifics, shown to reviewers, never a gate. _R7_
+- [x] 6.4 Add per-run metrics, as counts only. _R8.1_
 
 ## 7. Measure, then enable
 - [ ] 7.1 Measure on the frozen set for one topic and country, with the flags on and off, against the gates of document 11 section 7. This depends on the evaluation store in `agent-platform.md` section 4. _R8.2_

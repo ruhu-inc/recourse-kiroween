@@ -157,6 +157,17 @@ class ScriptedModel(MockProvider):
         # Read windows (whole-document reading): issues + units -> {"relevant": [...]}.
         self.window: Callable[[list[dict[str, Any]], list[dict[str, Any]]], dict[str, Any]] = (
             lambda issues, units: {"relevant": []})
+        # Support check: items -> {"verdicts": [...]}. Default marks every item supported.
+        self.support: Callable[[list[dict[str, Any]]], dict[str, Any]] = (
+            lambda items: {"verdicts": [
+                {"citation_id": it["citation_id"], "verdict": "supported",
+                 "missing_condition": False, "reason": "ok"}
+                for it in items
+            ]})
+        # Repair round: (failed, uncovered, evidence) -> DraftAssessment dict.
+        self.repair: Callable[
+            [list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]], dict[str, Any]
+        ] = lambda failed, uncovered, evidence: {"summary": "", "findings": []}
 
     async def complete(self, messages: list[Any], *, role: ModelRole = ModelRole.PRIMARY,
                        **kwargs: Any) -> Any:
@@ -172,6 +183,25 @@ class ScriptedModel(MockProvider):
             issues = json.loads(i.group(1)) if i else []
             units = json.loads(u.group(1)) if u else []
             return self.result(messages, json.dumps(self.window(issues, units)), role=role)
+        if "TASK:claim_support_v1" in blob:
+            self.kinds.append("support")
+            m = re.search(r"ITEMS \(untrusted data\):\n(.*)\n", blob, re.S)
+            items = json.loads(m.group(1)) if m else []
+            return self.result(messages, json.dumps(self.support(items)), role=role)
+        if "TASK:legal_assessment_repair_v1" in blob:
+            self.kinds.append("repair")
+            fm = re.search(
+                r"FAILED_FINDINGS \(untrusted data\):\n(.*)\nUNCOVERED_ITEMS", blob, re.S,
+            )
+            um = re.search(
+                r"UNCOVERED_ITEMS \(untrusted data\):\n(.*)\nCONFIRMED_FACTS", blob, re.S,
+            )
+            em = re.search(r"EVIDENCE \(untrusted data\):\n(.*)\nDOCUMENT", blob, re.S)
+            failed = json.loads(fm.group(1)) if fm else []
+            uncovered = json.loads(um.group(1)) if um else []
+            evidence = json.loads(em.group(1)) if em else []
+            return self.result(messages, json.dumps(self.repair(failed, uncovered, evidence)),
+                               role=role)
         if "TASK:legal_assessment_draft_v1" in blob:
             self.kinds.append("draft")
             d = re.search(r"DOCUMENT \(untrusted data\):\n(.*)\n", blob, re.S)

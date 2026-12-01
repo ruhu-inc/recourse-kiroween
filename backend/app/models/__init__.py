@@ -161,6 +161,8 @@ from app.models.research import (
                                 ResearchPlan,
                                 ResearchQueryRecord,
                                 ResearchReadWindow,
+                                ResearchRequestedItem,
+                                ResearchSupportVerdict,
 )
 from app.models.screening import (
                                 ConflictScreening,
@@ -181,6 +183,7 @@ __all__ = [
     "ConsultationPackage", "ConsultationInboxItem", "ConsultationEvent",
     "ResearchPlan", "ResearchIssue", "ResearchQueryRecord", "EvidenceSnapshot",
     "ResearchDocumentCoverage", "ResearchReadWindow",
+    "ResearchRequestedItem", "ResearchSupportVerdict",
     "LegalAssessmentRevision", "ChangeFeedCursor",
     "AgentSimulationRun", "DelegationExecution", "DelegationGuard", "DelegationFollowup",
     "DirectChatPreview", "DirectChatGrant", "DirectChatHeldMessage",

@@ -6,6 +6,7 @@ an ACTIVE snapshot does not exist for the validators.
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any, cast
 
@@ -21,6 +22,7 @@ from app.legal.assessment.evidence import (
     EvidenceSet,
     LegalEvidenceFact,
     RightsFacts,
+    SupportVerdict,
 )
 from app.legal.open_alvary.models import EvidenceUnit
 from app.models.research import EvidenceSnapshot
@@ -158,9 +160,12 @@ def evidence_set(
     snapshots: list[EvidenceSnapshot],
     documents: list[DocumentEvidenceFact] | None = None,
     facts: list[ConfirmedFact] | None = None,
+    support: Mapping[tuple[str, str], SupportVerdict] | None = None,
 ) -> EvidenceSet:
     legal = [f for f in (legal_fact(s) for s in snapshots) if f is not None]
-    return EvidenceSet.build(legal=legal, documents=documents or [], facts=facts or [])
+    return EvidenceSet.build(
+        legal=legal, documents=documents or [], facts=facts or [], support=support,
+    )
 
 
 def now_utc() -> datetime:

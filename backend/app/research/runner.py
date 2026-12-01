@@ -19,6 +19,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.budget import ResourceBudgetUnavailable
 from app.core.config import Settings, get_settings
+from app.legal.assessment import ValidationResult, validate_and_recompute
+from app.legal.assessment.evidence import SupportVerdict
 from app.legal.assessment.hashing import canonical_hash
 from app.llm.base import ModelBudgetBusy, ModelProvider
 from app.llm.task_provider import TaskModelProvider
@@ -27,9 +29,11 @@ from app.models.durable import ModelCall, ProcessingJob
 from app.models.inquiry import Fact, Inquiry
 from app.models.research import (
     LegalAssessmentRevision,
+    ResearchDocumentCoverage,
     ResearchIssue,
     ResearchPlan,
     ResearchQueryRecord,
+    ResearchRequestedItem,
 )
 from app.research import (
     adapter,
@@ -39,10 +43,14 @@ from app.research import (
     inputs,
     ledger,
     planning,
+    repair,
     reply,
     retrieval,
     service,
+    specifics,
+    support,
 )
+from app.research import coverage as coverage_mod
 from app.research.retrieval import AccessBlocked, WaitRequired
 from app.services import inquiry_service, model_admission, model_budget, task_service
 from app.services.durable_step import (
@@ -89,7 +97,7 @@ class _Final:
         assessment_row_id: str | None = None, outcome_reason: str | None = None,
         wait_until: datetime | None = None, wait_code: str | None = None,
         gap_recheck: bool = False, fingerprint: dict[str, Any] | None = None,
-        quiet: bool = False,
+        quiet: bool = False, metrics: dict[str, Any] | None = None,
     ) -> None:
         self.release_outcome = release_outcome
         self.state = state
@@ -101,6 +109,7 @@ class _Final:
         self.gap_recheck = gap_recheck
         self.fingerprint = fingerprint
         self.quiet = quiet
+        self.metrics = metrics
 
 
 async def run(
@@ -244,11 +253,12 @@ async def _execute(
                 settings=settings, issues=by_id)
             _settle_issue_states(issues, await ledger.snapshots_for_plan(session, plan_id))
             await _fence(session, claim)
-            # ---- assess
+            # ---- assess (stages 4-10 in Requirement 6.1 order)
             plan.stage = "assess"
             snapshots = [s for s in await ledger.snapshots_for_plan(session, plan_id)
                          if _in_issues(s, issues)]
             active = [s for s in snapshots if s.state == "active"]
+            requested_items = await service.plan_requested_items(session, plan_id)
             draft_obj: assessing.DraftAssessment | None = None
             prepared: document_reading.Prepared | None = None
             if active:
@@ -262,17 +272,100 @@ async def _execute(
                     execution, issues=issues, snapshots=active, doc_ctx=doc_ctx, facts=facts,
                     explanation_language=plan.explanation_language)
             queries = await _queries(session, plan_id)
-            notes = assessing.BuildNotes()
-            if prepared is not None:
-                notes.lines.extend(prepared.limit_lines)
             task_id_text = task_id
+            confirmed_fact_ids = {f.id for f in facts}
+            doc_anchor_ids = {d.anchor_id for d in doc_ctx.facts}
+            docs_fully_read = prepared.complete if prepared is not None else None
+            extra_limit_lines: list[str] = (
+                list(prepared.limit_lines) if prepared is not None else []
+            )
+            support_map: dict[tuple[str, str], SupportVerdict] = {}
+            support_verdict_counts: dict[str, int] = {
+                "supported": 0, "not_supported": 0, "unclear": 0,
+                "missing_condition": 0, "unchecked": 0,
+            }
+            findings_repaired = 0
+            tolerant_quotes_total = 0
+
+            # Stages 6 -> 7 -> 8 -> 9 -> 10 (repair loops back to stage 6).
+            while True:
+                notes = assessing.BuildNotes(lines=list(extra_limit_lines))
+                assessment = await assessing.build_assessment(
+                    session, plan=plan, issues=issues, snapshots=snapshots, queries=queries,
+                    doc_ctx=doc_ctx, draft_result=draft_obj, task_id=task_id_text, now=now,
+                    notes=notes)
+                tolerant_quotes_total = notes.tolerant_quotes
+                base_evidence = ledger.evidence_set(
+                    snapshots, doc_ctx.facts, assessing.fact_list(facts))
+                pass1 = validate_and_recompute(
+                    assessment, base_evidence, now=now,
+                    caller_removals=assessing.absence_removals(assessment, docs_fully_read))
+
+                support_map = {}
+                if settings.research_claim_support_enabled and pass1.assessment.findings:
+                    plan = await _load_plan(session, plan_id)
+                    plan.stage = "support"
+                    sup = await support.check_support(
+                        session, execution, plan=plan, assessment=pass1.assessment,
+                        snapshots=snapshots, doc_ctx=doc_ctx, settings=settings, now=now,
+                        fence=lambda: _fence(session, claim))
+                    support_map = sup.support_map
+                    support_verdict_counts = dict(sup.verdict_counts)
+                    for line in sup.limit_lines:
+                        if line not in extra_limit_lines:
+                            extra_limit_lines.append(line)
+                    if sup.unchecked_issue_ids:
+                        for iss in issues:
+                            if iss.key in sup.unchecked_issue_ids and not iss.completion_reason:
+                                iss.completion_reason = "support_unchecked"
+
+                if support_map:
+                    ev_with_support = ledger.evidence_set(
+                        snapshots, doc_ctx.facts, assessing.fact_list(facts),
+                        support=support_map)
+                    checked_val = validate_and_recompute(
+                        assessment, ev_with_support, now=now,
+                        caller_removals=assessing.absence_removals(assessment, docs_fully_read))
+                else:
+                    checked_val = pass1
+
+                plan = await _load_plan(session, plan_id)
+                plan.stage = "coverage_check"
+                coverage_mod.dispositions(
+                    checked_val.assessment, issues, requested_items,
+                    confirmed_fact_ids=confirmed_fact_ids,
+                    document_anchor_ids=doc_anchor_ids)
+                uncovered = coverage_mod.uncovered_with_evidence(
+                    checked_val.assessment, issues, requested_items, snapshots)
+
+                if draft_obj is None:
+                    break
+                plan = await _load_plan(session, plan_id)
+                plan.stage = "repair"
+                repair_out = await repair.run_round(
+                    session, execution, plan=plan, draft=draft_obj, validation=checked_val,
+                    uncovered=uncovered, issues=issues, snapshots=snapshots, doc_ctx=doc_ctx,
+                    facts=facts, settings=settings, fence=lambda: _fence(session, claim))
+                if repair_out is None:
+                    break
+                for line in repair_out.limit_lines:
+                    if line not in extra_limit_lines:
+                        extra_limit_lines.append(line)
+                if repair_out.budget_exhausted or repair_out.repaired_findings == 0:
+                    break
+                findings_repaired += repair_out.repaired_findings
+                draft_obj = repair_out.draft
+
+            # ---- stage 11: recheck cited units immediately before release
+            notes = assessing.BuildNotes(lines=list(extra_limit_lines))
             assessment = await assessing.build_assessment(
                 session, plan=plan, issues=issues, snapshots=snapshots, queries=queries,
                 doc_ctx=doc_ctx, draft_result=draft_obj, task_id=task_id_text, now=now,
                 notes=notes)
-            # ---- recheck cited units immediately before release
+            tolerant_quotes_total = notes.tolerant_quotes
             cited = set(assessing.cited_anchor_ids(assessment))
             if cited:
+                plan = await _load_plan(session, plan_id)
                 plan.stage = "release"
                 await retrieval.check_snapshots(
                     session, client, plan, [s for s in snapshots if s.anchor_id in cited],
@@ -280,26 +373,55 @@ async def _execute(
                 _settle_issue_states(issues, await ledger.snapshots_for_plan(session, plan_id))
                 snapshots = [s for s in await ledger.snapshots_for_plan(session, plan_id)
                              if _in_issues(s, issues)]
+                notes = assessing.BuildNotes(lines=list(extra_limit_lines))
                 assessment = await assessing.build_assessment(
                     session, plan=plan, issues=issues, snapshots=snapshots, queries=queries,
                     doc_ctx=doc_ctx, draft_result=draft_obj, task_id=task_id_text, now=now,
                     notes=notes)
+                tolerant_quotes_total = notes.tolerant_quotes
             evidence = ledger.evidence_set(
-                snapshots, doc_ctx.facts, assessing.fact_list(facts))
+                snapshots, doc_ctx.facts, assessing.fact_list(facts),
+                support=support_map or None)
             result, decision = await assessing.validate_with_admission(
                 session, assessment, evidence, plan=plan, issues=issues,
                 snapshots=snapshots, facts=facts, now=now, settings=settings,
                 labels=assessing.finding_labels(draft_obj),
-                documents_fully_read=prepared.complete if prepared is not None else None)
+                documents_fully_read=docs_fully_read)
+            # Final dispositions & coverage outcome rule (R1.3-1.6, R2.4).
+            coverage_mod.dispositions(
+                result.assessment, issues, requested_items,
+                confirmed_fact_ids=confirmed_fact_ids,
+                document_anchor_ids=doc_anchor_ids)
+            adjusted = coverage_mod.apply_coverage_outcome(
+                result.assessment, issues, requested_items)
+            if adjusted is not result.assessment:
+                result = ValidationResult(
+                    assessment=adjusted,
+                    violations=result.violations,
+                    removed_finding_ids=result.removed_finding_ids,
+                    declared_outcome_mismatch=result.declared_outcome_mismatch,
+                    review_valid=result.review_valid,
+                )
+                decision["outcome"] = adjusted.outcome
+            # Requirement 7: signal-only unverified specifics (reviewers only, never a gate).
+            unverified_spec = specifics.check_assessment(
+                result.assessment, snapshots=snapshots, facts=facts, doc_ctx=doc_ctx)
             outcome = result.assessment.outcome
             payload = reply.build_reply(
                 outcome, plan=plan, issues=issues, assessment=result.assessment,
-                release_decision=decision)
+                release_decision=decision, requested_items=requested_items)
             row = await assessing.store_assessment(
                 session, plan=plan, result=result, decision=decision, draft_obj=draft_obj,
-                snapshots=snapshots, doc_ctx=doc_ctx, reply=payload, now=now)
+                snapshots=snapshots, doc_ctx=doc_ctx, reply=payload, now=now,
+                unverified_specifics=unverified_spec or None)
             payload["assessment_id"] = row.id
             row.reply = payload
+            run_metrics = await _build_metrics(
+                session, plan=plan, task_id=task_id, job_id=claim.job_id,
+                issues=issues, requested_items=requested_items, result=result,
+                support_verdict_counts=support_verdict_counts,
+                findings_repaired=findings_repaired,
+                tolerant_quotes=tolerant_quotes_total)
             gap = outcome == "evidence_gap" and any(
                 i.completion_reason in retrieval.RECHECKABLE for i in issues)
             fingerprint = {**coverage.fingerprint}
@@ -310,7 +432,7 @@ async def _execute(
             final = _Final(
                 release_outcome=outcome, state="completed", reply_payload=payload,
                 assessment_row_id=row.id, gap_recheck=gap, fingerprint=fingerprint,
-                outcome_reason=_dominant_reason(issues, outcome))
+                outcome_reason=_dominant_reason(issues, outcome), metrics=run_metrics)
         except WaitRequired as wait:
             plan = await _load_plan(session, plan_id)
             issues = await service.plan_issues(session, plan_id)
@@ -377,6 +499,70 @@ async def _model_receipts(
         ModelCall.job_id == job_id, ModelCall.task_id == task_id,
     ).order_by(ModelCall.created_at, ModelCall.id))).scalars())
     return [r for r in receipts if r.state != "no_execution"]
+
+
+async def _build_metrics(
+    session: AsyncSession,
+    *,
+    plan: ResearchPlan,
+    task_id: str,
+    job_id: str,
+    issues: list[ResearchIssue],
+    requested_items: list[ResearchRequestedItem],
+    result: ValidationResult,
+    support_verdict_counts: dict[str, int],
+    findings_repaired: int,
+    tolerant_quotes: int,
+) -> dict[str, Any]:
+    """Count-only per-run metrics (Requirement 8.1). Never stores content."""
+    by_disp: dict[str, int] = {}
+    for item in requested_items:
+        key = item.disposition or "unset"
+        by_disp[key] = by_disp.get(key, 0) + 1
+
+    unasked_keys = {i.key for i in issues if i.origin == "unasked"}
+    unasked_answered = sum(
+        1 for c in result.assessment.coverage
+        if c.issue_id in unasked_keys and c.outcome == "answer"
+    )
+
+    doc_cov_rows = list((await session.execute(select(ResearchDocumentCoverage.state).where(
+        ResearchDocumentCoverage.plan_id == plan.id,
+        ResearchDocumentCoverage.run_number == plan.run_number,
+    ))).scalars())
+    doc_cov_counts: dict[str, int] = {}
+    for st in doc_cov_rows:
+        doc_cov_counts[st] = doc_cov_counts.get(st, 0) + 1
+
+    receipts = await _model_receipts(session, task_id, job_id)
+    return {
+        "requested_items": {
+            "total": len(requested_items),
+            "refused": sum(1 for it in requested_items if it.refused),
+            "by_disposition": by_disp,
+        },
+        "unasked_issues": {
+            "total": len(unasked_keys),
+            "answered": unasked_answered,
+        },
+        "support_verdicts": dict(support_verdict_counts),
+        "repair": {
+            "rounds_used": plan.repair_rounds_used,
+            "findings_repaired": findings_repaired,
+            "findings_removed_after_repair": len(result.removed_finding_ids),
+        },
+        "quotes": {
+            "located_tolerantly": tolerant_quotes,
+        },
+        "document_coverage": doc_cov_counts,
+        "calls": {
+            "total": len(receipts),
+            "support": plan.support_calls_used,
+            "repair": plan.repair_rounds_used,
+            "tokens": sum(int(r.accounted_tokens or 0) for r in receipts),
+            "cost_usd_nanos": sum(int(r.accounted_cost_usd_nanos or 0) for r in receipts),
+        },
+    }
 
 
 async def _finish(
@@ -467,6 +653,8 @@ async def _finish(
         current_plan.stage = "done" if final.state == "completed" else final.state
         if final.fingerprint is not None:
             current_plan.coverage_fingerprint = final.fingerprint
+        if final.metrics is not None:
+            current_plan.metrics = final.metrics
         current_plan.revision += 1
         held_review_id: str | None = None
         if final.release_outcome == "lawyer_review" and final.assessment_row_id is not None:

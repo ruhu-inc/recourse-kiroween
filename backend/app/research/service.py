@@ -26,6 +26,7 @@ from app.models.research import (
     LegalAssessmentRevision,
     ResearchIssue,
     ResearchPlan,
+    ResearchRequestedItem,
 )
 from app.research import inputs, reply
 from app.research.retrieval import (
@@ -94,6 +95,15 @@ async def plan_issues(session: AsyncSession, plan_id: str) -> list[ResearchIssue
     rows = (await session.execute(select(ResearchIssue).where(
         ResearchIssue.plan_id == plan_id, ResearchIssue.state != "superseded",
     ).order_by(ResearchIssue.key).execution_options(populate_existing=True))).scalars()
+    return list(rows)
+
+
+async def plan_requested_items(
+    session: AsyncSession, plan_id: str,
+) -> list[ResearchRequestedItem]:
+    rows = (await session.execute(select(ResearchRequestedItem).where(
+        ResearchRequestedItem.plan_id == plan_id,
+    ).order_by(ResearchRequestedItem.key).execution_options(populate_existing=True))).scalars()
     return list(rows)
 
 
