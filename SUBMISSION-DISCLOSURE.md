@@ -29,12 +29,12 @@ Rules source: [Kiroween 2026 Official Rules](https://kiroween.devpost.com/rules)
 | Cloud Run | Google Cloud, europe-west1 | API service and private worker service | Deployment documented in `infra/cloud-run/README.md`; not deployed |
 | Cloud SQL (PostgreSQL + pgvector) | Google Cloud, europe-west1 | Database | Selected; local development uses Docker image `pgvector/pgvector:pg16` |
 | Cloud Storage, Firebase Hosting | Google Cloud | Private document storage; frontend hosting | Selected; not integrated |
-| Bedrock, Claude Haiku 5.5 / Sonnet 5.5 | AWS, us-east-1 | Bulk extraction and fallback models, through LiteLLM | Configured model strings; access unverified |
-| SES | AWS, us-east-1 | Email notifications | Selected; not integrated |
+| Bedrock, Claude Haiku 5.5 / Sonnet 5.5 | AWS, eu-north-1 (D37) | Planned bulk extraction and fallback models, through LiteLLM | Planned; not in use. Model strings are configured, and the account has a hold on these models (2026-12-01) |
+| SES | AWS, eu-north-1 (D37) | Email notifications | Planned; not in use |
 | GitHub Actions | GitHub | CI (`actions/checkout`, `actions/setup-node`, `astral-sh/setup-uv`) | Integrated (`.github/workflows/ci.yml`) |
 | Kiro | AWS (hackathon sponsor) | Development tool; see KIRO_USAGE.md | In use |
 
-Cloud credits: `stack.md` says Gemini calls use GCP credits and Claude calls use AWS credits. The repository does not record where these credits came from. The rules exclude projects developed with financial or preferential support from the Sponsor (AWS) or Devpost. **Owner to confirm** the source of the AWS credits and, if they came from an AWS programme, ask the hackathon manager whether they count.
+Cloud credits: none are used (owner, 2026-12-01). Google Cloud, including Gemini on Vertex AI, is billed normally, and AWS is not used yet. Earlier versions of `stack.md` and decision D19 said GCP and AWS credits would pay for hosting and inference; that was wrong and has been corrected. The rules exclude projects developed with financial or preferential support from the Sponsor (AWS) or Devpost; with no AWS credits and no AWS services in use, this does not apply.
 
 Voice components (Faster-Whisper, Pipecat) are P1 and not used.
 

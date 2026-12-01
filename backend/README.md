@@ -63,8 +63,8 @@ verified; no mock responses or invented rate ceilings are substituted.
 
 `config/model-budget-rates.eu.json` records reviewed, expiring admission upper
 bounds for the configured European routes. Google rates use standard non-global
-pricing; Haiku 5.5 includes its higher long-context tier. AWS credits and cache
-discounts do not reduce these ceilings. The review and exact AWS pricing SKUs
+pricing; Haiku 5.5 includes its higher long-context tier. Cache discounts do not
+reduce these ceilings. The review and exact AWS pricing SKUs
 are in `evidence/model-budget-prices-2026-11-06.json`. The file is the dated
 record of that local review and is not loaded automatically. Its entries expire
 on 2026-11-13; renewing them needs a fresh price review, not a later date.

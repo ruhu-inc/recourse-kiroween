@@ -21,11 +21,11 @@ AWS: eu-north-1 (Stockholm) for Bedrock and SES (D37, D39). Vertex model calls m
 | Database | PostgreSQL + pgvector | Cloud SQL — europe-west1 |
 | Document storage | Private object storage | GCS — europe-west1 |
 | Task queue / inbox | Message queue | Cloud Tasks — europe-west1 |
-| Primary LLM | Gemini 3.8 Flash | Vertex AI — `global` location for model calls only (D39; not available in europe-west1) (GCP credits) |
-| Bulk / extraction LLM | Claude Haiku 5.5 | AWS Bedrock — eu-north-1, EU inference profile (AWS credits) |
-| Fallback LLM | Claude Sonnet 5.5 | AWS Bedrock — eu-north-1, EU inference profile (AWS credits) |
+| Primary LLM | Gemini 3.8 Flash | Vertex AI — `global` location for model calls only (D39; not available in europe-west1) |
+| Bulk / extraction LLM | Claude Haiku 5.5 | AWS Bedrock — eu-north-1, EU inference profile (planned; not in use) |
+| Fallback LLM | Claude Sonnet 5.5 | AWS Bedrock — eu-north-1, EU inference profile (planned; not in use) |
 | Auth | Clerk | SaaS — free tier |
-| Email | AWS SES | eu-north-1 (AWS credits) |
+| Email | AWS SES | eu-north-1 (planned; not in use) |
 | Speech STT (P1) | Faster-Whisper | Cloud Run — europe-west1 |
 | Voice pipeline (P1) | Pipecat | Cloud Run — europe-west1 |
 
@@ -45,7 +45,7 @@ FALLBACK_MODEL  = "bedrock/eu.anthropic.claude-sonnet-5-5"
 ```
 
 Source: D37 (Stockholm) and D39 (Vertex `global` for model calls, EU Bedrock `eu.` profiles; the two Claude models have no in-Region endpoint in eu-north-1). These strings are set by deployment env vars; the code defaults in `backend/app/core/config.py` use the same `eu.` profile strings.
-Gemini calls → GCP credits. Claude calls → AWS credits. Model strings live in config, never hardcoded in business logic.
+No cloud credits are used. AWS Bedrock and SES are planned, not in use. Model strings live in config, never hardcoded in business logic.
 
 ## Agent framework
 
