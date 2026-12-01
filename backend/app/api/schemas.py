@@ -541,6 +541,8 @@ class VerificationRecordResponse(BaseModel):
 class DecideVerificationRequest(BaseModel):
     approve: bool
     expires_at: str | None = None
+    # Required when rejecting; recorded in the verification history.
+    reason: str | None = Field(default=None, max_length=500)
 
     @field_validator("expires_at")
     @classmethod
@@ -548,6 +550,19 @@ class DecideVerificationRequest(BaseModel):
         if value is not None and date.fromisoformat(value).isoformat() != value:
             raise ValueError("verification expiry must use YYYY-MM-DD")
         return value
+
+
+class RevokeVerificationRequest(BaseModel):
+    reason: str = Field(min_length=1, max_length=500)
+
+
+class VerificationDecisionResponse(BaseModel):
+    prior_state: str
+    resulting_state: str
+    decided_by_subject: str
+    reason: str | None
+    expires_at: str | None
+    created_at: str
 
 
 class DraftConfigRequest(BaseModel):

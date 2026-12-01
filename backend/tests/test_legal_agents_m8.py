@@ -283,12 +283,6 @@ async def test_catalogue_seeded_as_draft_and_refuses_external_capabilities(sessi
                 session,
                 version_key=f"bad-{bad_supplier}",
                 supplier=bad_supplier,
-                model_version="m1",
-                prompts_version="p1",
-                validators_version="v1",
-                retrieval_version="r1",
-                extraction_version="e1",
-                orchestration_version="o1",
             )
         assert exc.value.code == "unsupported_capability_supplier"
 
@@ -1135,7 +1129,9 @@ async def test_context_by_reference_manifest_and_isolation_denials(
     wp_a = comp_a.json()["work_product"]
     # Legal agent's asserted release status is stripped; always private & unreviewed.
     assert wp_a["is_private"] is True
-    assert wp_a["ai_prepared"] is True
+    # Posted by a person through the API, so it is not labelled AI work.
+    assert wp_a["ai_prepared"] is False
+    assert "prepared_by_a_person_not_a_legal_agent" in wp_a["limits"]
     assert wp_a["human_reviewed"] is False
     assert "release_approved" not in wp_a["body"]
 

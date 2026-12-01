@@ -1728,9 +1728,9 @@ export function LegalAgentsPanel({
                     <span className={pillClass(getStatusBadgeTone(workProduct.status))}>
                       {humanizeCode(workProduct.status)}
                     </span>
-                    {workProduct.ai_prepared && (
-                      <span className={pillClass("neutral")}>AI-prepared</span>
-                    )}
+                    <span className={pillClass("neutral")}>
+                      {workProduct.ai_prepared ? "AI-prepared" : "Prepared by a person"}
+                    </span>
                     <span className={pillClass(workProduct.human_reviewed ? "success" : "warning")}>
                       {workProduct.human_reviewed ? "Reviewed by a lawyer" : "Needs lawyer review"}
                     </span>

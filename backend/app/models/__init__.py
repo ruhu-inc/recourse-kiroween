@@ -4,6 +4,7 @@ from app.models.advisory import (
                                 AdvisoryCategoryApproval,
                                 AdvisoryCategoryTransitionReceipt,
                                 AdvisoryCategoryVersion,
+                                EvaluationRun,
 )
 from app.models.base import Base
 from app.models.billing import (
@@ -148,6 +149,7 @@ from app.models.professional import (
                                 FirmDomain,
                                 LawyerProfile,
                                 Verification,
+                                VerificationDecision,
 )
 from app.models.referrals import MatterReferral, ReferralEvent
 from app.models.research import (
@@ -172,7 +174,7 @@ from app.models.screening import (
 from app.models.translation import Translation
 
 __all__ = [
-    "AdvisoryCategoryVersion", "AdvisoryCategoryApproval",
+    "AdvisoryCategoryVersion", "AdvisoryCategoryApproval", "EvaluationRun",
     "AdvisoryCategoryTransitionReceipt", "AdviceAdmissionDecision",
     "ConflictScreening", "ScreeningConsent", "ScreeningEvent", "ScreeningRead",
     "DisclosureRequest", "SubstantiveConsent", "HeldRequest",
@@ -212,7 +214,8 @@ __all__ = [
     "AgentMandate", "MandatePreview", "NetworkThread", "AgentMessage",
     "AgentInboxReceipt", "HumanReview", "InAppNotification",
     "ProfessionalThreadControl", "ThreadControlOperation",
-    "LawyerProfile", "Verification", "AgentConfiguration", "AgentCoverageRecord",
+    "LawyerProfile", "Verification", "VerificationDecision",
+    "AgentConfiguration", "AgentCoverageRecord",
     "AgentHandle", "FirmDomain",
     "AgentWorkflowVersion", "DelegationPolicyVersion",
     "PrivateDocument", "PrivateDocumentVersion", "ExtractionVersion",

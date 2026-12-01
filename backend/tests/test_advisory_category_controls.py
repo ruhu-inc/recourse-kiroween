@@ -30,10 +30,18 @@ from app.models.advisory import (
 from app.models.identity import AgentIdentity, User
 from app.models.professional import LawyerProfile, Verification
 from app.research import adapter, admission
+from app.research.pipeline_identity import deployed_pipeline_hash
 from app.services import advisory_category as cats
 from tests.conftest import TEST_DB_URL, auth_headers, requires_pg
 from tests.research_helpers import FakeAlvary, ScriptedModel, unit, world
-from tests.test_advisory_admission import activate, draft_with, fields, people, qualify
+from tests.test_advisory_admission import (
+    activate,
+    draft_with,
+    fields,
+    people,
+    qualify,
+    record_passing_run,
+)
 from tests.test_advisory_admission import typed_evidence as valid_evidence
 from tests.test_research_flow import rows, run_new
 
@@ -79,6 +87,7 @@ async def api_env(session, monkeypatch):
             "outsider": auth_headers(outsider_sub),
             "q1_user": q1,
             "q2_user": q2,
+            "wrong_user": wrong,
         }
     await engine.dispose()
     get_settings.cache_clear()
@@ -177,7 +186,8 @@ async def test_qualified_approver_check_refuses_operator_only_expired_and_wrong_
     await session.commit()
 
     row = await cats.create_draft(
-        session, operator_user_id=creator.id, category_key="qual_check", fields=fields()
+        session, operator_user_id=creator.id, category_key="qual_check",
+        fields=fields(approvers=(q1, op_only, expired_u, wrong_j, wrong_t)),
     )
 
     # Operator status alone (no verified professional qualification) -> refused.
@@ -200,6 +210,12 @@ async def test_qualified_approver_check_refuses_operator_only_expired_and_wrong_
     with pytest.raises(cats.ApprovalError, match="scope does not cover"):
         await cats.record_approval(
             session, approver_user_id=wrong_t.id, category_id=row.id, kind="pilot_entry"
+        )
+
+    # A qualified lawyer who is not on the category's roster -> refused.
+    with pytest.raises(cats.ApprovalError, match="roster"):
+        await cats.record_approval(
+            session, approver_user_id=_.id, category_id=row.id, kind="pilot_entry"
         )
 
     # Qualified approver succeeds; verified_scope & exact hashes recorded; state unchanged.
@@ -338,13 +354,17 @@ async def test_version_change_refuses_automatic_admission_and_records_versions(
 # --- Task 6.7: Operational transition receipts & Req 19.10 visibility -------
 
 
-async def test_transition_receipts_and_qualified_approver_visibility(api_env):
+async def test_transition_receipts_and_qualified_approver_visibility(api_env, session):
     client = api_env["client"]
     base = "/v1/operator/advisory-categories"
 
     # Operator creates draft.
+    await record_passing_run(session)
     created = await client.post(
-        base, headers=api_env["op"], json={"category_key": "receipt_cat", **fields()}
+        base, headers=api_env["op"], json={
+            "category_key": "receipt_cat",
+            **fields(approvers=(api_env["q1_user"], api_env["q2_user"], api_env["wrong_user"])),
+        },
     )
     assert created.status_code == 201, created.text
     cid = created.json()["id"]
@@ -415,7 +435,7 @@ async def test_transition_receipts_and_qualified_approver_visibility(api_env):
     assert len(r0["qualified_approvers"]) == 2
     assert r0["category_hash"] == created.json()["content_hash"]
     assert r0["evaluation_hash"] == created.json()["evaluation_evidence_hash"]
-    assert r0["producing_pipeline_hash"] == "p" * 64
+    assert r0["producing_pipeline_hash"] == deployed_pipeline_hash()
     assert r0["receipt_hash"]
 
     # Qualified approvers record activation approvals; operator transitions to active.

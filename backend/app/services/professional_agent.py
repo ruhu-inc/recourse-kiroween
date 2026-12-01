@@ -36,6 +36,7 @@ from app.models.network import AgentMessage, HumanReview, NetworkThread
 from app.models.professional import AgentConfiguration
 from app.models.research import LegalAssessmentRevision
 from app.research.assessing import load_assessment
+from app.research.pipeline_identity import deployed_pipeline_hash
 from app.research.professional_admission import (
     OwnerPolicyBinding,
     ProfessionalAdmissionResult,
@@ -576,6 +577,7 @@ async def evaluate_current(
             request_type=inbound.message_type,
             boundary=boundary,
             now=await task_service.database_time(session),
+            expected_pipeline_hash=deployed_pipeline_hash(),
             persist_decision=False,
         )
 
