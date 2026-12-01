@@ -1,32 +1,38 @@
 # Cloud Run deployment guide (tasks 1.4 and 1.5)
 
-**Status (2026-11-20): staging deployed; live readiness partly verified.**
+**Status (2026-12-01): staging deployed; live readiness partly verified.**
 The owner selected GCP project `recourse-513902` (display name `recourse`),
 region `europe-west1`, application domain `getrecourse.tech` (moved from
 `recourse.alvary.ai` on 2026-11-24), GitHub remote
 `https://github.com/ruhu-inc/recourse.git`, and local AWS profile `recourse`
 (account `008582146518`, `eu-north-1`).
 See [documents-setup.md](documents-setup.md) for provisioned resource inventory
-and `backend/evidence/gate-*-2026-11-20.json` for dated gate records:
+(initial staging rollout on 2026-11-10 and 2026-11-11) and
+`backend/evidence/gate-*-2026-11-20.json` / `gate-4.2-open-alvary-adapter-2026-11-25.json`
+for dated gate records:
 
 - **Deployed & verified**: `recourse-api` (`recourse-api-00003-l82`), private
-  `recourse-worker` with ClamAV sidecar (`recourse-worker-00003-84t`), Cloud SQL
-  migration job `recourse-migrate` (`recourse-migrate-gzksw`), Cloud Tasks queue
-  `recourse-jobs`, Cloud Scheduler `recourse-reconcile` (`POST /tasks/reconcile`
-  returning `200` every minute), private GCS bucket
+  `recourse-worker` with ClamAV 1.4 sidecar (`recourse-worker-00003-84t`), Cloud SQL
+  `recourse-pg` and migration job `recourse-migrate` (`recourse-migrate-gzksw`),
+  Cloud Tasks queue `recourse-jobs`, Cloud Scheduler `recourse-reconcile`
+  (`POST /tasks/reconcile` returning `200` every minute), private GCS bucket
   `gs://recourse-private-documents-recourse-513902`, and Firebase Hosting
-  (`sites/recourse-513902/releases/1795210411815000`). Live `/readyz` (`200`),
-  `/v1/coverage` (`200`), `/v1/my-agent` (`401` unauthenticated), `/docs` (`404`),
-  private worker refusal (`404`), Vertex AI primary model `gemini-3.8-flash` on
-  `global` (`200`), Clerk JWKS (`200`), and Open Alvary authenticated contract
-  check (`authenticated_metadata_observed`, 0 published full-text versions) are
-  recorded in `backend/evidence/`.
+  (`sites/recourse-513902/releases/1795210411815000`). Live `/readyz` (`200`,
+  since moved to `/health` and `/ready` in `8a43823`), `/v1/coverage` (`200`),
+  `/v1/my-agent` (`401` unauthenticated), `/docs` (`404`), private worker refusal
+  (`404`), Vertex AI `gemini-3.8-flash` on `global` (`200`; currently configured
+  for primary, bulk and fallback roles while Bedrock is blocked), Clerk JWKS
+  (`200`), Open Alvary authenticated contract check (`gate-4.1-open-alvary-2026-11-20.json`),
+  and Open Alvary read-only live adapter check across `ng` and `rw`
+  (`gate-4.2-open-alvary-adapter-2026-11-25.json`) are recorded in `backend/evidence/`.
 - **Still open / blocked**: AWS Bedrock Anthropic models in `eu-north-1`
-  (`008582146518`) have an account-level `0.0` hold (`PermissionDeniedError` /
-  `RateLimitError`); the move to `getrecourse.tech` needs its Firebase Hosting,
-  Clerk and Google sign-in records (see "Application domain" below); signed-in Clerk session, end-to-end Cloud
-  Tasks wake/recovery, SES production access, and `RM1`/`RM2` pilot/corpus
-  approvals remain open.
+  (`008582146518`) remain blocked by an account-level `0.0` quota hold
+  (`PermissionDeniedError` / `RateLimitError`, `gate-5.1-bedrock-eu-north-1-2026-11-20.json`);
+  the move to `getrecourse.tech` needs its Firebase Hosting, Clerk and Google
+  sign-in records (see "Application domain" below); signed-in Clerk browser
+  session, end-to-end Cloud Tasks wake/restart recovery, live ClamAV upload/EICAR
+  scan check, SES production access, and `RM1`/`RM2` pilot/corpus approvals
+  remain open.
 Do not use the active CLI project as an implicit deployment target.
 
 The stack is fixed by D20, D24, D30, D35 and D37 in
@@ -272,7 +278,7 @@ and [revision pinning](https://firebase.google.com/docs/hosting/full-config).
 CI builds and exercises the local image with synthetic, action-free settings;
 it never deploys, signs in, calls a model or supplies live credentials.
 
-## Operational logging (prepared locally, not deployed)
+## Operational logging (deployed in staging; retention and alerts unverified)
 
 The API and worker emit JSON request events with a generated `X-Request-ID`,
 UTC timestamp/severity, component, method, matched route template, status,
@@ -362,10 +368,14 @@ they start. To switch it on:
 3. Set `TRUSTED_PROXY_HOPS` and `GUEST_CHAT_ENABLED: "true"` in both service
    files and release again.
 
-## 6. Credentialed checks: task 10.11 evidence (NOT RUN)
+## 6. Credentialed checks: task 10.11 evidence (PARTIALLY RUN — 2026-11-20/25)
 
-Run these once the Recourse targets and identities are configured. Record the
-date, command, exact model or resource ID returned, region and outcome. A configured name,
+Recorded so far in `backend/evidence/`:
+- **Passed:** `gate-5.1-cloud-run-deploy-2026-11-20.json` (Cloud Run API/worker deploy, migrations, Hosting probes, private worker refusal), `gate-5.1-vertex-primary-2026-11-20.json` (Vertex AI `gemini-3.8-flash` on `global`), `gate-5.1-worker-reconcile-and-storage-2026-11-20.json` (Cloud Scheduler OIDC reconcile `200`, ClamAV sidecar started, Cloud Tasks queue `RUNNING`, private GCS bucket posture), `gate-4.1-open-alvary-2026-11-20.json` (Open Alvary authenticated contract), and `gate-4.2-open-alvary-adapter-2026-11-25.json` (read-only live Open Alvary adapter across `ng` and `rw`).
+- **Blocked:** `gate-5.1-bedrock-eu-north-1-2026-11-20.json` (AWS Bedrock Anthropic models in `eu-north-1` blocked by `PermissionDeniedError` / `0.0` quota).
+- **Still NOT RUN:** capability snapshot (step 1), live signed-in Clerk browser session (step 4), allowlist/forwarded-header check (step 5 partial), end-to-end Cloud Tasks client wake (step 6), live worker restart recovery (step 7), step-duration measurements (step 8), and live ClamAV upload/EICAR checks (`documents-setup.md` §3).
+
+Run the remaining checks below and record the date, command, exact model or resource ID returned, region and outcome. A configured name,
 a passing unit test or `GET /v1/operator/capabilities` is not evidence of live
 access.
 
