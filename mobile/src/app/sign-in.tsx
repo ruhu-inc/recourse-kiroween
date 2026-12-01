@@ -3,7 +3,7 @@
 // when social sign-in is offered (App Store guideline 4.8), which needs the
 // Apple developer account.
 import { useState } from "react";
-import { Image, KeyboardAvoidingView, Linking, Platform, ScrollView, Switch, View } from "react-native";
+import { Image, KeyboardAvoidingView, Platform, ScrollView, Switch, View } from "react-native";
 import { ChevronLeft } from "lucide-react-native";
 import { Redirect, router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -11,7 +11,7 @@ import { useAuth, useClerk, useSession, useSignIn, useSignUp } from "@clerk/expo
 import { IconButton } from "@/components/IconButton";
 import { PendingAccountTask } from "@/components/PendingAccountTask";
 import { SignInUnavailable } from "@/components/SignInUnavailable";
-import { API_BASE_URL } from "@/config";
+import { openLegalPage } from "@/lib/legal";
 import { clerkErrorCode, clerkErrorMessage } from "@/lib/clerkErrors";
 import { Button, ErrorText, Heading, InlineField, Txt } from "@/components/ui";
 import { radius, space, text, TOUCH, usePalette } from "@/theme";
@@ -158,9 +158,8 @@ export default function SignIn() {
     : step.kind === "code"
       ? `Enter the code we just sent to ${step.email}.`
       : "Your email is confirmed. A few details finish your new account.";
-  const openTerms = () => void Linking.openURL(`${API_BASE_URL}/terms-of-service/`);
-  // Served by the same host as the API in production (Firebase Hosting).
-  const openPrivacy = () => void Linking.openURL(`${API_BASE_URL}/privacy-policy/`);
+  const openTerms = () => openLegalPage("terms-of-service");
+  const openPrivacy = () => openLegalPage("privacy-policy");
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: c.bg }}>

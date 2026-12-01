@@ -1,21 +1,25 @@
-// Your account: your own private handle (D54), who is signed in, and signing
-// out. Deleting the account in the app (an App Store requirement) waits on
-// owner decisions; see the mobile plan.
+// Your account: who is signed in, your own private handle (D54), the legal
+// pages and app version, and signing out. Deleting the account in the app (an
+// App Store requirement) waits on owner decisions; see the mobile plan.
 import { useCallback, useState } from "react";
-import { KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
+import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from "react-native";
+import Constants from "expo-constants";
 import { router } from "expo-router";
 import { useAuth, useUser } from "@clerk/expo";
 import { useQueryClient } from "@tanstack/react-query";
+import { ExternalLink, FileText, Info, ShieldCheck, UserRound, type LucideIcon } from "lucide-react-native";
 import { api } from "@recourse/core/api";
 import { friendlyError } from "@recourse/core/errors";
 import { normalizeHandle, renameDate } from "@recourse/core/handles";
 import { HandleInput, type HandleStatus } from "@/components/HandleInput";
 import { Button, Card, ErrorText, Txt } from "@/components/ui";
+import { openLegalPage } from "@/lib/legal";
 import { keys, useAccount } from "@/lib/queries";
 import { queryClient } from "@/lib/session";
-import { font, space, text } from "@/theme";
+import { font, space, text, TOUCH, usePalette } from "@/theme";
 
 export default function Account() {
+  const c = usePalette();
   const { signOut } = useAuth();
   const { user } = useUser();
   const [busy, setBusy] = useState(false);
@@ -35,20 +39,79 @@ export default function Account() {
     }
   }
 
+  // Not built yet: deleting needs owner decisions first (published agents and
+  // firms, billing records, packages already shared with lawyers).
+  function askToDelete() {
+    Alert.alert("Delete Your Account", "You can't delete your account from the app yet.", [{ text: "OK" }]);
+  }
+
   const email = user?.primaryEmailAddress?.emailAddress;
+  const version = Constants.expoConfig?.version;
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}
       keyboardVerticalOffset={Platform.OS === "ios" ? 100 : 0}>
       <ScrollView contentContainerStyle={{ padding: space[4], gap: space[6] }} keyboardShouldPersistTaps="handled">
+        {email ? (
+          <Card style={{ flexDirection: "row", alignItems: "center", gap: space[3] }}>
+            <View style={{
+              width: 40, height: 40, borderRadius: 20, backgroundColor: c.surfaceSelected,
+              alignItems: "center", justifyContent: "center",
+            }}>
+              <UserRound size={20} color={c.text} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Txt size="sm" tone="muted">Signed In</Txt>
+              <Txt numberOfLines={1}>{email}</Txt>
+            </View>
+          </Card>
+        ) : null}
         <YourHandle />
         <View style={{ gap: space[3] }}>
-          <Txt size="sm" weight="medium" tone="muted" accessibilityRole="header">Signed In</Txt>
-          {email ? <Txt>{email}</Txt> : null}
+          <Txt size="sm" weight="medium" tone="muted" accessibilityRole="header">About</Txt>
+          <Card style={{ padding: 0, gap: 0 }}>
+            <Row icon={ShieldCheck} label="Privacy Policy" link onPress={() => openLegalPage("privacy-policy")} />
+            <Row icon={FileText} label="Terms of Service" link onPress={() => openLegalPage("terms-of-service")} first={false} />
+            {version ? <Row icon={Info} label="Version" value={version} first={false} /> : null}
+          </Card>
+        </View>
+        <View style={{ gap: space[3] }}>
           {error ? <ErrorText>{error}</ErrorText> : null}
           <Button label="Sign Out" variant="secondary" busy={busy} onPress={() => void leave()} />
+          <Pressable accessibilityRole="button" onPress={askToDelete}
+            style={({ pressed }) => ({
+              minHeight: TOUCH, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.6 : 1,
+            })}>
+            <Txt tone="danger" weight="medium">Delete Account</Txt>
+          </Pressable>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
+  );
+}
+
+// One line in a grouped list: a link that opens outside the app, or a value.
+function Row({ icon: Icon, label, value, link, onPress, first = true }: {
+  icon: LucideIcon; label: string; value?: string; link?: boolean; onPress?: () => void; first?: boolean;
+}) {
+  const c = usePalette();
+  const inner = (
+    <>
+      <Icon size={20} color={c.text} />
+      <Txt style={{ flex: 1 }}>{label}</Txt>
+      {value ? <Txt tone="muted">{value}</Txt> : null}
+      {link ? <ExternalLink size={16} color={c.textMuted} /> : null}
+    </>
+  );
+  const look = {
+    flexDirection: "row" as const, alignItems: "center" as const, gap: space[3], minHeight: TOUCH + 4,
+    paddingHorizontal: space[4], borderTopWidth: first ? 0 : 1, borderTopColor: c.border,
+  };
+  if (!onPress) return <View style={look} accessible accessibilityLabel={`${label} ${value ?? ""}`}>{inner}</View>;
+  return (
+    <Pressable accessibilityRole="link" accessibilityLabel={label} onPress={onPress}
+      style={({ pressed }) => [look, { backgroundColor: pressed ? c.surfaceHover : "transparent" }]}>
+      {inner}
+    </Pressable>
   );
 }
 
