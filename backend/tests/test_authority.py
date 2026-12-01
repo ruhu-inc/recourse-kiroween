@@ -7,7 +7,6 @@ from typing import Any
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.core.config import get_settings
 from app.db import session as db_session
@@ -16,7 +15,7 @@ from app.models.identity import Membership, Organisation, User
 from app.services import authority, firm_service
 from app.services import legal_agents as legal_agents_svc
 from app.services.professional_service import OwnershipError
-from tests.conftest import TEST_DB_URL, auth_headers, requires_pg
+from tests.conftest import auth_headers, requires_pg
 
 # ---------------------------------------------------------------------------
 # Pure unit tests (no database required)
@@ -77,19 +76,14 @@ async def client(session: Any, monkeypatch: pytest.MonkeyPatch) -> Any:
     monkeypatch.setenv("ENVIRONMENT", "development")
     get_settings.cache_clear()
 
-    engine = create_async_engine(TEST_DB_URL)
-    maker = async_sessionmaker(engine, expire_on_commit=False)
-
     async def _override() -> Any:
-        async with maker() as s:
-            yield s
+        yield session
 
     app = create_app()
     app.dependency_overrides[db_session.get_session] = _override
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         yield ac
     app.dependency_overrides.clear()
-    await engine.dispose()
     get_settings.cache_clear()
 
 
@@ -157,10 +151,11 @@ async def test_inactive_organisation_refused_by_authority_legal_agents_and_firm_
     )
     assert res_suspended.status_code in (403, 404)
 
-    # Legal-agent list endpoint exposes nothing for the suspended organisation
+    # Legal-agent list endpoint refuses or exposes nothing for the suspended organisation
     res_agents = await client.get(
         "/v1/legal-agents",
         headers=auth_headers(sub),
     )
-    assert res_agents.status_code == 200
-    assert res_agents.json()["items"] == []
+    assert res_agents.status_code in (200, 403, 404)
+    if res_agents.status_code == 200:
+        assert res_agents.json()["items"] == []

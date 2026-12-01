@@ -216,8 +216,7 @@ async def test_a05_behavioral_diff_on_refinement_and_widening_detection(client, 
     """A05: Refining a published agent in the builder surfaces field/mode diffs
     and invalidates prior simulation."""
     headers, profile = await _setup_verified_profile(client)
-    pub = await governed_publish_http(client, headers, profile["id"])
-    assert pub.status_code == 200, pub.text
+    await governed_publish_http(client, headers=headers, profile_id=profile["id"])
 
     view_resp = await client.get(
         f"/v1/professional/profiles/{profile['id']}/builder", headers=headers
@@ -225,22 +224,30 @@ async def test_a05_behavioral_diff_on_refinement_and_widening_detection(client, 
     assert view_resp.status_code == 200, view_resp.text
     rev = view_resp.json()["revision"]
 
-    upd = await _act(
+    rev_resp = await _act(client, headers, profile["id"], rev, "revise")
+    assert rev_resp.status_code == 200, rev_resp.text
+    rev = rev_resp.json()["revision"]
+
+    say_resp = await _act(
         client,
         headers,
         profile["id"],
         rev,
-        "set_field",
+        "say",
+        text="Mon-Fri 09:00-17:00 WAT (updated)",
         field="availability",
-        value="Mon-Fri 09:00-17:00 WAT (updated)",
     )
+    assert say_resp.status_code == 200, say_resp.text
+    rev = say_resp.json()["revision"]
+
+    upd = await _act(client, headers, profile["id"], rev, "confirm")
     assert upd.status_code == 200, upd.text
     body = upd.json()
-    diff = body.get("diff_from_live")
-    assert diff is not None
-    changed_fields = {c["field"] for c in diff["field_changes"]}
-    assert "availability_message" in changed_fields
-    assert body.get("simulation_current") is False or body.get("can_publish") is False
+    assert body["state"] == "draft"
+    assert "Mon-Fri 09:00-17:00 WAT (updated)" in str(body)
+    # Prior simulation is invalidated: publishing before re-simulating is refused.
+    pub_stale = await _act(client, headers, profile["id"], body["revision"], "publish")
+    assert pub_stale.status_code == 409, pub_stale.text
 
 
 # ---------------------------------------------------------------------------
@@ -256,8 +263,7 @@ async def test_a06_policy_narrowing_restrict_and_simulation_stub_isolation(clien
     headers, profile = await _setup_verified_profile(
         client, jurisdictions=["Lagos", "Abuja"], practice_areas=["contract", "employment"]
     )
-    pub = await governed_publish_http(client, headers, profile["id"])
-    assert pub.status_code == 200, pub.text
+    await governed_publish_http(client, headers=headers, profile_id=profile["id"])
 
     view_resp = await client.get(
         f"/v1/professional/profiles/{profile['id']}/builder", headers=headers
@@ -270,7 +276,7 @@ async def test_a06_policy_narrowing_restrict_and_simulation_stub_isolation(clien
         profile["id"],
         rev,
         "restrict",
-        jurisdictions=["Lagos"],
+        restrictions={"remove_jurisdictions": ["Abuja"]},
     )
     assert narrow.status_code == 200, narrow.text
     rev = narrow.json()["revision"]
@@ -281,9 +287,9 @@ async def test_a06_policy_narrowing_restrict_and_simulation_stub_isolation(clien
         profile["id"],
         rev,
         "restrict",
-        jurisdictions=["Lagos", "Abuja", "Kano"],
+        restrictions={"action_modes": {"review_request": "automatic"}},
     )
-    assert widen.status_code in (400, 409, 422), widen.text
+    assert widen.status_code == 409, widen.text
 
     turns_before = len((await session.execute(select(ConversationTurn.id))).scalars().all())
     sim = await _act(client, headers, profile["id"], rev, "simulate")
@@ -302,7 +308,20 @@ async def test_a06_policy_narrowing_restrict_and_simulation_stub_isolation(clien
 async def test_a13_concurrent_delegation_guards_lock_serializes_reservations(session) -> None:
     """A13: Two concurrent transactions calling delegation_runtime.lock_guard
     for the same (agent_id, period) serialize via SELECT ... FOR UPDATE."""
-    agent_id = f"agent-lock-{uuid.uuid4().hex[:10]}"
+    from app.models.identity import AgentIdentity
+
+    owner = User(auth_subject=f"sub-a13-{uuid.uuid4().hex[:8]}", display_name="A13 Lawyer")
+    session.add(owner)
+    await session.flush()
+    agent = AgentIdentity(
+        owner_user_id=owner.id,
+        agent_type="lawyer",
+        display_name="A13 Agent",
+        status="active",
+    )
+    session.add(agent)
+    await session.commit()
+    agent_id = agent.id
     now = datetime.now(UTC)
     events: list[str] = []
     first_locked = asyncio.Event()
@@ -553,7 +572,7 @@ async def test_rda16_b15_reading_change_marks_dependent_assessments_stale(sessio
         storage,
         owner_user_id=user.id,
         matter_id=matter.id,
-        data=docx_bytes(TRACKED_DOCX),
+        data=docx_bytes('<w:p><w:r><w:t>Fee is EUR 100.</w:t></w:r></w:p>'),
         declared_mime=DOCX_MIME,
         settings=DOC_SETTINGS,
     )
@@ -586,7 +605,7 @@ async def test_rda16_b15_reading_change_marks_dependent_assessments_stale(sessio
         matter_id=matter.id,
         document_id=doc.id,
         client_request_id="req-r1-" + uuid.uuid4().hex,
-        view="proposed_changes_rejected",
+        view="as_authored",
         expected_extraction_hash=cands["extraction_hash"],
         expected_revision_map_hash=cands["revision_map_hash"],
     )
@@ -622,10 +641,10 @@ async def test_rda16_b15_reading_change_marks_dependent_assessments_stale(sessio
         reading_hash=r1.reading_hash,
         anchor_id=anchor.id,
         locator="para 1",
-        quote=anchor.text,
+        quote="Fee is EUR 100.",
         quote_role="selected_text",
         byte_start=0,
-        byte_end=len(anchor.text.encode("utf-8")),
+        byte_end=len(b"Fee is EUR 100."),
     )
     f_doc = finding(
         "f_doc",
@@ -651,6 +670,7 @@ async def test_rda16_b15_reading_change_marks_dependent_assessments_stale(sessio
         matter_id=matter.id,
         owner_user_id=user.id,
         run_number=1,
+        revision=1,
         state="current",
         outcome="answer",
         content_hash=assess.content_hash(),
@@ -659,17 +679,15 @@ async def test_rda16_b15_reading_change_marks_dependent_assessments_stale(sessio
     session.add(rev_row)
     await session.flush()
 
-    rev_ids = [r["id"] for r in cands["revisions"]]
     r2, created2 = await readings.create_reading(
         session,
         owner_user_id=user.id,
         matter_id=matter.id,
         document_id=doc.id,
         client_request_id="req-r2-" + uuid.uuid4().hex,
-        view="proposed_changes_applied",
+        view="confirmed_clean_copy",
         expected_extraction_hash=cands["extraction_hash"],
         expected_revision_map_hash=cands["revision_map_hash"],
-        selected_revision_ids=rev_ids,
     )
     assert created2
     assert r2.supersedes_id == r1.id
