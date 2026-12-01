@@ -42,8 +42,7 @@ async def propose(
     provider: ModelProvider, *, question: str, facts: Mapping[str, str],
     doc_ctx: DocumentContext, jurisdiction: str, as_of: date | None, max_issues: int,
 ) -> ProposedPlan:
-    anchors = [{"anchor_id": d["anchor_id"], "locator": d["locator"], "text": d["text"][:200]}
-               for d in doc_ctx.descriptors[:20]]
+    anchors = doc_ctx.outline()
     body = (
         f"JURISDICTION (filter, applied by the system): {jurisdiction}\n"
         f"AS_OF: {as_of.isoformat() if as_of else 'not fixed'}\n"

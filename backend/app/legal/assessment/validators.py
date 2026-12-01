@@ -30,7 +30,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -354,6 +354,7 @@ def validate_and_recompute(
     *,
     now: datetime,
     withheld_finding_ids: Iterable[str] = (),
+    caller_removals: Mapping[str, str] | None = None,
 ) -> ValidationResult:
     """Validate every reference, then recompute coverage, summary, options and
     outcome from surviving findings. A lawyer review NEVER adds evidence support:
@@ -382,6 +383,11 @@ def validate_and_recompute(
     for fid in withheld_finding_ids:
         if fid in by_id:
             removed[fid] = [Violation("withheld", "withheld by caller", fid)]
+    # A rule the caller checked that this module can't see, such as a claim that a
+    # document lacks a clause when the whole document wasn't read. Code only.
+    for fid, code in (caller_removals or {}).items():
+        if fid in by_id and fid not in removed:
+            removed[fid] = [Violation(code, "removed by the caller's check", fid)]
     for f in assessment.findings:
         if f.id in removed:
             continue

@@ -64,12 +64,15 @@ from app.models.research import (
     ResearchPlan,
     ResearchQueryRecord,
 )
-from app.research import admission, ledger, quotes
+from app.research import admission, document_index, ledger, quotes
 from app.research.inputs import DocumentContext
 
 RULE_ID = "interim_no_active_category_v1"
 DRAFT_TASK = "TASK:legal_assessment_draft_v1"
 MAX_EVIDENCE_CHARS = 6000
+# What the drafting call sees of each document passage. `unit`, `heading`,
+# `issue_ids` and `part` come only with whole-document reading.
+DOCUMENT_FIELDS = ("anchor_id", "locator", "unit", "heading", "issue_ids", "part", "text")
 MAX_PROMPT_EVIDENCE = 24
 
 ClaimKind = Literal[
@@ -128,7 +131,10 @@ _SYSTEM = (
     "legal_rule for what a source says, document_observation for what the user's document "
     "says, application only when you apply a rule to the user's confirmed facts, "
     "commercial_suggestion only for negotiation preferences, service_information for "
-    "process notes. Recommend an action only when asked. Return JSON for the schema."
+    "process notes. DOCUMENT passages may be grouped by clause unit with its heading; a "
+    "passage sent in parts is still one passage, so quote it by its anchor_id. Never say "
+    "a document lacks a term unless you were given all of it. Recommend an action only "
+    "when asked. Return JSON for the schema."
 )
 
 
@@ -146,8 +152,7 @@ def draft_messages(
         "citation": s.citation, "title": s.title,
         "text": (s.text or "")[:MAX_EVIDENCE_CHARS],
     } for s in snapshots[:MAX_PROMPT_EVIDENCE]]
-    documents = [{"anchor_id": d["anchor_id"], "locator": d["locator"], "text": d["text"]}
-                 for d in doc_ctx.descriptors]
+    documents = [{k: d[k] for k in DOCUMENT_FIELDS if k in d} for d in doc_ctx.descriptors]
     fact_lines = [{"fact_id": f.id, "key": f.key, "value": f.value} for f in facts]
     # JSON encoding keeps quoted text from forging a delimiter or an instruction block.
     body = (
@@ -375,6 +380,20 @@ def cited_anchor_ids(assessment: Assessment) -> list[str]:
 # ------------------------------------------------------------ validate + rule
 
 
+ABSENCE_KINDS = ("document_observation", "application")
+
+
+def absence_removals(
+    assessment: Assessment, documents_fully_read: bool | None,
+) -> dict[str, str]:
+    """Findings that say a document lacks something, when the documents weren't all
+    read (research-quality Requirement 5.6). None means no documents were selected."""
+    if documents_fully_read is None or documents_fully_read:
+        return {}
+    return {f.id: "absence_without_full_read" for f in assessment.findings
+            if f.claim_kind in ABSENCE_KINDS and document_index.is_absence_claim(f.statement)}
+
+
 def consequential_issue_ids(assessment: Assessment) -> set[str]:
     recommended = {fid for o in assessment.options if o.recommended for fid in o.finding_ids}
     return {f.issue_id for f in assessment.findings
@@ -394,7 +413,7 @@ async def validate_with_admission(
     plan: ResearchPlan, issues: list[ResearchIssue], snapshots: list[EvidenceSnapshot],
     facts: list[Fact], now: datetime, settings: Settings,
     labels: dict[str, str | None] | None = None, bound_decision_id: str | None = None,
-    recheck: bool = False,
+    recheck: bool = False, documents_fully_read: bool | None = None,
 ) -> tuple[ValidationResult, dict[str, Any]]:
     """Validate, then decide which consequential issues may release automatically.
 
@@ -406,7 +425,9 @@ async def validate_with_admission(
     `autonomous_release_enabled` is on. A receipt (`AdviceAdmissionDecision`) is bound
     into the assessment as `admission_receipt_ref`.
     """
-    result = validate_and_recompute(assessment, evidence, now=now)
+    result = validate_and_recompute(
+        assessment, evidence, now=now,
+        caller_removals=absence_removals(assessment, documents_fully_read))
     decision: dict[str, Any] = {
         "rule": RULE_ID, "active_category": None,
         "autonomous_release_enabled": settings.autonomous_release_enabled,

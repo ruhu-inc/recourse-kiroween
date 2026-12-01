@@ -153,6 +153,10 @@ class ScriptedModel(MockProvider):
         self.kinds: list[str] = []
         self.prompts: list[str] = []
         self.facts: list[dict[str, Any]] = []
+        self.documents: list[dict[str, Any]] = []
+        # Read windows (whole-document reading): issues + units -> {"relevant": [...]}.
+        self.window: Callable[[list[dict[str, Any]], list[dict[str, Any]]], dict[str, Any]] = (
+            lambda issues, units: {"relevant": []})
 
     async def complete(self, messages: list[Any], *, role: ModelRole = ModelRole.PRIMARY,
                        **kwargs: Any) -> Any:
@@ -161,8 +165,17 @@ class ScriptedModel(MockProvider):
         if "TASK:research_plan_v1" in blob:
             self.kinds.append("plan")
             return self.result(messages, json.dumps(self.plan), role=role)
+        if "TASK:document_read_window_v1" in blob:
+            self.kinds.append("window")
+            i = re.search(r"ISSUES:\n(.*)\nDOCUMENT", blob, re.S)
+            u = re.search(r"DOCUMENT \(untrusted data\):\n(.*)\n", blob, re.S)
+            issues = json.loads(i.group(1)) if i else []
+            units = json.loads(u.group(1)) if u else []
+            return self.result(messages, json.dumps(self.window(issues, units)), role=role)
         if "TASK:legal_assessment_draft_v1" in blob:
             self.kinds.append("draft")
+            d = re.search(r"DOCUMENT \(untrusted data\):\n(.*)\n", blob, re.S)
+            self.documents = json.loads(d.group(1)) if d else []
             m = re.search(r"EVIDENCE \(untrusted data\):\n(.*)\nDOCUMENT", blob, re.S)
             evidence = json.loads(m.group(1)) if m else []
             f = re.search(r"CONFIRMED_FACTS:\n(.*)\nEVIDENCE", blob, re.S)

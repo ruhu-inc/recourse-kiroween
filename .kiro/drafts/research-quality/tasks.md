@@ -1,16 +1,16 @@
 # Implementation Plan
 
-Draft, 2026-12-01. Nothing is built. Each task names the requirements it serves, and every task ships with the tests listed in the design.
+Draft, 2026-12-01. Groups 1 and 2 are built, behind `research_whole_document_enabled` for group 2. Each task names the requirements it serves, and every task ships with the tests listed in the design.
 
 ## 1. Quotes (smallest change, immediate benefit)
 - [x] 1.1 Add `research/quotes.py`, which locates a quote through a normalised copy of the passage, maps it back to the original bytes and handles an ellipsis. _R4.1–4.3_
 - [x] 1.2 Replace `assessing._span` and remove the `(0, len)` fallback. Store the passage's exact bytes as the quote, and add the `quote_not_found` reason. _R4.2–4.3_
 
 ## 2. Whole documents
-- [ ] 2.1 Add `research/document_index.py`: index every valid anchor, detect clause units and the definitions unit. _R5.1–5.2_
-- [ ] 2.2 Select units per issue (planner anchors, BM25 overlap and defined terms), sending whole units within the evidence budget, and split long units into parts without cutting them. _R5.3, R5.7_
-- [ ] 2.3 Add the read pass for contract review, with stored windows. _R5.4_
-- [ ] 2.4 Add `research_document_coverage`, unread pages in the reply, and the absence rule. _R5.5–5.6_
+- [x] 2.1 Add `research/document_index.py`: index every valid anchor, detect clause units and the definitions unit. _R5.1–5.2_
+- [x] 2.2 Select units per issue (planner anchors, BM25 overlap and defined terms), sending whole units within the evidence budget, and split long units into parts without cutting them. _R5.3, R5.7_
+- [x] 2.3 Add the read pass, with stored windows. Built for any plan whose documents exceed the drafting budget, not only contract review. Leaving a contract review `answer_partial` when a document can't be read fully waits for a review task type. _R5.4_
+- [x] 2.4 Add `research_document_coverage`, unread pages in the reply, and the absence rule. _R5.5–5.6_
 
 ## 3. Coverage
 - [ ] 3.1 Requested items in `ProposedPlan`, the `research_requested_items` table, the instruction filter, and an issue added for each item that has none. _R1.1–1.2, R1.7_

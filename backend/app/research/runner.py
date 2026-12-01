@@ -34,6 +34,7 @@ from app.models.research import (
 from app.research import (
     adapter,
     assessing,
+    document_reading,
     held_review,
     inputs,
     ledger,
@@ -181,7 +182,8 @@ async def _execute(
     facts = await inputs.confirmed_facts(session, plan.matter_id)
     doc_ctx = await inputs.document_context(
         session, owner_user_id=plan.owner_user_id, matter_id=plan.matter_id,
-        reading_ids=list(plan.reading_version_ids or []))
+        reading_ids=list(plan.reading_version_ids or []),
+        whole=settings.research_whole_document_enabled)
     fact_values = {f.key: f.value for f in facts}
     await session.commit()
 
@@ -248,12 +250,21 @@ async def _execute(
                          if _in_issues(s, issues)]
             active = [s for s in snapshots if s.state == "active"]
             draft_obj: assessing.DraftAssessment | None = None
+            prepared: document_reading.Prepared | None = None
             if active:
+                if doc_ctx.reading_refs:
+                    plan.stage = "read_documents"
+                    prepared = await document_reading.prepare(
+                        session, execution, plan=plan, issues=issues, doc_ctx=doc_ctx,
+                        settings=settings, fence=lambda: _fence(session, claim))
+                    plan.stage = "assess"
                 draft_obj = await assessing.draft(
                     execution, issues=issues, snapshots=active, doc_ctx=doc_ctx, facts=facts,
                     explanation_language=plan.explanation_language)
             queries = await _queries(session, plan_id)
             notes = assessing.BuildNotes()
+            if prepared is not None:
+                notes.lines.extend(prepared.limit_lines)
             task_id_text = task_id
             assessment = await assessing.build_assessment(
                 session, plan=plan, issues=issues, snapshots=snapshots, queries=queries,
@@ -278,7 +289,8 @@ async def _execute(
             result, decision = await assessing.validate_with_admission(
                 session, assessment, evidence, plan=plan, issues=issues,
                 snapshots=snapshots, facts=facts, now=now, settings=settings,
-                labels=assessing.finding_labels(draft_obj))
+                labels=assessing.finding_labels(draft_obj),
+                documents_fully_read=prepared.complete if prepared is not None else None)
             outcome = result.assessment.outcome
             payload = reply.build_reply(
                 outcome, plan=plan, issues=issues, assessment=result.assessment,

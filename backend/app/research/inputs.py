@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.documents import service as document_service
@@ -23,12 +23,18 @@ from app.models.documents import (
     ReviewScope,
 )
 from app.models.inquiry import Fact, Inquiry
+from app.research.document_index import IndexedAnchor, Unit, clause_units
 
 CONFIRMED = "confirmed"
 DATE_FACT_KEYS = ("relevant_date", "as_of", "as_of_date")
 MAX_FACTS = 50
+# Without whole-document reading (research_whole_document_enabled off), research
+# sees only the first 40 passages of its documents, each cut at 1500 bytes.
 MAX_DOCUMENT_ANCHORS = 40
 MAX_ANCHOR_BYTES = 1500
+# The planner sees an outline of at most this many units, each shortened.
+MAX_OUTLINE_UNITS = 80
+OUTLINE_CHARS = 160
 
 
 @dataclass
@@ -129,21 +135,46 @@ class DocumentContext:
     # anchor_id -> (reading, extraction, block_ref) for building citations.
     index: dict[str, tuple[DocumentReadingVersion, ExtractionVersion, str]] = field(
         default_factory=dict)
+    # Whole-document mode: every readable anchor is evidence, grouped into clause
+    # units. `descriptors` is filled later by `document_reading.prepare`.
+    whole: bool = False
+    units: list[Unit] = field(default_factory=list)
+    unreadable_anchors: int = 0
+    # Without whole-document mode: False when the 40-passage or 1500-byte cut
+    # left part of a document unseen, so an "it has no such clause" claim can't stand.
+    complete: bool = True
+
+    def outline(self) -> list[dict[str, Any]]:
+        """What the planner sees of the documents."""
+        if not self.whole:
+            return [{"anchor_id": d["anchor_id"], "locator": d["locator"],
+                     "text": str(d["text"])[:200]} for d in self.descriptors[:20]]
+        out: list[dict[str, Any]] = []
+        for unit in self.units[:MAX_OUTLINE_UNITS]:
+            first = unit.anchors[0]
+            out.append({"anchor_id": first.anchor_id, "unit": unit.ref,
+                        "heading": unit.heading, "text": first.text[:OUTLINE_CHARS]})
+        return out
 
 
 async def document_context(
     session: AsyncSession, *, owner_user_id: str, matter_id: str, reading_ids: list[str],
+    whole: bool = False,
 ) -> DocumentContext:
     """Selected document evidence for the plan. Only CONFIRMED readings of retained,
-    non-superseded versions bind; anything else is dropped and reported."""
-    ctx = DocumentContext()
+    non-superseded versions bind; anything else is dropped and reported.
+
+    With `whole`, every readable anchor of every reading becomes evidence, in full,
+    and the anchors are grouped into clause units (research-quality Requirement 5).
+    """
+    ctx = DocumentContext(whole=whole)
     if not reading_ids:
         return ctx
-    readings = (await session.execute(select(DocumentReadingVersion).where(
+    readings = list((await session.execute(select(DocumentReadingVersion).where(
         DocumentReadingVersion.id.in_(reading_ids),
         DocumentReadingVersion.owner_user_id == owner_user_id,
         DocumentReadingVersion.matter_id == matter_id,
-    ).order_by(DocumentReadingVersion.id).execution_options(populate_existing=True))).scalars()
+    ).order_by(DocumentReadingVersion.id).execution_options(populate_existing=True))).scalars())
     budget = MAX_DOCUMENT_ANCHORS
     for reading in readings:
         version = await session.get(
@@ -166,11 +197,19 @@ async def document_context(
             {"id": reading.document_version_id, "hash": reading.document_sha256})
         ctx.reading_hashes.append(reading.reading_hash)
         raw = extraction.text_content.encode("utf-8")
+        if whole:
+            _index_whole(ctx, reading, extraction, raw, await _anchors(session, extraction.id))
+            continue
+        total = await _anchor_count(session, extraction.id)
         anchors = (await session.execute(select(PrivateDocumentAnchor).where(
             PrivateDocumentAnchor.extraction_version_id == extraction.id,
             PrivateDocumentAnchor.valid.is_(True),
         ).order_by(PrivateDocumentAnchor.byte_start).limit(budget))).scalars()
+        if total > budget:
+            ctx.complete = False
         for anchor in anchors:
+            if anchor.byte_end - anchor.byte_start > MAX_ANCHOR_BYTES:
+                ctx.complete = False
             span = raw[anchor.byte_start:min(anchor.byte_end, anchor.byte_start + MAX_ANCHOR_BYTES)]
             try:
                 text = span.decode("utf-8")
@@ -191,5 +230,50 @@ async def document_context(
                                     "text": text})
             ctx.index[anchor.id] = (reading, extraction, anchor.block_ref)
         if budget <= 0:
+            if reading is not readings[-1]:
+                ctx.complete = False
             break
     return ctx
+
+
+async def _anchors(session: AsyncSession, extraction_id: str) -> list[PrivateDocumentAnchor]:
+    return list((await session.execute(select(PrivateDocumentAnchor).where(
+        PrivateDocumentAnchor.extraction_version_id == extraction_id,
+        PrivateDocumentAnchor.valid.is_(True),
+    ).order_by(PrivateDocumentAnchor.byte_start, PrivateDocumentAnchor.id))).scalars())
+
+
+async def _anchor_count(session: AsyncSession, extraction_id: str) -> int:
+    return int(await session.scalar(select(func.count()).select_from(
+        PrivateDocumentAnchor).where(
+        PrivateDocumentAnchor.extraction_version_id == extraction_id,
+        PrivateDocumentAnchor.valid.is_(True))) or 0)
+
+
+def _index_whole(
+    ctx: DocumentContext, reading: DocumentReadingVersion, extraction: ExtractionVersion,
+    raw: bytes, anchors: list[PrivateDocumentAnchor],
+) -> None:
+    indexed: list[IndexedAnchor] = []
+    for anchor in anchors:
+        try:
+            text = raw[anchor.byte_start:anchor.byte_end].decode("utf-8")
+        except UnicodeDecodeError:
+            ctx.unreadable_anchors += 1
+            continue
+        if not text.strip():
+            continue
+        ctx.facts.append(DocumentEvidenceFact(
+            anchor_id=anchor.id, document_version_id=reading.document_version_id,
+            extraction_version_id=reading.extraction_version_id,
+            reading_version_id=reading.id, document_hash=reading.document_sha256,
+            extraction_hash=reading.extraction_hash, reading_hash=reading.reading_hash,
+            text=text, quote_role="selected_text",
+            confirmed=extraction.status in ("complete", "partial"),
+        ))
+        ctx.index[anchor.id] = (reading, extraction, anchor.block_ref)
+        indexed.append(IndexedAnchor(
+            anchor_id=anchor.id, reading_id=reading.id, position=len(indexed),
+            page=anchor.page, block_ref=anchor.block_ref, text=text))
+    if indexed:
+        ctx.units.extend(clause_units(indexed, reading_index=len(ctx.reading_refs)))

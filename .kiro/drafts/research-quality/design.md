@@ -32,8 +32,8 @@ New tables (one migration):
 |---|---|
 | `research_requested_items` | `plan_id`, `key` (`r1`…), `text` (≤300 characters, the person's words as planned), `issue_keys`, `disposition`, `reason`, `refused` |
 | `research_support_verdicts` | `plan_id`, `run_number`, `finding_key`, `citation_ref` (anchor id), `passage_hash`, `statement_hash`, `verdict`, `reason` (≤200), `model`, `checked_at` |
-| `research_document_coverage` | `plan_id`, `reading_version_id`, `unit_ref`, `pages`, `state` (`read`, `sent`, `not_read_budget`, `unreadable`) |
-| `research_read_windows` | `plan_id`, `reading_version_id`, `window_index`, `unit_refs_found` (JSONB), `result_hash` |
+| `research_document_coverage` | `plan_id`, `run_number`, `reading_version_id`, `unit_ref`, `position`, `first_page`, `last_page`, `state` (`sent`, `read`, `partly_sent`, `not_read_budget`, `unreadable`) |
+| `research_read_windows` | `plan_id`, `run_number`, `window_index`, `unit_refs` (JSONB), `relevant` (JSONB, issue key to unit refs), `result_hash` |
 
 `research_plans` gains:
 - `repair_rounds_used` (int);
@@ -63,8 +63,9 @@ The assessment contract does not change:
   A clause unit runs from a heading to the next heading at the same or a higher numbering level. Where no headings are found, units are fixed windows of 8 anchors. A definitions unit is recognised by a heading such as "Definitions" or "Interpretation", or by a run of lines that each start with a quoted term.
 - **`select_units(issue, units)`.** Combines the planner's anchor ids, lexical overlap on the issue question and requested item (BM25 over the unit texts, no network), and the definitions unit whenever a selected unit uses a defined term (a capitalised term that the definitions unit defines). The units go into the draft prompt whole, within the evidence budget.
 - **A unit over budget** is sent as continuous parts in order, never cut silently. Parts that don't fit are recorded as `not_read_budget`.
-- **Contract review** (`document_review`, or a clause-matrix request) adds a read pass: windows of units of up to about 6,000 characters, one structured call each (`TASK:document_read_window_v1`), returning the relevant `unit_refs` per issue. Results are stored in `research_read_windows`, and drafting uses the union.
-- **`research_document_coverage`** is written for every unit. `reply.build_reply` names the pages that weren't read.
+- **A read pass whenever the documents don't fit the drafting budget** (built 2026-12-01; the draft limited it to contract review, but research plans carry no task type, and a long lease needs it as much as a contract). Windows of consecutive units up to `research_document_window_chars`, one structured call each (`TASK:document_read_window_v1`, bulk model role), returning the relevant `unit_refs` per issue. Results are stored in `research_read_windows`, so a resumed run reuses them. The run commits before the first window call, because a model call reserves budget in its own session and must not wait on rows the run still holds. Drafting gets planner units first, then window picks, then BM25 matches, then the definitions unit.
+- **`research_document_coverage`** is written for every unit. Units no model saw are named in the assessment's limits: by page when the extraction has pages, otherwise by clause heading.
+- **Without the flag,** research still sees the first 40 passages, but the context now records when that cut left part of a document unseen. The reply says only the start was read, and the absence rule applies.
 - **The "lacks a clause" rule** (Requirement 5.6). If a finding's statement matches the absence patterns ("no … clause", "does not contain", "there is no …") and the coverage isn't complete, the finding is removed, with the reason `absence_without_full_read`.
 
 ## Quotes (`research/quotes.py`, replacing `assessing._span`)
@@ -110,6 +111,7 @@ The assessment contract does not change:
   - `research_max_repair_rounds` (default 2, at most 3);
   - `research_max_support_calls` (default 4, so 80 citations);
   - `research_max_document_windows` (default 12);
+  - `research_document_prompt_chars` (default 40,000) and `research_document_window_chars` (default 24,000);
   - `research_claim_support_enabled` and `research_whole_document_enabled`, both default false until Requirement 8.2 passes.
 - **Every call** goes through `TaskModelProvider`, so the existing admission, reservation and allowances apply. A typical run gains:
   - 1–2 support calls;

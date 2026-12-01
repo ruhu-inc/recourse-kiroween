@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings
 from app.legal.open_alvary import OpenAlvaryClient
 from app.models.research import LegalAssessmentRevision, ResearchPlan
-from app.research import assessing, inputs, ledger, reply, retrieval, service
+from app.research import assessing, document_reading, inputs, ledger, reply, retrieval, service
 from app.research.assessing import load_assessment
 from app.research.retrieval import AccessBlocked, WaitRequired
 
@@ -48,13 +48,19 @@ async def recheck_assessment(
     facts = await inputs.confirmed_facts(session, plan.matter_id)
     doc_ctx = await inputs.document_context(
         session, owner_user_id=plan.owner_user_id, matter_id=plan.matter_id,
-        reading_ids=list(plan.reading_version_ids or []))
+        reading_ids=list(plan.reading_version_ids or []),
+        whole=settings.research_whole_document_enabled)
+    fully_read: bool | None = None
+    if doc_ctx.reading_refs:
+        fully_read = (await document_reading.stored_complete(session, plan)
+                      if doc_ctx.whole else doc_ctx.complete)
     evidence = ledger.evidence_set(snapshots, doc_ctx.facts, assessing.fact_list(facts))
     issues = await service.plan_issues(session, plan.id)
     bound = (row.validation or {}).get("release_decision", {}).get("admission_decision_id")
     result, decision = await assessing.validate_with_admission(
         session, stored, evidence, plan=plan, issues=issues, snapshots=snapshots,
-        facts=facts, now=now, settings=settings, bound_decision_id=bound, recheck=True)
+        facts=facts, now=now, settings=settings, bound_decision_id=bound, recheck=True,
+        documents_fully_read=fully_read)
     previous = row.outcome
     payload = reply.build_reply(
         result.assessment.outcome, plan=plan, issues=issues, assessment=result.assessment,

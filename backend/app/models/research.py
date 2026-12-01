@@ -18,6 +18,7 @@ from typing import Any
 from sqlalchemy import (
     BigInteger,
     Boolean,
+    CheckConstraint,
     Date,
     DateTime,
     ForeignKey,
@@ -261,3 +262,55 @@ class ChangeFeedCursor(Base, TimestampMixin):
     events_consumed: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
     last_polled_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True)
+
+
+DOCUMENT_COVERAGE_STATES = ("sent", "read", "partly_sent", "not_read_budget", "unreadable")
+
+
+class ResearchDocumentCoverage(Base, IdMixin, TimestampMixin):
+    """What a research run did with each clause unit of a selected reading
+    (research-quality Requirement 5.5). Holds unit references and pages only,
+    never document text.
+
+    `sent`: the whole unit went to the drafting call. `read`: a read-window call
+    saw the whole unit. `partly_sent`: only some of its passages fitted.
+    `not_read_budget`: no model saw it, for budget. `unreadable`: no readable text.
+    """
+
+    __tablename__ = "research_document_coverage"
+    __table_args__ = (
+        UniqueConstraint("plan_id", "run_number", "reading_version_id", "unit_ref",
+                         name="uq_research_document_coverage_unit"),
+        CheckConstraint(
+            "state IN ('sent', 'read', 'partly_sent', 'not_read_budget', 'unreadable')",
+            name="ck_research_document_coverage_state"),
+    )
+    plan_id: Mapped[str] = mapped_column(
+        ForeignKey("research_plans.id"), index=True, nullable=False)
+    run_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    reading_version_id: Mapped[str] = mapped_column(String(32), nullable=False)
+    unit_ref: Mapped[str] = mapped_column(String(64), nullable=False)
+    position: Mapped[int] = mapped_column(Integer, nullable=False)
+    first_page: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    last_page: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    state: Mapped[str] = mapped_column(String(16), nullable=False)
+
+
+class ResearchReadWindow(Base, IdMixin, TimestampMixin):
+    """One stored read-window result (research-quality Requirement 5.4). A
+    resumed run reuses it instead of calling the model again. Unit references
+    only, never document text."""
+
+    __tablename__ = "research_read_windows"
+    __table_args__ = (
+        UniqueConstraint("plan_id", "run_number", "window_index",
+                         name="uq_research_read_window"),
+    )
+    plan_id: Mapped[str] = mapped_column(
+        ForeignKey("research_plans.id"), index=True, nullable=False)
+    run_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    window_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    unit_refs: Mapped[list[str]] = mapped_column(JSONB, nullable=False)
+    # issue key -> unit refs the model found relevant, validated against unit_refs.
+    relevant: Mapped[dict[str, list[str]]] = mapped_column(JSONB, nullable=False)
+    result_hash: Mapped[str] = mapped_column(String(64), nullable=False)
