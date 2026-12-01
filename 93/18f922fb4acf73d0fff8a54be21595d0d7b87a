@@ -1,0 +1,38 @@
+backend/app/legal/assessment/validators.py
+  s_aa9e8372c89c67::t_17247dabe0dd8c 167-168,207-208
+backend/tests/test_legal_assessment_validators.py
+  s_aa9e8372c89c67::t_369e863fb45caa 93-103
+backend/app/research/assessing.py
+  s_aa9e8372c89c67::t_17247dabe0dd8c 67
+  s_aa9e8372c89c67::t_8c2649e22c393e 176-187,200,211,228,235,243
+backend/app/research/quotes.py
+  s_aa9e8372c89c67::t_5309e4d8dedb6d 1-132
+backend/tests/test_research_flow.py
+  s_aa9e8372c89c67::t_3567f280b9e39d 469
+  s_aa9e8372c89c67::t_369e863fb45caa 446,452-468,470-472
+  s_aa9e8372c89c67::t_bda8c11dde5e19 473-475
+backend/tests/test_research_quotes.py
+  s_aa9e8372c89c67::t_e17ba320f2d188 1-119
+.kiro/drafts/research-quality/design.md
+  s_aa9e8372c89c67::t_66e4178d6a00c9 75,77,122
+.kiro/drafts/research-quality/requirements.md
+  s_aa9e8372c89c67::t_66e4178d6a00c9 102
+.kiro/drafts/research-quality/tasks.md
+  s_aa9e8372c89c67::t_66e4178d6a00c9 6-7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9318f922fb4acf73d0fff8a54be21595d0d7b87a",
+  "prompts": {},
+  "sessions": {
+    "s_aa9e8372c89c67": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b50acc8e-1f6c-4e96-9f2f-e9bc4eb87484",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
