@@ -219,8 +219,8 @@
     },
     {
       "path": ".kiro/specs/roadmap/design.md",
-      "bytes": 141425,
-      "sha256": "162d73e25ecbc5459b17c8c14796cf389686d1865af36d8c909265c9fdaef70c"
+      "bytes": 142705,
+      "sha256": "802fb207c9bdbe3126d35b6bb86a768fa6c440d87cae9c2061284b16f4ca5ce2"
     },
     {
       "path": ".kiro/specs/roadmap/implementation-plan.json",
@@ -304,13 +304,13 @@
     },
     {
       "path": "README.md",
-      "bytes": 17610,
-      "sha256": "0e7e1c341f53cdb9daf1fe795d1f0a7c859be1f1ad216f9024eaa0c4e7f00820"
+      "bytes": 18631,
+      "sha256": "69eaeee6dc7c09243207b09a50f75576ec83108b582a333adcae23af6b84ef31"
     },
     {
       "path": "Recourse-Platform-Foundation.md",
-      "bytes": 3077237,
-      "sha256": "82f6809e01ea28fb92455eb0f8686ead9f063b3229a0e2492ab824cdc9c14a6e"
+      "bytes": 3078517,
+      "sha256": "0bf8d0a0f581eb944c5e1b20531fdea4abdd0e0b8b199f4f91c8f9652b4fa74c"
     },
     {
       "path": "docs/01-product-specification.md",

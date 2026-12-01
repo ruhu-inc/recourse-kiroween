@@ -1,8 +1,8 @@
 # Recourse
 
-> A multi-agent legal network where persistent personal legal agents and independently owned lawyer or firm agents converse with people and with each other — researching law, explaining findings, providing source-grounded advice and pursuing authorised goals across sessions through durable tasks and controlled long-term memory. The specification also defines a third type, legal agents that belong to each lawyer or firm and do the legal work for that firm's professional agent; that part is design only and comes after the first build.
+> A multi-agent legal network where persistent personal legal agents and independently owned lawyer or firm agents converse with people and with each other — researching law, explaining findings, providing source-grounded advice and pursuing authorised goals across sessions through durable tasks and controlled long-term memory. The specification also defines a third type, legal agents that belong to each lawyer or firm and do the legal work for that firm's professional agent (M8–M10); its records, APIs, work plans and UI are scaffolded in code without an autonomous worker runner yet.
 
-**Kiroween 2026 submission** · Category: Frankenstein (proposed, confirm at submission) · Demo and live deployment pending · [Disclosure](docs/SUBMISSION-DISCLOSURE.md)
+**Kiroween 2026 submission** · Category: Frankenstein (proposed, confirm at submission) · Staging deployed; release, evaluation and pilot gates pending · [Disclosure](docs/SUBMISSION-DISCLOSURE.md)
 
 ---
 
@@ -14,8 +14,7 @@ The core is not a chatbot with a directory. It's a network: a user's personal ag
 
 ## Key capabilities (P0 first build)
 
-This list defines the P0 scope; it is not a claim that every capability is
-implemented or deployed. See the [backend implementation and verification notes](backend/README.md)
+This list defines the P0 scope. The P0 core is built and deployed to staging on Cloud Run and Firebase Hosting (see [`infra/cloud-run/README.md`](infra/cloud-run/README.md) and `backend/evidence/gate-*.json`), while live Clerk sign-in, end-to-end worker restart recovery, evaluation datasets, pilot approvals and release gates remain open. See the [backend implementation and verification notes](backend/README.md)
 for current behavior and limits, and the [roadmap](.kiro/specs/roadmap/design.md) (milestones, gates and
 cross-spec dependencies) for the remaining integration and release gates.
 
@@ -29,9 +28,9 @@ cross-spec dependencies) for the remaining integration and release gates.
 - **Legal research and contract advice** — private PDF/DOCX/page-image review, clause-level evidence, actual Open Alvary retrieval/currentness contracts, fact-specific assessments and opinion drafts with clear release rules
 - **Consent-first sharing** — immutable share packages, recipient + payload-hash bound approval, idempotent delivery
 
-## Specified after P0: legal agents (milestone M8)
+## Specified after P0: legal agents (milestones M8–M10) and billing
 
-Design only. Nothing in this section is built, evaluated or available; see [document 13](docs/13-legal-agents-and-professional-coordination.md).
+Unscheduled post-P0 specs (`legal-agents`, `billing`). Legal-agent records, APIs, work plans and UI scaffolding (M8–M10) are built in code without an autonomous legal-agent worker runner yet; billing core models, APIs and a provider adapter seam are built without a live payment processor and remain off by default. Neither is evaluated or enabled for live release; see [document 13](docs/13-legal-agents-and-professional-coordination.md).
 
 - **Legal agents that belong to the firm** — each lawyer or firm has its own autonomous work agents for legal research, document and contract review, summaries, comparison, drafting and citation checks; the platform supplies and runs the capability, and the firm owns the agents, their memory of its matters and their work
 - **Professional agents as the firm's representatives** — the only agents that engage users, the firm's people and other agents; they decide what work is needed, hand it to the firm's legal agents as a typed work order and serve the result
@@ -69,9 +68,8 @@ publication and response review; professional verification and client permission
 remain separate gates. See the [builder implementation and limits](backend/README.md#professional-builder-and-firm-onboarding-7-november-2026).
 
 The [deployment guide](infra/cloud-run/README.md) covers the shared Linux image,
-Cloud SQL IAM connection, private worker and Firebase Hosting configuration.
-Actual cloud deployment, authenticated integration checks, legal coverage and
-release approval remain pending. The docs and `.kiro` directory preserve the
+Cloud SQL IAM connection, private worker with ClamAV sidecar and Firebase Hosting configuration.
+Staging services are deployed and partial live checks (Vertex AI primary model, Open Alvary read-only adapter, private worker reconcile and GCS posture) are recorded in `backend/evidence/gate-*.json`; live Clerk sign-in, end-to-end Cloud Tasks wake/restart recovery, Bedrock access, frozen evaluation datasets, pilot approvals and release approval remain pending. The docs and `.kiro` directory preserve the
 complete specification and Kiro usage record.
 
 ## Start implementation in Kiro
@@ -80,13 +78,13 @@ Begin with [KIRO_START_HERE.md](KIRO_START_HERE.md) and run `python3 scripts/che
 
 From this project root, run `python3 scripts/sync_implementation_plan.py --check`. It validates every spec's task list and dependency graph and the roadmap plan (specs, cross-spec edges, milestone order); it does not run application or legal-quality tests.
 
-Pick ready tasks from the feature specs' dependency graphs and the roadmap. Build the real application throughout: M2 integrates the durable agent network, M4 completes full P0 integration with live source/model/identity checks, M6/M7 govern pilot and autonomous activation, and M5 records that evaluated real application afterward. No separate demo implementation or mock runtime outcomes. Keep test doubles in automated tests and action-free builder simulations. Do not remove P0 features to make a milestone pass. Legal agents (M8–M10) and billing are drafted specs (`legal-agents`, `billing`) that are not built or scheduled; they come after P0 unless the owner decides otherwise, and no P0 task depends on them.
+Pick ready tasks from the feature specs' dependency graphs and the roadmap. Build the real application throughout: M2 integrates the durable agent network, M4 completes full P0 integration with live source/model/identity checks, M6/M7 govern pilot and autonomous activation, and M5 records that evaluated real application afterward. No separate demo implementation or mock runtime outcomes. Keep test doubles in automated tests and action-free builder simulations. Do not remove P0 features to make a milestone pass. Legal agents (M8–M10) and billing are drafted, unscheduled specs (`legal-agents`, `billing`); their records, APIs and UI scaffolding exist in code (without an autonomous legal-agent runner or live payment processor), and no P0 task depends on them.
 
 ## Project structure
 
 ```
 .kiro/
-  specs/                   ← 14 Kiro specs (requirements, design, tasks each); roadmap/ holds the plan
+  specs/                   ← 17 Kiro specs (16 feature specs + roadmap); roadmap/ holds the plan
   steering/                ← Product and trust constraints for Kiro
   hooks/                   ← Planned Kiro hooks (not yet active)
 docs/
@@ -103,6 +101,8 @@ docs/
   11-build-readiness-and-enforcement.md
   12-industry-lessons-and-model-improvement.md
   13-legal-agents-and-professional-coordination.md
+  14-agent-handles.md
+  15-specialist-agents-and-subscriptions.md
 ```
 
 ## Reading order
