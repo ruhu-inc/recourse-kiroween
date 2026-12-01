@@ -1,0 +1,175 @@
+backend/app/services/model_allocation.py
+  s_aa9e8372c89c67::t_d3fbe61ab4f251 171-173
+  s_aa9e8372c89c67::t_77da19395f0204 170,174
+backend/tests/test_translations.py
+  s_aa9e8372c89c67::t_af3dccc6e868b2 252-255,257,261-262
+  s_aa9e8372c89c67::t_afbf8d66ca98b9 249-251,256,258-260
+  s_aa9e8372c89c67::t_6442079fef1ab5 263-286
+  s_aa9e8372c89c67::t_5f9b4389fa4adb 8,239
+  s_aa9e8372c89c67::t_8901239fc163e1 1-7,9-238,240-248,287-369
+backend/app/models/__init__.py
+  s_aa9e8372c89c67::t_d77bab7d555919 170,225
+frontend/src/components/TranslateMenu.tsx
+  s_aa9e8372c89c67::t_03e9f7896fcee2 44-45
+  s_aa9e8372c89c67::t_a80ce4d6340eaf 48
+  s_aa9e8372c89c67::t_d94affd7af9802 1-37,40-43,46-47,49-58,70-92,94-130
+  s_aa9e8372c89c67::t_c1c2fe9b799004 38-39,59-69,93
+backend/app/models/translation.py
+  s_aa9e8372c89c67::t_6158056afebe3b 1-48
+backend/app/services/model_budget.py
+  s_aa9e8372c89c67::t_6c9823245f2715 67-71
+backend/tests/test_p0_runtime_and_notifications.py
+  s_aa9e8372c89c67::t_ce6f06e0e30eaf 243,248-251
+backend/app/services/translation_work.py
+  s_aa9e8372c89c67::t_bf62707f6563eb 1-24,26-67,69,71-167,172-174,176-218,229-304,307-342,345-355,357-444
+  s_aa9e8372c89c67::t_f80d19ab4f2e4e 305-306
+  s_aa9e8372c89c67::t_7b09915ea85f5c 343-344,356
+  s_aa9e8372c89c67::t_c2c36b75516cef 25,168-171,175,219-228
+  s_aa9e8372c89c67::t_469529b588dab3 68,70
+backend/app/services/matter_lifecycle.py
+  s_aa9e8372c89c67::t_85b3c7b9be9cc3 49
+  s_aa9e8372c89c67::t_c6e7902c2eb7b2 654-657
+frontend/tests/account-menu.test.mjs
+  s_aa9e8372c89c67::t_c20fafd6e0b11f 1-90
+frontend/src/components/MatterTimeline.tsx
+  s_aa9e8372c89c67::t_b01c110e8ba08a 295,300-303,305-310,317-323,325,327-344,346-347,351
+  s_aa9e8372c89c67::t_8e1a03d91e6ce5 10-12,210-230,264,427-428
+  s_aa9e8372c89c67::t_d208f6de02fedb 357-358,360,386,397,402,406,449,477
+  s_aa9e8372c89c67::t_4ab44900e15aa2 268-271
+backend/app/services/worker_failure.py
+  s_aa9e8372c89c67::t_21efe5127e2d26 27-29,54-56,106,202,248,279-280
+  s_aa9e8372c89c67::t_f80d19ab4f2e4e 281
+frontend/src/lib/api.ts
+  s_aa9e8372c89c67::t_9f9e6db4ef6991 207-218,688-690
+frontend/src/components/ThemeToggle.tsx
+  s_aa9e8372c89c67::t_617be45b8ef875 3,5,7,11,15,21-23,26-27,35-36,43
+frontend/tests/translation.test.mjs
+  s_aa9e8372c89c67::t_7cca825a9aff6e 1-64,67-119
+  s_aa9e8372c89c67::t_a80ce4d6340eaf 65-66
+frontend/src/i18n/messages/fr.ts
+  s_aa9e8372c89c67::t_c30010409c4f6f 168,174-175,177-205
+  s_aa9e8372c89c67::t_af2d5e95022188 176
+  s_aa9e8372c89c67::t_bea37a444befe4 156-167,169-173
+frontend/src/lib/translation.ts
+  s_aa9e8372c89c67::t_00ffa917018516 116,118-125
+  s_aa9e8372c89c67::t_367a5c92c57d82 98-101
+  s_aa9e8372c89c67::t_85620b16def755 1-97,102-115,117,126-129
+backend/app/services/durable_step.py
+  s_aa9e8372c89c67::t_b810f4330ea2d7 349,373-379,389
+backend/app/services/task_service.py
+  s_aa9e8372c89c67::t_77da19395f0204 138-140,407,422-423
+  s_aa9e8372c89c67::t_7e487be3966b50 424
+frontend/tests/wave4Wiring.test.mjs
+  s_aa9e8372c89c67::t_8b077e43decc0a 163,166,188-192,194,206-208,214,218,222,224-225,227
+frontend/src/components/SettingsDialog.tsx
+  s_aa9e8372c89c67::t_209f16a8d1ca2c 6,60
+  s_aa9e8372c89c67::t_9dcfecd2c92c3e 1-5,7-59,61-86
+.kiro/drafts/multilingual/requirements.md
+  s_aa9e8372c89c67::t_14121bd6628bce 87
+  s_aa9e8372c89c67::t_21dc45b9b7af31 163-170,178
+  s_aa9e8372c89c67::t_0ef7a78a9d6c7d 92-94
+  s_aa9e8372c89c67::t_1e4a376b446d78 5-10,12-14,38,40,44,60-63,122,149-150,160-162,171-173,175-177,185
+  s_aa9e8372c89c67::t_fc9ea5d6afb83e 174
+  s_aa9e8372c89c67::t_b85ea3a0e9f7f8 179
+frontend/src/lib/identity.ts
+  s_aa9e8372c89c67::t_b4df7c208d32be 1-23
+frontend/src/preview/fixtures.ts
+  s_aa9e8372c89c67::t_ad45d358a7e5fb 280-294,366-381
+.kiro/drafts/multilingual/design.md
+  s_aa9e8372c89c67::t_fc9ea5d6afb83e 90
+  s_aa9e8372c89c67::t_14121bd6628bce 39-46,78-79,81-82,96-97,118
+  s_aa9e8372c89c67::t_21dc45b9b7af31 80,83-89,91-95,98-101
+  s_aa9e8372c89c67::t_ebb26c5120cd74 102
+backend/app/core/config.py
+  s_aa9e8372c89c67::t_b091ba33957f45 226-228
+frontend/src/AuthGate.tsx
+  s_aa9e8372c89c67::t_c965b3c0b4c9ce 3,153-160,164-166
+frontend/src/components/AccountMenu.tsx
+  s_aa9e8372c89c67::t_209f16a8d1ca2c 11,134
+  s_aa9e8372c89c67::t_af2d5e95022188 156
+  s_aa9e8372c89c67::t_d1d3dfe815d2bd 1-10,12-46,50-105,107-133,135-155,158-187
+  s_aa9e8372c89c67::t_ffa8eeae027c02 47-49,106,157
+.kiro/drafts/multilingual/tasks.md
+  s_aa9e8372c89c67::t_fc9ea5d6afb83e 29-32
+  s_aa9e8372c89c67::t_14121bd6628bce 10,13-14,41
+  s_aa9e8372c89c67::t_e4292366b48dcd 33
+  s_aa9e8372c89c67::t_5371e0f29ce2a7 21-22
+frontend/src/App.tsx
+  s_aa9e8372c89c67::t_a6ca3f54072a9f 61,1244-1247,1252-1262
+  s_aa9e8372c89c67::t_5b194c0001e9ea 60,986-987,995,997-999
+  s_aa9e8372c89c67::t_6d7034c5c9f8a9 1248-1251
+  s_aa9e8372c89c67::t_ec26afa8cccc8c 9,171,988,994,996,1000
+  s_aa9e8372c89c67::t_e9b8663ffe9aea 1001
+backend/app/db/migrations/versions/7eb1c93c7802_chat_translations.py
+  s_aa9e8372c89c67::t_6b0cf1e4a63d3f 1-116
+backend/app/api/translations.py
+  s_aa9e8372c89c67::t_d90dbb6a1c69a7 1-84
+backend/app/llm/task_provider.py
+  s_aa9e8372c89c67::t_b442671cd1c749 36,44,74-75,95-99
+frontend/src/i18n/messages/ar.ts
+  s_aa9e8372c89c67::t_c30010409c4f6f 172,185-186,188-216
+  s_aa9e8372c89c67::t_af2d5e95022188 187
+  s_aa9e8372c89c67::t_593d2a81b992c1 160-171,173-184
+backend/app/models/durable.py
+  s_aa9e8372c89c67::t_78b5874959f228 499-503
+  s_aa9e8372c89c67::t_fd780ad41ec642 469-470,473-474,477-478,481-482,485-491,525-529
+  s_aa9e8372c89c67::t_e1e1a6a91fdeea 530
+frontend/src/i18n/messages/sw.ts
+  s_aa9e8372c89c67::t_af2d5e95022188 172
+  s_aa9e8372c89c67::t_c30010409c4f6f 164,170-171,173-201
+  s_aa9e8372c89c67::t_7afd6307eaa834 152-163,165-169
+backend/app/services/model_allowance.py
+  s_aa9e8372c89c67::t_6c9823245f2715 51-58
+backend/app/api/schemas.py
+  s_aa9e8372c89c67::t_d49639dd302e4d 134-135,365-385
+frontend/src/i18n/messages/pt.ts
+  s_aa9e8372c89c67::t_af2d5e95022188 177
+  s_aa9e8372c89c67::t_c30010409c4f6f 169,175-176,178-206
+  s_aa9e8372c89c67::t_ed0a73f4d6194a 157-168,170-174
+frontend/src/components/AppSidebar.tsx
+  s_aa9e8372c89c67::t_1e9c9db23e2e1e 9,28-30,41-44,55,160,162-164,169-171,173-177
+  s_aa9e8372c89c67::t_94075ebeea944d 6,165-168
+frontend/src/i18n/i18n.ts
+  s_aa9e8372c89c67::t_209f16a8d1ca2c 68-73
+frontend/src/i18n/LanguagePicker.tsx
+  s_aa9e8372c89c67::t_209f16a8d1ca2c 8,30
+backend/app/services/model_admission.py
+  s_aa9e8372c89c67::t_9f49953b918f2d 97-110,236,324
+frontend/src/styles.css
+  s_aa9e8372c89c67::t_daaf051be3d4e0 753-761,763-793
+  s_aa9e8372c89c67::t_c10c0afcbfb202 546-606
+  s_aa9e8372c89c67::t_c1c2fe9b799004 762
+backend/app/workers/processor.py
+  s_aa9e8372c89c67::t_61930a097a1b09 145,147,178-185,285,292,421-424
+backend/app/api/network.py
+  s_aa9e8372c89c67::t_d49639dd302e4d 103
+backend/app/main.py
+  s_aa9e8372c89c67::t_ebf50697ce2b1b 41,105
+frontend/src/i18n/messages/en.ts
+  s_aa9e8372c89c67::t_af2d5e95022188 174
+  s_aa9e8372c89c67::t_7af68a37d2cf17 166,172-173,175-203
+  s_aa9e8372c89c67::t_0cdee057eb93a2 154-165,167-171
+frontend/tests/i18n.test.mjs
+  s_aa9e8372c89c67::t_8b077e43decc0a 94
+  s_aa9e8372c89c67::t_6cfd07af962b1d 93
+backend/tests/test_api_network.py
+  s_aa9e8372c89c67::t_9ef6bd39424840 480-481
+frontend/src/preview/main.tsx
+  s_aa9e8372c89c67::t_6a9e687c833768 17-18,69-72
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "841a5d13faf3c8b77a6f0bd8bfb83d5ed39955a7",
+  "prompts": {},
+  "sessions": {
+    "s_aa9e8372c89c67": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b50acc8e-1f6c-4e96-9f2f-e9bc4eb87484",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
