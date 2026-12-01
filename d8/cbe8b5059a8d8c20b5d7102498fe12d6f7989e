@@ -1,0 +1,444 @@
+backend/tests/test_professional_service.py
+  s_1af564794cffa3::t_ec4f88da9fdf8b 162,176
+backend/tests/test_durable_properties_tree.py
+  s_1af564794cffa3::t_60091988278964 19,554-555,585,605
+  s_1af564794cffa3::t_1489efa71385b3 31-36,390-393
+  s_1af564794cffa3::t_21f92ae3d795e1 381,398-401,452
+  s_1af564794cffa3::t_627b6529d74c1a 397,640-642,644-679
+  s_1af564794cffa3::t_e53d95ad668f75 615-617,643
+  s_1af564794cffa3::t_0bfe69d1bf1dbd 382-384
+  s_1af564794cffa3::t_c385dc32b93570 394,451,460-462,464-465,477-479
+  s_1af564794cffa3::t_4c6a7a1f04998c 9,395-396
+  s_1af564794cffa3::t_c83bc7bb0a21e8 1-8,10-18,20-30,37-380,385-389,402-450,453-459,463,466-476,480-553,556-584,586-604,606-614,618-639
+backend/tests/test_referrals.py
+  s_1af564794cffa3::t_82751b23572142 953
+frontend/src/lib/contactSend.ts
+  s_1af564794cffa3::t_470a1a7fa65804 57
+  s_1af564794cffa3::t_a2d7fe85da77ac 216
+  s_1af564794cffa3::t_749e9dbfc9429d 144,185-186,199,203-215
+backend/tests/test_agent_context.py
+  s_1af564794cffa3::t_fdc42f0d5b5742 126
+backend/tests/test_presence_properties.py
+  s_1af564794cffa3::t_289a994ed44bab 259-261,264,266,286-290,436
+  s_1af564794cffa3::t_95298bf05a5298 177-180,183-184,192-197,200
+  s_1af564794cffa3::t_620347b572e6d2 1-77,80-176,181-182,185-191,198-199,201-258,262-263,265,267-285,291-435,437-486,488-490
+  s_1af564794cffa3::t_3f6073ff7311b2 78-79,487
+backend/app/core/auth.py
+  s_1af564794cffa3::t_663eba2a0deae5 38,208-219
+backend/app/main.py
+  s_1af564794cffa3::t_4a6c11f4253be1 90-91
+backend/app/services/personal_agent.py
+  s_1af564794cffa3::t_b69009c38df78e 40-69,85,91
+  s_1af564794cffa3::t_81a206e6c4f7af 39
+backend/tests/test_task_controls.py
+  s_1af564794cffa3::t_fdc42f0d5b5742 48
+manifest.json
+  s_1af564794cffa3::t_2f5aa0452dae03 37-38,157-158,217-218,267-268,312-313
+  s_1af564794cffa3::t_4c16112afa8f1f 42-43,52-53,67-68,112-113
+  s_1af564794cffa3::t_78a9246052708e 57-58
+backend/app/api/network.py
+  s_1af564794cffa3::t_dc6cfbce5187f5 468-476,1086-1088
+  s_1af564794cffa3::t_480bb702b12bc1 685-690
+  s_1af564794cffa3::t_bd7d07a79df444 477-478
+  s_1af564794cffa3::t_96ccd51201e0bb 963
+backend/app/services/handles.py
+  s_1af564794cffa3::t_bd4fea1cadc030 152-154,157-158,160,167-169,171-173
+.kiro/specs/consent-and-agent-network/tasks.md
+  s_1af564794cffa3::t_d87c2f41ebb928 27-29,34-35,41-42,64-65,69-70,91
+  s_1af564794cffa3::t_409910e1c10774 176-177
+  s_1af564794cffa3::t_7da208ea222f3b 96-97,102-103,111-112,142-143,151-152
+  s_1af564794cffa3::t_8b3cb392f0ff67 162-163,171-172,191-192
+backend/tests/test_acceptance_b01_b04.py
+  s_1af564794cffa3::t_9ab7e37521b5c8 75-76
+  s_1af564794cffa3::t_d5d1681199faac 1-3,8-30,36,43-44,46-47,51-54,56-57,61,65-68,80,86-87
+  s_1af564794cffa3::t_0a1ab9a5d08476 4-7,31-35,37-42,45,48-50,55,58-60,62-64,69-74,77-79,81-85
+frontend/src/lib/turnContent.ts
+  s_1af564794cffa3::t_c45de0b6dc503c 48,50-51
+  s_1af564794cffa3::t_eb8ca99c8c2d3e 49
+backend/app/api/legal_agents.py
+  s_1af564794cffa3::t_663eba2a0deae5 17,289
+backend/app/memory/lifecycle.py
+  s_1af564794cffa3::t_180ea2859aff71 207-228,264-266,294-295,312-313,332-336
+backend/tests/test_model_call_limits.py
+  s_1af564794cffa3::t_1dcdee192181fb 24
+  s_1af564794cffa3::t_922ea712c707ac 354-356,392-394
+frontend/src/components/ProfessionalBuilder.tsx
+  s_1af564794cffa3::t_afdf1e25a187fb 29-41,411-412,532-538
+  s_1af564794cffa3::t_0b6e056814f8bc 24,26-28,701
+.kiro/specs/identity-and-organisations/design.md
+  s_1af564794cffa3::t_3e4c1f5e7d08cd 272,275,279-280,282,284-285,303,305-306,311,313,316-317,320,322-325
+.kiro/specs/professional-presence/tasks.md
+  s_1af564794cffa3::t_409910e1c10774 21-22,86-87,138-139,151-152,194-195
+  s_1af564794cffa3::t_8b3cb392f0ff67 7-8,15-16,26-27,32-33,37-38,60-61,68-69,125-126,184-185
+frontend/src/components/Composer.tsx
+  s_1af564794cffa3::t_893982dc1343a3 72-78,125-128
+.kiro/specs/personal-agent/tasks.md
+  s_1af564794cffa3::t_4f477a9120bed1 6-7,16-17,31-33,38-39,47-48,54,71-72,85-86,93-94,109-110,114-115,119-120,124-125,129-130,134-135,139-140
+  s_1af564794cffa3::t_409910e1c10774 144-145
+backend/tests/test_model_accounting_repair.py
+  s_1af564794cffa3::t_f0379bbd4e1431 366
+backend/app/api/coverage.py
+  s_1af564794cffa3::t_aba011dd8b2455 43-47,57,68-69,88
+backend/app/services/inquiry_service.py
+  s_1af564794cffa3::t_0dad78dd0b4a2e 307-324
+  s_1af564794cffa3::t_17db6e847f677a 522-526,551-553,555-556
+backend/tests/test_doc_sharing_and_direct_entry.py
+  s_1af564794cffa3::t_82751b23572142 62
+frontend/tests/connections-panel.test.mjs
+  s_1af564794cffa3::t_980b46d5da41d0 107-120
+backend/tests/test_network_dispatch.py
+  s_1af564794cffa3::t_8b125b583652de 38-43
+backend/tests/test_model_usage_dispute.py
+  s_1af564794cffa3::t_f0379bbd4e1431 376
+.kiro/specs/usage-budgets/tasks.md
+  s_1af564794cffa3::t_04e46d7f09ee6b 96-97
+  s_1af564794cffa3::t_8b3cb392f0ff67 7-8,19-20,24-25,49-50,91-92,106-107
+  s_1af564794cffa3::t_409910e1c10774 76-77,81-82,86-87
+backend/tests/test_agent_identity_checks.py
+  s_1af564794cffa3::t_aa8baf0ea4cded 1-85,89-104
+  s_1af564794cffa3::t_9ab7e37521b5c8 86-87
+  s_1af564794cffa3::t_b25f02ed6eb509 88
+frontend/src/i18n/messages/pt.ts
+  s_1af564794cffa3::t_1776ba636cfabf 59
+  s_1af564794cffa3::t_4766c9486f01ab 33-38
+backend/app/api/schemas.py
+  s_1af564794cffa3::t_aeea80f21da1b2 10
+  s_1af564794cffa3::t_fd7308b33cdc9d 107-113
+  s_1af564794cffa3::t_dc6cfbce5187f5 282-287
+  s_1af564794cffa3::t_480bb702b12bc1 458-460
+  s_1af564794cffa3::t_7c23366d3d3ac3 469-473,485-487,553
+  s_1af564794cffa3::t_721d0a7b093bc2 695-696
+frontend/tests/personal-agent-properties.test.mjs
+  s_1af564794cffa3::t_4a98e2012dd247 1-149
+backend/tests/test_durable_properties_models.py
+  s_1af564794cffa3::t_0bfe69d1bf1dbd 392,400,421,423,425,495
+  s_1af564794cffa3::t_5ee46fc297f79e 1-15,17-158,160-341,345-346,349-391,393-399,401-420,422,424,426-461,463-494
+  s_1af564794cffa3::t_8fdaa1b8318027 342-344
+  s_1af564794cffa3::t_e32a59afba2327 16,159,347-348,462
+backend/app/api/capabilities.py
+  s_1af564794cffa3::t_460a958dfe84c9 10
+  s_1af564794cffa3::t_663eba2a0deae5 19
+frontend/src/i18n/messages/fr.ts
+  s_1af564794cffa3::t_da545f3c9fa94e 58
+  s_1af564794cffa3::t_4766c9486f01ab 32-37
+backend/tests/test_conflict_screening.py
+  s_1af564794cffa3::t_82751b23572142 69
+  s_1af564794cffa3::t_fdc42f0d5b5742 139,672
+backend/app/models/durable.py
+  s_1af564794cffa3::t_721d0a7b093bc2 31-35
+  s_1af564794cffa3::t_04e46d7f09ee6b 125-127
+frontend/src/i18n/messages/sw.ts
+  s_1af564794cffa3::t_4766c9486f01ab 32-33
+  s_1af564794cffa3::t_4f18c57a84d4e7 54
+backend/app/api/builder.py
+  s_1af564794cffa3::t_0c0ea8d4709415 34-35,146
+backend/tests/test_consent_http_gaps.py
+  s_1af564794cffa3::t_9fbabeb9f33a1c 1-149
+backend/tests/test_screening_gate_and_held_requests.py
+  s_1af564794cffa3::t_82751b23572142 59
+backend/tests/test_matter_lifecycle.py
+  s_1af564794cffa3::t_8b125b583652de 177
+backend/app/models/identity.py
+  s_1af564794cffa3::t_00755b3a520664 132,144-153
+backend/app/db/migrations/versions/5d2f8a1c7e44_agent_identity_owner_checks.py
+  s_1af564794cffa3::t_00755b3a520664 1-43,45-57
+  s_1af564794cffa3::t_9137c3b643391f 44
+backend/tests/test_consent_properties.py
+  s_1af564794cffa3::t_16396326882bc3 132-137
+  s_1af564794cffa3::t_bea263d3017bef 418-426
+  s_1af564794cffa3::t_847664948d58f9 16,129-130,146-148,151,153-155,158-162,165,168,171-173,186-187
+  s_1af564794cffa3::t_0dfb05ae275325 1-15,17-18,20-128,131,138-145,149-150,152,156-157,163-164,166-167,169-170,174-185,188-250,252-255,259-329,332-362,364-366,369,371-372,374-377,379-380,382,384-385,387-404,406-408,410,414,427-437,440-443,445-453,455-456,459-467,474-482,485,487,489-495,497,500,502,504-514,518-533,536-542,544-555,558-565,568-572,574-577,579-624,626-646
+  s_1af564794cffa3::t_678d6f09d31545 454,557
+  s_1af564794cffa3::t_3a5055a4f2842a 19
+  s_1af564794cffa3::t_dace702a34e333 251,256-258,363,367-368,370,373,378,381,383,386,405,409,411-413,415-417,438-439,444,457-458,468-473,483-484,486,488,496,498-499,501,503,515-517,534-535,543,556,566-567,573,578,625
+  s_1af564794cffa3::t_4308acab60ad9c 330-331
+.github/workflows/ci.yml
+  s_1af564794cffa3::t_661ff98696c5ee 90-107,122
+backend/app/services/message_budget.py
+  s_1af564794cffa3::t_04e46d7f09ee6b 3-13
+backend/tests/test_processor.py
+  s_1af564794cffa3::t_fdc42f0d5b5742 42,118
+backend/tests/test_p0_runtime_and_notifications.py
+  s_1af564794cffa3::t_2bbb3fae44a725 243,248-252
+frontend/src/i18n/messages/ar.ts
+  s_1af564794cffa3::t_f5c4c18b281f78 62
+  s_1af564794cffa3::t_4766c9486f01ab 33-41
+backend/app/api/benchmarks.py
+  s_1af564794cffa3::t_460a958dfe84c9 19
+  s_1af564794cffa3::t_663eba2a0deae5 34
+backend/tests/test_review_step_ledger.py
+  s_1af564794cffa3::t_82751b23572142 209
+backend/app/agents/conversation.py
+  s_1af564794cffa3::t_b69009c38df78e 16,33,48
+frontend/src/lib/accountRole.ts
+  s_1af564794cffa3::t_54e3a69ae99a78 32-44
+backend/app/api/connections.py
+  s_1af564794cffa3::t_61d66a0228cfec 45,60
+backend/tests/test_task_states_written.py
+  s_1af564794cffa3::t_038147891d6809 1-16,18-35,41-61
+  s_1af564794cffa3::t_585383e4223d3d 17,36-40
+frontend/src/components/ConnectionsPanel.tsx
+  s_1af564794cffa3::t_44cb301d94baf5 154,184
+frontend/tests/facts-panel.test.mjs
+  s_1af564794cffa3::t_b477e4ed4cfe86 69-92
+backend/tests/test_open_alvary_coverage.py
+  s_1af564794cffa3::t_f9b04420368ebb 84-85,104
+backend/tests/test_model_route_rules.py
+  s_1af564794cffa3::t_bbcfd9a0e6d152 1-17,19-170
+  s_1af564794cffa3::t_9ab7e37521b5c8 18
+backend/tests/test_model_allowance_migration.py
+  s_1af564794cffa3::t_06440181e81f6a 58
+backend/app/services/professional_service.py
+  s_1af564794cffa3::t_7c23366d3d3ac3 245-275,539,550
+  s_1af564794cffa3::t_480bb702b12bc1 547-548,551-552
+.kiro/specs/matters-and-memory/tasks.md
+  s_1af564794cffa3::t_cc95de5659e6a6 57
+  s_1af564794cffa3::t_6214cecc77ef9c 11-12,17-18,28-29,38-39,48-49,58-59,63-64,70-71,75-76,102,109,113-114,119-120,126,130-131,139-140,154-155
+  s_1af564794cffa3::t_b2c16926e1a8c0 144-145,149-150
+backend/tests/test_durable_properties_guard.py
+  s_1af564794cffa3::t_0bfe69d1bf1dbd 330
+  s_1af564794cffa3::t_03e0f5e9055483 1-169,172,176-329,331-351
+  s_1af564794cffa3::t_87d2b909163c51 170-171,173-175
+backend/tests/test_message_budget.py
+  s_1af564794cffa3::t_4f74c8f65a9650 387-396
+frontend/src/lib/factLabels.ts
+  s_1af564794cffa3::t_69a1981dd6a0fc 14-42
+backend/tests/test_operator_routes_guarded.py
+  s_1af564794cffa3::t_f0379bbd4e1431 77-78
+  s_1af564794cffa3::t_c3f2db48715ec1 1-76,79-145
+backend/tests/conftest.py
+  s_1af564794cffa3::t_922ea712c707ac 536-546
+  s_1af564794cffa3::t_93000c40e36060 93-95
+  s_1af564794cffa3::t_06440181e81f6a 385
+  s_1af564794cffa3::t_c11e1b8c7de7c2 507
+backend/app/api/model_usage.py
+  s_1af564794cffa3::t_460a958dfe84c9 7
+  s_1af564794cffa3::t_4a6c11f4253be1 16-18,80,94,110,125,141,157,171,190
+  s_1af564794cffa3::t_663eba2a0deae5 25,38,51,68,83,98,114,129,146,160,175,195
+backend/tests/test_owner_model_budget.py
+  s_1af564794cffa3::t_1dcdee192181fb 26,426-428
+backend/app/services/inbox.py
+  s_1af564794cffa3::t_f7360bf37caf5c 159-162
+  s_1af564794cffa3::t_480bb702b12bc1 136-138
+  s_1af564794cffa3::t_5267c45708e52b 173-175,179
+backend/tests/test_task_tree.py
+  s_1af564794cffa3::t_fdc42f0d5b5742 56
+backend/tests/test_connections_api.py
+  s_1af564794cffa3::t_2022c89d195e29 113
+frontend/tests/contact-send.test.mjs
+  s_1af564794cffa3::t_b404e3fe71f3a6 150-169
+backend/tests/test_task_routes_and_timers.py
+  s_1af564794cffa3::t_7080cfecaccc44 140-142
+  s_1af564794cffa3::t_3094700174551f 16
+  s_1af564794cffa3::t_6cc0434ee7e90b 1-15,17-139,143-172
+frontend/tests/sign-in-and-onboarding.test.mjs
+  s_1af564794cffa3::t_65edd1c0995f64 1-24,28-197
+  s_1af564794cffa3::t_ed84edd42429dd 25-27
+backend/tests/test_deployment.py
+  s_1af564794cffa3::t_2f963a873061b2 26,35-36,77-78
+  s_1af564794cffa3::t_732ceae8dc9fb8 80
+backend/tests/test_matters_properties.py
+  s_1af564794cffa3::t_fb06a5c27d8bd7 55-57,412,560
+  s_1af564794cffa3::t_b844cd5d33ff1b 1-22,24-54,58-291,298-411,413-559,561-749,751-774,778-853
+  s_1af564794cffa3::t_a724eb74284064 23,292-297,750,775-777
+frontend/e2e/matter-switching.spec.ts
+  s_1af564794cffa3::t_0d34641cbdce14 55-93
+backend/tests/test_identity_properties.py
+  s_1af564794cffa3::t_8b125b583652de 33,196
+  s_1af564794cffa3::t_da699de38ed531 1-32,34-195,197-228,230-361,364-393
+  s_1af564794cffa3::t_d3f05838c82c74 362-363
+  s_1af564794cffa3::t_749f4ee368f464 229
+backend/app/api/professional.py
+  s_1af564794cffa3::t_663eba2a0deae5 27,160,182,228
+  s_1af564794cffa3::t_7c23366d3d3ac3 25,71-73,219,235,242
+backend/app/models/professional.py
+  s_1af564794cffa3::t_fb06a5c27d8bd7 161-167
+backend/app/core/deployment.py
+  s_1af564794cffa3::t_2f963a873061b2 107-112
+  s_1af564794cffa3::t_732ceae8dc9fb8 81-85
+frontend/src/components/FactsPanel.tsx
+  s_1af564794cffa3::t_30d1e07e93b36e 14,118,176
+backend/tests/test_professional_pause_suspension.py
+  s_1af564794cffa3::t_fdc42f0d5b5742 460
+frontend/src/styles.css
+  s_1af564794cffa3::t_e617360e9d3c2f 1016
+backend/tests/test_usage_budget_gaps.py
+  s_1af564794cffa3::t_a4d16b5c5ca9ba 29
+  s_1af564794cffa3::t_992df3e3c37cf5 1-28,30-351
+backend/tests/test_consent_transactions.py
+  s_1af564794cffa3::t_50222369b84e26 204-209,211-215,219-226,228-236
+  s_1af564794cffa3::t_667270590a77ce 100
+  s_1af564794cffa3::t_523c60355e7b50 210,227,237-286
+  s_1af564794cffa3::t_2c9c8ac8cc638f 216-218
+  s_1af564794cffa3::t_0e6db994b6094a 4
+frontend/src/i18n/messages/en.ts
+  s_1af564794cffa3::t_5fd4e9f642a915 56
+  s_1af564794cffa3::t_4766c9486f01ab 34-35
+backend/app/services/connections.py
+  s_1af564794cffa3::t_480bb702b12bc1 20,70,72
+  s_1af564794cffa3::t_1f2989a3dcb7c5 17,105-107,257-258
+frontend/src/lib/coverage.ts
+  s_1af564794cffa3::t_f64a86d8da315b 10
+  s_1af564794cffa3::t_6f62f90cfb6b39 1-9,11-21
+backend/app/services/conversation_work.py
+  s_1af564794cffa3::t_b69009c38df78e 56-98,102-108,130-135,142-144,146,278,327
+  s_1af564794cffa3::t_0dad78dd0b4a2e 362-366,368-370
+  s_1af564794cffa3::t_ac9c684542aa96 41
+backend/tests/test_api_network_e2e.py
+  s_1af564794cffa3::t_8b125b583652de 84-85
+backend/app/api/inquiries.py
+  s_1af564794cffa3::t_fd7308b33cdc9d 275-276
+  s_1af564794cffa3::t_96ccd51201e0bb 409-410
+  s_1af564794cffa3::t_2d943f52e4fcf1 60-67
+backend/app/workers/dispatch.py
+  s_1af564794cffa3::t_96ccd51201e0bb 273-285
+backend/tests/test_durable_properties_projection.py
+  s_1af564794cffa3::t_43e96efd8d19bd 550
+  s_1af564794cffa3::t_82d458a1896d27 1-182,190-195,199-212,214-229,234-319,322-379,381-549,551-620
+  s_1af564794cffa3::t_e81b644adf7e76 320-321
+  s_1af564794cffa3::t_5a7345ab7ef099 183-189,196-198,213,230-233,380
+frontend/src/lib/handles.ts
+  s_1af564794cffa3::t_2fe2dcaf525fd2 18-19
+backend/tests/test_firm_team_permissions.py
+  s_1af564794cffa3::t_7a7e0bcc3ecc9e 1-64
+frontend/tests/professional-builder.test.mjs
+  s_1af564794cffa3::t_baa5b23079a9ff 246-269
+  s_1af564794cffa3::t_b3de44e79a8a55 221-245
+backend/app/services/model_budget.py
+  s_1af564794cffa3::t_04e46d7f09ee6b 7-17
+frontend/src/lib/useConversationWork.ts
+  s_1af564794cffa3::t_cd043607224bbb 91-99
+  s_1af564794cffa3::t_eaa9ea1514c2fe 83-90
+.kiro/specs/identity-and-organisations/tasks.md
+  s_1af564794cffa3::t_8b3cb392f0ff67 13-14
+  s_1af564794cffa3::t_3e4c1f5e7d08cd 6-7,18-19,25-26,31-32,38-39,73-74,83-84,88-89,94-95,100-101,105-106,110-111
+  s_1af564794cffa3::t_343b42f57fc332 24,82,93
+backend/app/services/task_service.py
+  s_1af564794cffa3::t_a4cf46a205a3c1 358-359,365-366
+backend/tests/test_personal_agent_http.py
+  s_1af564794cffa3::t_957521c848e629 19,22,139-143,146
+  s_1af564794cffa3::t_bd8790f7d298e6 1-6,8-18,20-21,23-138,144-145,147-213,216-227,230-239
+  s_1af564794cffa3::t_73dbd5e2b115c2 7,214-215,228-229
+backend/app/research/legal_guard.py
+  s_1af564794cffa3::t_9c925bd6590d6f 18-20
+  s_1af564794cffa3::t_e9741ace6ff8e4 34-37
+backend/tests/test_matters_and_memory_gaps.py
+  s_1af564794cffa3::t_cc7675ea167298 20
+  s_1af564794cffa3::t_769426510c3afa 1-19,21-125,128-133,138,142,144-238,240-242,245-265,267-278
+  s_1af564794cffa3::t_d75101519ee261 126-127,134-137,139-141,143
+  s_1af564794cffa3::t_ca6449d923bea6 239,266
+  s_1af564794cffa3::t_3e036b05413708 243-244
+backend/app/services/people.py
+  s_1af564794cffa3::t_b63ff0f76638da 29-34,51,77
+backend/tests/test_usage_budget_flags.py
+  s_1af564794cffa3::t_cbfcb823259c84 1-68
+backend/tests/test_inbox.py
+  s_1af564794cffa3::t_06440181e81f6a 30
+  s_1af564794cffa3::t_c11e1b8c7de7c2 31-38
+  s_1af564794cffa3::t_93000c40e36060 60-61
+backend/tests/test_model_allowance.py
+  s_1af564794cffa3::t_1dcdee192181fb 25,126-128,228-230,300-305
+  s_1af564794cffa3::t_fdc42f0d5b5742 63
+frontend/src/lib/api.ts
+  s_1af564794cffa3::t_6f62f90cfb6b39 86-90
+  s_1af564794cffa3::t_721d0a7b093bc2 286-288,291,323,328-329,1089
+  s_1af564794cffa3::t_afdf1e25a187fb 138-139
+  s_1af564794cffa3::t_749e9dbfc9429d 102-106,282-284
+backend/tests/test_personal_agent_properties.py
+  s_1af564794cffa3::t_6422ef0c245e78 448
+  s_1af564794cffa3::t_4dd942f4783882 1-16,18-30,32-249,259-260,264-308,310-388,390-427,429-432,434-447,449-473,476-731
+  s_1af564794cffa3::t_9d0d7b3546afb3 17,250-258,261-263,309,389
+  s_1af564794cffa3::t_c4f93134db9035 31,428,433,474-475
+backend/tests/test_api_inquiries.py
+  s_1af564794cffa3::t_9248749f5cf073 63-66,72
+frontend/src/components/DisclosurePreview.tsx
+  s_1af564794cffa3::t_b2579b0baba809 83,93
+backend/tests/test_identity_tokens_and_services.py
+  s_1af564794cffa3::t_ebfa33bafdaff4 1-89,92-225,227-228,231-233,235-277
+  s_1af564794cffa3::t_9ab7e37521b5c8 90-91
+  s_1af564794cffa3::t_11090234028304 226,229-230,234
+backend/tests/test_connections.py
+  s_1af564794cffa3::t_82751b23572142 166
+frontend/src/App.tsx
+  s_1af564794cffa3::t_470a1a7fa65804 674,682,685-686,691-701
+  s_1af564794cffa3::t_a1591236110453 22,68
+  s_1af564794cffa3::t_6f62f90cfb6b39 21,150,253-254,1012
+  s_1af564794cffa3::t_ba754279f61c53 703
+  s_1af564794cffa3::t_17e3da55e13495 87
+  s_1af564794cffa3::t_69a1981dd6a0fc 503-506,521-524,547,551-553
+  s_1af564794cffa3::t_cc2bf4b3a28e4b 135-137,1183,1379
+  s_1af564794cffa3::t_54e3a69ae99a78 767
+  s_1af564794cffa3::t_5b6283291e3ebe 20
+  s_1af564794cffa3::t_43d208a1cd3d3c 16
+  s_1af564794cffa3::t_cd043607224bbb 1343
+  s_1af564794cffa3::t_eaa9ea1514c2fe 1284
+backend/tests/test_presence_gaps.py
+  s_1af564794cffa3::t_ad2ac3ffff0f28 246-248
+  s_1af564794cffa3::t_08fa0d9187ea21 352-354,363-370
+  s_1af564794cffa3::t_335ab75fdfb891 1-245,249-260,264-351,355-362,371-444
+  s_1af564794cffa3::t_0a0f4ae760a8ff 261-263
+frontend/tests/handle-and-create-screens.test.mjs
+  s_1af564794cffa3::t_f7dd321637c350 14-15
+  s_1af564794cffa3::t_ae53147d58a704 327
+  s_1af564794cffa3::t_1cd5cb4bd25129 171-172,175-176,221,223-226,237
+  s_1af564794cffa3::t_5598f97d7ce811 1-13,16-170,173-174,177-220,222,227-236,238-326,328-342
+backend/app/services/model_allowance.py
+  s_1af564794cffa3::t_9137c3b643391f 63-65
+  s_1af564794cffa3::t_04e46d7f09ee6b 7-17
+backend/app/core/capabilities.py
+  s_1af564794cffa3::t_295dbd1665801c 171-180
+backend/tests/test_matter_memory.py
+  s_1af564794cffa3::t_cf6bee88354915 304,372,437
+  s_1af564794cffa3::t_9248749f5cf073 216,323
+backend/app/core/config.py
+  s_1af564794cffa3::t_4a6c11f4253be1 179-181
+backend/app/services/mandate_service.py
+  s_1af564794cffa3::t_abbf70fde1968c 141-143,149
+  s_1af564794cffa3::t_dc6cfbce5187f5 414-429
+  s_1af564794cffa3::t_f7360bf37caf5c 238-243
+.kiro/specs/durable-runtime/tasks.md
+  s_1af564794cffa3::t_29dd69c70d53bf 5
+  s_1af564794cffa3::t_8e0079241f43ca 28-29,33-35,40-41,46-47,57-58,66-67,71-72,77-78,132-133,137-138,151-152
+  s_1af564794cffa3::t_b2c16926e1a8c0 110-112,116-117,121-122,127-128
+frontend/tests/personal-agent-gaps.test.mjs
+  s_1af564794cffa3::t_cd043607224bbb 72-98
+  s_1af564794cffa3::t_8a186d39443922 1-51,55-71
+  s_1af564794cffa3::t_d45009f72e0737 52-54
+backend/tests/test_memory_safety.py
+  s_1af564794cffa3::t_fb56f4caac8bbe 1-34,36-153,155-175,179,181,183,185-398,400-411,413-477,479-608
+  s_1af564794cffa3::t_b65114c0482c79 35,176-178,182
+  s_1af564794cffa3::t_775b6a63357534 154,180,184,399,412,478
+backend/app/db/migrations/versions/6a3e9d2b1f70_verification_reviewer_user.py
+  s_1af564794cffa3::t_729f05373673f0 1-39
+backend/tests/test_not_found_equals_not_yours.py
+  s_1af564794cffa3::t_3094700174551f 15
+  s_1af564794cffa3::t_323817dbcc4fb9 111,114-118
+  s_1af564794cffa3::t_c4886b33837669 39-40
+  s_1af564794cffa3::t_3d5a49466f8021 1-14,16-38,41-110,112-113,119-139
+backend/tests/test_model_allocation.py
+  s_1af564794cffa3::t_f0379bbd4e1431 397
+backend/tests/test_m2_network_proof.py
+  s_1af564794cffa3::t_fdc42f0d5b5742 83
+.kiro/specs/durable-runtime/design.md
+  s_1af564794cffa3::t_29dd69c70d53bf 379,404,416,426-427,439
+  s_1af564794cffa3::t_2a7b7dcbfd4d0f 425
+Recourse-Platform-Foundation.md
+  s_1af564794cffa3::t_4c16112afa8f1f 6439,6442,6446-6447,6449,6451-6452,6470,6472-6473,6478,6480,6483-6484,6487,6489-6492,6525-6526,6532-6533,6537-6538,6543-6545,6550-6551,6557-6558,6592-6593,6601-6603,6607-6608,6612-6614,6619-6620,6624-6625,6629-6630,7570,7595,7607,7616-7618,7630,7688,7711-7712,7716-7718,7723-7724,7729-7730,7740-7741,7749-7750,7754-7755,7760-7761,7793-7795,7799-7800,7804-7805,7810-7811,7815-7816,7820-7821,7834-7835,8904-8905,8910-8911,8921-8922,8931-8932,8941-8942,8950-8952,8956-8957,8963-8964,8968-8969,8995,9002,9006-9007,9012-9013,9019,9023-9024,9032-9033,9037-9038,9042-9043,9047-9048,9914-9915,9926-9927,9931-9932,9956-9957,9998-9999,10003-10004,10013-10014,11073-11074,11081-11082,11092-11093,11098-11099,11103-11104,11126-11127,11134-11135,11191-11192,11250-11251,13431-13432,13441-13442,13456-13458,13463-13464,13472-13473,13479,13496-13497,13510-13511,13518-13519,13534-13535,13539-13540,13544-13545,13549-13550,13554-13555,13559-13560,13564-13565,14793-14795,14800-14801,14807-14808,14830-14831,14835-14836,14857,14862-14863,14868-14869,14877-14878,14908-14909,14917-14918,14928-14929,14937-14938,14957-14958
+  s_1af564794cffa3::t_2f5aa0452dae03 9983-9984,9988-9989,9993-9994,11087-11088,11152-11153,11204-11205,11217-11218,11260-11261,13569-13570,14942-14943
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d8cbe8b5059a8d8c20b5d7102498fe12d6f7989e",
+  "prompts": {},
+  "sessions": {
+    "s_1af564794cffa3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2aa2603f-66a6-42ed-bdf2-7f62e8a4d9d9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
