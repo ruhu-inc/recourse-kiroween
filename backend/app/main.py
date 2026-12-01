@@ -23,6 +23,7 @@ from app.api import (
     guest,
     health,
     inquiries,
+    lawyer_sources,
     legal_agents,
     legal_agents_phases,
     memories,
@@ -93,6 +94,7 @@ def create_app() -> FastAPI:
     app.include_router(documents.recipient_router)
     app.include_router(readings.router)
     app.include_router(research.router)
+    app.include_router(lawyer_sources.router)
     app.include_router(grounded_research.router)
     app.include_router(screening.router)
     app.include_router(consultations.router)

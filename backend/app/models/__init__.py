@@ -85,6 +85,11 @@ from app.models.durable import (
 from app.models.held_review import HeldAssessmentReviewRequest
 from app.models.identity import AgentIdentity, FirmInvitation, Membership, Organisation, User
 from app.models.inquiry import Fact, Inquiry
+from app.models.lawyer_sources import (
+    LawyerAddedSource,
+    LawyerAddedSourceVersion,
+    LawyerSourceVerificationReceipt,
+)
 from app.models.legal_agents import (
     LegalAgentCapabilityVersion,
     LegalAgentInstance,

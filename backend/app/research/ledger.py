@@ -161,8 +161,11 @@ def evidence_set(
     documents: list[DocumentEvidenceFact] | None = None,
     facts: list[ConfirmedFact] | None = None,
     support: Mapping[tuple[str, str], SupportVerdict] | None = None,
+    lawyer_added: list[LegalEvidenceFact] | None = None,
 ) -> EvidenceSet:
     legal = [f for f in (legal_fact(s) for s in snapshots) if f is not None]
+    if lawyer_added:
+        legal.extend(f for f in lawyer_added if f.provider == "lawyer_added" and f.verified)
     return EvidenceSet.build(
         legal=legal, documents=documents or [], facts=facts or [], support=support,
     )
