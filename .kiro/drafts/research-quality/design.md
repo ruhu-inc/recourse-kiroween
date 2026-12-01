@@ -112,7 +112,8 @@ The assessment contract does not change:
   - `research_max_support_calls` (default 4, so 80 citations);
   - `research_max_document_windows` (default 12);
   - `research_document_prompt_chars` (default 40,000) and `research_document_window_chars` (default 24,000);
-  - `research_claim_support_enabled` and `research_whole_document_enabled`, both default false until Requirement 8.2 passes.
+  - `research_claim_support_enabled`, default false until Requirement 8.2 passes.
+  - `research_whole_document_enabled`, default true since 2026-12-01: reading only the start of a document missed late clauses such as a liability cap. Turning it off restores the 40-passage limit, which the reply then names.
 - **Every call** goes through `TaskModelProvider`, so the existing admission, reservation and allowances apply. A typical run gains:
   - 1–2 support calls;
   - 0–2 repair calls;

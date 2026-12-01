@@ -217,15 +217,19 @@ class Settings(BaseSettings):
     research_deadline_seconds: int = Field(default=86400, ge=60, le=2592000)
     research_default_wait_seconds: int = Field(default=900, ge=60, le=86400)
     research_changes_max_pages: int = Field(default=5, ge=1, le=100)
-    # Whole-document reading (.kiro/drafts/research-quality Requirement 5). Off
-    # until measured (Requirement 8.2): with it off, research sees the first 40
-    # passages of a document, as before.
-    research_whole_document_enabled: bool = False
+    # Whole-document reading (.kiro/drafts/research-quality Requirement 5). With it
+    # off, research sees only the first 40 passages of a document, as before.
+    research_whole_document_enabled: bool = True
     # Characters of document text the drafting call may receive.
     research_document_prompt_chars: int = Field(default=40000, ge=2000, le=400000)
     # Characters per read-window call when a document is larger than the prompt.
     research_document_window_chars: int = Field(default=24000, ge=2000, le=200000)
     research_max_document_windows: int = Field(default=12, ge=0, le=100)
+    # Research quality checks (.kiro/drafts/research-quality Requirements 3, 4, 6).
+    research_max_repair_rounds: int = Field(default=2, ge=0, le=3)
+    research_max_support_calls: int = Field(default=4, ge=0, le=50)
+    # Claim-support verification: off until measured on the frozen evaluation set (R8.2).
+    research_claim_support_enabled: bool = False
     task_default_lifetime_seconds: int = Field(default=604800, ge=60)
     task_default_max_tokens: int = Field(default=200000, ge=0, le=1000000000)
     task_default_max_model_calls: int = Field(default=100, ge=0, le=1000000)

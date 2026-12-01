@@ -32,6 +32,7 @@ _TOKEN = re.compile(r"[^\W_]+(?:['’-][^\W_]+)*", re.UNICODE)
 class ProposedIssue(BaseModel):
     """One researchable legal issue, as proposed by the model."""
 
+    key: str | None = Field(default=None, max_length=32)
     question: str = Field(min_length=1, max_length=600)
     phrasings: list[str] = Field(default_factory=list, max_length=6)
     fact_keys: list[str] = Field(default_factory=list, max_length=20)
@@ -39,8 +40,18 @@ class ProposedIssue(BaseModel):
     source_classes: list[str] = Field(default_factory=list, max_length=8)
 
 
+class ProposedRequestedItem(BaseModel):
+    """One part of what the person explicitly asked for (research-quality R1.1)."""
+
+    text: str = Field(min_length=1, max_length=300)
+    issue_keys: list[str] = Field(default_factory=list, max_length=12)
+    is_instruction: bool = False
+
+
 class ProposedPlan(BaseModel):
     issues: list[ProposedIssue] = Field(default_factory=list, max_length=20)
+    requested_items: list[ProposedRequestedItem] = Field(default_factory=list, max_length=12)
+    unasked_issue_keys: list[str] = Field(default_factory=list, max_length=6)
 
 
 @dataclass(frozen=True)

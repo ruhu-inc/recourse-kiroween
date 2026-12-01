@@ -9,7 +9,8 @@ from __future__ import annotations
 from typing import Any
 
 from app.legal.assessment.models import Assessment
-from app.models.research import ResearchIssue, ResearchPlan
+from app.models.research import ResearchIssue, ResearchPlan, ResearchRequestedItem
+from app.research import coverage as coverage_mod
 
 SCHEMA = "research-reply-1"
 
@@ -27,6 +28,7 @@ _GAP_WORDS = {
     "phrasings_exhausted": "all prepared search wordings were tried without adequate support",
     "evidence_withdrawn": "the evidence found was withdrawn before release",
     "newer_version_available": "the evidence found has a newer version that must be reassessed",
+    "support_unchecked": "claim support could not be verified within the run limits",
 }
 
 
@@ -94,20 +96,50 @@ def _message(
             "as of the stated date.")
 
 
+def _finding_payload(f: Any) -> dict[str, Any]:
+    return {
+        "id": f.id, "issue_id": f.issue_id, "claim_kind": f.claim_kind,
+        "statement": f.statement, "conditions": f.conditions, "assumptions": f.assumptions,
+        "legal_citations": [{
+            "anchor_id": c.anchor_id, "source_id": c.source_id, "version_id": c.version_id,
+            "quote": c.quote, "byte_start": c.byte_start, "byte_end": c.byte_end,
+            "currentness": c.currentness, "binds": c.binds,
+            "checked_at": c.checked_at.isoformat() if c.checked_at else None,
+        } for c in f.legal_refs if c.provider == "open_alvary"],
+        "document_citations": [{
+            "anchor_id": d.anchor_id, "locator": d.locator, "quote": d.quote,
+        } for d in f.document_refs],
+    }
+
+
 def build_reply(
     outcome: str, *, plan: ResearchPlan, issues: list[ResearchIssue],
     assessment: Assessment | None = None, assessment_row_id: str | None = None,
     reasons: list[str] | None = None, release_decision: dict[str, Any] | None = None,
     wait_until: str | None = None,
+    requested_items: list[ResearchRequestedItem] | None = None,
 ) -> dict[str, Any]:
     reasons = reasons or []
+    items = requested_items or []
+    unasked_keys = {i.key for i in issues if i.origin == "unasked"}
+    unanswered_lines = coverage_mod.unanswered_item_lines(items, jurisdiction=plan.jurisdiction)
+    message = _message(outcome, plan, issues, assessment, reasons=reasons)
+    if unanswered_lines:
+        message = message + "\n\n" + "\n".join(unanswered_lines)
     reply: dict[str, Any] = {
         "type": "legal_assessment_reply", "schema": SCHEMA, "outcome": outcome,
         "plan_id": plan.id, "assessment_id": assessment_row_id,
-        "message": _message(outcome, plan, issues, assessment, reasons=reasons),
+        "message": message,
         "searched": _searched(plan, issues),
-        "issues": [{"id": i.key, "state": i.state, "completion_reason": i.completion_reason,
+        "issues": [{"id": i.key, "origin": i.origin, "state": i.state,
+                    "completion_reason": i.completion_reason,
                     "rejected_phrasings": len(i.rejected_codes or [])} for i in issues],
+        "requested_items": [{
+            "key": it.key, "text": it.text, "issue_keys": list(it.issue_keys or []),
+            "disposition": it.disposition, "reason": it.reason, "refused": it.refused,
+        } for it in items],
+        "unanswered_items": unanswered_lines,
+        "also_worth_knowing": [],
         "reasons": reasons, "findings": [], "unanswered": [], "questions": [], "limits": [],
         "is_legal_authority": False, "wait_until": wait_until,
         "release_decision": release_decision or {},
@@ -115,7 +147,11 @@ def build_reply(
     if assessment is None:
         return reply
     reply["limits"] = list(assessment.limits)
-    reply["unanswered"] = [u.model_dump(mode="json") for u in assessment.unanswered_issues]
+    # Requirement 2.4: unanswered unasked issues are dropped without comment.
+    reply["unanswered"] = [
+        u.model_dump(mode="json") for u in assessment.unanswered_issues
+        if u.issue_id not in unasked_keys
+    ]
     reply["questions"] = [q.model_dump(mode="json") for q in assessment.questions]
     if outcome in ("answer", "answer_partial"):
         # Only released outcomes carry findings; held outcomes never leak conclusions.
@@ -126,17 +162,21 @@ def build_reply(
         reply["evidence_checked_at"] = (
             assessment.freshness.evidence_checked_at.isoformat()
             if assessment.freshness.evidence_checked_at else None)
-        reply["findings"] = [{
-            "id": f.id, "issue_id": f.issue_id, "claim_kind": f.claim_kind,
-            "statement": f.statement, "conditions": f.conditions, "assumptions": f.assumptions,
-            "legal_citations": [{
-                "anchor_id": c.anchor_id, "source_id": c.source_id, "version_id": c.version_id,
-                "quote": c.quote, "byte_start": c.byte_start, "byte_end": c.byte_end,
-                "currentness": c.currentness, "binds": c.binds,
-                "checked_at": c.checked_at.isoformat() if c.checked_at else None,
-            } for c in f.legal_refs if c.provider == "open_alvary"],
-            "document_citations": [{
-                "anchor_id": d.anchor_id, "locator": d.locator, "quote": d.quote,
-            } for d in f.document_refs],
-        } for f in assessment.findings]
+        main_findings: list[dict[str, Any]] = []
+        extra_findings: list[dict[str, Any]] = []
+        for f in assessment.findings:
+            rendered = _finding_payload(f)
+            if f.issue_id in unasked_keys:
+                extra_findings.append(rendered)
+            else:
+                main_findings.append(rendered)
+        reply["findings"] = main_findings
+        reply["also_worth_knowing"] = extra_findings
+        if extra_findings:
+            reply["also_worth_knowing_heading"] = "Also worth knowing"
+            reply["message"] = (
+                reply["message"]
+                + "\n\nAlso worth knowing:\n"
+                + "\n".join(f"- {ef['statement']}" for ef in extra_findings)
+            )
     return reply

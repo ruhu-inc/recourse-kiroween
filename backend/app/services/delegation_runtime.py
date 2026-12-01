@@ -16,6 +16,7 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.llm.base import CompletionPlan, ModelBudgetUnavailable
 from app.models.delegation_runtime import DelegationExecution, DelegationGuard
 from app.models.durable import DurableTask, ModelCall, ProcessingJob
@@ -153,9 +154,12 @@ def validate_components(policy: DelegationDraft, workflow: WorkflowDraft) -> Non
             and rule.mode == "automatic"
         ):
             raise DelegationDenied("this action needs professional review under platform policy")
-        if set(rule.data_classes) & {"private_document", "legal_source"} or set(
-            rule.required_checks
-        ) & {"selected_document_reading", "claim_support", "source_access", "source_freshness"}:
+        blocked_checks = {"selected_document_reading", "source_access", "source_freshness"}
+        if not get_settings().research_claim_support_enabled:
+            blocked_checks.add("claim_support")
+        if set(rule.data_classes) & {"private_document", "legal_source"} or (
+            set(rule.required_checks) & blocked_checks
+        ):
             raise DelegationDenied("document/source processing needs activated evidence adapters")
         if (
             any(

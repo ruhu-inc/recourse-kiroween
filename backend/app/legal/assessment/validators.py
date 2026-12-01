@@ -139,6 +139,32 @@ def legal_fact_support_reason(fact: LegalEvidenceFact, now: datetime) -> str | N
     return None
 
 
+_SUPPORT_ERRORS: dict[str, tuple[str, str]] = {
+    "not_supported": ("support_not_supported", "cited passage does not support the statement"),
+    "unclear": ("support_unclear", "support from the cited passage is unclear"),
+    "missing_condition": (
+        "support_missing_condition",
+        "statement omits a condition or exception stated in the passage",
+    ),
+    "unchecked": ("support_unchecked", "claim support could not be verified"),
+}
+
+
+def _check_support(
+    evidence: EvidenceFacts, finding_id: str | None, anchor_id: str,
+) -> list[Violation]:
+    if finding_id is None:
+        return []
+    getter = getattr(evidence, "get_support", None)
+    if getter is None:
+        return []
+    verdict = getter(finding_id, anchor_id)
+    if verdict is None or verdict == "supported":
+        return []
+    code, msg = _SUPPORT_ERRORS.get(verdict, _SUPPORT_ERRORS["unchecked"])
+    return [Violation(code, msg, finding_id, anchor_id)]
+
+
 def check_legal_citation(
     cite: OpenAlvaryCitation | LawyerAddedCitation,
     evidence: EvidenceFacts,
@@ -173,7 +199,7 @@ def check_legal_citation(
     reason = legal_fact_support_reason(fact, now)
     if reason is not None:
         return v(reason, f"legal evidence cannot support a claim: {reason}")
-    return []
+    return _check_support(evidence, finding_id, ref)
 
 
 def check_document_citation(
@@ -212,7 +238,7 @@ def check_document_citation(
         return v("quote_role_mismatch", "quote role differs from stored evidence")
     if cite.ocr_status == "ocr_unconfirmed" or not fact.confirmed:
         return v("unconfirmed_extraction", "extracted text is not confirmed")
-    return []
+    return _check_support(evidence, finding_id, ref)
 
 
 # ------------------------------------------------------------------ findings
