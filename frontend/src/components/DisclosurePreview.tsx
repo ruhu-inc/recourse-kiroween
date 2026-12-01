@@ -6,6 +6,7 @@
 // strictly opt-in (nothing pre-ticked); candidate/unconfirmed facts are kept
 // private and cannot be shared until confirmed.
 import { titleCase } from "../lib/titleCase";
+import { formatNumber, useT } from "../i18n/i18n";
 import type { MandatePreview } from "../lib/api";
 import { factLabel } from "../lib/factLabels";
 import { Avatar } from "./Avatar";
@@ -28,15 +29,16 @@ export function budgetsAvailable(preview: MandatePreview): boolean {
 }
 
 function costCap(nanos: number, digits: number) {
-  return (nanos / 1_000_000_000).toLocaleString(undefined, {
+  return formatNumber(nanos / 1_000_000_000, {
     style: "currency", currency: "USD", maximumFractionDigits: digits,
   });
 }
 
 export function RecipientDetails({ preview }: { preview: MandatePreview }) {
+  const t = useT();
   return (
     <section className="disclosure-block">
-      <div className="disclosure-label">Recipients</div>
+      <div className="disclosure-label">{t("consent.recipients")}</div>
       {preview.recipients.map((r) => (
         <div key={r.agent_id} className="disclosure-recipient">
           <Avatar kind="agent" name={r.display_name} seed={r.agent_id} size="md" />
@@ -44,19 +46,19 @@ export function RecipientDetails({ preview }: { preview: MandatePreview }) {
             <div className="disclosure-recipient-name">
               {r.display_name}{" "}
               <span className={r.verified ? "badge verified" : "badge"}>
-                {r.verified ? "verified" : "unverified"}
+                {r.verified ? t("consent.verified") : t("consent.unverified")}
               </span>
             </div>
             {r.handle && (
               <div className="disclosure-recipient-handle">
-                @{r.handle}{" "}
+                <bdi dir="ltr">@{r.handle}</bdi>{" "}
                 <AgentDomains firmHandle={r.firm_handle} domains={r.domains} />
               </div>
             )}
-            <div className="muted">AI agent for {r.owner_display_name}</div>
+            <div className="muted">{t("directory.aiAgentFor", { owner: r.owner_display_name })}</div>
             <div className="muted">
-              {r.jurisdictions.join(", ") || "no listed jurisdiction"} ·{" "}
-              {r.practice_areas.join(", ") || "no listed practice area"}
+              {r.jurisdictions.join(", ") || t("consent.noJurisdiction")} ·{" "}
+              {r.practice_areas.join(", ") || t("consent.noPracticeArea")}
             </div>
           </div>
         </div>
@@ -71,32 +73,31 @@ export function ShareFacts({ preview, sharedKeys, onToggleFact, candidateFacts =
   onToggleFact: (key: string) => void;
   candidateFacts?: PrivateCandidateFact[];
 }) {
+  const t = useT();
   const selectedCount = preview.shared_facts.filter((f) => sharedKeys.has(f.key)).length;
   const unselectedFacts = preview.shared_facts.filter((f) => !sharedKeys.has(f.key));
   return (
-    <section className="disclosure-block" aria-label="Disclosure boundary diff">
-      <div className="disclosure-label">Confirmed Facts to Share</div>
+    <section className="disclosure-block" aria-label={t("consent.disclosureAria")}>
+      <div className="disclosure-label">{t("consent.confirmedFactsToShare")}</div>
       <p className="muted">
-        None are shared unless you tick them. The firm always sees your question and the
-        jurisdiction ({preview.jurisdiction}).
+        {t("consent.factsIntro", { jurisdiction: preview.jurisdiction })}
       </p>
       <div className="disclosure-diff-grid">
         <div className="disclosure-diff-col disclosure-diff-col-shared" data-column="shared">
           <div className="disclosure-diff-head">
-            <span className="disclosure-diff-title">Shared with firm</span>
-            <span className="ux-badge ux-badge-shared">{selectedCount} selected</span>
+            <span className="disclosure-diff-title">{t("consent.sharedWithFirm")}</span>
+            <span className="ux-badge ux-badge-shared">{t("consent.selectedCount", { count: selectedCount })}</span>
           </div>
           {preview.shared_facts.length === 0 ? (
             <p className="muted">
-              No confirmed facts available to share. The professional will only see
-              your purpose and jurisdiction.
+              {t("consent.noConfirmedFacts")}
             </p>
           ) : (
             preview.shared_facts.map((f) => (
               <label key={f.key} className="disclosure-fact">
                 <input type="checkbox" checked={sharedKeys.has(f.key)} onChange={() => onToggleFact(f.key)} />
                 <span className="fact-key">{titleCase(factLabel(f.key))}</span>
-                <span className="fact-value">{f.value}</span>
+                <span className="fact-value" dir="auto">{f.value}</span>
               </label>
             ))
           )}
@@ -104,13 +105,12 @@ export function ShareFacts({ preview, sharedKeys, onToggleFact, candidateFacts =
 
         <div className="disclosure-diff-col disclosure-diff-col-private" data-column="private">
           <div className="disclosure-diff-head">
-            <span className="disclosure-diff-title">Kept private in vault</span>
-            <span className="ux-badge ux-badge-redacted">Redacted</span>
+            <span className="disclosure-diff-title">{t("consent.keptPrivate")}</span>
+            <span className="ux-badge ux-badge-redacted">{t("consent.redacted")}</span>
           </div>
           {unselectedFacts.length === 0 && candidateFacts.length === 0 ? (
             <p className="muted">
-              All listed confirmed facts are currently selected for sharing.
-              Uncheck any fact on the left to keep it private.
+              {t("consent.allSelected")}
             </p>
           ) : (
             <div
@@ -123,25 +123,24 @@ export function ShareFacts({ preview, sharedKeys, onToggleFact, candidateFacts =
                 <div key={`priv-${f.key}`} className="disclosure-private-row">
                   <div className="disclosure-private-row-meta">
                     <span className="fact-key">{titleCase(factLabel(f.key))}</span>
-                    <span className="disclosure-private-row-value">Not selected · stays in your vault</span>
+                    <span className="disclosure-private-row-value">{t("consent.notSelectedPrivate")}</span>
                   </div>
-                  <span className="ux-badge">Excluded</span>
+                  <span className="ux-badge">{t("consent.excluded")}</span>
                 </div>
               ))}
               {candidateFacts.map((f) => (
                 <div key={`cand-${f.key}`} className="disclosure-private-row">
                   <div className="disclosure-private-row-meta">
                     <span className="fact-key">{titleCase(factLabel(f.key))}</span>
-                    <span className="disclosure-private-row-value">Unconfirmed · private and unshareable</span>
+                    <span className="disclosure-private-row-value">{t("consent.unconfirmedPrivate")}</span>
                   </div>
-                  <span className="ux-badge ux-badge-candidate">Unconfirmed</span>
+                  <span className="ux-badge ux-badge-candidate">{t("consent.unconfirmed")}</span>
                 </div>
               ))}
             </div>
           )}
           <div className="disclosure-privacy-notice" role="note">
-            Privacy boundary: excluded and unconfirmed facts stay in your private
-            vault and are refused by the server.
+            {t("consent.privacyBoundary")}
           </div>
         </div>
       </div>
@@ -155,32 +154,35 @@ export function QuestionFields({ goal, question, onGoalChange, onQuestionChange 
   onGoalChange: (value: string) => void;
   onQuestionChange: (value: string) => void;
 }) {
+  const t = useT();
   return (
     <>
       <section className="disclosure-block">
-        <label className="disclosure-label" htmlFor="contact-question">Your Question</label>
+        <label className="disclosure-label" htmlFor="contact-question">{t("consent.yourQuestion")}</label>
         <textarea
           id="contact-question"
           className="disclosure-input disclosure-question"
           value={question}
+          dir="auto"
           onChange={(e) => onQuestionChange(e.target.value)}
-          placeholder="Type the exact question to ask the professional"
+          placeholder={t("consent.questionPlaceholder")}
           rows={3}
         />
         <p className="muted">
           {question.trim().length === 0
-            ? "A question is required before you can send."
-            : "This is exactly what will be asked."}
+            ? t("consent.questionRequired")
+            : t("consent.questionExact")}
         </p>
       </section>
       <section className="disclosure-block">
-        <label className="disclosure-label" htmlFor="contact-purpose">Purpose</label>
+        <label className="disclosure-label" htmlFor="contact-purpose">{t("consent.purpose")}</label>
         <input
           id="contact-purpose"
           className="disclosure-input"
           value={goal}
+          dir="auto"
           onChange={(e) => onGoalChange(e.target.value)}
-          placeholder="Why you're contacting them"
+          placeholder={t("consent.purposePlaceholder")}
         />
       </section>
     </>
@@ -188,46 +190,45 @@ export function QuestionFields({ goal, question, onGoalChange, onQuestionChange 
 }
 
 export function WhatHappens({ preview }: { preview: MandatePreview }) {
+  const t = useT();
   const budgets = budgetsAvailable(preview);
+  const messages = t("consent.maxMessages", { count: preview.max_messages });
   return (
     <section className="disclosure-block">
-      <div className="disclosure-label">What Happens When You Confirm</div>
+      <div className="disclosure-label">{t("consent.whatHappens")}</div>
       <ul className="disclosure-plain">
         <li>
-          Your agent asks your question to{" "}
           {preview.recipients.length === 1
-            ? preview.recipients[0].display_name
-            : `${preview.recipients.length} professionals`}
-          , in at most {preview.max_messages} {preview.max_messages === 1 ? "message" : "messages"}.
+            ? t("consent.agentAsksOne", { recipient: preview.recipients[0].display_name, messages })
+            : t("consent.agentAsksMany", { count: preview.recipients.length, messages })}
         </li>
-        <li>They see the jurisdiction ({preview.jurisdiction}) and only the facts you tick.</li>
+        <li>{t("consent.theySee", { jurisdiction: preview.jurisdiction })}</li>
         {budgets && (
           <li>
-            The AI work for this request is capped at {costCap(preview.max_cost_usd_nanos, 2)}.
-            This is a usage limit, not a payment or a quote for legal services.
+            {t("consent.aiWorkCap", { cap: costCap(preview.max_cost_usd_nanos, 2) })}
           </li>
         )}
       </ul>
       {!budgets && (
-        <p role="alert">Model limits couldn’t be loaded. Reload and review them before sending.</p>
+        <p role="alert">{t("consent.budgetsUnavailable")}</p>
       )}
       <details className="tech-details">
-        <summary>Technical details</summary>
+        <summary>{t("consent.technicalDetails")}</summary>
         <dl>
-          <dt>Message type</dt>
+          <dt>{t("consent.messageType")}</dt>
           <dd>{preview.message_types.join(", ")}</dd>
           {preview.preview_hash && (<>
-            <dt>Package hash</dt>
-            <dd>{preview.preview_hash}</dd>
+            <dt>{t("consent.packageHash")}</dt>
+            <dd><bdi dir="ltr">{preview.preview_hash}</bdi></dd>
           </>)}
           {budgets && (<>
-            <dt>Model budget:</dt>
+            <dt>{t("consent.modelBudget")}</dt>
             <dd>
-              up to {preview.max_model_calls.toLocaleString()} model call(s),{" "}
-              {preview.max_tokens.toLocaleString()} tokens,{" "}
-              {costCap(preview.max_cost_usd_nanos, 9)}{" "}
-              at the approved rate ceiling. Call limits count attempts, including
-              requests without a recovered reply.
+              {t("consent.modelBudgetDetail", {
+                calls: formatNumber(preview.max_model_calls),
+                tokens: formatNumber(preview.max_tokens),
+                cap: costCap(preview.max_cost_usd_nanos, 9),
+              })}
             </dd>
           </>)}
         </dl>

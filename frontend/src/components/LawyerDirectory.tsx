@@ -7,6 +7,7 @@
 import { friendlyError } from "../lib/errors";
 import { useEffect, useState } from "react";
 import { Check, Search, UserSearch } from "lucide-react";
+import { t, useT } from "../i18n/i18n";
 import { Avatar } from "./Avatar";
 import { AgentDomains } from "./HandleField";
 import { EmptyState } from "./EmptyState";
@@ -39,45 +40,46 @@ export function LawyerDirectory({ matters, currentMatterId, onAsk, initialQuery 
     return () => { live = false; };
   }, [basis, query]);
 
+  const tr = useT();
   const basisMatter = matters.find((m) => m.id === basis) ?? null;
   return (
     <div className="directory">
       <header className="directory-head">
-        <h1>Find a lawyer</h1>
+        <h1>{tr("directory.title")}</h1>
         <p className="muted">
-          Suggestions come from what you've told Recourse about your matter. Searching shares nothing;
-          if you contact someone, you approve exactly what is shared first.
+          {tr("directory.subtitle")}
         </p>
       </header>
       <form className="directory-search" role="search" onSubmit={(e) => { e.preventDefault(); setQuery(draft); }}>
         <Search size={18} aria-hidden="true" />
-        <input type="search" aria-label="Describe what you need" value={draft}
-          placeholder="Describe what you need, or search @handle"
+        <input type="search" aria-label={tr("directory.searchLabel")} value={draft}
+          placeholder={tr("directory.searchPlaceholder")}
           onChange={(e) => { setDraft(e.target.value); if (!e.target.value) setQuery(""); }} />
-        <button className="primary">Search</button>
+        <button className="primary">{tr("directory.searchButton")}</button>
       </form>
-      {matters.length > 0 && <div className="basis-row" role="group" aria-label="Suggest lawyers for">
-        <span className="small muted">Suggest for</span>
+      {matters.length > 0 && <div className="basis-row" role="group" aria-label={tr("directory.suggestForAria")}>
+        <span className="small muted">{tr("directory.suggestFor")}</span>
         {matters.slice(0, 6).map((m) => (
           <button key={m.id} className="chip" aria-pressed={basis === m.id} onClick={() => setBasis(m.id)}>
             {matterTitle(m)}
           </button>
         ))}
-        <button className="chip" aria-pressed={basis === null} onClick={() => setBasis(null)}>My search only</button>
+        <button className="chip" aria-pressed={basis === null} onClick={() => setBasis(null)}>{tr("directory.mySearchOnly")}</button>
       </div>}
 
       {error && <p className="error" role="alert">{error}</p>}
-      {!result && !error && <Skeleton label="Finding lawyers for you" variant="cards" count={3} />}
+      {!result && !error && <Skeleton label={tr("directory.loading")} variant="cards" count={3} />}
       {result && result.matches.length > 0 && <p className="directory-summary" role="status">{summaryLine(result, basisMatter)}</p>}
       {result && result.matches.length === 0 && (
         hadSomethingToMatch(result) ? (
-          <EmptyState icon={<UserSearch size={22} />} title="Nothing matched">
-            No listed lawyer or firm matches {result.query ? `“${result.query}”` : "this matter"} yet.
-            Try different words, or choose “My search only”.
+          <EmptyState icon={<UserSearch size={22} />} title={tr("directory.nothingMatchedTitle")}>
+            {result.query
+              ? tr("directory.nothingMatchedQuery", { query: result.query })
+              : tr("directory.nothingMatchedMatter")}
           </EmptyState>
         ) : (
-          <EmptyState icon={<UserSearch size={22} />} title="No lawyers or firms listed yet">
-            Only lawyers and firms whose practice has been verified, and whose agent is published, are listed.
+          <EmptyState icon={<UserSearch size={22} />} title={tr("directory.noLawyersTitle")}>
+            {tr("directory.noLawyersBody")}
           </EmptyState>
         )
       )}
@@ -88,25 +90,25 @@ export function LawyerDirectory({ matters, currentMatterId, onAsk, initialQuery 
             <div className="directory-card-body">
               <p className="directory-name">
                 {a.display_name}
-                {a.handle && <span className="agent-handle">@{a.handle}</span>}
-                {a.verified && <span className="badge verified">Verified</span>}
+                {a.handle && <bdi dir="ltr" className="agent-handle">@{a.handle}</bdi>}
+                {a.verified && <span className="badge verified">{tr("directory.verified")}</span>}
               </p>
               <p className="muted small">
-                AI agent for {a.owner_display_name}
-                {a.agent_type ? ` · ${a.agent_type === "firm" ? "Law firm" : "Lawyer"}` : ""}
+                {tr("directory.aiAgentFor", { owner: a.owner_display_name })}
+                {a.agent_type ? ` · ${a.agent_type === "firm" ? tr("directory.lawFirm") : tr("directory.lawyer")}` : ""}
                 <AgentDomains firmHandle={a.firm_handle} domains={a.domains} />
               </p>
-              {a.reasons.length > 0 && <ul className="match-reasons" aria-label="Why it was suggested">
+              {a.reasons.length > 0 && <ul className="match-reasons" aria-label={tr("directory.whySuggested")}>
                 {a.reasons.map((r) => <li key={r}><Check size={14} aria-hidden="true" />{r}</li>)}
               </ul>}
-              <div className="tag-row" aria-label="Areas of law">
+              <div className="tag-row" aria-label={tr("directory.areasOfLaw")}>
                 {a.practice_areas.map((p) => <span key={p} className="tag">{p.replaceAll("_", " ")}</span>)}
                 {a.jurisdictions.map((j) => <span key={j} className="tag tag-place">{j}</span>)}
               </div>
             </div>
             <div className="directory-actions">
               <button className="primary" onClick={() => onAsk(a, basis)}>
-                {basisMatter ? "Ask about this matter" : "Ask about a new matter"}
+                {basisMatter ? tr("directory.askThisMatter") : tr("directory.askNewMatter")}
               </button>
             </div>
           </li>
@@ -124,11 +126,15 @@ export function hadSomethingToMatch(r: LawyerMatches): boolean {
 // One sentence on what the suggestions are based on, in the person's terms.
 export function summaryLine(r: LawyerMatches, matter: MatterItem | null): string {
   const n = r.matches.length;
-  const count = `${n} ${n === 1 ? "lawyer or firm" : "lawyers and firms"}`;
+  const count = t("directory.listedCount", { count: n });
   const place = r.matter_jurisdiction;
-  const about = matter ? `“${matterTitle(matter)}”` : null;
-  if (r.query && about) return `${count} for “${r.query}”, with your matter ${about} in mind.`;
-  if (r.query) return `${count} for “${r.query}”.`;
-  if (about) return `Based on your matter ${about}${place ? ` in ${place}` : ""}: ${count} who may help.`;
-  return `${count} listed.`;
+  const about = matter ? matterTitle(matter) : null;
+  if (r.query && about) return t("directory.summaryQueryMatter", { count, query: r.query, matter: about });
+  if (r.query) return t("directory.summaryQuery", { count, query: r.query });
+  if (about) {
+    return place
+      ? t("directory.summaryMatterPlace", { count, matter: about, place })
+      : t("directory.summaryMatter", { count, matter: about });
+  }
+  return t("directory.summaryListed", { count });
 }

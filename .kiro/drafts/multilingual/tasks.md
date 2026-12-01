@@ -11,21 +11,21 @@ Draft, 2026-12-01. Tasks marked [x] are built in the working tree (not yet commi
 - [x] 1.5 Return `preferred_language` from `GET /v1/account`, add `PUT /v1/account/language`, and sync the language on sign-in. _R3.3–3.5_
 - [x] 1.6 Apply `titleCase()` to English only. _R4.4_
 - [x] 1.7 Create matters in the interface language. Add the chat language rule to the personal agent and extraction prompts, with `CHAT_READY_LANGUAGES` (English only until evaluation). _R6.1–6.3, 6.5–6.6_
-- [ ] 1.7a Messages the agent starts on its own use the language of the person's latest chat-ready message. _R6.4_
+- [x] 1.7a Messages the agent starts on its own use the language of the person's latest chat-ready message. _R6.4_
 - [x] 1.8 Write catalogues for the signed-out home, composer, sidebar and menu, sign-in prompt, onboarding and the conversation labels, in English, French, Portuguese, Arabic and Swahili, marked `draft`. _R4.1, R8.2_
 - [x] 1.9 Add the catalogue test (parameters, plurals, draft state) and the literal-text scan for the phase 1 components. _R8.4_
   - `App.tsx` is only partly converted (home, chat status, guest card, header), so it isn't in the scan yet. Review state per key (`draft`, `reviewed`) is still a comment per file.
 - [x] 1.10 Move direction-specific CSS on phase 1 surfaces to logical properties, flip direction icons and add the Arabic font. _R5_
   - All stylesheets now use logical properties, drawn chevrons turn in right-to-left, and the message box uses `dir="auto"`. Arabic uses system fonts (Noto Sans Arabic, Geeza Pro, Tahoma); a bundled web font is still to do.
-- [ ] 1.11 Localise the Clerk card for languages Clerk supports. _R4.6_
+- [x] 1.11 Localise the Clerk card for languages Clerk supports. _R4.6_
 - [x] 1.12 Add Settings to the menu (signed in and signed out) with Language and Theme. Word the theme control from the catalogue, remove both from the menu footer, and keep the compact picker in the signed-out top bar. _R3.1, R3.6–3.8_
   - Built as an account row at the bottom of the menu, as in modern chat apps. It opens a menu with Settings, Language, Usage and Budgets, What {agent} Remembers, the practice, Help and Coverage (with the policies), the Operator Console for operators, and Sign Out. Settings holds Language, Theme and Your Agent (its look). Signed-out visitors get Save Your Chats, Language, Settings and For Lawyers and Firms. Language is hidden while only English is offered.
 
 ## Phase 2: The rest of the person's app
-- [ ] 2.1 Catalogues for matters, facts and memory, documents, the directory and profiles, consent and sharing, notifications, settings and errors. _R4.1_
-- [ ] 2.2 Replace API sentences a person sees with codes and parameters. _R4.8_
-- [ ] 2.3 Finish right-to-left across these surfaces. _R5_
-- [ ] 2.4 Label translated source passages as explanations, and keep originals. _R7_
+- [x] 2.1 Catalogues for matters, facts and memory, documents, the directory and profiles, consent and sharing, notifications, settings and errors. _R4.1_
+- [x] 2.2 Replace API sentences a person sees with codes and parameters. _R4.8_
+- [x] 2.3 Finish right-to-left across these surfaces. _R5_
+- [x] 2.4 Label translated source passages as explanations, and keep originals. _R7_
 - [x] 2.6 Return `chat_languages` from `GET /v1/account`, so the app knows which languages it can list. _R11.6_
 - [x] 2.7 `POST /v1/translations` and `GET /v1/translations/{id}`, run as a durable `translation` job. Matter owner only, chat-ready languages only, a validator for numbers, URLs and handles, the cache deleted with the matter, and usage accounting. _R11.3, R11.5–11.9_
 - [x] 2.8 The Translate icon beside Copy, the "Translate to" menu (a sheet on phones), the translating state, "Show original", and the "Show this conversation in {language}" switch in chats with lawyers. No icon where text is shared, quoted or approved. _R11.1–11.4, R11.10_

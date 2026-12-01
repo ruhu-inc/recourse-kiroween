@@ -51,24 +51,35 @@ async def explain(
     history: list[ChatMessage] | None = None,
     has_sources: bool = False,
     conversation_language: str = "en",
+    proactive: bool = False,
+    latest_user_language: str | None = None,
 ) -> AgentReply:
     facts_block = ""
     if confirmed_facts:
         lines = "\n".join(f"- {k}: {v}" for k, v in confirmed_facts.items())
         facts_block = f"\n\nConfirmed facts on record:\n{lines}"
 
+    language_rule = (
+        languages.proactive_language_rule(
+            conversation_language, latest_user_language=latest_user_language,
+        )
+        if proactive
+        else languages.reply_language_rule(conversation_language)
+    )
+    user_prompt = (
+        f"Prepare a brief proactive update for the user:\n{narrative}{facts_block}"
+        if proactive
+        else (
+            f"The user describes their situation:\n{narrative}{facts_block}\n\n"
+            "Give a short, plain-language response: what you understand, the key "
+            "open questions, and one concrete next step."
+        )
+    )
+
     messages = [
-        ChatMessage(role="system",
-                    content=_SYSTEM + languages.reply_language_rule(conversation_language)),
+        ChatMessage(role="system", content=_SYSTEM + language_rule),
         *(history or []),
-        ChatMessage(
-            role="user",
-            content=(
-                f"The user describes their situation:\n{narrative}{facts_block}\n\n"
-                "Give a short, plain-language response: what you understand, the key "
-                "open questions, and one concrete next step."
-            ),
-        ),
+        ChatMessage(role="user", content=user_prompt),
     ]
     result = await provider.complete(messages, role=ModelRole.PRIMARY)
     return AgentReply(text=result.text, model=result.model, is_legal_authority=has_sources)

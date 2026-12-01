@@ -19,6 +19,7 @@ import {
 import "../styles/ux-research.css";
 import { AnchorViewer } from "./AnchorViewer";
 import { useOpenDocument } from "./DocumentPane";
+import { TranslatablePassage } from "./TranslatablePassage";
 import { api, type ReviewScope } from "../lib/api";
 import {
   OFFICIAL_CORPUS_LABEL,
@@ -168,11 +169,11 @@ function FindingCard({ finding, matterId }: { finding: SourcedFindingView; matte
         <ul className="gr-cite-list" aria-label="Verified official-corpus citations">
           {finding.legal_citations.map((cit, index) => (
             <li key={`${finding.id}-${cit.anchor_id}`} className="gr-cite" id={citeId(index + 1)} tabIndex={-1}>
-              <blockquote className="gr-quote">“{cit.quote}”</blockquote>
+              <TranslatablePassage text={cit.quote} kind="law" className="gr-quote" quoted />
               <div className="gr-cite-source">
                 <span className="source-num" aria-label={`Source ${index + 1}:`}>{index + 1}</span>
-                <span className="gr-cite-id">{cit.source_id}</span>
-                <span>Version {cit.version_id}</span>
+                <span className="gr-cite-id"><bdi dir="ltr">{cit.source_id}</bdi></span>
+                <span>Version <bdi dir="ltr">{cit.version_id}</bdi></span>
               </div>
               <div className="gr-badge-row">
                 <span className="gr-pill gr-pill-official">Verified corpus citation</span>
@@ -208,7 +209,7 @@ function FindingCard({ finding, matterId }: { finding: SourcedFindingView; matte
             const open = openAnchor === doc.anchor_id;
             return (
               <li key={`${finding.id}-${doc.anchor_id}`} className="gr-cite gr-cite--doc" id={citeId(n)} tabIndex={-1}>
-                <blockquote className="gr-quote">“{doc.quote}”</blockquote>
+                <TranslatablePassage text={doc.quote} kind="document" className="gr-quote" quoted />
                 <div className="gr-cite-source">
                   <span className="source-num" aria-label={`Source ${n}:`}>{n}</span>
                   <span className="gr-cite-locator">Your document · {doc.locator}</span>

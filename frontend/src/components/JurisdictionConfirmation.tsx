@@ -1,8 +1,9 @@
 import { useState } from "react";
+import { useT } from "../i18n/i18n";
 import type { FactView } from "../lib/api";
 
 export function JurisdictionConfirmation({
-  candidates, onConfirm, onReject, agentName = "your agent", covered = [], onSuggest,
+  candidates, onConfirm, onReject, agentName, covered = [], onSuggest,
 }: {
   candidates: FactView[];
   onConfirm: (fact: FactView) => Promise<void>;
@@ -12,7 +13,9 @@ export function JurisdictionConfirmation({
   covered?: string[];
   onSuggest?: (text: string) => void;
 }) {
+  const t = useT();
   const [busy, setBusy] = useState(false);
+  const agent = agentName ?? t("chat.yourAgent").toLowerCase();
 
   async function decide(fact: FactView, action: (fact: FactView) => Promise<void>) {
     setBusy(true);
@@ -26,34 +29,32 @@ export function JurisdictionConfirmation({
   // Nothing proposed yet (the person has not said where this is happening):
   // say what is needed and offer one-tap answers instead of a dead end.
   if (!candidates.length) {
-    return <section className="jurisdiction-confirmation" aria-label="Where this is happening">
-      <p><strong>Where is this happening?</strong> The law depends on the country or region.
-        Tell {agentName} in your message, for example "This is in England", and you can
-        confirm it here before contacting a lawyer.</p>
+    return <section className="jurisdiction-confirmation" aria-label={t("matters.whereAria")}>
+      <p><strong>{t("matters.whereTitle")}</strong> {t("matters.whereBody", { agent })}</p>
       {onSuggest && covered.length > 0 && <div className="fact-actions">
         {covered.map((place) => <button key={place} type="button" className="secondary"
-          onClick={() => onSuggest(`This is happening in ${place}.`)}>
+          onClick={() => onSuggest(t("matters.whereExample", { place }))}>
           {place}
         </button>)}
       </div>}
     </section>;
   }
-  return <section className="jurisdiction-confirmation" aria-label="Confirm matter jurisdiction">
-    <p>Which jurisdiction should I use for this matter? Please confirm what you told me.</p>
+  return <section className="jurisdiction-confirmation" aria-label={t("matters.jurisdictionAria")}>
+    <p>{t("matters.jurisdictionPrompt")}</p>
     {candidates.map((fact) => <div key={fact.id}>
-      <p><strong>{fact.value}</strong></p>
-      {fact.source_quote && <p className="muted">You wrote: “{fact.source_quote}”</p>}
+      <p><strong dir="auto">{fact.value}</strong></p>
+      {fact.source_quote && <p className="muted" dir="auto">{t("matters.youWrote", { quote: fact.source_quote })}</p>}
       <div className="fact-actions">
         <button className="primary" disabled={busy}
           onClick={() => void decide(fact, onConfirm)}>
-          Confirm jurisdiction
+          {t("matters.confirmJurisdiction")}
         </button>
         <button className="secondary" disabled={busy}
           onClick={() => void decide(fact, onReject)}>
-          That is not the jurisdiction
+          {t("matters.notJurisdiction")}
         </button>
       </div>
     </div>)}
-    <p className="muted">You can correct it later in Matter facts.</p>
+    <p className="muted">{t("matters.correctLater")}</p>
   </section>;
 }

@@ -2,6 +2,7 @@
 // tracked-change reading label and OCR label (private-documents Requirement 15, task 9.9).
 import { useEffect, useState } from "react";
 import { api, type AnchorInspection } from "../lib/api";
+import { TranslatablePassage } from "./TranslatablePassage";
 
 const READING_LABELS: Record<string, string> = {
   selected_text: "Selected text",
@@ -89,7 +90,7 @@ export function AnchorViewer({
               <span className="anchor-badge anchor-badge-warn">Unverified OCR text</span>
             )}
           </div>
-          <blockquote className="anchor-quote">{anchor.quote}</blockquote>
+          <TranslatablePassage text={anchor.quote} kind="document" className="anchor-quote" />
         </>
       )}
     </div>

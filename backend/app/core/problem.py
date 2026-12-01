@@ -22,12 +22,16 @@ class Problem(HTTPException):
         retryable: bool = False,
         correlation_id: str | None = None,
         reason: str | None = None,
+        params: dict[str, str | int] | None = None,
     ) -> None:
         self.code = code
         self.retryable = retryable
         # An optional stable sub-code that says why, for clients that act on it
         # (for example sign_in_required: account_needed or free_replies_used).
         self.reason = reason
+        # Optional structured parameters for localised client error rendering
+        # (.kiro/drafts/multilingual, Requirement 4.8).
+        self.params = params
         self.correlation_id = correlation_id or request_correlation_id.get() or uuid.uuid4().hex
         detail: dict[str, object] = {
             "code": code,
@@ -37,6 +41,8 @@ class Problem(HTTPException):
         }
         if reason is not None:
             detail["reason"] = reason
+        if params is not None:
+            detail["params"] = params
         super().__init__(status_code=status_code, detail=detail)
 
 

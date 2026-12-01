@@ -86,20 +86,60 @@ test("Title Case applies to English only", async () => {
   assert.equal(titleCase("confirmed facts to share"), "Confirmed Facts to Share");
 });
 
-// Phase 1 screens take every visible word from the catalogue (Requirement 8.4).
+// Phase 1 and Phase 2 screens take every visible word from the catalogue (Requirement 8.4).
 const PHASE_1 = [
   "../src/components/Composer.tsx", "../src/components/SignInPrompt.tsx",
   "../src/components/Onboarding.tsx", "../src/components/AppSidebar.tsx", "../src/i18n/LanguagePicker.tsx",
   "../src/components/TranslateMenu.tsx",
   "../src/components/AccountMenu.tsx", "../src/components/SettingsDialog.tsx", "../src/components/ThemeToggle.tsx",
+  "../src/components/RecentMatters.tsx", "../src/components/JurisdictionConfirmation.tsx",
+  "../src/components/ChatSettingsDialog.tsx", "../src/components/NotificationsPanel.tsx",
+  "../src/components/FactsPanel.tsx", "../src/components/LawyerDirectory.tsx",
+  "../src/components/DisclosurePreview.tsx", "../src/components/MatterManage.tsx",
+  "../src/components/DocumentPane.tsx", "../src/components/MemoryPage.tsx",
+  "../src/components/TranslatablePassage.tsx",
 ];
 
-test("phase 1 screens have no literal English text or labels", () => {
+test("phase 1 and phase 2 screens have no literal English text or labels", () => {
   for (const path of PHASE_1) {
     const source = readFileSync(new URL(path, import.meta.url), "utf8")
       .replace(/\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
-    const jsxText = [...source.matchAll(/>\s*([A-Za-z][^<>{}]*[A-Za-z])\s*</g)].map((m) => m[1].trim());
+    const jsxText = [...source.matchAll(/(?<!=)>\s*([A-Za-z][^<>{};=]*[A-Za-z])\s*</g)].map((m) => m[1].trim());
     const props = [...source.matchAll(/\b(?:aria-label|title|placeholder|label)="([^"]*[A-Za-z][^"]*)"/g)].map((m) => m[1]);
     assert.deepEqual([...jsxText, ...props], [], path);
   }
+});
+
+test("Clerk localisation covers supported languages and falls back to English for Swahili", () => {
+  const { clerkLocalization, clerkSupportsLanguage } = loadSource("../src/i18n/clerkLocalization.ts");
+  assert.equal(clerkSupportsLanguage("en"), true);
+  assert.equal(clerkSupportsLanguage("fr"), true);
+  assert.equal(clerkSupportsLanguage("pt"), true);
+  assert.equal(clerkSupportsLanguage("ar"), true);
+  assert.equal(clerkSupportsLanguage("sw"), false);
+  assert.equal(clerkLocalization("en"), undefined);
+  assert.equal(clerkLocalization("sw"), undefined);
+  assert.equal(clerkLocalization("fr")?.locale, "fr-FR");
+  assert.equal(clerkLocalization("pt")?.locale, "pt-PT");
+  assert.equal(clerkLocalization("ar")?.locale, "ar-SA");
+});
+
+test("friendlyError maps stable API error codes and parameters in the active language", async () => {
+  const { friendlyError } = loadSource("../src/lib/errors.ts", (id) =>
+    id === "../i18n/i18n" ? i18n : undefined);
+  await i18n.setLanguage("en");
+  assert.equal(
+    friendlyError({ status: 422, code: "language_not_chat_ready", params: { language: "Swahili" }, message: "raw" }),
+    "Translation into Swahili isn't available yet.",
+  );
+  assert.equal(
+    friendlyError({ status: 409, code: "stale_preview", message: "raw" }),
+    "This preview is out of date. Review the updated details before confirming.",
+  );
+  await i18n.setLanguage("fr");
+  assert.equal(
+    friendlyError({ status: 422, code: "language_not_chat_ready", params: { language: "swahili" }, message: "raw" }),
+    "La traduction en swahili n'est pas encore disponible.",
+  );
+  await i18n.setLanguage("en");
 });

@@ -8,8 +8,21 @@ import "@fontsource-variable/inter";
 import "@fontsource-variable/source-serif-4/opsz.css";
 import "@fontsource-variable/jetbrains-mono";
 import "./styles.css";
-import { initLanguage } from "./i18n/i18n";
+import { initLanguage, useLanguage } from "./i18n/i18n";
+import { clerkLocalization } from "./i18n/clerkLocalization";
 import { PreviewBanner } from "./i18n/LanguagePicker";
+
+function LocalizedClerkProvider({ publishableKey, children }: {
+  publishableKey: string;
+  children: React.ReactNode;
+}) {
+  const { language } = useLanguage();
+  return (
+    <ClerkProvider publishableKey={publishableKey} localization={clerkLocalization(language)}>
+      {children}
+    </ClerkProvider>
+  );
+}
 
 // Real Clerk authentication only. With no publishable key the app refuses to
 // render an authenticated experience and shows an explicit "not configured"
@@ -39,14 +52,14 @@ if (!publishableKey) {
   // starts in English and switches (.kiro/drafts/multilingual, Requirement 2).
   void initLanguage().finally(() => root.render(
     <React.StrictMode>
-      <ClerkProvider publishableKey={publishableKey}>
+      <LocalizedClerkProvider publishableKey={publishableKey}>
         <ToastProvider>
           <PreviewBanner />
           <AuthGate>
             <App />
           </AuthGate>
         </ToastProvider>
-      </ClerkProvider>
+      </LocalizedClerkProvider>
     </React.StrictMode>
   ));
 }

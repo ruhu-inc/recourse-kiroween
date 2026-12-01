@@ -45,7 +45,7 @@ test("rejecting a jurisdiction never confirms it; with no candidate the person i
   )));
   const text = JSON.stringify(view.toJSON());
   assert.match(text, /Where is this happening/);
-  assert.match(text, /Tell ","Ada"," in your message/);
+  assert.match(text, /Tell Ada in your message/);
   // Nothing can be confirmed until a jurisdiction is proposed; a covered place
   // only fills the message box.
   const buttons = view.root.findAllByType("button");

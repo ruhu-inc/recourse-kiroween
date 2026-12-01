@@ -53,7 +53,8 @@ async def translate(
     target = body.target_language.strip().lower()
     if target not in languages.chat_ready_codes():
         raise Problem(422, "language_not_chat_ready",
-                      "Translation into this language isn't available yet")
+                      "Translation into this language isn't available yet",
+                      params={"language": target})
     try:
         row, job = await translation_work.enqueue(
             session, inquiry_id=body.matter_id, owner_user_id=principal.user_id,

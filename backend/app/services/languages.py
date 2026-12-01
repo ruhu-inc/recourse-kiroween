@@ -9,6 +9,7 @@ This list mirrors `frontend/src/i18n/languages.ts`; a test checks they agree.
   language becomes chat-ready only after its evaluation passes (Requirement 9).
   English is always chat-ready.
 """
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from app.core.config import get_settings
@@ -78,4 +79,73 @@ def reply_language_rule(conversation_language: str) -> str:
         "in its original language and label your own translation of it as an "
         "explanation, not the law's text. The user's language never indicates "
         "which country's law applies."
+    )
+
+
+def _primary_subtag(code: str | None) -> str:
+    if not code:
+        return ""
+    return code.strip().lower().split("-")[0]
+
+
+def latest_chat_ready_language(
+    user_message_languages: Sequence[str | None],
+    conversation_language: str = "en",
+) -> str:
+    """Return the language of the person's latest chat-ready message in a matter,
+    falling back to `conversation_language` if chat-ready, otherwise English
+    (Requirement 6.4)."""
+    ready = chat_ready_codes()
+    for raw in reversed(user_message_languages):
+        code = _primary_subtag(raw)
+        if code in ready:
+            return code
+    fallback = _primary_subtag(conversation_language)
+    return fallback if fallback in ready else "en"
+
+
+def resolve_proactive_language(
+    conversation_language: str,
+    latest_user_language: str | None = None,
+) -> str:
+    """Resolve the language for an agent-initiated message (Requirement 6.4)."""
+    return latest_chat_ready_language(
+        (latest_user_language,) if latest_user_language else (),
+        conversation_language=conversation_language,
+    )
+
+
+def proactive_language_rule(
+    conversation_language: str,
+    latest_user_language: str | None = None,
+) -> str:
+    """The instruction for a message the agent starts on its own, before the
+    person writes again (Requirement 6.4, 6.5 and 7.2)."""
+    ready = chat_ready_codes()
+    if len(ready) == 1:
+        return (
+            " You are starting this message on your own, before the user writes again."
+            " Write in English. Do not explain law in any other language."
+            " The user's language never indicates which country's law applies."
+        )
+    if latest_user_language is not None:
+        target = resolve_proactive_language(conversation_language, latest_user_language)
+        target_name = english_name(target)
+        return (
+            " You are starting this message on your own, before the user writes again."
+            f" Write in {target_name}."
+            " Keep any quoted legal text in its original language and label your own"
+            " translation of it as an explanation, not the law's text."
+            " The user's language never indicates which country's law applies."
+        )
+    default = resolve_proactive_language(conversation_language)
+    default_name = english_name(default)
+    names = ", ".join(english_name(code) for code in ready)
+    return (
+        " You are starting this message on your own, before the user writes again."
+        " Write in the language of the user's latest message in the conversation if"
+        f" it is one of: {names}. Otherwise write in {default_name}."
+        " Keep any quoted legal text in its original language and label your own"
+        " translation of it as an explanation, not the law's text."
+        " The user's language never indicates which country's law applies."
     )
