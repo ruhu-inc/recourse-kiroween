@@ -64,7 +64,7 @@ P0 operating targets: application step budget 240 seconds, Cloud Run worker requ
 
 ## Auth
 
-Clerk organisations for firms. Clerk roles for lawyer / user / staff hierarchy. JWT validated server-side on every request.
+Clerk signs people in. Firms, memberships and the eight permissions live only in the application's own tables; the API reads no Clerk organisation or role, and Clerk Organizations is off, so nobody is asked to create an organisation (D53). JWT validated server-side on every request.
 
 ## Voice (P1)
 

@@ -54,18 +54,18 @@
     },
     {
       "path": ".kiro/specs/identity-and-organisations/design.md",
-      "bytes": 44979,
-      "sha256": "d2192924d0653c89d7323826966ce47798b11ac0914578382dcfd517829f6f2e"
+      "bytes": 45396,
+      "sha256": "be33100317192417bd170adf2c10d0bd14c8ae43150e4c11a392508f2962f843"
     },
     {
       "path": ".kiro/specs/identity-and-organisations/requirements.md",
-      "bytes": 42359,
-      "sha256": "52f3ca53bdd47837d87fc2f5a6cd249fcfc664ed45be194294f09f795156ef24"
+      "bytes": 42973,
+      "sha256": "b8d4c65514c161832ca778aa36218a963e9efe4f5c9c567cdb8b050f42055740"
     },
     {
       "path": ".kiro/specs/identity-and-organisations/tasks.md",
-      "bytes": 12060,
-      "sha256": "7129684c7bb45249d7746ed8a5a07dbaab85523cce1fa89e1bfc256b92075e0b"
+      "bytes": 12129,
+      "sha256": "7a46a977adb2638dc6b59da40cd74dd3f7f6b1ae92280e1f0afe5318414ed6c8"
     },
     {
       "path": ".kiro/specs/legal-agents/design.md",
@@ -113,9 +113,24 @@
       "sha256": "be4944ccb51d317f39976a81e272ddb02dd3f8192e9017bdd89ecb554f0182ec"
     },
     {
+      "path": ".kiro/specs/mobile-app/design.md",
+      "bytes": 9819,
+      "sha256": "5f54cf12eec2af6d4fcbce6eca7d1a491531192dfcdb27b8c178767acf7b3c33"
+    },
+    {
+      "path": ".kiro/specs/mobile-app/requirements.md",
+      "bytes": 21210,
+      "sha256": "d402c4180860fc8d2df1bdeb51dec5251ffadff206111b2a9bd560ea905d6173"
+    },
+    {
+      "path": ".kiro/specs/mobile-app/tasks.md",
+      "bytes": 12660,
+      "sha256": "04424c91f551d88aff30597d75ea39d2a010b3a3d5714ff644b486c0b9c5f86e"
+    },
+    {
       "path": ".kiro/specs/operations/design.md",
-      "bytes": 77578,
-      "sha256": "96196c0a7152d58af05e35b9e1589ee444cb17aec9a34023efa2f9aa6c928078"
+      "bytes": 77614,
+      "sha256": "6e577d9323b4c17d039cc10702f2a3c84379b49ffd9ba0242423eb1fed436a15"
     },
     {
       "path": ".kiro/specs/operations/requirements.md",
@@ -204,23 +219,23 @@
     },
     {
       "path": ".kiro/specs/roadmap/design.md",
-      "bytes": 139619,
-      "sha256": "e09e0d5ccb1b0016289854ae292d8ce05bdeef3d24aad12245a99587973dafd5"
+      "bytes": 141425,
+      "sha256": "162d73e25ecbc5459b17c8c14796cf389686d1865af36d8c909265c9fdaef70c"
     },
     {
       "path": ".kiro/specs/roadmap/implementation-plan.json",
-      "bytes": 22320,
-      "sha256": "a3853f5b6e1801ea28c5e2e8d04013f68abb57f810691241abf8a1fe2e95c11f"
+      "bytes": 23330,
+      "sha256": "37522e97661ce981c517838ea9fd5af63fab50b53621be8eff0c743070b67e59"
     },
     {
       "path": ".kiro/specs/roadmap/requirements.md",
-      "bytes": 71110,
-      "sha256": "942fe846cb2a829fa5cd614ce1ccb191396a32708d5e26b78c2cff54b42f6304"
+      "bytes": 73340,
+      "sha256": "edf5b8cac1047b43c46b8b4c07764bb5ac726a6e44772fa5d581eca363dfea5c"
     },
     {
       "path": ".kiro/specs/roadmap/tasks.md",
-      "bytes": 24736,
-      "sha256": "d2c91891e11ad36f7141a2d600d958cde26e1405d6935fa2311219b047ab0ca1"
+      "bytes": 25328,
+      "sha256": "c945dc0e7169e0f87a102ab071dcdff4671559f05e441718f06ae6f7c281b989"
     },
     {
       "path": ".kiro/specs/screening-and-consultation/design.md",
@@ -269,8 +284,8 @@
     },
     {
       "path": ".kiro/steering/stack.md",
-      "bytes": 4967,
-      "sha256": "2d9dfbb47cb6f8e542c22920d999c1cbc131667393678a7afc1d5a0fa3862b66"
+      "bytes": 5127,
+      "sha256": "efbda1a33d415df33a8dcec8d7aea5c04968466ad06ec835d0fcc4e7b8e3c5cb"
     },
     {
       "path": ".kiro/steering/trust-and-implementation.md",
@@ -279,8 +294,8 @@
     },
     {
       "path": "KIRO_START_HERE.md",
-      "bytes": 6802,
-      "sha256": "c52ac417285cfcb97ee0d676ed639bad614702ee76e4da27109bf5f14d0f2702"
+      "bytes": 7198,
+      "sha256": "23dcdb4f8f4b168354926c5aad85b1da2bed2ba084dd3384f1731813e2b40b1a"
     },
     {
       "path": "LICENSE",
@@ -289,13 +304,13 @@
     },
     {
       "path": "README.md",
-      "bytes": 17608,
-      "sha256": "bc2be30be7ca1c2b356ed161ae86b2430127234e88c7e5242018d608e42e5a63"
+      "bytes": 17610,
+      "sha256": "0e7e1c341f53cdb9daf1fe795d1f0a7c859be1f1ad216f9024eaa0c4e7f00820"
     },
     {
       "path": "Recourse-Platform-Foundation.md",
-      "bytes": 3020285,
-      "sha256": "97864b07273ac71846191d264249f43dfb1e842cecf59621487f53b6eb43fb99"
+      "bytes": 3076720,
+      "sha256": "df262e61b0f900f2cd4b3ba6ecd91a6a0a28a4fb62b427cb7d639a34dc2cc0bd"
     },
     {
       "path": "docs/01-product-specification.md",
@@ -324,8 +339,8 @@
     },
     {
       "path": "docs/06-research-and-decisions.md",
-      "bytes": 72128,
-      "sha256": "da99021794d3926aff5f2fa3bf69077ffa7966c70164de1f6c9caf80f2e18c77"
+      "bytes": 78468,
+      "sha256": "d2428ad9b361ffacd0e29f6edf044352554c377e7e78d62a6e3aae538e9d3a5f"
     },
     {
       "path": "docs/07-agent-network-memory-and-runtime.md",
@@ -374,8 +389,8 @@
     },
     {
       "path": "scripts/refresh_spec_manifest.py",
-      "bytes": 3907,
-      "sha256": "72b6428f9c905db75800042ddac6a26526671c70a469b6621a7b2fa5d116d977"
+      "bytes": 3921,
+      "sha256": "ef11807504ffe267456d034aab35ab6512513d2a4277d0f23acc9efe298117a7"
     },
     {
       "path": "scripts/sync_implementation_plan.py",

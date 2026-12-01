@@ -47,7 +47,7 @@ Requirements describe what the roadmap must hold. Whether it holds today is reco
 ## Glossary
 
 - **Recourse_Platform**: The Recourse backend API, its workers and the client web app, taken together as one system.
-- **Feature spec**: One of the fifteen specs under `.kiro/specs/` that describe product behaviour or operation, in addition to this roadmap. The package contains fifteen feature specs plus the roadmap, sixteen specs in total. Thirteen carry P0; `legal-agents` and `billing` were added under D51 and are unscheduled.
+- **Feature spec**: One of the sixteen specs under `.kiro/specs/` that describe product behaviour or operation, in addition to this roadmap. The package contains sixteen feature specs plus the roadmap, seventeen specs in total. Thirteen carry P0; `legal-agents` and `billing` were added under D51 and `mobile-app` under D52, and these three are unscheduled.
 - **Old spec**: `.kiro/specs/public-platform/` (R01 to R38, milestones M0 to M7, task groups 1 to 12).
 - **Milestone**: A named point in the plan (M0 to M10) with exit items and acceptance text. Milestone ids are kept from the old plan.
 - **Exit item**: A feature spec task or a roadmap task whose evidence a milestone needs.
@@ -350,7 +350,7 @@ _Traces to old spec: R15.1, R15.2, R15.6, R15.7, R18.2 (what the recording shows
 
 _Traces to old spec: R15.3, R15.4, R15.5; old tasks 1.6, 1.7, 10.4, 10.5; `operations` Requirements 27, 34; backend/evidence/kiroween-rules-review-2026-11-06.json; KIRO_USAGE.md ("Honesty guardrails")_
 
-### Requirement 20: Backlog: legal agents, billing and deferred items
+### Requirement 20: Backlog: legal agents, billing, mobile apps and deferred items
 
 **User Story:** As the owner, I want the post-P0 work kept visible and unbuilt, so that nobody describes it as available or lets it block the P0 plan.
 
@@ -362,8 +362,9 @@ _Traces to old spec: R15.3, R15.4, R15.5; old tasks 1.6, 1.7, 10.4, 10.5; `opera
 4. THE roadmap SHALL hold billing and payments (old task 11.5) as the unscheduled spec `billing` (D51), on the same terms as criterion 1 (question RM7), and SHALL hold the rest of deferred group 11 as backlog: additional jurisdictions and topics (11.1), French, Portuguese and Spanish (11.2) together with Unicode handles (`professional-presence` Requirement 38), push-to-talk and speech playback (11.3), matter referrals and calendar integrations (11.4), and native Alvary handoff (11.6).
 5. THE roadmap SHALL keep the P0 built-in legal worker as the document 10 pipeline, so that a later legal agent needs no owner migration.
 6. A backlog item SHALL become a feature spec before any of its tasks are scheduled. Becoming a feature spec schedules nothing: an unscheduled spec's tasks SHALL stay out of every M0 to M7 milestone until a recorded owner decision schedules them, and dependencies SHALL run only from P0 specs into an unscheduled spec.
+7. THE roadmap SHALL hold native iOS and Android apps as the unscheduled spec `mobile-app` (D52), on the same terms as criterion 1 (question RM8). Work on it MAY proceed by owner direction alongside P0, but no milestone M0 to M7 SHALL feed on its tasks and the apps SHALL NOT be described as available before both stores approve a release.
 
-_Traces to old spec: R29.1 to R38.9 (all carried by `legal-agents`, unscheduled); old tasks 11.1 to 11.6 and 12.1 to 12.17; milestones M8 to M10; D51; steering product.md ("Legal agents are not built or enabled"), trust-and-implementation.md (document 13 paragraphs); `usage-budgets` design, "Differences from the old spec" item 10 ("R33 and R37.4 budgets"); `durable-runtime` Requirement 2 trace line_
+_Traces to old spec: R29.1 to R38.9 (all carried by `legal-agents`, unscheduled); old tasks 11.1 to 11.6 and 12.1 to 12.17; milestones M8 to M10; D51; D52; steering product.md ("Legal agents are not built or enabled"), trust-and-implementation.md (document 13 paragraphs); `usage-budgets` design, "Differences from the old spec" item 10 ("R33 and R37.4 budgets"); `durable-runtime` Requirement 2 trace line_
 
 ### Requirement 21: Screening and consultation hand-ins, and what the roadmap takes from operations
 **User Story:** As the owner, I want the screening and consultation work tracked against its spec, and the operations hand-ins tracked, so that no work is lost between specs.
@@ -400,7 +401,7 @@ _Traces to old spec: old task 10.2 conventions; steering package-integrity.md; `
 3. THE roadmap SHALL keep `.kiro/specs/roadmap/implementation-plan.json` as the canonical package plan and SHALL keep every package tool and CI check reading the 0.9.0 per-feature layout rather than `.kiro/specs/public-platform/`.
 4. THE roadmap SHALL keep a machine-checkable task graph in each spec and SHALL validate the combined plan with `scripts/sync_implementation_plan.py --check`.
 5. THE roadmap SHALL treat deletion of `.kiro/specs/public-platform/` and the 0.9.0 tooling migration as completed D50 history, and SHALL NOT schedule either as future work.
-6. THE roadmap SHALL keep fifteen feature specs plus this roadmap, sixteen specs in total (thirteen P0 feature specs under D50, and `legal-agents` and `billing` under D51), unless a later owner decision changes the package structure atomically under Requirement 24.3.
+6. THE roadmap SHALL keep sixteen feature specs plus this roadmap, seventeen specs in total (thirteen P0 feature specs under D50, `legal-agents` and `billing` under D51, and `mobile-app` under D52), unless a later owner decision changes the package structure atomically under Requirement 24.3.
 
 _Traces to old spec: R08.5 (implementation-plan.json and tasks.md as the plan of record); steering package-integrity.md (preflight and `sync_implementation_plan.py` validator); `operations` Requirements 23.4, 34.5; old tasks.md Notes_
 
@@ -419,7 +420,7 @@ _Traces to old spec: none in the old R-numbers; the owner's request for a consol
 
 ## Open questions
 
-This is the roadmap's index. It repeats no options: each question's options and the code's current behaviour are in the spec named in the row. A row that lists several specs is one decision. Spec names in the "Where" column are short: identity, matters, personal, consent, durable, budgets, research, documents, builder, runtime, presence, operations, screening, legalagents, billing. `Q5` means that spec's Open question 5.
+This is the roadmap's index. It repeats no options: each question's options and the code's current behaviour are in the spec named in the row. A row that lists several specs is one decision. Spec names in the "Where" column are short: identity, matters, personal, consent, durable, budgets, research, documents, builder, runtime, presence, operations, screening, legalagents, billing, mobile. `Q5` means that spec's Open question 5.
 
 ### 1. The roadmap's own questions
 
@@ -432,12 +433,13 @@ This is the roadmap's index. It repeats no options: each question's options and 
 | RM5 | **Conflict ownership. Decided 2026-11-12 (D50).** | C1–C22 have one owner each. Later moves follow Requirements 4.5 and 24.3. |
 | RM6 | **When legal agents are built.** After the P0 submission as M8 to M10, in parallel with the remaining P0 work, or ahead of some of it? | Requirement 20.1. D51 (2026-11-14) records the owner's direction to draft the spec and to implement legal agents; the timing is not decided. Same as legalagents Q1 (theme 17). Requirement 1.4 keeps M0 to M7 free of any dependency on it. |
 | RM7 | **When billing is built.** After the P0 submission, or in parallel with P0? | Requirement 20.4. D51 records the owner's direction; the timing is not decided. Same as billing Q6 (theme 18). No real payment before counsel's review (billing Q3) and a chosen launch country (RM2). |
+| RM8 | **When the mobile apps ship.** Release after the P0 submission, or alongside P0 work? | Requirement 20.7. D52 (2026-11-28) records the owner's direction to build native apps; work started the same day. Same as mobile Q1 (theme 19). No P0 task depends on it. |
 
 ### 2. Entry, accounts, organisations and operators
 
 | Question | Where | Notes |
 |---|---|---|
-| Clerk organisations and roles, or the application's own tables | identity Q1 | Steering says Clerk; code uses its own tables. |
+| Clerk organisations and roles, or the application's own tables | identity Q1 | Decided 2026-11-29 (D53): option (a). The application's tables are the only source; Clerk Organizations is off. |
 | What a signed-out visitor sees (guidance, directory, "For lawyers") | identity Q2, personal Q1 | One page serves both. Owner: personal Q1 (task 5); identity Q2 points to it (C7). |
 | A per-agent credential, and the personal agent card | identity Q3 | Old R10.1 and task 3.1. |
 | Who sets a person's name | identity Q4 | |
@@ -690,5 +692,23 @@ Two legal-agent questions are merged into rows above and not repeated here: Q5 (
 | Default payment period and reminder maximum | billing Q10 | No approved numbers. |
 
 One billing question is merged into a row above and not repeated here: Q11 (retention period for billing records) is in theme 4.
+
+### 19. Mobile apps
+
+`mobile-app` is drafted and unscheduled (D52). Work on its groundwork and chat exists on unmerged branches; nothing is released.
+
+| Question | Where | Notes |
+|---|---|---|
+| When the apps ship | mobile Q1 | The roadmap's RM8. No P0 task depends on it. |
+| How builds are made: Expo Application Services or local and CI builds | mobile Q2 | EAS would be a new SaaS under D19. Development builds are local today. |
+| Push channel, push preferences and quiet hours | mobile Q3 | `operations` Requirement 35 makes in-app the only P0 channel. |
+| Crash reporting, if any | mobile Q4 | A provider would be a new subprocessor and must receive no content. |
+| Professional features in the first release | mobile Q5 | Client features only today. |
+| Guest chat in the app | mobile Q6 | Sign-in only today. |
+| App name, bundle ids and developer accounts | mobile Q7 | A placeholder bundle id is used for development builds. |
+| Biometric lock on or off by default | mobile Q8 | Not built. |
+| What account deletion does to published agents, firms, billing records and shared packages | mobile Q9 | The stores require deletion in the app. No deletion endpoint exists. |
+| Screenshots and screen recording inside the app | mobile Q10 | The app-switcher snapshot is hidden either way (its Requirement 12.3). |
+| Sign-in methods: email code only, or Google and Sign in with Apple too | mobile Q11 | Offering Google requires Sign in with Apple on iOS. |
 
 Every feature-spec question appears in one row above, with merged questions listed once. Decided rows are marked with the decision date and are historical context rather than blockers. The roadmap SHALL derive any displayed open-question count from rows that are not marked decided, rather than maintain a hand-written total.

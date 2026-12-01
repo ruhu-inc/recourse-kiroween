@@ -2,7 +2,7 @@
  "schema_version": "recourse-spec-plan-2",
  "package_version": "0.9.0",
  "source": "Derived from roadmap/design.md (Milestones, Cross-spec dependencies) and each spec's tasks.md. Task ids are as written in each tasks.md; a reference to a group (for example durable:3) means every task under it.",
- "scope_policy": "legal-agents (old R29 to R38, milestones M8 to M10) and billing (old task 11.5) are drafted feature specs that are not scheduled (D51): no milestone M0-M7 feeds on their tasks and nothing in M0-M7 depends on them. Edges run only from P0 specs into them.",
+ "scope_policy": "legal-agents (old R29 to R38, milestones M8 to M10) and billing (old task 11.5) are drafted feature specs that are not scheduled (D51): no milestone M0-M7 feeds on their tasks and nothing in M0-M7 depends on them. Edges run only from P0 specs into them. mobile-app (native iOS and Android apps, D52) is a drafted feature spec on the same terms: no milestone M0-M7 feeds on its tasks, and edges run only from P0 specs into it.",
  "specs": {
   "identity": ".kiro/specs/identity-and-organisations",
   "durable": ".kiro/specs/durable-runtime",
@@ -18,6 +18,7 @@
   "screening": ".kiro/specs/screening-and-consultation",
   "legalagents": ".kiro/specs/legal-agents",
   "billing": ".kiro/specs/billing",
+  "mobile": ".kiro/specs/mobile-app",
   "operations": ".kiro/specs/operations",
   "roadmap": ".kiro/specs/roadmap"
  },
@@ -484,6 +485,45 @@
     "billing:2.2"
    ],
    "reason": "A quote that covers legal-agent work reads the work plan's estimate"
+  },
+  {
+   "from": [
+    "documents:6.1"
+   ],
+   "to": [
+    "mobile:4.2"
+   ],
+   "reason": "An upload retried after a dropped connection on a phone reuses its idempotency key"
+  },
+  {
+   "from": [
+    "consent:5.5"
+   ],
+   "to": [
+    "mobile:5.2"
+   ],
+   "reason": "The app shows the same exact disclosure preview and wording as the web"
+  },
+  {
+   "from": [
+    "operations:17.1",
+    "operations:17.2",
+    "operations:17.3"
+   ],
+   "to": [
+    "mobile:6.2"
+   ],
+   "reason": "A push is sent only for an event that writes an in-app notification; push is never a second notification store"
+  },
+  {
+   "from": [
+    "presence:7.2",
+    "operations:13.1"
+   ],
+   "to": [
+    "mobile:7.3"
+   ],
+   "reason": "Deleting an account in the app follows data requests and the retention classes"
   }
  ],
  "milestones": [

@@ -40,7 +40,7 @@ def first_leaf(source):
 
 def test_check_accepts_the_real_specs(check_plan, capsys):
     check_plan()
-    assert "16 specs" in capsys.readouterr().out
+    assert "17 specs" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("state", [" ", "x", "-"])

@@ -194,7 +194,7 @@ How the hooks improved the process: _TODO_
 
 Collect concrete artefacts here as you go so the final write-up is grounded, not remembered:
 
-- Spec files: `.kiro/specs/` (fifteen feature specs plus the roadmap, sixteen in total; thirteen P0 feature specs restructured with Kiro, and `legal-agents` and `billing`, drafted on 2026-11-14 and added on 2026-11-15 in a Claude Code session at the owner's direction (D51), not by Kiro; `roadmap/implementation-plan.json` is the plan; `public-platform` retired 2026-11-11, see git history)
+- Spec files: `.kiro/specs/` (sixteen feature specs plus the roadmap, seventeen in total; thirteen P0 feature specs restructured with Kiro, `legal-agents` and `billing`, drafted on 2026-11-14 and added on 2026-11-15 in a Claude Code session at the owner's direction (D51), not by Kiro, and `mobile-app`, added on 2026-11-28 the same way (D52); `roadmap/implementation-plan.json` is the plan; `public-platform` retired 2026-11-11, see git history)
 - Steering files: `.kiro/steering/` (five files)
 - Hook definitions: `.kiro/hooks/` (planned; add JSON as created)
 - Preflight validator run output: `python3 scripts/check_spec_package.py --expected-version 0.9.0`

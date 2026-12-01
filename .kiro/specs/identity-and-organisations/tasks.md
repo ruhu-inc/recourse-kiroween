@@ -44,9 +44,9 @@ This list holds only work that remains. Everything the code already does (see "C
     - _Requirements: 8.8_
     - _Old task: 3.1_
 - [ ] 4. Decisions that change identity behaviour
-  - [ ] 4.1 Settle Clerk organisations and roles against the application tables (blocked: open question 1)
-    - Option (a): edit the steering stack file and docs/06 to say that firms and permissions are application tables. Option (b) or (c): read the Clerk organisation and role claims in `_verify_clerk`, map them, and test the mapping. Record the choice in docs/06.
-    - _Requirements: 11.1, 11.2, 11.3, 13.1_
+  - [x] 4.1 Settle Clerk organisations and roles against the application tables (decided 2026-11-29, D53: option (a))
+    - Done: docs/06 D53 and the steering stack file say that firms and permissions are application tables, and Requirement 11.8 and 11.9 record it. The owner turns off Clerk Organizations on each Clerk instance (Requirement 11.9). No code change: `_verify_clerk` already reads no organisation or role claim.
+    - _Requirements: 11.1, 11.2, 11.3, 11.8, 11.9, 13.1_
     - _Old task: 2.1_
   - [ ] 4.2 Link the signed-out page to professional onboarding (blocked: open question 2)
     - The signed-out page is built by `personal-agent` task 5.1. Here: make its "For lawyers and firms" entry land in the onboarding of Requirement 18, and keep the sign-in screen of Requirement 17 unchanged. No other work in this spec.

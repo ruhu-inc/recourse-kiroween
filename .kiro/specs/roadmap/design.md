@@ -2,14 +2,14 @@
 
 ## Overview
 
-This design covers the plan, not the product. It explains how milestones, gates and feature specs fit together, what the repository can show today, and where every old requirement and task went. The current package is version 0.9.0: D50's migration to thirteen feature specs plus one roadmap is complete, D51 then added the drafted, unscheduled `legal-agents` and `billing` specs (fifteen feature specs plus the roadmap, sixteen specs total), `.kiro/specs/public-platform/` is deleted, and the canonical plan and package checks use the per-feature layout. The requirements, tasks and machine plan carry the held-send, Professional-owner policy, six-scope UI and existing M4 evidence contracts, including `research` 7.3/7.4, `builder` 11.2/13.1 and `consent` 9.6. The package refresh and all structural checks succeeded before the latest Requirement 24, Requirement 25, runtime 16.13/16.14 and roadmap 2.6 edits. Those latest reviewed source edits require the normal reading-edition and manifest refresh afterward; they do not reopen D50 or count as implementation evidence.
+This design covers the plan, not the product. It explains how milestones, gates and feature specs fit together, what the repository can show today, and where every old requirement and task went. The current package is version 0.9.0: D50's migration to thirteen feature specs plus one roadmap is complete, D51 then added the drafted, unscheduled `legal-agents` and `billing` specs, and D52 the drafted `mobile-app` spec (sixteen feature specs plus the roadmap, seventeen specs total), `.kiro/specs/public-platform/` is deleted, and the canonical plan and package checks use the per-feature layout. The requirements, tasks and machine plan carry the held-send, Professional-owner policy, six-scope UI and existing M4 evidence contracts, including `research` 7.3/7.4, `builder` 11.2/13.1 and `consent` 9.6. The package refresh and all structural checks succeeded before the latest Requirement 24, Requirement 25, runtime 16.13/16.14 and roadmap 2.6 edits. Those latest reviewed source edits require the normal reading-edition and manifest refresh afterward; they do not reopen D50 or count as implementation evidence.
 
 The design has six parts:
 
 1. **Milestones.** M0 to M7 restated against the feature specs, with exit items, the tasks that feed them and today's status.
 2. **Cross-spec dependencies.** A layered table of which spec builds on which, the task-level edges that matter, and the overlaps and conflicts between specs.
 3. **Release gates.** Procedures for live readiness, datasets, the scenario suites, pilot entry, pilot completion, activation, the recording and the submission.
-4. **Backlog and handoffs.** The unscheduled `legal-agents` and `billing` specs, the rest of deferred group 11, the `screening-and-consultation` hand-ins, the `operations` hand-ins and the steering list.
+4. **Backlog and handoffs.** The unscheduled `legal-agents`, `billing` and `mobile-app` specs, the rest of deferred group 11, the `screening-and-consultation` hand-ins, the `operations` hand-ins and the steering list.
 5. **Evidence.** The record formats, and the current state of every gate.
 6. **Old spec trace.** Every old acceptance criterion and every old task id mapped to a new home, or marked MISSING.
 
@@ -42,6 +42,7 @@ M0 ─► M1 ─► M2 ─► M3 ─► M4 ─► M6 ─► M7 ─► M5
 
 M8, M9, M10 (the unscheduled `legal-agents` spec) need M4 and M6 (M8) and M8 (M9, M10). Nothing in M0 to M7 needs them.
 `billing` has no milestone. Nothing in M0 to M7 needs it.
+`mobile-app` has no milestone. Nothing in M0 to M7 needs it.
 ```
 
 M6 is the assisted pilot. M7 is pilot completion and category activation. M5 is the recording and submission. The order M4 → M6 → M7 → M5 is fixed by Requirement 1.
@@ -90,7 +91,7 @@ Layers. A spec in a layer needs the specs above it for its own tasks to finish. 
 | 3 | `legal-research`, `professional-agent-builder` | Research and category admission; the builder and policy publication |
 | 4 | `screening-and-consultation`, `professional-agent-runtime` | Screening owns the exact Gate and held-release state; runtime consumes the Gate for protected work. Consultation uses runtime review and the durable dispatcher, so task-level edges, not the layer number, determine order. |
 | across | `operations` | Deploys and checks every layer. Its tasks 12 and 13 produce the evidence M4 and M6 read |
-| after P0 | `legal-agents`, `billing` | Drafted and unscheduled (D51). They build on layers 0 to 4 and nothing in those layers needs them. `billing` reads `legal-agents` estimates |
+| after P0 | `legal-agents`, `billing`, `mobile-app` | Drafted and unscheduled (D51, D52). They build on layers 0 to 4 and nothing in those layers needs them. `billing` reads `legal-agents` estimates; `mobile-app` is a second client of the same API |
 
 Edges between specs. "Needs" means the first spec's task must have evidence before the second can finish. Every row is also an edge in `implementation-plan.json` under the same task ids, and `scripts/check_roadmap.py` fails when the two differ. A task id here is written `spec N.M`; a bare group number means every task in that group. Words in brackets are explanation and are not read as ids.
 | From (needs) | To | Reason |
@@ -125,6 +126,10 @@ Edges between specs. "Needs" means the first spec's task must have evidence befo
 | `runtime` 18 (the reviewer path for a held assessment) | `legal-agents` 6.4 | The exact-response review shows the reply beside its work product and is the one approval that releases (D49). Unscheduled |
 | `durable` 3 (outbox dispatcher, claim lease, fence, retry and receipt) | `legal-agents` 11.1, 11.2; `billing` 11.1 | Negotiation messages, filings and provider payments are external effects and go through the fenced dispatcher. Unscheduled |
 | `legal-agents` 5.4 (estimate of a work order and a plan) | `billing` 2.2 | A quote that covers legal-agent work reads the plan's estimate. Both unscheduled |
+| `documents` 6.1 (upload idempotency) | `mobile-app` 4.2 | An upload retried after a dropped connection on a phone reuses its idempotency key. Unscheduled |
+| `consent` 5.5 (disclosure screen copy) | `mobile-app` 5.2 | The app shows the same exact disclosure preview and wording as the web. Unscheduled |
+| `operations` 17.1 to 17.3 (notification record, exactly-once writer, authorised routes) | `mobile-app` 6.2 | A push is sent only for an event that writes an in-app notification; push is never a second notification store. Unscheduled |
+| `presence` 7.2 (data requests), `operations` 13.1 (retention classes) | `mobile-app` 7.3 | Deleting an account in the app follows data requests and the retention classes. Unscheduled |
 | `operations` 12.1 to 12.3, `research` 10, `durable` 8.1, 8.2 (format and the live checks) | `roadmap` 4.2, 4.3 | One evidence format (`operations` Requirement 24); each spec runs its own checks; the roadmap collects them (C18) |
 | `operations` 17.1 to 17.3 (durable record, exactly-once writer, authorised list and mark-read routes) | `personal` 8.3 | The authenticated client notification surface consumes the operations-owned Requirement 35 implementation and defines no second notification store or authority path |
 | `durable` 7.1 to 7.3 (stale-worker guard, whole-tree controls and stale-checkpoint rebuild) | `matters` 8.6 | Atomic Matter deletion needs fenced late-worker rejection, queued-work cancellation and stale-checkpoint non-resurrection |
@@ -264,6 +269,8 @@ Scenarios: LA01 to LA42. Note the old tasks.md says LA25 to LA36 cover M9 and M1
 
 **Billing (old task 11.5).** Drafted as the `billing` spec under D51: a fixed quote that a lawyer approves and the client accepts for the exact amount, an invoice, payment before the work starts, and refunds. Not built and not scheduled; it has no milestone. Billing stays off in every environment until a recorded decision names the launch country and counsel has reviewed fee, tax and conduct rules (its Requirements 16 and 17). The old plan made 11.5 wait on 10.7 (pilot-entry approval).
 
+**Mobile apps (D52).** Drafted as the `mobile-app` spec: native iOS and Android apps from one React Native and Expo codebase in `mobile/`, a second client of the same API, accounts and rules. It has no milestone and no P0 task depends on it. Work on its shared groundwork and chat started on 2026-11-28 by owner direction, on unmerged branches; nothing is released. A store release waits on the owner's decision (RM8) and the spec's open questions on builds and app identity.
+
 **Deferred group 11 (still backlog, no spec).** 11.1 more jurisdictions and topics (after source gates, needs 10.15); 11.2 French, Portuguese, Spanish (after language evaluation, needs 10.15); 11.3 push-to-talk and speech (needs 10.7); 11.4 matter referrals and calendar (needs 10.7; `consent` Q3); 11.6 native Alvary handoff (needs 8.6 and 10.7; P0 manual export stays).
 
 **`screening-and-consultation`.** The spec exists and parts of screening are implemented. The table tracks current ownership and gaps; it is not backlog and all retained P0 rows must feed M4.
@@ -309,7 +316,8 @@ The roadmap does not edit steering. These are for the owner to adopt or refuse.
 | S6 | Mock model provider allowed in staging by the factory | `durable` Q9 | `trust-and-implementation.md` | roadmap Req 14 |
 | S7 | Evaluation-set exposure rule wording (what counts as exposure; fresh holdouts after exposure) | steering `opensrc-references.md` | `opensrc-references.md` | roadmap Req 6 |
 | S8 | The package-integrity rule names `.kiro/specs/public-platform/implementation-plan.json`, `scripts/sync_implementation_plan.py` and the 0.8.0 preflight as the plan of record | `.kiro/steering/package-integrity.md`, `product.md`, `trust-and-implementation.md` ("Version 0.6 execution rules") | the same three | roadmap Req 23 |
-| S9 | Spec count and legal-agent status: steering says thirteen feature specs and describes legal agents and billing only as post-P0 design. D51 added the drafted, unscheduled `legal-agents` and `billing` specs (fifteen feature specs) | `.kiro/steering/package-integrity.md` ("the thirteen feature specs"), `product.md`, `trust-and-implementation.md`; `docs/06` D51 | `package-integrity.md`; optionally one sentence in `product.md` | roadmap Req 20, 23.6 |
+| S9 | Spec count and legal-agent status: steering says thirteen feature specs and describes legal agents and billing only as post-P0 design. D51 added the drafted, unscheduled `legal-agents` and `billing` specs, and D52 the drafted `mobile-app` spec (sixteen feature specs) | `.kiro/steering/package-integrity.md` ("the thirteen feature specs"), `product.md`, `trust-and-implementation.md`; `docs/06` D51, D52 | `package-integrity.md`; optionally one sentence in `product.md` | roadmap Req 20, 23.6 |
+| S10 | Native apps: steering's stack names only React, Vite and TypeScript on Firebase Hosting for the frontend. D52 adds React Native with Expo for the iOS and Android apps, as a second client | `docs/06` D52; `.kiro/specs/mobile-app` | `stack.md` (the Services table) | `mobile-app` Requirement 1 |
 
 ## Data Models
 
@@ -414,7 +422,7 @@ For any id in old R01.1 to R38.9 and old tasks 1.1 to 12.17, the trace table has
 **Validates: Requirements 23.1, 23.2**
 
 ### Property 9: Index completeness
-For any open question in any of the fifteen feature specs, the index in `requirements.md` lists it in exactly one row, with its spec and number.
+For any open question in any of the sixteen feature specs, the index in `requirements.md` lists it in exactly one row, with its spec and number.
 
 **Validates: Requirements 24.1, 24.2**
 
@@ -446,7 +454,7 @@ The roadmap has little code. Its checks are scripts and reviews.
 
 - A script that reads `tasks.md` and verifies Property 7: acyclic, ids exist, order of waves. It replaces `scripts/sync_implementation_plan.py --check` for this spec; the CI `spec` job and `test_spec_plan.py` must move with it (conflict C21).
 - A script that reads the trace table and the old spec and verifies Property 8.
-- A script that reads the index and the fifteen feature specs and verifies Property 9.
+- A script that reads the index and the sixteen feature specs and verifies Property 9.
 - A script that reads `backend/evidence/gates/` and the status table and verifies Properties 1, 2, 5, 6 and 10. Property 10 uses explicit evidence keys for operations notification storage/API/events, personal display/read/navigation, exact-revision Matter export, atomic Matter deletion and its private-document/operations/durable handoffs, invalidation/cancellation/no-resurrection/truthful status, Gate consumption, request/output boundary, six-scope binding/display, Gate-filtered substantive choices, every opening transition, bounded reconciliation, quarantine isolation and Original-identity exactly-once release; a broad journey record cannot substitute for a missing key.
 - A scenario-marker convention: every test that exercises an A, RDA or B scenario carries its id, so the table in "Scenario families" can be generated and the gate runs by id. `research` task 11.1 starts this; the roadmap extends it to all specs.
 
@@ -515,7 +523,7 @@ No milestone is Met today.
 
 ### Observed behaviours not stated as requirements
 
-1. `scripts/check_spec_package.py`, `scripts/sync_implementation_plan.py --check` and `scripts/check_roadmap.py` validate the per-feature layout: fifteen feature specs plus the roadmap, sixteen specs total (thirteen P0 specs, and the unscheduled `legal-agents` and `billing` added by D51). They check planning records only; none shows that a task is built or a milestone met.
+1. `scripts/check_spec_package.py`, `scripts/sync_implementation_plan.py --check` and `scripts/check_roadmap.py` validate the per-feature layout: sixteen feature specs plus the roadmap, seventeen specs total (thirteen P0 specs, the unscheduled `legal-agents` and `billing` added by D51, and the unscheduled `mobile-app` added by D52). They check planning records only; none shows that a task is built or a milestone met.
 2. The old `tasks.md` shows only 1.2 and 1.4 as `[x]`. Many tasks are built in code and unchecked. The feature specs list only the remaining work.
 3. `KIRO_USAGE.md` is headed "Last updated: 2026-11-05" but contains later entries.
 4. `infra/cloud-run/README.md` still says "Status: deployment not verified" and "No Recourse cloud resource has been created", while `documents-setup.md` records resources created on 2026-11-10 and 2026-11-11. The README is stale (`operations` task 9.3).
@@ -524,7 +532,7 @@ No milestone is Met today.
 
 ## Differences from the old spec
 
-1. **Role.** The old spec held requirements, design and tasks for the whole product. This spec holds only the plan, the gates and the backlog. Product behaviour is in the feature specs: thirteen for P0, plus the unscheduled `legal-agents` and `billing`.
+1. **Role.** The old spec held requirements, design and tasks for the whole product. This spec holds only the plan, the gates and the backlog. Product behaviour is in the feature specs: thirteen for P0, plus the unscheduled `legal-agents`, `billing` and `mobile-app`.
 2. **Milestones kept.** M0 to M7 keep their ids, dependencies and order (M4 → M6 → M7 → M5). Their exit tasks are now restated against feature spec tasks. The old `implementation-plan.json` is not copied; the graph is in `tasks.md`.
 3. **Gates become requirements.** The old tasks 1.3, 5.17, 10.1 to 10.15 were tasks. Here they are Requirements 5 to 19 and roadmap tasks 3 to 7, because they are not built features.
 4. **Status is recorded.** The old plan had `[x]` only for 1.2 and 1.4. This design states each milestone's status with evidence and says "not verified" where nothing exists.
@@ -541,7 +549,7 @@ This section answers one question: where did each thing in `.kiro/specs/public-p
 
 How it was made. The criterion table lists all 222 acceptance criteria of old R01 to R38 (counted from `public-platform/requirements.md`). The "Carried by" column is built from the `_Traces to old spec_` lines in the thirteen feature specs. A reference that only says a criterion "belongs to" another spec is not counted as carrying it. The task table lists all 115 task ids in the old `implementation-plan.json` (1.1 to 12.17, including deferred group 11 and the legal-agent tasks). Its "New home" column comes from the `old tasks` lines in the feature specs and from the roadmap's own tasks. I did not run a script that checks the claims against the code; where a status says "Built", the evidence is the feature spec's own "Current state and gaps" table.
 
-Spec names are short: `identity`, `matters`, `personal`, `consent`, `presence`, `builder`, `runtime`, `durable`, `budgets`, `research`, `documents`, `operations`, `screening`, `legalagents`, `billing`. A number is a requirement of that spec. `roadmap N` is a requirement of this spec. Task ids in the task table are `spec task N.M`.
+Spec names are short: `identity`, `matters`, `personal`, `consent`, `presence`, `builder`, `runtime`, `durable`, `budgets`, `research`, `documents`, `operations`, `screening`, `legalagents`, `billing`, `mobile`. A number is a requirement of that spec. `roadmap N` is a requirement of this spec. Task ids in the task table are `spec task N.M`.
 
 Status words. **Carried**: a feature spec requirement states it. **Roadmap**: this spec states it. **Backlog**: no spec and scheduled nowhere; roadmap Requirement 20. A row carried by `legalagents` or `billing` is **Carried** with the note "Unscheduled": the spec states it, and no milestone schedules its tasks (roadmap Requirement 20). **Handoff only**: a spec names another spec as owner and nothing carries it yet (no row uses it after the screening spec was drafted). **MISSING**: no spec, backlog entry or gate carries it.
 
