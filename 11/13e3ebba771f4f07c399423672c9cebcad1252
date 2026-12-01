@@ -1,0 +1,33 @@
+frontend/src/App.tsx
+  s_12e2949886d5d2::t_abd380304d5fe9 968-971
+frontend/src/lib/accountRole.ts
+  s_12e2949886d5d2::t_0373c3d4fedd35 24-29
+frontend/src/components/SetupChecklist.tsx
+  s_12e2949886d5d2::t_0373c3d4fedd35 19-23
+frontend/tests/sign-out.test.mjs
+  s_12e2949886d5d2::t_3b56f9fc54025a 1-14,22-79,81-91,93-94
+  s_12e2949886d5d2::t_0f223dd4828448 15-21,80,92
+frontend/src/components/AppSidebar.tsx
+  s_12e2949886d5d2::t_0373c3d4fedd35 6,28,53-54,180-183
+  s_12e2949886d5d2::t_459c8d6cb07735 184-185
+frontend/src/AuthGate.tsx
+  s_12e2949886d5d2::t_0373c3d4fedd35 6-7,133-143,152,167
+frontend/src/lib/guestContext.ts
+  s_12e2949886d5d2::t_0373c3d4fedd35 31-32,45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1113e3ebba771f4f07c399423672c9cebcad1252",
+  "prompts": {},
+  "sessions": {
+    "s_12e2949886d5d2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "87439281-2dcf-4943-bf25-39c911759e7d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
