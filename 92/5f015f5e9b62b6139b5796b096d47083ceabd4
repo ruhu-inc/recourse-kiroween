@@ -1,0 +1,21 @@
+frontend/public/terms-of-service/index.html
+  s_6f93cc1a756fa6::t_34a478c4fbedd1 18-19,46,52,55
+frontend/public/privacy-policy/index.html
+  s_6f93cc1a756fa6::t_e3fff017cbbcd3 18,22,52,67
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "925f015f5e9b62b6139b5796b096d47083ceabd4",
+  "prompts": {},
+  "sessions": {
+    "s_6f93cc1a756fa6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "35f8caed-6b8b-45e8-8bc2-34dbeced03af",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
