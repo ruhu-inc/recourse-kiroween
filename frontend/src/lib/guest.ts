@@ -2,7 +2,7 @@
 // signing in. The API signs a short-lived guest token; it lives in this
 // browser only and is sent like any bearer token. Signing in hands it back to
 // the API, which moves the guest chat into the account.
-import { ApiError, req } from "./api";
+import { ApiError, apiUrl, req } from "./api";
 
 const KEY = "recourse.guest";
 
@@ -70,7 +70,7 @@ export async function startGuest(): Promise<GuestSession> {
   if (existing) return existing;
   starting ??= (async () => {
     try {
-      const res = await fetch("/v1/guest/sessions", { method: "POST", cache: "no-store" });
+      const res = await fetch(apiUrl("/v1/guest/sessions"), { method: "POST", cache: "no-store" });
       if (!res.ok) {
         const problem = await res.json().catch(() => ({}));
         const body = problem?.detail && typeof problem.detail === "object" ? problem.detail : problem;
@@ -119,12 +119,12 @@ export async function claimGuest(token: string): Promise<ClaimResult> {
 export async function guestWords(token: string): Promise<string> {
   const headers = { Authorization: `Bearer ${token}` };
   try {
-    const list = await fetch("/v1/inquiries", { headers, cache: "no-store" });
+    const list = await fetch(apiUrl("/v1/inquiries"), { headers, cache: "no-store" });
     if (!list.ok) return "";
     const { matters } = await list.json() as { matters: Array<{ id: string }> };
     const latest = matters?.[0];
     if (!latest) return "";
-    const res = await fetch(`/v1/inquiries/${latest.id}/timeline`, { headers, cache: "no-store" });
+    const res = await fetch(apiUrl(`/v1/inquiries/${latest.id}/timeline`), { headers, cache: "no-store" });
     if (!res.ok) return "";
     const { turns } = await res.json() as { turns: Array<{ role?: string; speaker?: string; text?: string }> };
     return (turns ?? [])

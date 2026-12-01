@@ -1,0 +1,10 @@
+{
+  "name": "@recourse/core",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Code the Recourse web and mobile apps share: the API client, its types and pure logic. Published as TypeScript source; each app compiles it.",
+  "exports": {
+    "./*": "./src/*.ts"
+  }
+}

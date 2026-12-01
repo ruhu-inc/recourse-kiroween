@@ -8,7 +8,7 @@ for (const theme of ["light", "dark"] as Theme[]) {
   test.describe(theme, () => {
     test("client home", async ({ page }) => {
       await open(page, "personal", theme);
-      await expect(page.getByRole("heading", { name: "What can I help you with?" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "What's going on?" })).toBeVisible();
       await expect(page).toHaveScreenshot(`client-home-${theme}.png`);
     });
 

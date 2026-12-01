@@ -3,7 +3,7 @@
 // the agents that act for them. On phones this is a drawer opened from the top
 // bar, and behaves as a modal dialog while open.
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
-import { Bell, Bot, Briefcase, Handshake, Inbox, MessageSquare, MessagesSquare, Receipt, Scale, Send, Settings, SquarePen, UserSearch, Users, X } from "lucide-react";
+import { AtSign, Bell, Bot, Briefcase, Handshake, Inbox, MessageSquare, MessagesSquare, Receipt, Scale, Send, Settings, SquarePen, UserSearch, Users, X } from "lucide-react";
 import type { AccountRole } from "../lib/accountRole";
 import { BrandMark } from "./BrandMark";
 import { AccountMenu } from "./AccountMenu";
@@ -12,7 +12,7 @@ import { matterTitle } from "../lib/matters";
 import { useT, type MessageKey } from "../i18n/i18n";
 import type { LanguageCode } from "../i18n/languages";
 
-export type AppView = "chat" | "practice" | "directory" | "notifications" | "memory" | "budgets" | "operator";
+export type AppView = "chat" | "practice" | "directory" | "notifications" | "memory" | "budgets" | "handle" | "operator";
 const PRACTICE_NAV: Array<{ id: string; label: MessageKey; icon: typeof Inbox }> = [
   { id: "inbox", label: "nav.inbox", icon: Inbox },
   { id: "agent", label: "nav.agents", icon: Bot },
@@ -27,7 +27,7 @@ const PRACTICE_NAV: Array<{ id: string; label: MessageKey; icon: typeof Inbox }>
 export function AppSidebar({
   matters, selectedId, view, role, practiceTab, practice, unreadNotifications = 0, isOperator = false, agentName, coverage = null,
   open, onClose, onNewChat, onOpenMatter,
-  onOpenPractice, onOpenDirectory, onOpenNotifications, onOpenMemory, onOpenBudgets, onOpenOperator, onOpenSettings, onSwitchRole,
+  onOpenPractice, onOpenDirectory, onOpenNotifications, onOpenMemory, onOpenBudgets, onOpenHandle, handle, onOpenOperator, onOpenSettings, onSwitchRole,
   guestCard, onLanguageChosen,
 }: {
   matters: MatterItem[] | null;
@@ -51,6 +51,9 @@ export function AppSidebar({
   onOpenNotifications?: () => void;
   onOpenMemory?: () => void;
   onOpenBudgets?: () => void;
+  // The person's own private handle (D54), shown under "Your handle".
+  onOpenHandle?: () => void;
+  handle?: string | null;
   onOpenOperator?: () => void;
   onOpenSettings?: () => void;
   // Personal accounts can set up a practice; a professional without an agent yet
@@ -155,6 +158,13 @@ export function AppSidebar({
                 {unreadNotifications}
               </span>
             )}
+          </button>
+        )}
+        {onOpenHandle && (
+          <button className="nav-item" aria-current={view === "handle" ? "page" : undefined} onClick={onOpenHandle}>
+            <AtSign size={15} aria-hidden="true" />
+            <span className="nav-label">Your handle
+              {handle && <span className="nav-sub">@{handle}</span>}</span>
           </button>
         )}
       </nav>

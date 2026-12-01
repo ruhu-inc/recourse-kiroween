@@ -83,7 +83,10 @@ async def _verify_clerk(token: str, settings: Settings) -> dict[str, Any]:
     except jwt.PyJWTError as exc:
         raise unauthorized(f"invalid token: {exc.__class__.__name__}") from exc
     parties = {p.strip() for p in settings.clerk_authorized_parties.split(",") if p.strip()}
-    if parties and claims.get("azp") not in parties:
+    azp = claims.get("azp")
+    # Native apps' tokens carry no azp; they pass only when explicitly allowed.
+    native = azp is None and settings.clerk_allow_native_sessions
+    if parties and azp not in parties and not native:
         raise unauthorized("token was issued for an unauthorised party")
     return claims
 

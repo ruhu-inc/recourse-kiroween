@@ -1,18 +1,6 @@
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-
-function safeLink(url: string): string | undefined {
-  if (url.startsWith("#")) return url;
-  try {
-    const parsed = new URL(url);
-    if (["https:", "http:"].includes(parsed.protocol) && !parsed.username && !parsed.password) {
-      return url;
-    }
-  } catch {
-    // Generated links must identify a web source or an in-page reference.
-  }
-  return undefined;
-}
+import { safeLink } from "../lib/sources";
 
 // `citations` lists the answer's sources in order (their URLs). A link to one
 // of them is followed by a small numbered marker that matches the numbered list

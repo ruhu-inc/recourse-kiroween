@@ -87,3 +87,19 @@ async def test_clerk_authorised_party_enforced(clerk_keys):
                    "unauthorised party")
 async def test_hs256_not_accepted_when_only_clerk_configured(clerk_keys):
     await _rejects(_hs("victim", "s" * 32), _clerk_settings(), "unsupported token")
+def _without_azp(key):
+    payload = {"sub": "user_native_1", "iss": ISSUER, "iat": _now(), "exp": _now() + 60}
+    return jwt.encode(payload, key, algorithm="RS256", headers={"kid": "k1"})
+async def test_native_session_without_azp_refused_by_default(clerk_keys):
+    settings = _clerk_settings(clerk_authorized_parties="https://app.recourse.test")
+    await _rejects(_without_azp(clerk_keys), settings, "unauthorised party")
+async def test_native_session_without_azp_accepted_when_allowed(clerk_keys):
+    settings = _clerk_settings(clerk_authorized_parties="https://app.recourse.test",
+                               clerk_allow_native_sessions=True)
+    assert await auth.verify_token(_without_azp(clerk_keys), settings) == "user_native_1"
+async def test_native_setting_keeps_checking_a_present_azp(clerk_keys):
+    settings = _clerk_settings(clerk_authorized_parties="https://app.recourse.test",
+                               clerk_allow_native_sessions=True)
+    await _rejects(_clerk_token(clerk_keys, azp="https://phish.test"), settings,
+                   "unauthorised party")
+    await _rejects(_clerk_token(clerk_keys, azp=""), settings, "unauthorised party")

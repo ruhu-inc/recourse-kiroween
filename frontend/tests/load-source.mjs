@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import ts from "typescript";
 
 const require = createRequire(import.meta.url);
+const CORE = "@recourse/core/";
 
 // Transpile a TypeScript source and evaluate it as CommonJS. With the default
 // resolver, relative imports of other .ts/.tsx sources are loaded the same way,
@@ -25,6 +26,11 @@ export function loadSource(path, resolve = require) {
   const localRequire = (id) => {
     // Stylesheets have no exports; Vite bundles them, the tests ignore them.
     if (id.endsWith(".css")) return {};
+    // The shared core is TypeScript source too (packages/core/src).
+    if (id.startsWith(CORE)) {
+      try { return resolve(id); } catch { /* not stubbed: load the source */ }
+      return loadSource(new URL(`../../packages/core/src/${id.slice(CORE.length)}.ts`, import.meta.url).href);
+    }
     if (!id.startsWith(".")) return resolve(id);
     if (resolve === require) return loadRelative(id) ?? resolve(id);
     try {

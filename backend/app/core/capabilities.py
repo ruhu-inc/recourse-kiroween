@@ -93,6 +93,7 @@ def capability_report(settings: Settings) -> dict[str, Any]:
     clerk: dict[str, Any] = {
         "state": "configured" if clerk_configured(settings) else "not_configured",
         "authorized_parties_checked": bool(settings.clerk_authorized_parties.strip()),
+        "native_sessions_allowed": settings.clerk_allow_native_sessions,
         "test_token_path_enabled": test_auth_enabled(settings),
         "live_access": NOT_VERIFIED,
     }

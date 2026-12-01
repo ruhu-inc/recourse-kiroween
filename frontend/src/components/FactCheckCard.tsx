@@ -15,31 +15,10 @@ import { Check, X } from "lucide-react";
 import type { FactView } from "../lib/api";
 import { factLabel } from "../lib/factLabels";
 import { FACT_GROUP_LABELS, groupFacts } from "../lib/factGroups";
-
-type Choice = "confirm" | "reject" | "skip";
+import { ANSWER_TEXT, factCheckOptions as optionsFor, type Answer, type Choice } from "../lib/factCheck";
 
 const SHORTCUT = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform ?? "")
   ? "⌘↵" : "Ctrl ↵";
-
-function optionsFor(fact: FactView, agentName: string): { id: Choice; label: string; detail: string }[] {
-  const place = fact.key === "jurisdiction";
-  return [
-    { id: "confirm", label: "Yes, that's right",
-      detail: place ? `${agentName} will use this law for the matter.` : `${agentName} can use it for this matter.` },
-    { id: "reject", label: place ? "No, that's not where this is happening" : "No, that's wrong",
-      detail: `It won't be used or shared. Tell ${agentName} the right detail in your message.` },
-    { id: "skip", label: "Not sure yet",
-      detail: "Leave it for now. It stays in the Inspector under Facts." },
-  ];
-}
-
-type Answer = { fact: FactView; choice: Choice };
-
-const ANSWER_TEXT: Record<Choice, string> = {
-  confirm: "Confirmed",
-  reject: "Marked wrong, not used",
-  skip: "Left for later",
-};
 
 export function FactCheckCard({ facts, agentName, onConfirm, onReject, onReview }: {
   facts: FactView[];

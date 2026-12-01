@@ -25,7 +25,7 @@ for (const theme of ["light", "dark"] as Theme[]) {
 
     test("personal: new chat and navigation", async ({ page }) => {
       await open(page, "personal", theme);
-      await expect(page.getByRole("heading", { name: "What can I help you with?" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "What's going on?" })).toBeVisible();
       await openNav(page);
       await expect(page.getByRole("button", { name: /Are you a lawyer or firm/ })).toBeVisible();
       await scan(page);

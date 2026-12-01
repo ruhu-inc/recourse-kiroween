@@ -3,9 +3,8 @@
 // agent/user/system/review/trust-card events distinctly in one stream.
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Check, Copy } from "lucide-react";
-import { Avatar, type AvatarKind } from "./Avatar";
+import { Avatar } from "./Avatar";
 import { answerSources } from "../lib/sources";
-import type { Presence } from "./AgentPresence";
 import { MessageContent } from "./MessageContent";
 import { TranslateMenu } from "./TranslateMenu";
 import { getLanguage, useT } from "../i18n/i18n";
@@ -15,58 +14,10 @@ if (typeof document !== "undefined") {
   void import("../styles/ux-cards.css").catch(() => {});
 }
 
-// Who an event is about, so it can show their avatar and state.
-export interface TimelineActor {
-  name: string;
-  seed?: string | null;
-  kind: AvatarKind;
-  presence?: Presence;
-}
-
-export interface TimelineTrustCard {
-  variant: "firewall" | "lineage";
-  title: string;
-  badge: string;
-  details: string[];
-}
-
-export type TimelineItem = (
-  | { kind: "user"; text: string }
-  | { kind: "agent"; text: string }
-  | { kind: "system"; text: string; actor?: TimelineActor; trustCard?: TimelineTrustCard }
-  | { kind: "review"; text: string; reviewer: string }
-  // A sharing decision the person made (a granted mandate). Not a review.
-  | { kind: "consent"; text: string }
-  | {
-    kind: "peer";
-    text: string;
-    // The responding professional agent's display name and its owner, shown
-    // from server data so every professional reply identifies as AI and names
-    // who stands behind it (never a hardcoded string).
-    sender: string;
-    senderId?: string | null;
-    senderHandle?: string | null;
-    ownerDisplayName: string;
-    agentType: string | null;
-    provenance: string | null;
-    authorDisplayName?: string | null;
-    // Server-bound scope of a professional reply.
-    replyScope?: string | null;
-  }
-) & { at?: string | null };
-
-function provenanceLabel(provenance: string | null): string | null {
-  switch (provenance) {
-    case "automated_under_policy":
-      return "automated under the firm's policy";
-    case "human_reviewed":
-      return "reviewed by a lawyer before sending";
-    case "human_authored":
-      return "written by a lawyer";
-    default:
-      return null;
-  }
-}
+export type { TimelineActor, TimelineItem, TimelineTrustCard } from "../lib/timeline";
+import type { TimelineActor, TimelineItem, TimelineTrustCard } from "../lib/timeline";
+import { SUBSTANTIVE_SCOPES, dayLabel, messageTime, provenanceLabel, replyScopeLabel, validDate } from "../lib/timeline";
+export { SCOPE_LABELS, dayLabel, messageTime, replyScopeLabel } from "../lib/timeline";
 
 function provenanceClass(provenance: string | null): string {
   switch (provenance) {
@@ -79,45 +30,6 @@ function provenanceClass(provenance: string | null): string {
     default:
       return "provenance-tag";
   }
-}
-
-export const SCOPE_LABELS: Record<string, string> = {
-  service_information: "Service information",
-  scheduling: "Scheduling",
-  intake_question: "Intake question",
-  legal_advice: "Legal advice",
-  legal_opinion: "Legal opinion",
-  document_review: "Document review",
-};
-
-const SUBSTANTIVE_SCOPES = new Set(["legal_advice", "legal_opinion", "document_review"]);
-
-export function replyScopeLabel(scope?: string | null): string | null {
-  if (!scope) return null;
-  return Object.prototype.hasOwnProperty.call(SCOPE_LABELS, scope) ? SCOPE_LABELS[scope] : null;
-}
-
-function validDate(iso?: string | null): Date | null {
-  if (!iso) return null;
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? null : date;
-}
-
-export function messageTime(iso?: string | null): string | null {
-  const date = validDate(iso);
-  return date ? date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }) : null;
-}
-
-export function dayLabel(iso: string, now = new Date()): string {
-  const date = new Date(iso);
-  const startOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-  const days = Math.round((startOf(now) - startOf(date)) / 86_400_000);
-  if (days === 0) return "Today";
-  if (days === 1) return "Yesterday";
-  return date.toLocaleDateString(undefined, {
-    weekday: "short", day: "numeric", month: "short",
-    ...(date.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
-  });
 }
 
 function Meta({ name, at }: { name?: string; at?: string | null }) {

@@ -253,7 +253,7 @@ test("ScreeningInbox: inbox hides party names and decision sends expected_revisi
 });
 
 test("Task 3.4: stale conflict screening gating text is removed from api.ts and fixtures.ts", () => {
-  const apiSrc = fs.readFileSync(path.resolve("src/lib/api.ts"), "utf8");
+  const apiSrc = fs.readFileSync(path.resolve("../packages/core/src/api.ts"), "utf8");
   const fixturesSrc = fs.readFileSync(path.resolve("src/preview/fixtures.ts"), "utf8");
   assert.doesNotMatch(apiSrc, /task 8\.10/);
   assert.doesNotMatch(fixturesSrc, /until conflict screening is built/i);
