@@ -1,0 +1,27 @@
+frontend/src/lib/handles.ts
+  s_6f93cc1a756fa6::t_5f4ebc3f6fd85f 5-6
+  s_6f93cc1a756fa6::t_4f40cee3d51eb7 36-68
+frontend/tests/handles.test.mjs
+  s_6f93cc1a756fa6::t_b0d4ce9c07153e 56
+  s_6f93cc1a756fa6::t_2ad1422e7b171a 41-55,57-71
+frontend/src/components/ProfessionalBuilder.tsx
+  s_6f93cc1a756fa6::t_4a17fd3febb34f 13,83,194,220
+frontend/src/components/FirmPresence.tsx
+  s_6f93cc1a756fa6::t_4a17fd3febb34f 8,48,76
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "46d1122c78819b6fb2eb2094fddc98a8c5c7355f",
+  "prompts": {},
+  "sessions": {
+    "s_6f93cc1a756fa6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "35f8caed-6b8b-45e8-8bc2-34dbeced03af",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
