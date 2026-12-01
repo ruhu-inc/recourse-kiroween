@@ -544,7 +544,9 @@ async def require_reviewer(session: AsyncSession, profile: LawyerProfile) -> Non
             .scalars()
             .all()
         )
-        if not any("review" in m.permissions.split(",") for m in members):
+        from app.services.authority import PERM_REVIEW, has_permission
+
+        if not any(has_permission(m.permissions, PERM_REVIEW) for m in members):
             raise profiles.PublicationError(
                 "assign an active response reviewer in the firm team first"
             )

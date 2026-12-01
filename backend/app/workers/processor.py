@@ -18,31 +18,36 @@ The database is the queue (D20: PostgreSQL-backed workers):
    guard rolls everything back. Paid model usage remains separately accounted.
 4. Duplicate outputs are also blocked by unique keys (reply client_message_id,
    review originating_message_id) as a second line of defence.
+5. Per-kind dispatch, FK accessors, task-id resolution, SQL task-lease joins,
+   and retry/lease policy live in ``app.workers.job_registry`` (Finding 8).
 """
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from sqlalchemy import select, text
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.budget import ResourceBudgetUnavailable
 from app.core.config import get_settings
-from app.llm.base import ModelBudgetBusy, ModelBudgetUnavailable, ModelProvider
-from app.llm.task_provider import TaskModelProvider
-from app.models.conversation import ConversationRequest
+from app.llm.base import ModelProvider
 from app.models.durable import ProcessingJob
 from app.models.identity import AgentIdentity
 from app.models.network import AgentMessage, NetworkThread
-from app.services import model_budget
 from app.services import professional_agent as pa
 from app.services import task_service as task_svc
-from app.services.durable_step import StepAuthorityError
 from app.services.inbox import CONTROL_TYPES
+from app.workers.job_registry import (
+    DEFAULT_MAX_ATTEMPTS,
+    Claim,
+    MissingJobTargetError,
+    StaleJobLeaseError,
+    get_job_spec,
+    task_id_coalesce_expr,
+    task_lease_join_clauses,
+)
 
-MAX_ATTEMPTS = 3
+MAX_ATTEMPTS = DEFAULT_MAX_ATTEMPTS
 
 
 def lease_seconds() -> int:
@@ -50,16 +55,6 @@ def lease_seconds() -> int:
     step budget and the worker request timeout, so a live step is never taken
     over by a second worker."""
     return get_settings().worker_lease_seconds
-
-
-class StaleJobLeaseError(RuntimeError):
-    """This worker's lease was superseded; its work was rolled back."""
-
-
-@dataclass(frozen=True)
-class Claim:
-    job_id: str
-    lease_token: int
 
 
 async def enqueue_for_message(
@@ -135,20 +130,17 @@ async def task_lease_held(session: AsyncSession, job_id: str) -> bool:
     the first job still holds the lease. That wake must be retried, not dropped.
     A stopped, cancelled or budget-waiting task is not "busy": its jobs are woken
     again by whatever resumes it."""
-    row = (await session.execute(text(
-        "SELECT 1 FROM processing_jobs j "
-        " LEFT JOIN conversation_requests r ON j.conversation_request_id = r.id "
-        " LEFT JOIN agent_messages m ON j.message_id = m.id "
-        " LEFT JOIN builder_generations b ON j.builder_generation_id = b.id "
-        " LEFT JOIN delegation_followups d ON j.delegation_followup_id = d.id "
-        " LEFT JOIN agent_messages f ON d.origin_message_id = f.id "
-        " LEFT JOIN translations tr ON j.translation_id = tr.id "
-        " JOIN durable_tasks t "
-        "   ON t.id = COALESCE(r.task_id, m.task_id, b.task_id, f.task_id, tr.task_id) "
+    joins = task_lease_join_clauses()
+    coalesce = task_id_coalesce_expr()
+    # SQL fragments come strictly from static in-code JOB_REGISTRY specs.
+    sql = (
+        f"SELECT 1 FROM processing_jobs j {joins} "  # noqa: S608
+        f" JOIN durable_tasks t ON t.id = {coalesce} "
         "WHERE j.id = :id AND j.state = 'queued' AND j.attempts < :max "
         "  AND t.cancel_requested = false AND t.budget_wait_id IS NULL "
         "  AND t.lease_expires_at > clock_timestamp()"
-    ), {"id": job_id, "max": MAX_ATTEMPTS})).first()
+    )
+    row = (await session.execute(text(sql), {"id": job_id, "max": MAX_ATTEMPTS})).first()
     await session.rollback()
     return row is not None
 
@@ -157,35 +149,16 @@ async def _take_lease(session: AsyncSession, job_id: str, now: datetime) -> Clai
     task_token = task_revision = None
     no_deadline = False
     job = await session.get(ProcessingJob, job_id, populate_existing=True)
-    task_id = None
-    if job is not None and job.kind == "delegation_followup":
-        from app.models.delegation_runtime import DelegationFollowup
-        scheduled = await session.get(DelegationFollowup, job.delegation_followup_id)
-        scheduled_origin = (
-            await session.get(AgentMessage, scheduled.origin_message_id) if scheduled else None
-        )
-        task_id = scheduled_origin.task_id if scheduled_origin else None
-    elif job is not None and job.kind == "professional_builder":
-        from app.models.builder import BuilderGeneration
-        builder_request = await session.get(BuilderGeneration, job.builder_generation_id)
-        task_id = builder_request.task_id if builder_request else None
-    elif job is not None and job.kind == "personal_conversation":
-        request = await session.get(ConversationRequest, job.conversation_request_id)
-        if request is None:
+    task_id: str | None = None
+    spec = get_job_spec(job.kind) if job is not None else None
+    job_lease_secs = spec.effective_lease_seconds() if spec is not None else lease_seconds()
+    job_max_attempts = spec.effective_max_attempts() if spec is not None else MAX_ATTEMPTS
+    if job is not None and spec is not None and spec.resolve_task_id is not None:
+        try:
+            task_id = await spec.resolve_task_id(session, job)
+        except MissingJobTargetError:
             await session.rollback()
             return None
-        task_id = request.task_id
-    elif job is not None and job.kind == "translation":
-        from app.models.translation import Translation
-        translation = (await session.get(Translation, job.translation_id)
-                       if job.translation_id else None)
-        if translation is None or translation.task_id is None:
-            await session.rollback()
-            return None
-        task_id = translation.task_id
-    elif job is not None and job.message_id:
-        origin = await session.get(AgentMessage, job.message_id)
-        task_id = origin.task_id if origin else None
     if task_id is not None:
         try:
             chain = await task_svc.validate_task(session, task_id, lock=True)
@@ -201,10 +174,10 @@ async def _take_lease(session: AsyncSession, job_id: str, now: datetime) -> Clai
         # A chain with no deadline never expires on its own. Take a normal short
         # lease, then close the job as failed below (Requirement 17.4).
         no_deadline = not deadlines
-        deadline = min(deadlines) if deadlines else now + timedelta(seconds=lease_seconds())
+        deadline = min(deadlines) if deadlines else now + timedelta(seconds=job_lease_secs)
         held = (await session.execute(text(TASK_LEASE_SQL), {
             "id": task_id, "revision": chain[-1].state_revision,
-            "deadline": deadline, "expires": now + timedelta(seconds=lease_seconds()),
+            "deadline": deadline, "expires": now + timedelta(seconds=job_lease_secs),
         })).first()
         if held is None:
             await session.rollback()
@@ -212,7 +185,7 @@ async def _take_lease(session: AsyncSession, job_id: str, now: datetime) -> Clai
         task_token, task_revision = held[0], held[1]
         expires = held[2]
     else:
-        expires = now + timedelta(seconds=lease_seconds())
+        expires = now + timedelta(seconds=job_lease_secs)
     row = (
         await session.execute(
             text(
@@ -224,7 +197,7 @@ async def _take_lease(session: AsyncSession, job_id: str, now: datetime) -> Clai
                 "  AND (state = 'queued' OR (state = 'running' AND lease_expires_at < :now)) "
                 "RETURNING lease_token"
             ),
-            {"id": job_id, "now": now, "exp": expires, "max": MAX_ATTEMPTS,
+            {"id": job_id, "now": now, "exp": expires, "max": job_max_attempts,
              "task_token": task_token, "task_revision": task_revision},
         )
     ).first()
@@ -279,20 +252,18 @@ async def stage_completion(
 
 
 async def _release_task_lease(session: AsyncSession, claim: Claim) -> None:
+    joins = task_lease_join_clauses()
+    coalesce = task_id_coalesce_expr()
+    # SQL fragments come strictly from static in-code JOB_REGISTRY specs.
+    sql = (
+        "UPDATE durable_tasks SET lease_expires_at = NULL "  # noqa: S608
+        f"WHERE id IN (SELECT {coalesce} "
+        f"FROM processing_jobs j {joins} "
+        " WHERE j.id = :id AND j.lease_token = :token "
+        " AND j.task_fencing_token = durable_tasks.lease_fencing_token)"
+    )
     await session.execute(
-        text(
-            "UPDATE durable_tasks SET lease_expires_at = NULL "
-            "WHERE id IN (SELECT COALESCE(r.task_id, m.task_id, b.task_id, f.task_id, tr.task_id) "
-            "FROM processing_jobs j "
-            " LEFT JOIN conversation_requests r ON j.conversation_request_id = r.id "
-            " LEFT JOIN agent_messages m ON j.message_id = m.id "
-            " LEFT JOIN builder_generations b ON j.builder_generation_id = b.id "
-            " LEFT JOIN delegation_followups d ON j.delegation_followup_id = d.id "
-            " LEFT JOIN agent_messages f ON d.origin_message_id = f.id "
-            " LEFT JOIN translations tr ON j.translation_id = tr.id "
-            " WHERE j.id = :id AND j.lease_token = :token "
-            " AND j.task_fencing_token = durable_tasks.lease_fencing_token)",
-        ),
+        text(sql),
         {"id": claim.job_id, "token": claim.lease_token},
     )
 
@@ -307,6 +278,8 @@ async def release_after_failure(
     superseded (nothing changed). The job is never left holding a completed
     state for work that did not commit."""
     job = await session.get(ProcessingJob, claim.job_id, populate_existing=True)
+    spec = get_job_spec(job.kind) if job is not None else None
+    job_max_attempts = spec.effective_max_attempts() if spec is not None else MAX_ATTEMPTS
     if refund_attempt:
         # Capacity held by other calls is a temporary wait, not a failed attempt.
         row = (await session.execute(text(
@@ -319,7 +292,7 @@ async def release_after_failure(
             await _release_task_lease(session, claim)
         await session.commit()
         return row[0] if row else None
-    if job is not None and job.attempts >= MAX_ATTEMPTS and job.task_fencing_token is not None:
+    if job is not None and job.attempts >= job_max_attempts and job.task_fencing_token is not None:
         from app.services.worker_failure import record
 
         try:
@@ -338,7 +311,7 @@ async def release_after_failure(
                 "  AND lease_expires_at > clock_timestamp() "
                 "RETURNING state"
             ),
-            {"max": MAX_ATTEMPTS, "error": error, "id": claim.job_id, "tok": claim.lease_token,
+            {"max": job_max_attempts, "error": error, "id": claim.job_id, "tok": claim.lease_token,
              "outcome": json.dumps({"outcome": "failed",
                                     "reason": "processing did not complete after retries"})},
         )
@@ -398,93 +371,8 @@ async def process(
     job = await session.get(ProcessingJob, claim.job_id, populate_existing=True)
     if job is None:
         raise StaleJobLeaseError(f"job {claim.job_id} no longer exists")
-    if job.kind == "document_version":
-        from app.documents import jobs as document_jobs
-        from app.workers import dispatch
-
-        outcome = await document_jobs.process(session, claim)
-        next_job_id = outcome.pop("next_job_id", None)
-        if next_job_id:
-            # The next stage is committed; wake it after commit (never in the transaction).
-            await dispatch.dispatch_job(session, dispatch.get_dispatcher(), next_job_id)
-        return outcome
-    if job.kind == "delegation_followup":
-        from app.services import delegation_followup
-        return await delegation_followup.process(session, claim)
-    if job.kind == "professional_builder":
-        from app.services import builder_work
-        return await builder_work.process(session, provider, claim)
-    if job.kind == "personal_conversation":
-        from app.services import conversation_work
-
-        return await conversation_work.process(session, provider, claim)
-    if job.kind == "translation":
-        from app.services import translation_work
-
-        return await translation_work.process(session, provider, claim)
-    message = await session.get(AgentMessage, job.message_id) if job.message_id else None
-    try:
-        if message is not None and message.task_id:
-            await task_svc.validate_task(session, message.task_id, permissions=True)
-        if message is None:
-            raise pa.NoPublishedConfigError("originating message no longer exists")
-        if message.task_id is None:
-            raise ModelBudgetUnavailable(
-                "request has no budgeted task; renewed permission is needed",
-            )
-        execution_provider = provider
-        if message.task_id:
-            execution_provider = TaskModelProvider(
-                provider, sessions=async_sessionmaker(session.bind, expire_on_commit=False),
-                task_id=message.task_id, job_id=claim.job_id, lease_token=claim.lease_token,
-            )
-        prepared = await pa.prepare_request(
-            session, execution_provider, inbound=message, jurisdiction=job.jurisdiction,
-            category=job.category,
-        )
-        from app.services import professional_work
-
-        return await professional_work.commit_result(session, claim, prepared)
-    except task_svc.TaskLimitError as exc:
-        await session.rollback()
-        await task_svc.stop_for_limit(session, exc)
-        raise StaleJobLeaseError(str(exc)) from exc
-    except (ResourceBudgetUnavailable, task_svc.TaskPermissionError, StepAuthorityError) as exc:
-        if isinstance(exc, ModelBudgetBusy) and exc.retryable:
-            raise
-        from app.services import message_budget, professional_work, thread_control
-        from app.services.worker_failure import record
-
-        if isinstance(exc, message_budget.MessageBudgetUnavailable):
-            await message_budget.latch_failure(session, exc)
-
-        # A takeover can commit while a paid model response is in flight. Keep
-        # the accounted result held, without failing the client's ability to
-        # receive a human response. This branch cannot call another model.
-        if isinstance(exc.__cause__, thread_control.HumanControlActive) or isinstance(
-            exc, thread_control.HumanControlActive,
-        ):
-            await session.rollback()
-            current_job = await session.get(ProcessingJob, claim.job_id, populate_existing=True)
-            current_message = (await session.get(AgentMessage, current_job.message_id)
-                               if current_job and current_job.message_id else None)
-            if current_message is not None and current_job is not None:
-                try:
-                    held = await pa.prepare_request(session, provider, inbound=current_message,
-                        jurisdiction=current_job.jurisdiction, category=current_job.category,
-                        require_human_control=True)
-                    return await professional_work.commit_result(session, claim, held)
-                except thread_control.ControlConflict as changed:
-                    raise StaleJobLeaseError(str(changed)) from changed
-
-        return await record(session, claim, reason=str(exc))
-    except (task_svc.TaskStateError, model_budget.ModelLeaseError) as exc:
-        await session.rollback()
-        raise StaleJobLeaseError(str(exc)) from exc
-    except pa.NoPublishedConfigError as exc:
-        from app.services.worker_failure import record
-
-        return await record(session, claim, reason=str(exc))
+    spec = get_job_spec(job.kind)
+    return await spec.handler(session, provider, claim, job)
 
 
 async def run_once(session: AsyncSession, provider: ModelProvider) -> dict[str, str | None] | None:

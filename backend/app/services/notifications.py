@@ -259,11 +259,12 @@ async def _principals_for_agent_any(
             )
         )
     ).scalars().all()
+    from app.services.authority import has_any_permission
+
     wanted = set(permissions)
     recipients: list[str] = []
     for m in memberships:
-        perms = {p.strip() for p in m.permissions.split(",") if p.strip()}
-        if perms & wanted:
+        if has_any_permission(m.permissions, wanted):
             recipients.append(m.user_id)
     return sorted(set(recipients))
 

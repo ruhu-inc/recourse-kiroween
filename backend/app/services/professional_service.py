@@ -36,7 +36,13 @@ from app.models.professional import (
     VerificationDecision,
 )
 from app.services import release_gate as gate
-from app.services.authority import PERM_EDIT, PERM_PUBLISH, PROFESSIONAL_TYPES, can_act_for_agent
+from app.services.authority import (
+    PERM_EDIT,
+    PERM_PUBLISH,
+    PROFESSIONAL_TYPES,
+    can_act_for_agent,
+    has_permission,
+)
 
 DRAFT = "draft"
 PREVIEW = "preview"
@@ -159,9 +165,7 @@ async def create_profile(
                 ).with_for_update(read=True)
             )
         ).scalar_one_or_none()
-        if org_member is None or "publish" not in {
-            p.strip() for p in org_member.permissions.split(",")
-        }:
+        if org_member is None or not has_permission(org_member.permissions, PERM_PUBLISH):
             raise OwnershipError("not permitted to create a profile for this organisation")
 
     if organisation_id:
