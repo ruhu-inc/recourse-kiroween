@@ -14,6 +14,8 @@ import "@fontsource-variable/inter";
 import "@fontsource-variable/source-serif-4/opsz.css";
 import "@fontsource-variable/jetbrains-mono";
 import "../styles.css";
+import { initLanguage } from "../i18n/i18n";
+import { PreviewBanner } from "../i18n/LanguagePicker";
 
 installFixtures();
 // #new: a brand-new account (chooses how to use Recourse).
@@ -64,6 +66,7 @@ function Preview() {
   </>;
 }
 
-ReactDOM.createRoot(document.getElementById("root")!).render(
-  <React.StrictMode><ToastProvider><Preview /></ToastProvider></React.StrictMode>
-);
+// `?lang=fr&preview=1` opens a language in review, as in the app.
+void initLanguage().finally(() => ReactDOM.createRoot(document.getElementById("root")!).render(
+  <React.StrictMode><ToastProvider><PreviewBanner /><Preview /></ToastProvider></React.StrictMode>
+));

@@ -277,6 +277,21 @@ function previewInvite(id: string, email: string, permissions: string[], sentAt:
 }
 const previewInvites = [previewInvite("inv-1", "j.ward@haleokafor.law", ["review"], "2026-11-09T09:00:00Z")];
 
+const translations = new Map<string, { text: string; target_language: string }>();
+const PREVIEW_TRANSLATIONS: Record<string, Record<string, string>> = {
+  fr: {
+    "Yes — we regularly act o": "Oui, nous intervenons régulièrement dans les litiges sur des dépôts de garantie non protégés en Angleterre.\n\nUne première consultation dure **30 minutes et est gratuite**, par téléphone ou en vidéo. Préparez votre contrat de location et vos échanges avec l'agence.",
+    "Hello — I can offer a ca": "Bonjour, je peux vous proposer un appel jeudi à 10 h 00 ou à 14 h 30. Apportez le contrat de location et votre état des lieux de sortie.",
+  },
+  sw: {
+    "Yes — we regularly act o": "Ndiyo, mara nyingi tunashughulikia madai ya amana zisizolindwa nchini Uingereza.\n\nMashauriano ya kwanza ni **dakika 30, bila malipo**, kwa simu au video. Andaa mkataba wako wa upangaji na jumbe zako na wakala.",
+    "Hello — I can offer a ca": "Habari, ninaweza kukupigia simu Alhamisi saa 10:00 au 14:30. Tafadhali leta mkataba wa upangaji na ripoti ya ukaguzi wa kuhama.",
+  },
+  ar: {
+    "Hello — I can offer a ca": "مرحبًا، يمكنني أن أعرض عليك مكالمة يوم الخميس الساعة 10:00 أو 14:30. أحضر عقد الإيجار وتقرير الفحص عند المغادرة.",
+  },
+};
+
 export function installFixtures() {
   Object.assign(api, {
     disclosures: () => delay({ disclosures: [] }),
@@ -348,7 +363,22 @@ export function installFixtures() {
       job_id: jobId, state: "done", outcome: "review_opened", reply_message_id: null,
       review_opened: true, waiting_for_review: true, reply_text: null,
     }),
-    account: () => delay({ account_role: null, has_practice: true, is_operator: true }),
+    account: () => delay({ account_role: null, has_practice: true, is_operator: true,
+      chat_languages: ["en", "fr", "sw", "ar"] }),
+    // Translation (.kiro/drafts/multilingual R11): queued, then done a moment later.
+    translate: (body: { text: string; target_language: string }) => {
+      const id = `tr-${body.target_language}-${translations.size}`;
+      translations.set(id, body);
+      return delay({ id, state: "queued", target_language: body.target_language, source_language: null,
+        text: null, same_language: false, error_code: null });
+    },
+    translation: (id: string) => {
+      const body = translations.get(id)!;
+      const known = PREVIEW_TRANSLATIONS[body.target_language]?.[body.text.slice(0, 24)];
+      return delay({ id, state: "done", target_language: body.target_language, source_language: "en",
+        text: known ?? `[${body.target_language}] ${body.text}`, same_language: body.target_language === "en",
+        error_code: null }, 900);
+    },
     // Records what was saved, so browser tests can check it reached the account.
     setAccountRole: (role: "personal" | "professional") => {
       (globalThis as { __savedAccountRole?: string }).__savedAccountRole = role;

@@ -2,10 +2,16 @@
 ## Introduction
 This feature covers Recourse in more than one language. It covers both the app's own interface (labels, buttons, messages, dates) and the conversation with the person's agent. A person can use Recourse in their own language from the first screen, and their agent replies in the language they write in.
 
-Draft, 2026-12-01. Nothing in this spec is built. It is drafted from the owner's direction of 2026-12-01: "We need to spec and build the many languages both within chat and in app interface." It brings forward the deferred backlog item 11.2 (roadmap Requirement 20.4) and revises D05, which said English first, then French, Portuguese and Spanish. Recording it needs:
+Draft, 2026-12-01. Phase 1 is built (commit `4047e84`); `tasks.md` says what remains. It is drafted from the owner's direction of 2026-12-01: "We need to spec and build the many languages both within chat and in app interface." The owner also decided, the same day:
+- language and theme live together in Settings;
+- there is one language setting, not separate interface and chat settings;
+- people can translate text in a chat.
+
+It brings forward the deferred backlog item 11.2 (roadmap Requirement 20.4) and revises D05, which said English first, then French, Portuguese and Spanish. Recording it needs:
 - a new decision in document 06, proposed as D55;
-- a change to roadmap Requirement 20.4;
-- a change to `matters-and-memory` Requirement 4.7, which today stops `conversation_language` from changing.
+- a change to roadmap Requirement 20.4.
+
+No change to `matters-and-memory` is needed: a matter's `conversation_language` is set when the matter is created and is not edited afterwards (its Requirement 4.7 stays).
 
 Unicode handles stay deferred. Handles are public identifiers with their own look-alike risks (`professional-presence` Requirement 38), and nothing here depends on them.
 
@@ -29,12 +35,13 @@ Unicode handles stay deferred. Handles are public identifiers with their own loo
   - Languages are shown with country flags, but a language isn't a country.
   - A "translate" button sends the person's text to Google Translate. For legal matters that would send private content to a third party.
 
-The feature has five parts:
+The feature has six parts:
 1. **Languages.** Which languages exist, and when each one is offered.
-2. **Choosing a language.** The first visit, the picker, and remembering the choice.
+2. **Choosing a language.** The first visit, the Settings dialog (language and theme), and remembering the choice.
 3. **The interface.** Every person-facing string, date, number and plural in the chosen language, with right-to-left layout for Arabic.
 4. **The conversation.** The agent replies in the person's language, while legal sources stay in their original language with labelled explanations.
 5. **Quality.** Completeness checks in CI, review of translations, and evaluation of each language before chat uses it.
+6. **Translating in a chat.** On request, a message, a source passage or a document reading shown in the person's language, always labelled, with the original kept as the text that counts.
 
 The users are:
 - The **person** using their personal agent, signed in or as a guest.
@@ -50,8 +57,10 @@ This feature hands off to other specs. It references them and does not specify t
 - `mobile-app`: the native apps share the string catalogues through `packages/core`.
 
 ## Glossary
-- **Interface language**: the language of the app's own text. It is chosen by the person.
-- **Conversation language**: the language a matter's conversation is held in (`conversation_language`). It never sets the jurisdiction (D06).
+- **Language** (the setting): the one language a person chooses, in Settings. It sets the interface language and the language new chats start in.
+- **Interface language**: the language of the app's own text.
+- **Conversation language**: the language a matter's conversation started in (`conversation_language`). It is recorded, not chosen, and it never sets the jurisdiction (D06).
+- **Translation**: text shown in another language at the person's request. It helps them read. It never replaces the original.
 - **Catalogue**: the set of interface strings for one language.
 - **Offered language**: a language that appears in the picker.
 - **Chat-ready language**: a language the agent may converse in, because it passed its evaluation (Requirement 9).
@@ -75,11 +84,14 @@ This feature hands off to other specs. It references them and does not specify t
 ### Requirement 3: Choosing and remembering a language
 **User Story:** As a person, I want to change the language at any time and have it stay changed.
 #### Acceptance Criteria
-1. THE Recourse_Platform SHALL show a language picker in the signed-out header, in the account menu, and on the phone menu.
+1. THE Recourse_Platform SHALL show a Settings item under Account in the menu, on desktop and on phones, and in a signed-out visitor's menu. Settings SHALL hold Language (each language in its own name, with its English name beside it) and Theme (match system, light, dark).
 2. WHEN a person chooses a language, THE Recourse_Platform SHALL switch the interface at once, without reloading or losing what they have typed.
 3. WHILE signed out, THE Recourse_Platform SHALL remember the choice on the device. WHEN signed in, THE Recourse_Platform SHALL save it to `users.preferred_language` through `PUT /v1/account/language`, which accepts only offered languages.
 4. WHEN a person signs in, THE Recourse_Platform SHALL use their saved language. IF they have none, it SHALL save the one they were using.
 5. WHEN a guest's chat moves into an account, THE Recourse_Platform SHALL keep the guest's language (`guest_chat` already carries `preferred_language`).
+6. WHILE signed out, THE Recourse_Platform SHALL also show a compact language picker in the top bar, beside Sign in.
+7. THE Recourse_Platform SHALL offer one language setting. It SHALL NOT offer a separate setting for the chat's language: the agent follows the language the person writes in (Requirement 6.2).
+8. A change in Settings SHALL apply at once, with no Save button. The language SHALL be saved to the account (criterion 3). The theme SHALL stay on the device.
 
 ### Requirement 4: The interface in the chosen language
 **User Story:** As a person, I want every word the app shows me in my language, not a mix.
@@ -107,7 +119,7 @@ This feature hands off to other specs. It references them and does not specify t
 1. WHEN a matter is created, THE Recourse_Platform SHALL set `conversation_language` to the interface language.
 2. THE personal agent SHALL reply in the language of the person's latest message, if that language is chat-ready, and otherwise in the matter's `conversation_language`.
 3. IF a person writes in a language that isn't chat-ready, THEN THE personal agent SHALL say so plainly in that language if it can, and in the interface language otherwise. It SHALL offer to continue in a chat-ready language, and SHALL NOT give legal explanation in the unready language.
-4. THE Recourse_Platform SHALL let the person change a matter's `conversation_language`. This revises `matters-and-memory` Requirement 4.7.
+4. A message the agent starts on its own, before the person writes again, SHALL use the language of the person's latest chat-ready message in that matter, and otherwise `conversation_language`.
 5. THE conversation language SHALL NOT set, suggest or change the jurisdiction (D06). The existing rule against inferring governing law from language stays.
 6. Facts SHALL be stored as the person stated them. Fact labels the app shows SHALL come from the catalogue.
 
@@ -134,7 +146,8 @@ This feature hands off to other specs. It references them and does not specify t
 2. THE gates SHALL include:
    - zero critical failures: a fact changed in translation, a legal rule stated from memory, or a missed handover;
    - fact extraction recall within 5 points of English on the same cases;
-   - jurisdiction never inferred from language.
+   - jurisdiction never inferred from language;
+   - for translation (Requirement 11): zero changed names, dates, amounts, section numbers or negations.
 3. Results SHALL be reported per language and never averaged across languages.
 4. A model, prompt or extraction change SHALL rerun every chat-ready language's gates before release.
 
@@ -144,8 +157,29 @@ This feature hands off to other specs. It references them and does not specify t
 1. THE Recourse_Platform SHALL let a reviewer open a language that isn't offered with `?lang=<code>&preview=1`. The app SHALL then show a banner saying the language is in review.
 2. Preview SHALL change the interface only. Chat SHALL stay in a chat-ready language.
 
+### Requirement 11: Translating text in a chat
+**User Story:** As a person, I want to read a lawyer's message, a law or a document in my language, without losing what the original says.
+#### Acceptance Criteria
+1. Every message the person didn't write (their agent's replies, lawyers' messages, quoted law and document readings) SHALL have a Translate icon in its action row, beside Copy. THE Recourse_Platform SHALL NOT translate on its own, except in a conversation where the person turned translation on (criterion 4).
+2. WHEN the person clicks the icon, THE Recourse_Platform SHALL open a list headed "Translate to":
+   - the person's language first, marked "Your language";
+   - then the other chat-ready languages, each in its own name with its English name;
+   - not the language the text is already shown in;
+   - "Show original" last, once the text is translated.
+
+   On phones the list SHALL open as a sheet from the bottom. It SHALL work with the keyboard (arrows, Enter, Esc) and be announced as a menu.
+3. The original SHALL remain the text that counts. Consent previews, shared packages, citations, exact-response reviews and exports SHALL use the original. A translation SHALL NOT be sent, shared or quoted as if it were the original, and SHALL NOT be presented as a certified translation.
+4. IN a conversation with a lawyer or firm, THE Recourse_Platform SHALL let the person turn on "Show this conversation in {language}". It SHALL apply to that conversation only, for that person only, until they turn it off.
+5. THE Recourse_Platform SHALL translate through the existing model providers, under the conversation's data rules, and SHALL count the calls against the person's usage limits. It SHALL NOT use a third-party translation service (Requirement 7.4).
+6. THE Recourse_Platform SHALL offer translation only into chat-ready languages (Requirement 9), and only to signed-in people. The original may be in any language. Where the only chat-ready language is the one the text is already shown in, the icon SHALL NOT be shown.
+7. A translation of a legal source passage SHALL be labelled as an explanation, not the law's text (Requirement 7.2).
+8. THE Recourse_Platform SHALL keep a translation only as a cache for that exact text and target language. It SHALL be deleted with its original, and SHALL NOT become a fact or a memory item.
+9. IF a translation fails, THEN THE Recourse_Platform SHALL keep showing the original and say that the translation couldn't be made.
+10. WHILE a translation is being made, THE Recourse_Platform SHALL show "Translating to {language}…" in place of the text. Once done, it SHALL show the translation in place of the original, labelled "Translated by Recourse from {language}", with "Show original" to switch back, and the icon SHALL stay highlighted. Switching back and forth SHALL NOT translate again.
+
 ## Open questions
 1. **Languages and order.** The first wave is proposed as English, French, Portuguese, Arabic and Swahili. The second wave is proposed as Hausa, Yoruba, Amharic, Zulu, Igbo and Spanish. Which go first, and whether Portuguese should be European or Brazilian/Mozambican, is the owner's call.
 2. **Reviewers.** Who reviews each language's catalogue, and the chat evaluation cases.
 3. **Professional surfaces.** Whether the builder, inbox and lawyers' public pages are translated in phase 3, or stay English longer.
 4. **Emails.** Clerk's verification emails follow Clerk's own localisation settings. Whether to set them per user.
+5. **The lawyer's side.** Whether lawyers can translate a client's messages in their inbox in phase 3, and whose usage limits that counts against.

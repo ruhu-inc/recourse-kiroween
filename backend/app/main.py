@@ -38,6 +38,7 @@ from app.api import (
     research,
     reviews,
     screening,
+    translations,
 )
 from app.core.capabilities import log_capabilities
 from app.core.config import get_settings
@@ -101,6 +102,7 @@ def create_app() -> FastAPI:
     app.include_router(legal_agents.router)
     app.include_router(legal_agents_phases.router)
     app.include_router(benchmarks.router)
+    app.include_router(translations.router)
     log_capabilities(settings, component="api")
     return app
 

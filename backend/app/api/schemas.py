@@ -131,6 +131,8 @@ class AccountView(BaseModel):
     is_guest: bool = False
     # The interface language the person chose (.kiro/drafts/multilingual).
     preferred_language: str = "en"
+    # Languages chat (and translation) works in now; English is always one.
+    chat_languages: list[str] = Field(default_factory=lambda: ["en"])
 
 
 class AccountLanguageUpdate(BaseModel):
@@ -360,6 +362,27 @@ class SendMessageRequest(BaseModel):
 
 
 # --- Agent conversation schemas ---------------------------------------------
+class TranslationRequest(BaseModel):
+    """Translate one chat text (.kiro/drafts/multilingual, Requirement 11)."""
+    matter_id: str = Field(min_length=1, max_length=64)
+    text: str = Field(min_length=1, max_length=8000, pattern=r"\S")
+    target_language: str = Field(min_length=2, max_length=16)
+    client_request_id: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
+
+
+class TranslationView(BaseModel):
+    id: str
+    # queued | running | done | failed
+    state: str
+    target_language: str
+    source_language: str | None
+    # The translation once done; never the original.
+    text: str | None
+    # The text was already in the target language and is shown unchanged.
+    same_language: bool
+    error_code: str | None
+
+
 class AskAgentRequest(BaseModel):
     message: str = Field(min_length=1, max_length=10000, pattern=r"\S")
     client_request_id: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")

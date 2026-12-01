@@ -223,6 +223,9 @@ class Settings(BaseSettings):
     task_default_max_cost_usd_nanos: int = Field(default=1000000000, ge=0, le=1000000000000)
     task_max_output_tokens: int = Field(default=1536, ge=1, le=32768)
     builder_max_output_tokens: int = Field(default=4096, ge=1, le=32768)
+    # A translation is as long as its text (up to 8000 characters, more tokens in
+    # some scripts), so it needs a larger output cap than a chat reply.
+    translation_max_output_tokens: int = Field(default=8192, ge=1, le=32768)
     # Exact model IDs -> approved per-token upper rates, source and expiry.
     # Empty does not mean free: task-bound model execution is unavailable.
     model_budget_rates: dict[str, ModelBudgetRate] = Field(default_factory=dict)

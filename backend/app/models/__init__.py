@@ -167,6 +167,7 @@ from app.models.screening import (
                                 ScreeningRead,
                                 SubstantiveConsent,
 )
+from app.models.translation import Translation
 
 __all__ = [
     "AdvisoryCategoryVersion", "AdvisoryCategoryApproval",
@@ -221,4 +222,5 @@ __all__ = [
     "WebResearchFinding",
     "NegotiationAuthority", "NegotiationPosition",
     "FilingPackage", "FilingSubmission",
+    "Translation",
 ]

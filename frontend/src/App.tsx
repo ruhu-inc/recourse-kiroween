@@ -6,7 +6,7 @@ import { useGuest, useHandoff, type SignInReason } from "./lib/guestContext";
 import { SignInCard } from "./components/SignInPrompt";
 import { isSignInRequired } from "./lib/api";
 import { useEffect, useRef, useState } from "react";
-import { AgentPresence, type Presence } from "./components/AgentPresence";
+import type { Presence } from "./components/AgentPresence";
 import { Avatar } from "./components/Avatar";
 import { BrandMark } from "./components/BrandMark";
 import { ArrowDown, FileText, Lock, MapPin, Menu, PanelRight, RefreshCw, Settings2, SquarePen, UserSearch } from "lucide-react";
@@ -57,6 +57,8 @@ import {
 import { useNotifications } from "./lib/useNotifications";
 import { getLanguage, reconcileAccountLanguage, useT, type MessageKey } from "./i18n/i18n";
 import { LanguagePicker } from "./i18n/LanguagePicker";
+import { SettingsDialog } from "./components/SettingsDialog";
+import { TranslationContext } from "./lib/translation";
 import { useConversationWork } from "./lib/useConversationWork";
 import {
   isPreviewChanged,
@@ -166,6 +168,7 @@ export function App() {
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>("facts");
   const [lookOpen, setLookOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [appSettingsOpen, setAppSettingsOpen] = useState(false);
   const look = useAgentAppearance();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const timelineShellRef = useRef<HTMLDivElement | null>(null);
@@ -980,26 +983,21 @@ export function App() {
           <button type="button" className="primary" onClick={() => guest.openAuth("sign_in")}>{t("common.signIn")}</button>
         </section>
       ) : undefined}
-      agent={agent && (
-        <AgentPresence
-          name={agent.display_name}
-          presence={conversation.pending?.state === "running" ? "working" :
-            conversation.pending ? "waiting" : presence}
-          detail={t("nav.personalAgent")}
-          onChangeLook={() => setLookOpen(true)}
-        />
-      )}
-      coverage={!guest.active && coverage && <details className="coverage-note">
-        <summary>
-          <span className="coverage-title">{t("nav.coverage")}</span>
-          {coverage.jurisdictions.length ? coverage.jurisdictions.join(", ") : t("nav.noCoverage")}
-        </summary>
-        <p>{coverage.note}</p>
-      </details>}
+      agentName={agent?.display_name}
+      coverage={coverage ? { jurisdictions: coverage.jurisdictions, note: coverage.note } : null}
+      onOpenSettings={() => { setNavOpen(false); setAppSettingsOpen(true); }}
     />
     {lookOpen && agent && (
       <AgentLookDialog name={agent.display_name} current={look} onSave={saveLook}
         onClose={() => setLookOpen(false)} />
+    )}
+    {appSettingsOpen && (
+      <SettingsDialog agentName={agent?.display_name ?? null} look={look}
+        onChangeLook={agent ? () => { setAppSettingsOpen(false); setLookOpen(true); } : undefined}
+        onLanguageChosen={guest.active ? undefined : (code) => {
+          void api.setAccountLanguage(code).then(setAccount).catch(() => undefined);
+        }}
+        onClose={() => setAppSettingsOpen(false)} />
     )}
   </>);
   const mobileBar = (
@@ -1243,14 +1241,25 @@ export function App() {
               </div>
             </header>
             <div className="timeline-shell" ref={timelineShellRef}>
-              <MatterTimeline
-                items={items}
-                agentName={agent?.display_name}
-                working={presence === "working" || conversation.pending?.state === "running" ||
-                  conversation.pending?.state === "queued"
-                  ? `${agentName} is preparing a response`
-                  : null}
-              />
+              <TranslationContext.Provider value={{
+                matterId: summary.inquiry.id,
+                languages: account?.chat_languages ?? [],
+                enabled: !guest.active,
+                // Your agent can only be replying in its one chat-ready language;
+                // with more, it follows what you write, so its language isn't known.
+                agentLanguage: (account?.chat_languages ?? []).length === 1
+                  ? account!.chat_languages![0] : null,
+                autoPeers: false,
+              }}>
+                <MatterTimeline
+                  items={items}
+                  agentName={agent?.display_name}
+                  working={presence === "working" || conversation.pending?.state === "running" ||
+                    conversation.pending?.state === "queued"
+                    ? `${agentName} is preparing a response`
+                    : null}
+                />
+              </TranslationContext.Provider>
               {hasNewActivity && (
                 <button
                   type="button"

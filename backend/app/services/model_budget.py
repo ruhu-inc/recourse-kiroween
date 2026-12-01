@@ -64,6 +64,11 @@ async def _authority(
         request = (await session.get(ConversationRequest, job.conversation_request_id)
                    if job.conversation_request_id else None)
         bound = request is not None and request.task_id == task_id
+    elif job.kind == "translation":
+        from app.models.translation import Translation
+        translation = (await session.get(Translation, job.translation_id)
+                       if job.translation_id else None)
+        bound = translation is not None and translation.task_id == task_id
     else:
         origin = await session.get(AgentMessage, job.message_id) if job.message_id else None
         bound = origin is not None and origin.task_id == task_id

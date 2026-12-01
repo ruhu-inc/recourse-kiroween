@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 import { useAuth, useClerk } from "@clerk/react";
+import { IdentityContext, type Identity } from "./lib/identity";
 import { setTokenProvider } from "./lib/api";
 import { Skeleton } from "./components/Skeleton";
 import { SignInDialog } from "./components/SignInPrompt";
@@ -149,10 +150,20 @@ export function AuthGate({ children }: { children: ReactNode }) {
   }
 
   if (isSignedIn) {
+    // Name and email for the account row at the bottom of the menu.
+    const user = clerk.user;
+    const identity: Identity = {
+      name: user?.fullName ?? null,
+      email: user?.primaryEmailAddress?.emailAddress ?? null,
+      imageUrl: user?.hasImage ? user.imageUrl : null,
+      signOut: clerk.signOut ? () => { void clerk.signOut({ redirectUrl: "/" }); } : null,
+    };
     return (
       <GuestContext.Provider value={SIGNED_IN}>
         <HandoffContext.Provider value={handoff ?? NO_HANDOFF}>
-          <Fragment key="account">{children}</Fragment>
+          <IdentityContext.Provider value={identity}>
+            <Fragment key="account">{children}</Fragment>
+          </IdentityContext.Provider>
         </HandoffContext.Provider>
       </GuestContext.Provider>
     );

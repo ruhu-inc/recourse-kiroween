@@ -167,6 +167,11 @@ async def _scopes(
             or command.historical_professional_scope is not None
         ):
             raise usage.UsageStateError("private allocation must match its recorded owner request")
+    elif job.kind == "translation":
+        # A translation is a cache that is retried under a new task or deleted with
+        # its matter, so the receipt's own private task is the owner evidence.
+        if receipt.task_id != root.id or command.historical_professional_scope is not None:
+            raise usage.UsageStateError("private allocation must match its recorded owner request")
     elif job.kind == "inbound_request":
         message = await session.get(AgentMessage, job.message_id) if job.message_id else None
         scope = command.historical_professional_scope

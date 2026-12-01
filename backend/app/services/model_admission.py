@@ -94,6 +94,20 @@ async def guard(
     return checked
 
 
+def origin_id(job: ProcessingJob) -> str | None:
+    """The request a job serves, as recorded at admission."""
+    return (job.conversation_request_id or job.message_id or job.builder_generation_id
+            or job.translation_id)
+
+
+def origin_matches(recorded: object, job: ProcessingJob) -> bool:
+    # A translation is a cache deleted with its matter (Requirement 11.8). Its job
+    # keeps the accounting with the link cleared, so only that link may be gone.
+    if job.kind == "translation" and job.translation_id is None:
+        return isinstance(recorded, str) and bool(recorded)
+    return recorded == origin_id(job)
+
+
 def call_payload(receipt: ModelCall) -> dict[str, Any]:
     """Only admission-time fields; settlement must not rewrite this evidence."""
     return {
@@ -219,7 +233,7 @@ async def record(
         "owner_user_id": chain[0].owner_user_id,
         "actor_agent_id": chain[0].agent_id,
         "job_kind": job.kind,
-        "origin_id": job.conversation_request_id or job.message_id or job.builder_generation_id,
+        "origin_id": origin_id(job),
         "checked_at": checked_at.isoformat(),
         "job_lease_expires_at": job.lease_expires_at.isoformat() if job.lease_expires_at else None,
         "chain": [
@@ -307,8 +321,7 @@ async def validate(session: AsyncSession, receipt: ModelCall) -> None:
             or snapshot.get("actor_agent_id") != current_chain[0].agent_id
             or job is None
             or snapshot.get("job_kind") != job.kind
-            or snapshot.get("origin_id")
-            != (job.conversation_request_id or job.message_id or job.builder_generation_id)
+            or not origin_matches(snapshot.get("origin_id"), job)
         ):
             raise ValueError("admission allocation changed")
     except (ValueError, TypeError, KeyError, IndexError) as exc:

@@ -142,8 +142,9 @@ async def task_lease_held(session: AsyncSession, job_id: str) -> bool:
         " LEFT JOIN builder_generations b ON j.builder_generation_id = b.id "
         " LEFT JOIN delegation_followups d ON j.delegation_followup_id = d.id "
         " LEFT JOIN agent_messages f ON d.origin_message_id = f.id "
+        " LEFT JOIN translations tr ON j.translation_id = tr.id "
         " JOIN durable_tasks t "
-        "   ON t.id = COALESCE(r.task_id, m.task_id, b.task_id, f.task_id) "
+        "   ON t.id = COALESCE(r.task_id, m.task_id, b.task_id, f.task_id, tr.task_id) "
         "WHERE j.id = :id AND j.state = 'queued' AND j.attempts < :max "
         "  AND t.cancel_requested = false AND t.budget_wait_id IS NULL "
         "  AND t.lease_expires_at > clock_timestamp()"
@@ -174,6 +175,14 @@ async def _take_lease(session: AsyncSession, job_id: str, now: datetime) -> Clai
             await session.rollback()
             return None
         task_id = request.task_id
+    elif job is not None and job.kind == "translation":
+        from app.models.translation import Translation
+        translation = (await session.get(Translation, job.translation_id)
+                       if job.translation_id else None)
+        if translation is None or translation.task_id is None:
+            await session.rollback()
+            return None
+        task_id = translation.task_id
     elif job is not None and job.message_id:
         origin = await session.get(AgentMessage, job.message_id)
         task_id = origin.task_id if origin else None
@@ -273,13 +282,14 @@ async def _release_task_lease(session: AsyncSession, claim: Claim) -> None:
     await session.execute(
         text(
             "UPDATE durable_tasks SET lease_expires_at = NULL "
-            "WHERE id IN (SELECT COALESCE(r.task_id, m.task_id, b.task_id, f.task_id) "
+            "WHERE id IN (SELECT COALESCE(r.task_id, m.task_id, b.task_id, f.task_id, tr.task_id) "
             "FROM processing_jobs j "
             " LEFT JOIN conversation_requests r ON j.conversation_request_id = r.id "
             " LEFT JOIN agent_messages m ON j.message_id = m.id "
             " LEFT JOIN builder_generations b ON j.builder_generation_id = b.id "
             " LEFT JOIN delegation_followups d ON j.delegation_followup_id = d.id "
             " LEFT JOIN agent_messages f ON d.origin_message_id = f.id "
+            " LEFT JOIN translations tr ON j.translation_id = tr.id "
             " WHERE j.id = :id AND j.lease_token = :token "
             " AND j.task_fencing_token = durable_tasks.lease_fencing_token)",
         ),
@@ -408,6 +418,10 @@ async def process(
         from app.services import conversation_work
 
         return await conversation_work.process(session, provider, claim)
+    if job.kind == "translation":
+        from app.services import translation_work
+
+        return await translation_work.process(session, provider, claim)
     message = await session.get(AgentMessage, job.message_id) if job.message_id else None
     try:
         if message is not None and message.task_id:

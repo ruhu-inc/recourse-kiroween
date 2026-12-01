@@ -24,6 +24,9 @@ from app.services.durable_step import (
 if TYPE_CHECKING:
     from app.workers.processor import Claim
 
+# Private jobs end their own task as failed; peer work waits for the user instead.
+PRIVATE_KINDS = ("personal_conversation", "professional_builder", "translation")
+
 
 async def _origin(
     session: AsyncSession, job: ProcessingJob,
@@ -48,6 +51,9 @@ async def _origin(
                                     populate_existing=True)
                    if job.conversation_request_id else None)
         return (request.task_id, request.context_hash) if request else (None, None)
+    if job.kind == "translation":
+        from app.services import translation_work
+        return await translation_work.origin(session, job)
     message = (await session.get(AgentMessage, job.message_id, populate_existing=True)
                if job.message_id else None)
     return (message.task_id, message.payload_hash) if message else (None, None)
@@ -97,7 +103,7 @@ async def _record_bound(
         input_hash=context_hash,
         next_state=(
             "failed"
-            if job.kind in ("personal_conversation", "professional_builder")
+            if job.kind in PRIVATE_KINDS
             else "waiting_for_user"
         ),
         job_id=job.id,
@@ -193,7 +199,7 @@ async def authorize(
     origin_task, context_hash = await _origin(session, job)
     expected_state = (
         "failed"
-        if job.kind in ("personal_conversation", "professional_builder")
+        if job.kind in PRIVATE_KINDS
         else "waiting_for_user"
     )
     if (origin_task != req.task_id or context_hash != req.input_hash
@@ -239,7 +245,7 @@ async def _stage_failed_event(
 ) -> None:
     """Stage (no commit) a `failed` timeline event with the failure commit, so a
     fenced-out worker leaves none. Inbound-request jobs on a matter only."""
-    if job.kind in ("delegation_followup", "professional_builder", "personal_conversation"):
+    if job.kind in ("delegation_followup", *PRIVATE_KINDS):
         return
     message = await session.get(AgentMessage, job.message_id) if job.message_id else None
     thread = await session.get(NetworkThread, message.thread_id) if message else None
@@ -270,6 +276,9 @@ async def apply(
         scheduled = await session.get(DelegationFollowup, job.delegation_followup_id)
         if scheduled:
             scheduled.state, scheduled.stop_reason = "stopped", reason[:255]
+    if job and job.kind == "translation":
+        from app.services import translation_work
+        await translation_work.stage_failure(session, job, req.task_id, reason)
     outcome: dict[str, str | None] = {
         "outcome": "failed", "reason": reason,
         "step_commit_id": step_commit_id(req.task_id, req.step_id),

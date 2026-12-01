@@ -135,7 +135,9 @@ async def validate_permissions(
     if root.mandate_id is None:
         from app.services.builder_work import require_authority as require_builder_authority
         from app.services.conversation_work import require_personal_authority
-        if await require_builder_authority(session, root) is None:
+        from app.services.translation_work import require_authority as require_translation
+        if (await require_builder_authority(session, root) is None
+                and await require_translation(session, root) is None):
             await require_personal_authority(session, root)
     else:
         stmt = select(AgentMandate).where(AgentMandate.id == root.mandate_id)
@@ -402,6 +404,7 @@ async def _owned_task(
 async def _jobs(session: AsyncSession, task_id: str) -> list[ProcessingJob]:
     from app.models.builder import BuilderGeneration
     from app.models.delegation_runtime import DelegationFollowup
+    from app.models.translation import Translation
     return list((await session.execute(
         select(ProcessingJob).where(or_(
             ProcessingJob.delegation_followup_id.in_(select(DelegationFollowup.id).join(
@@ -415,6 +418,9 @@ async def _jobs(session: AsyncSession, task_id: str) -> list[ProcessingJob]:
             )),
             ProcessingJob.conversation_request_id.in_(select(ConversationRequest.id).where(
                 ConversationRequest.task_id == task_id,
+            )),
+            ProcessingJob.translation_id.in_(select(Translation.id).where(
+                Translation.task_id == task_id,
             )),
         )).order_by(ProcessingJob.id)
         .with_for_update(of=ProcessingJob).execution_options(populate_existing=True)

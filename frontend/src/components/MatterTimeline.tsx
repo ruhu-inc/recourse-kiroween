@@ -7,6 +7,9 @@ import { Avatar, type AvatarKind } from "./Avatar";
 import { answerSources } from "../lib/sources";
 import type { Presence } from "./AgentPresence";
 import { MessageContent } from "./MessageContent";
+import { TranslateMenu } from "./TranslateMenu";
+import { getLanguage, useT } from "../i18n/i18n";
+import { languageName, useMessageTranslation, useTranslationScope } from "../lib/translation";
 
 if (typeof document !== "undefined") {
   void import("../styles/ux-cards.css").catch(() => {});
@@ -204,6 +207,27 @@ export function MatterTimeline({
   // Set while your agent is preparing a response: the label screen readers hear.
   working?: string | null;
 }) {
+  const t = useT();
+  const scope = useTranslationScope();
+  const own = getLanguage();
+  // "Show lawyers' messages in {language}" (Requirement 11.4), remembered per
+  // chat on this device.
+  const peersKey = scope.matterId ? `recourse.translatePeers.${scope.matterId}` : null;
+  const [autoPeers, setAutoPeers] = useState(() => {
+    try { return Boolean(peersKey && localStorage.getItem(peersKey) === own); } catch { return false; }
+  });
+  useEffect(() => {
+    try { setAutoPeers(Boolean(peersKey && localStorage.getItem(peersKey) === own)); } catch { setAutoPeers(false); }
+  }, [peersKey, own]);
+  function switchPeers(on: boolean) {
+    setAutoPeers(on);
+    try {
+      if (!peersKey) return;
+      if (on) localStorage.setItem(peersKey, own); else localStorage.removeItem(peersKey);
+    } catch { /* storage unavailable: the switch still works for this visit */ }
+  }
+  const canSwitchPeers = scope.enabled && Boolean(scope.matterId) && scope.languages.includes(own)
+    && items.some((item) => item.kind === "peer");
   const scroller = useRef<HTMLDivElement | null>(null);
   // Messages already there when a chat opens are history: they appear at once,
   // scrolled to the newest, instead of animating in one by one while the view
@@ -237,10 +261,14 @@ export function MatterTimeline({
       );
     }
     if (day) lastDay = day;
-    into.push(renderItem(item, i, agentName));
+    into.push(renderItem(item, i, agentName, { agentLanguage: scope.agentLanguage, autoPeers }));
   });
   return (
     <div className="timeline" ref={scroller}>
+      {canSwitchPeers && <label className="translate-switch">
+        <input type="checkbox" role="switch" checked={autoPeers} onChange={(e) => switchPeers(e.target.checked)} />
+        <span>{t("translate.peersSwitch", { language: languageName(own) })}</span>
+      </label>}
       {history.length > 0 && <div className="timeline-history">{history}</div>}
       {fresh}
       {working && (
@@ -264,38 +292,72 @@ function AnswerTime({ at }: { at?: string | null }) {
 // An answer's text and, under it, the pages it cites and a copy button. Each
 // cited link carries a numbered marker; pressing it opens the numbered list
 // at that source. Sources come only from links in the answer itself.
-function CitedAnswer({ text, bodyClass, tags, plain = false }: {
+function CitedAnswer({ text, bodyClass, tags, plain = false, shownIn = null, auto = false }: {
   text: string;
   bodyClass: string;
   tags?: ReactNode;
   plain?: boolean;
+  // The language the text is in, when known (your agent's replies).
+  shownIn?: string | null;
+  // Translate into the person's language as it shows (lawyers' messages, when switched on).
+  auto?: boolean;
 }) {
-  const sources = answerSources(text);
+  const t = useT();
+  const scope = useTranslationScope();
+  const translation = useMessageTranslation(text, auto);
+  const tr = translation.state;
+  const shownText = tr.state === "translated" && !tr.same ? tr.text : text;
+  const sources = answerSources(shownText);
   const [open, setOpen] = useState(false);
   const [cited, setCited] = useState<number | null>(null);
   const cite = (index: number) => {
     setOpen(true);
     setCited(index);
   };
+  const translateMenu = scope.enabled && scope.matterId && scope.languages.length > 0 ? (
+    <TranslateMenu languages={scope.languages}
+      shownIn={tr.state === "translated" ? tr.target : shownIn}
+      active={tr.state === "translated" && !tr.same}
+      from={tr.state === "translated" ? tr.from : shownIn}
+      onPick={translation.translate} onOriginal={translation.showOriginal} />
+  ) : null;
   return <>
-    <div className={bodyClass}>
+    <div className={bodyClass} lang={tr.state === "translated" && !tr.same ? tr.target : undefined}>
       {tags}
-      {plain
-        ? <div className="plain-message">{text}</div>
-        : <MessageContent text={text} citations={sources.map((s) => s.url)} onCite={cite} />}
+      {tr.state === "translating" ? (
+        <div className="translating" role="status">
+          <p className="translate-note">{t("translate.translating", { language: languageName(tr.target) })}</p>
+          <span className="skeleton-line" /><span className="skeleton-line" /><span className="skeleton-line short" />
+        </div>
+      ) : plain
+        ? <div className="plain-message" dir="auto">{shownText}</div>
+        : <MessageContent text={shownText} citations={sources.map((s) => s.url)} onCite={cite} />}
+      {tr.state === "translated" && (
+        <p className="translate-note">
+          {tr.same
+            ? t("translate.sameLanguage", { language: languageName(tr.target) })
+            : tr.from ? t("translate.translatedFrom", { language: languageName(tr.from) }) : t("translate.translatedBy")}
+          {!tr.same && <>{" · "}<button type="button" className="link-btn" onClick={translation.showOriginal}>
+            {t("translate.showOriginal")}</button></>}
+        </p>
+      )}
+      {tr.state === "failed" && <p className="translate-note" role="status">{t("translate.failed")}</p>}
     </div>
-    <AnswerActions text={text} sources={sources} open={open}
-      onToggle={() => { setOpen((v) => !v); setCited(null); }} cited={cited} />
+    <AnswerActions text={shownText} sources={sources} open={open}
+      onToggle={() => { setOpen((v) => !v); setCited(null); }} cited={cited} translate={translateMenu} />
   </>;
 }
 
-function AnswerActions({ text, sources, open, onToggle, cited }: {
+function AnswerActions({ text, sources, open, onToggle, cited, translate }: {
   text: string;
   sources: ReturnType<typeof answerSources>;
   open: boolean;
   onToggle: () => void;
   cited: number | null;
+  // The Translate icon and its menu, beside Copy (Requirement 11.1).
+  translate?: ReactNode;
 }) {
+  const t = useT();
   const [copied, setCopied] = useState(false);
   const listId = useId();
   const canCopy = typeof navigator !== "undefined" && Boolean(navigator.clipboard?.writeText);
@@ -321,7 +383,7 @@ function AnswerActions({ text, sources, open, onToggle, cited }: {
     }
   }
 
-  if (sources.length === 0 && !canCopy) return null;
+  if (sources.length === 0 && !canCopy && !translate) return null;
   return (
     <div className="answer-actions">
       {sources.length > 0 && (
@@ -332,15 +394,16 @@ function AnswerActions({ text, sources, open, onToggle, cited }: {
               <span key={source.url} className="source-dot">{source.site.charAt(0).toUpperCase()}</span>
             ))}
           </span>
-          {sources.length === 1 ? "1 source" : `${sources.length} sources`}
+          {t("answer.sources", { count: sources.length })}
         </button>
       )}
       {canCopy && (
         <button type="button" className="answer-icon-btn" onClick={() => void copy()}
-          aria-label={copied ? "Copied" : "Copy this reply"} title={copied ? "Copied" : "Copy"}>
+          aria-label={copied ? t("answer.copied") : t("answer.copyReply")} title={copied ? t("answer.copied") : t("answer.copy")}>
           {copied ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
         </button>
       )}
+      {translate}
       {sources.length > 0 && open && (
         <ol id={listId} className="answer-sources">
           {sources.map((source, index) => (
@@ -361,7 +424,8 @@ function AnswerActions({ text, sources, open, onToggle, cited }: {
   );
 }
 
-function renderItem(item: TimelineItem, i: number, agentName: string) {
+function renderItem(item: TimelineItem, i: number, agentName: string,
+  { agentLanguage, autoPeers }: { agentLanguage: string | null; autoPeers: boolean }) {
   switch (item.kind) {
     case "user":
       return (
@@ -382,7 +446,7 @@ function renderItem(item: TimelineItem, i: number, agentName: string) {
             <span className="answer-name">{agentName}</span>
             <AnswerTime at={item.at} />
           </div>
-          <CitedAnswer text={item.text} bodyClass="msg msg-agent answer-body" />
+          <CitedAnswer text={item.text} bodyClass="msg msg-agent answer-body" shownIn={agentLanguage} />
         </div>
       );
     case "peer": {
@@ -410,7 +474,7 @@ function renderItem(item: TimelineItem, i: number, agentName: string) {
               : `AI agent for ${item.ownerDisplayName}`}</span>
             <AnswerTime at={item.at} />
           </div>
-          <CitedAnswer text={item.text} bodyClass="msg msg-peer answer-body" plain={human}
+          <CitedAnswer text={item.text} bodyClass="msg msg-peer answer-body" plain={human} auto={autoPeers}
             tags={(label || scopeText) && <div className="answer-tags">
               {label && <span className={provenanceClass(item.provenance)}>{label}</span>}
               {scopeText && (

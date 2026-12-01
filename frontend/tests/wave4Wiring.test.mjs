@@ -160,10 +160,10 @@ test("MatterInspector Research tab separates Official Verified Corpus from Non-B
 });
 
 // ============================================================================
-// 2. AppSidebar: Usage & budgets always visible; Operator console strictly gated
+// 2. Account menu: Usage and Budgets always there; Operator Console strictly gated
 // ============================================================================
 
-test("AppSidebar shows Usage & budgets and renders Operator console ONLY when isOperator === true", () => {
+test("the account menu has Usage and Budgets, and the Operator Console ONLY when isOperator === true", () => {
   const { AppSidebar } = loadSource("../src/components/AppSidebar.tsx");
   const clicks = [];
 
@@ -174,7 +174,6 @@ test("AppSidebar shows Usage & budgets and renders Operator console ONLY when is
     role: "personal",
     practiceTab: "inbox",
     practice: { agents: 0, awaitingReview: 0 },
-    agent: null,
     coverage: null,
     open: false,
     onClose: () => {},
@@ -186,8 +185,13 @@ test("AppSidebar shows Usage & budgets and renders Operator console ONLY when is
     onOpenOperator: () => clicks.push("operator"),
     onSwitchRole: () => {},
   };
+  const openMenu = (view) => {
+    const row = view.root.findByProps({ className: "account-row" });
+    TestRenderer.act(() => row.props.onClick());
+    return view.root.findAll((n) => n.props.role === "menuitem" && n.type === "button");
+  };
 
-  // Non-operator (false & omitted): Usage & budgets present, Operator console absent
+  // Non-operator (false & omitted): Usage and Budgets present, Operator Console absent
   for (const isOperatorValue of [false, undefined]) {
     let view;
     TestRenderer.act(() => {
@@ -199,39 +203,28 @@ test("AppSidebar shows Usage & budgets and renders Operator console ONLY when is
       );
     });
     try {
-      const labels = view.root
-        .findAllByProps({ className: "nav-label" })
-        .map((n) => textContent(n));
-      assert.ok(labels.includes("Usage & budgets"));
-      assert.equal(labels.includes("Operator console"), false);
+      const labels = openMenu(view).map((n) => textContent(n));
+      assert.ok(labels.includes("Usage and Budgets"));
+      assert.equal(labels.some((l) => l.includes("Operator Console")), false);
     } finally {
       TestRenderer.act(() => view.unmount());
     }
   }
 
-  // Operator (isOperator === true): Operator console shown and clickable
+  // Operator (isOperator === true): Operator Console shown and clickable
   let opView;
   TestRenderer.act(() => {
     opView = TestRenderer.create(
-      React.createElement(AppSidebar, {
-        ...baseSidebarProps,
-        view: "operator",
-        isOperator: true,
-      }),
+      React.createElement(AppSidebar, { ...baseSidebarProps, view: "operator", isOperator: true }),
     );
   });
   try {
-    const navButtons = opView.root.findAllByProps({ className: "nav-item" });
-    const budgetsBtn = navButtons.find((b) => textContent(b).includes("Usage & budgets"));
-    const operatorBtn = navButtons.find((b) => textContent(b).includes("Operator console"));
+    const budgetsBtn = openMenu(opView).find((b) => textContent(b).includes("Usage and Budgets"));
     assert.ok(budgetsBtn);
+    TestRenderer.act(() => budgetsBtn.props.onClick());
+    const operatorBtn = openMenu(opView).find((b) => textContent(b).includes("Operator Console"));
     assert.ok(operatorBtn);
-    assert.equal(operatorBtn.props["aria-current"], "page");
-
-    TestRenderer.act(() => {
-      budgetsBtn.props.onClick();
-      operatorBtn.props.onClick();
-    });
+    TestRenderer.act(() => operatorBtn.props.onClick());
     assert.deepEqual(clicks, ["budgets", "operator"]);
   } finally {
     TestRenderer.act(() => opView.unmount());

@@ -90,6 +90,8 @@ test("Title Case applies to English only", async () => {
 const PHASE_1 = [
   "../src/components/Composer.tsx", "../src/components/SignInPrompt.tsx",
   "../src/components/Onboarding.tsx", "../src/components/AppSidebar.tsx", "../src/i18n/LanguagePicker.tsx",
+  "../src/components/TranslateMenu.tsx",
+  "../src/components/AccountMenu.tsx", "../src/components/SettingsDialog.tsx", "../src/components/ThemeToggle.tsx",
 ];
 
 test("phase 1 screens have no literal English text or labels", () => {

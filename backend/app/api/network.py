@@ -100,6 +100,7 @@ async def _account(
         is_operator=is_operator,
         is_guest=user.is_guest,
         preferred_language=user.preferred_language,
+        chat_languages=list(languages.chat_ready_codes()),
     )
 
 

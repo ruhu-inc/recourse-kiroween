@@ -466,25 +466,40 @@ class ProcessingJob(Base, IdMixin, TimestampMixin):
         CheckConstraint(
             "(kind = 'inbound_request' AND message_id IS NOT NULL "
             "AND conversation_request_id IS NULL AND builder_generation_id IS NULL "
-            "AND delegation_followup_id IS NULL AND document_version_id IS NULL) OR "
+            "AND delegation_followup_id IS NULL AND document_version_id IS NULL "
+            "AND translation_id IS NULL) OR "
             "(kind = 'personal_conversation' AND message_id IS NULL "
             "AND conversation_request_id IS NOT NULL AND builder_generation_id IS NULL "
-            "AND delegation_followup_id IS NULL AND document_version_id IS NULL) OR "
+            "AND delegation_followup_id IS NULL AND document_version_id IS NULL "
+            "AND translation_id IS NULL) OR "
             "(kind = 'professional_builder' AND message_id IS NULL "
             "AND conversation_request_id IS NULL AND builder_generation_id IS NOT NULL "
-            "AND delegation_followup_id IS NULL AND document_version_id IS NULL) OR "
+            "AND delegation_followup_id IS NULL AND document_version_id IS NULL "
+            "AND translation_id IS NULL) OR "
             "(kind = 'delegation_followup' AND message_id IS NULL "
             "AND conversation_request_id IS NULL AND builder_generation_id IS NULL "
-            "AND delegation_followup_id IS NOT NULL AND document_version_id IS NULL) OR "
+            "AND delegation_followup_id IS NOT NULL AND document_version_id IS NULL "
+            "AND translation_id IS NULL) OR "
             "(kind = 'document_version' AND message_id IS NULL "
             "AND conversation_request_id IS NULL AND builder_generation_id IS NULL "
-            "AND delegation_followup_id IS NULL AND document_version_id IS NOT NULL)",
+            "AND delegation_followup_id IS NULL AND document_version_id IS NOT NULL "
+            "AND translation_id IS NULL) OR "
+            # A translation is a cache deleted with its matter; its finished job
+            # stays for accounting with the link cleared (ON DELETE SET NULL).
+            "(kind = 'translation' AND message_id IS NULL "
+            "AND conversation_request_id IS NULL AND builder_generation_id IS NULL "
+            "AND delegation_followup_id IS NULL AND document_version_id IS NULL)",
             name="ck_job_origin",
         ),
         Index(
             "uq_job_document_version_active", "document_version_id", unique=True,
             postgresql_where=text(
                 "kind = 'document_version' AND state IN ('queued', 'running')"),
+        ),
+        Index(
+            "uq_job_translation_active", "translation_id", unique=True,
+            postgresql_where=text(
+                "kind = 'translation' AND state IN ('queued', 'running', 'paused')"),
         ),
         CheckConstraint(
             "(task_fencing_token IS NULL AND task_state_revision IS NULL) OR "
@@ -506,6 +521,12 @@ class ProcessingJob(Base, IdMixin, TimestampMixin):
     )
     document_version_id: Mapped[str | None] = mapped_column(
         ForeignKey("private_document_versions.id"), nullable=True, index=True,
+    )
+    # A failed translation may be retried with a new job, so this is not unique.
+    translation_id: Mapped[str | None] = mapped_column(
+        ForeignKey("translations.id", use_alter=True, name="fk_job_translation",
+                   ondelete="SET NULL"),
+        nullable=True, index=True,
     )
     kind: Mapped[str] = mapped_column(String(48), default="inbound_request", nullable=False)
     state: Mapped[str] = mapped_column(String(16), default="queued", nullable=False, index=True)

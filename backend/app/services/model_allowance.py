@@ -48,9 +48,14 @@ async def _scope_limits(
 ) -> list[ScopeLimit]:
     settings = get_settings()
     job = await session.get(ProcessingJob, job_id)
-    if job is not None and job.kind == "personal_conversation":
-        request = (await session.get(ConversationRequest, job.conversation_request_id)
-                   if job.conversation_request_id else None)
+    if job is not None and job.kind in ("personal_conversation", "translation"):
+        if job.kind == "translation":
+            from app.models.translation import Translation
+            request = (await session.get(Translation, job.translation_id)
+                       if job.translation_id else None)
+        else:
+            request = (await session.get(ConversationRequest, job.conversation_request_id)
+                       if job.conversation_request_id else None)
         if (request is None or request.task_id != root.id
                 or request.owner_user_id != root.owner_user_id):
             raise ModelBudgetUnavailable("private model execution has no accountable owner")

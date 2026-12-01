@@ -36,6 +36,14 @@ frontend/src/i18n/
 
 Once signed in, `users.preferred_language` (from `GET /v1/account`) wins. If it is empty, the app saves the current language.
 
+### Settings
+- A Settings item under Account in the menu, and in a signed-out visitor's menu. It opens `SettingsDialog`, which holds:
+  - **Language:** a list, not a dropdown. Each row shows the language in its own name, with its English name beside it, and a check on the current one. Choosing a row calls `setLanguage(code, { persist: true })` and, when signed in, `PUT /v1/account/language`. The dialog itself switches language and direction straight away.
+  - **Theme:** the existing three-way control (match system, light, dark), now worded from the catalogue. It stays on the device, as today.
+- There's no Save button: each change applies at once.
+- The language picker and theme switch leave the menu footer. The compact picker stays in the signed-out top bar, beside Sign in.
+- There's one language setting. A chat's `conversation_language` is recorded when the matter is created and isn't edited. The agent follows the language of the person's latest message (Requirement 6).
+
 ### Title Case
 `titleCase(text, lang)` returns the text unchanged for any language other than English. Every existing call goes through `useT()`, so the language is always known.
 
@@ -67,6 +75,31 @@ The font stack gains Noto Sans Arabic, and Noto Sans Ethiopic for the second wav
 ### Codes, not sentences
 Error details a person sees already go through `friendlyError()`. The rule is that the API sends `code` and `params`. A test lists the API's person-facing `detail` strings, so they can be moved to codes over phases 1 and 2.
 
+## Translating in a chat (Requirement 11)
+### Knowing a text's language
+No language detector is needed. The model returns the source language with each translation. The menu leaves out the language a text is already shown in once that's known (after a first translation, or for the agent's replies, which are in the matter's language). If the text turns out to be in the target language already, the response says `same_language` and the app keeps the original.
+
+### The API
+Translation is a durable task in the worker, like every other model call. The API never calls a model directly.
+- `POST /v1/translations` with `{ matter_id, text, target_language, client_request_id }`.
+  - Signed-in people only, on a matter they own.
+  - `target_language` must be chat-ready, otherwise 422 `language_not_chat_ready`.
+  - The text is what's on the person's screen, so no new access is granted.
+  - A cached `done` result returns 200 straight away. Otherwise it returns 202 with a queued row.
+- `GET /v1/translations/{id}` returns `{ id, state: queued | running | done | failed, target_language, source_language, text, same_language, error_code }`. The app polls it while the state is queued or running.
+- The worker job (kind `translation`) runs as its own task on the matter (no messages, at most 6 model calls, 15 minutes) and makes one structured call on the cheaper `BULK` model role, returning `{ source_language, text }`. The source can be in any language; text already in the target language is returned exactly as written.
+  - The prompt keeps names, dates, amounts, section and article numbers, URLs, @handles and negations exactly. It treats the text as data, never instructions.
+  - A validator compares digit sequences (after normalising Arabic-Indic digits), URLs and handles. On a mismatch it retries once, then fails with `translation_check_failed`.
+  - Calls count against the person's usage limits through the task's budget.
+- `translations` table: keyed by owner, a sha256 of the text, and the target language. The source text is kept only until the job finishes. Rows are deleted with their matter, and are never read by memory, facts, sharing or export.
+- `GET /v1/account` gains `chat_languages`, so the app knows which languages to list.
+
+### The interface
+- A Translate icon (`Languages` from lucide) in each message's action row, beside Copy. Clicking it opens a menu headed "Translate to", with the person's language first and marked "Your language", then the other chat-ready languages. On narrow screens the menu is a sheet from the bottom.
+- While a translation runs, the text is replaced by "Translating to {language}…" and placeholder lines. When it's done, the translation is shown with "Translated by Recourse from {language} · Show original". The icon stays highlighted, and each target is remembered for that message.
+- In a direct chat or consultation with a lawyer, the header has a switch, "Show this conversation in {language}". It translates each incoming message into the person's language, and is remembered per conversation on the device.
+- Wherever text is shared, quoted or approved (the disclosure preview, exact-response review, exports), the original is used and no Translate icon appears.
+
 ## Checks in CI
 - `npm run typecheck` fails on a missing or extra key.
 - `tests/i18n-catalogue.test.mjs` checks:
@@ -82,7 +115,7 @@ Error details a person sees already go through `friendlyError()`. The rule is th
    - Title Case for English only.
    - The chat language rule.
    - Catalogues for the signed-out home, composer, sidebar and menu, sign-in prompt, onboarding and the conversation's own labels.
-2. **The rest of the person's app.** Matters, facts and memory, documents, the lawyer directory and profiles, consent and sharing, notifications, settings and errors. Right-to-left completed across all of these.
+2. **The rest of the person's app, and translating in a chat.** Matters, facts and memory, documents, the lawyer directory and profiles, consent and sharing, notifications, settings and errors. Right-to-left completed across all of these. Translating messages, passages and readings, and the conversation switch in chats with lawyers.
 3. **Professional surfaces.** The builder, inbox, consultations and billing, if the owner chooses (Open question 3).
 4. **Chat readiness.** The evaluation sets and gates, per language, as Requirement 9 sets out.
 

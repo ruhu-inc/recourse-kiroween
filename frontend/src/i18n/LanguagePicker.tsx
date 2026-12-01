@@ -5,7 +5,7 @@
 import { Languages } from "lucide-react";
 import { useId } from "react";
 import { languageInfo, type LanguageCode } from "./languages";
-import { selectableLanguages, setLanguage, useLanguage, useT } from "./i18n";
+import { isolate, selectableLanguages, setLanguage, useLanguage, useT } from "./i18n";
 
 export function LanguagePicker({ onChosen, compact = false }: {
   // Called after a change the person made, so a signed-in account can save it.
@@ -27,7 +27,7 @@ export function LanguagePicker({ onChosen, compact = false }: {
       }}>
         {options.map((l) => (
           <option key={l.code} value={l.code} lang={l.code} dir={l.dir}>
-            {l.offered ? l.name : t("language.inReview", { name: l.name })}
+            {l.offered ? l.name : t("language.inReview", { name: isolate(l.name) })}
           </option>
         ))}
       </select>

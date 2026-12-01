@@ -46,7 +46,7 @@ from app.models.matter_lifecycle import (
 from app.models.memory import AgentMemoryItem, MemoryEmbedding
 from app.models.network import AgentMandate, HumanReview, MandatePreview, NetworkThread
 from app.models.research import LegalAssessmentRevision, ResearchPlan
-from app.services import inquiry_service, task_service
+from app.services import inquiry_service, task_service, translation_work
 
 RETENTION_CLASS_INQUIRIES = "submitted_inquiries"
 RETENTION_CLASS_DOCUMENTS = "documents_and_extractions"
@@ -650,6 +650,10 @@ async def delete_matter(
         if _inject_failure is not None:
             _inject_failure("cancel_queued_work")
         await _cancel_queued_work_for_matter(session, inquiry_id=inquiry.id)
+
+        # 6b. Delete the Matter's translations: a cache deleted with its original
+        # (multilingual Requirement 11.8), after their jobs were cancelled above.
+        await translation_work.erase_for_matter(session, inquiry.id)
 
         # 7. Tombstone Matter documents under Document-first lock order (no storage I/O here).
         if _inject_failure is not None:

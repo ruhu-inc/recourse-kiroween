@@ -204,6 +204,18 @@ export interface AccountView {
   is_guest?: boolean;
   // The interface language the person chose (.kiro/drafts/multilingual).
   preferred_language?: string;
+  // Languages the agent can chat and translate in (chat-ready).
+  chat_languages?: string[];
+}
+// A translation of text on the person's screen (.kiro/drafts/multilingual R11).
+export interface TranslationView {
+  id: string;
+  state: "queued" | "running" | "done" | "failed";
+  target_language: string;
+  source_language: string | null;
+  text: string | null;
+  same_language: boolean;
+  error_code: string | null;
 }
 
 // A suggested lawyer or firm agent, with the plain reasons it was suggested.
@@ -673,6 +685,9 @@ export const api = {
     req<AccountView>("PUT", "/v1/account/role", { account_role: role }),
   setAccountLanguage: (language: string) =>
     req<AccountView>("PUT", "/v1/account/language", { language }),
+  translate: (body: { matter_id: string; text: string; target_language: string; client_request_id: string }) =>
+    req<TranslationView>("POST", "/v1/translations", body),
+  translation: (id: string) => req<TranslationView>("GET", `/v1/translations/${encodeURIComponent(id)}`),
   lawyerMatches: (matterId: string | null, q = "") => {
     const params = new URLSearchParams();
     if (matterId) params.set("matter_id", matterId);

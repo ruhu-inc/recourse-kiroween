@@ -33,6 +33,7 @@ class TaskModelProvider:
         task_id: str, job_id: str, lease_token: int,
         next_call_sequence: int = 0,
         private_builder: bool = False,
+        private_translation: bool = False,
     ) -> None:
         self._provider = provider
         self._sessions = sessions
@@ -40,6 +41,7 @@ class TaskModelProvider:
         self._job_id = job_id
         self._lease_token = lease_token
         self._private_builder = private_builder
+        self._private_translation = private_translation
         if type(next_call_sequence) is not int or next_call_sequence < 0:
             raise ValueError("invalid model continuation sequence")
         self._sequence = next_call_sequence
@@ -69,6 +71,8 @@ class TaskModelProvider:
         output_cap = (
             settings.builder_max_output_tokens
             if self._private_builder
+            else settings.translation_max_output_tokens
+            if self._private_translation
             else settings.task_max_output_tokens
         )
         if max_tokens is not None:
@@ -88,6 +92,11 @@ class TaskModelProvider:
                 if (job is None or job.kind != "professional_builder"
                         or job.builder_generation_id is None):
                     raise ModelBudgetUnavailable("builder response limit needs its private job")
+            if self._private_translation:
+                job = await session.get(ProcessingJob, self._job_id)
+                if job is None or job.kind != "translation" or job.translation_id is None:
+                    raise ModelBudgetUnavailable(
+                        "translation response limit needs its translation job")
             cached = await model_budget.cached_result(
                 session, task_id=self._task_id, job_id=self._job_id, lease_token=self._lease_token,
                 call_key=call_key, input_hash=input_hash,

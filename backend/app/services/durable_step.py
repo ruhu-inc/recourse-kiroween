@@ -346,6 +346,7 @@ async def _commit(
                 "inbound_request",
                 "professional_builder",
                 "delegation_followup",
+                "translation",
             )
             or job.state not in allowed_states
             or job.lease_token != req.job_lease_token
@@ -369,6 +370,13 @@ async def _commit(
                     or not step_matches
                     or req.outbox_type is not None or req.message_cost != 0):
                 raise StaleLeaseError("private worker output is not bound to its exact origin")
+        if failure is None and job.kind == "translation":
+            if (job.translation_id is None
+                    or proof.snapshot.get("translation_id") != job.translation_id
+                    or req.step_id != "translation.result:" + job.translation_id
+                    or req.next_state != "succeeded"
+                    or req.outbox_type is not None or req.message_cost != 0):
+                raise StaleLeaseError("translation output is not bound to its exact origin")
         action = ("worker_failure_record" if failure is not None else
                   "private_extraction_commit" if (
                       job.kind == "personal_conversation"
@@ -378,6 +386,7 @@ async def _commit(
                   ) else
                   "delegation_followup_commit" if job.kind == "delegation_followup" else
                   "private_builder_commit" if job.kind == "professional_builder" else
+                  "private_translation_commit" if job.kind == "translation" else
                   "private_preparation_commit" if job.kind == "personal_conversation"
                   else "professional_result_commit")
         expected = "deny" if failure is not None else "allow"

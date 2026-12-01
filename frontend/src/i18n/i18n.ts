@@ -65,6 +65,12 @@ function interpolate(text: string, params?: Params): string {
   });
 }
 
+/** Wraps text in Unicode isolates, so a name in another script (an Arabic
+ *  language name in French text) keeps its own direction inside a sentence. */
+export function isolate(text: string): string {
+  return `\u2068${text}\u2069`;
+}
+
 /** The interface text for a key, in the current language. */
 export function t(key: MessageKey, params?: Params): string {
   const value = walk(catalogue, key) ?? walk(ENGLISH, key) ?? key;
