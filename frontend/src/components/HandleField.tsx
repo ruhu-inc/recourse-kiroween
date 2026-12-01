@@ -9,12 +9,14 @@ import { handleFormatHint, normalizeHandle } from "../lib/handles";
 
 export type HandleStatus = "idle" | "checking" | "available" | "unavailable" | "unknown";
 
-export function HandleField({ value, onChange, profileId, organisationId, label = "Handle", current, onStatus, purpose }: {
+export function HandleField({ value, onChange, profileId, organisationId, account, label = "Handle", current, onStatus, purpose }: {
   value: string;
   onChange: (value: string) => void;
   profileId?: string | null;
   // Checking a firm's own handle rather than an agent's (Requirement 34.10).
   organisationId?: string | null;
+  // Checking the person's own handle (identity Requirement 22.9).
+  account?: boolean;
   label?: string;
   // The agent's (or firm's) handle now: shown as available without asking.
   current?: string | null;
@@ -39,14 +41,15 @@ export function HandleField({ value, onChange, profileId, organisationId, label 
     setStatus("checking");
     const controller = new AbortController();
     const timer = setTimeout(() => {
-      api.checkHandle(handle, profileId, controller.signal, organisationId)
+      api.checkHandle(handle, profileId, controller.signal, organisationId, account)
         .then((r) => { if (mine === seq.current) { setResult(r); setStatus(r.available ? "available" : "unavailable"); } })
         .catch((e) => { if (mine === seq.current && (e as Error).name !== "AbortError") setStatus("unknown"); });
     }, 300);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [handle, hint, profileId, organisationId, current]);
+  }, [handle, hint, profileId, organisationId, account, current]);
 
-  const yours = organisationId ? "This is your firm's handle." : "This is your agent's handle.";
+  const yours = account ? "This is your handle now."
+    : organisationId ? "This is your firm's handle." : "This is your agent's handle.";
   const message = hint
     ?? (status === "checking" ? "Checking…"
       : status === "available" ? (current && handle === current ? yours : `@${handle} is available.`)

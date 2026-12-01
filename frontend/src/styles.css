@@ -2089,6 +2089,8 @@ details li { margin: var(--space-1) 0; }
 .agent-builder-handle { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); margin: var(--space-0-5) 0 0; }
 .agent-builder-handle .agent-handle { margin-inline-start: 0; font-size: var(--text-sm); }
 .handle-edit { margin-top: var(--space-2); }
+.handle-page-current { margin: 0 0 var(--space-2); }
+.handle-page-current .agent-handle { margin-left: 0; font-size: var(--text-lg); color: var(--color-text); }
 .handle-field { margin-bottom: var(--space-2); }
 .handle-input {
   display: flex; align-items: center; gap: var(--space-1); padding: 0 var(--space-3);

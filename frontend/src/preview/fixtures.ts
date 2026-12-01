@@ -291,6 +291,7 @@ const PREVIEW_TRANSLATIONS: Record<string, Record<string, string>> = {
     "Hello — I can offer a ca": "مرحبًا، يمكنني أن أعرض عليك مكالمة يوم الخميس الساعة 10:00 أو 14:30. أحضر عقد الإيجار وتقرير الفحص عند المغادرة.",
   },
 };
+const personHandle: { current: string; renameAfter: string | null } = { current: "quiet-river-482", renameAfter: null };
 
 export function installFixtures() {
   Object.assign(api, {
@@ -364,7 +365,18 @@ export function installFixtures() {
       review_opened: true, waiting_for_review: true, reply_text: null,
     }),
     account: () => delay({ account_role: null, has_practice: true, is_operator: true,
-      chat_languages: ["en", "fr", "sw", "ar"] }),
+      chat_languages: ["en", "fr", "sw", "ar"],
+      handle: personHandle.current, handle_rename_after: personHandle.renameAfter }),
+    // The person's own private handle (D54): one change, then 30 days to wait.
+    setAccountHandle: (handle: string) => {
+      if (handle !== personHandle.current) {
+        personHandle.current = handle;
+        personHandle.renameAfter = new Date(Date.now() + 30 * 86_400_000).toISOString();
+      }
+      return delay({ account_role: "professional", has_practice: true, is_operator: true,
+        chat_languages: ["en", "fr", "sw", "ar"],
+        handle: personHandle.current, handle_rename_after: personHandle.renameAfter });
+    },
     // Translation (.kiro/drafts/multilingual R11): queued, then done a moment later.
     translate: (body: { text: string; target_language: string }) => {
       const id = `tr-${body.target_language}-${translations.size}`;

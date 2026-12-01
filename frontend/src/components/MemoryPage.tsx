@@ -2,8 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { PageHeader } from "./PageHeader";
 import { Brain } from "lucide-react";
 import { api, type MatterItem, type MemoryClass, type MemoryItem, type MemoryList, type MemoryTombstone } from "../lib/api";
-import { factLabel } from "../lib/factLabels";
-import { matterTitle } from "../lib/matters";
+import { CLASS_LABELS, ORIGIN_LABELS, STATE_LABELS, TOMBSTONE_LABELS, groupMemories, memoryLabel, memoryUsedIn } from "../lib/memory";
 import { EmptyState } from "./EmptyState";
 import { Skeleton } from "./Skeleton";
 import { useToast } from "./Toast";
@@ -19,44 +18,12 @@ export interface MemoryPageApi {
   setCrossSessionMemory: (enabled: boolean) => Promise<{ cross_session_preferences_enabled: boolean }>;
 }
 
-const CLASS_ORDER: MemoryClass[] = ["profile", "matter", "task", "professional_knowledge", "source"];
-const CLASS_LABELS: Record<MemoryClass, string> = {
-  profile: "About you",
-  matter: "From your chats",
-  task: "Ongoing tasks",
-  professional_knowledge: "From professionals",
-  source: "Sources",
-};
-const ORIGIN_LABELS: Record<string, string> = {
-  user_assertion: "You told your agent",
-  extracted: "Taken from your messages or documents",
-  inferred: "Inferred by your agent",
-  peer_claim: "Said by another agent",
-  retrieval: "From a source",
-  runtime: "Recorded while working",
-  owner_publication: "Published by its owner",
-};
-const STATE_LABELS: Record<string, string> = {
-  candidate: "Not confirmed", active: "In use", disputed: "Disputed",
-  superseded: "Replaced", expired: "Expired", deleted: "Forgotten",
-};
-// Said in plain words. The backend's backup_expiry_note is for the record, not
-// for this message: it names embeddings and storage soft-delete windows.
-const TOMBSTONE_LABELS: Record<MemoryTombstone["status"], string> = {
-  complete: "It is gone.",
-  erased: "It has been erased.",
-  excluded: "Your agent won't use it again. A minimal record is kept because a retention rule requires it.",
-  backup_window: "Your agent won't use it again. Copies in our backups are removed automatically when those backups expire.",
-};
-
 function statusOf(e: unknown): number | null {
   return typeof e === "object" && e !== null && "status" in e && typeof (e as { status: unknown }).status === "number"
     ? (e as { status: number }).status : null;
 }
 const message = (e: unknown) => String(e).replace(/^Error: /, "");
-// System keys (snake_case) get their fact label; a name the person typed is
-// shown exactly as they typed it.
-const label = (key: string | null) => !key ? "Note" : /^[a-z0-9_]+$/.test(key) ? factLabel(key) : key;
+const label = memoryLabel;
 
 // What the personal agent remembers about the person, across chats, and the
 // controls to correct, dispute, keep or forget each item.
@@ -97,13 +64,7 @@ export function MemoryPage({ client = api as MemoryPageApi, matters = [] }: {
     setJustSaved(null);
   }, [justSaved, data]);
 
-  // Name the chat a memory came from; a count only when it is used in several.
-  function usedIn(ids: string[]): string {
-    if (ids.length === 0) return "";
-    if (ids.length > 1) return ` · used in ${ids.length} chats`;
-    const chat = matters.find((m) => m.id === ids[0]);
-    return chat ? ` · from “${matterTitle(chat)}”` : " · used in 1 chat";
-  }
+  const usedIn = (ids: string[]) => memoryUsedIn(ids, matters);
 
   async function run(action: () => Promise<void>) {
     if (busy) return;
@@ -215,14 +176,7 @@ export function MemoryPage({ client = api as MemoryPageApi, matters = [] }: {
   }
 
   const items = data?.items ?? [];
-  const groups = CLASS_ORDER.map((memoryClass) => {
-    const all = items.filter((i) => i.memory_class === memoryClass);
-    return {
-      memoryClass,
-      current: all.filter((i) => i.state !== "superseded" && i.state !== "deleted" && i.state !== "expired"),
-      history: all.filter((i) => i.state === "superseded" || i.state === "deleted" || i.state === "expired"),
-    };
-  }).filter((g) => g.current.length + g.history.length > 0);
+  const groups = groupMemories(items);
 
   return (
     <div className="console">

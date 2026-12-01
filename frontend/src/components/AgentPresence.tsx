@@ -5,22 +5,9 @@ import { Avatar } from "./Avatar";
 // its avatar, not a separate indicator. Our durable-task states map onto a small
 // set of presence modes. Detail is available on hover rather than always shown.
 
-export type Presence =
-  | "idle"
-  | "thinking"
-  | "working"
-  | "waiting"
-  | "blocked"
-  | "done";
+import { PRESENCE_LABEL, type Presence } from "../lib/timeline";
 
-export const PRESENCE_LABEL: Record<Presence, string> = {
-  idle: "Ready",
-  thinking: "Thinking",
-  working: "Working",
-  waiting: "Waiting for a reply",
-  blocked: "Needs your decision",
-  done: "Done",
-};
+export { PRESENCE_LABEL, presenceForTaskState, type Presence } from "../lib/timeline";
 
 // Presence colors are design tokens (--presence-*), so they follow the theme.
 const COLOR: Record<Presence, string> = {
@@ -31,31 +18,6 @@ const COLOR: Record<Presence, string> = {
   blocked: "var(--presence-blocked)",
   done: "var(--presence-done)",
 };
-
-// Map a durable-task state to a presence mode.
-export function presenceForTaskState(state: string): Presence {
-  switch (state) {
-    case "running":
-      return "working";
-    case "queued":
-    case "scheduled":
-      return "thinking";
-    case "waiting_for_user":
-      return "blocked";
-    case "waiting_for_agent":
-    case "waiting_for_lawyer":
-      return "waiting";
-    case "paused":
-    case "cancelled":
-    case "expired":
-    case "failed":
-      return "idle";
-    case "succeeded":
-      return "done";
-    default:
-      return "idle";
-  }
-}
 
 export function AgentPresence({
   name,
