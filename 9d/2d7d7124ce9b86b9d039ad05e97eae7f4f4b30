@@ -1,0 +1,19 @@
+.kiro/drafts/naming-shortlist.md
+  s_6f93cc1a756fa6::t_9d42f1601a9e87 1-68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9d2d7d7124ce9b86b9d039ad05e97eae7f4f4b30",
+  "prompts": {},
+  "sessions": {
+    "s_6f93cc1a756fa6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "35f8caed-6b8b-45e8-8bc2-34dbeced03af",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
