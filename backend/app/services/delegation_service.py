@@ -12,7 +12,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.identity import AgentIdentity, Membership, Organisation
+from app.models.identity import AgentIdentity
 from app.models.professional import (
     AgentConfiguration,
     AgentWorkflowVersion,
@@ -20,7 +20,15 @@ from app.models.professional import (
     LawyerProfile,
 )
 from app.services import professional_service as profiles
-from app.services.authority import PERM_EDIT, PERM_PUBLISH, PERM_REVIEW, can_act_for_agent
+from app.services.authority import (
+    PERM_EDIT,
+    PERM_PUBLISH,
+    PERM_REVIEW,
+    active_org_membership,
+    can_act_for_agent,
+    format_org_principal,
+    format_user_principal,
+)
 from app.services.delegation_contract import SaveDelegationDraft
 
 
@@ -60,21 +68,23 @@ async def _access(
         if (agent.owner_user_id != user_id or profile.owner_user_id != user_id
                 or profile.organisation_id is not None):
             raise DelegationAccessError("delegation draft not accessible")
-        owner = f"user:{agent.owner_user_id}"
+        owner = format_user_principal(agent.owner_user_id)
     else:
-        organisation = (await session.execute(select(Organisation).where(
-            Organisation.id == agent.owner_org_id,
-        ).with_for_update(read=True).execution_options(populate_existing=True))).scalar_one_or_none()
-        member = (await session.execute(select(Membership).where(
-            Membership.organisation_id == agent.owner_org_id, Membership.user_id == user_id,
-        ).with_for_update(read=True).execution_options(populate_existing=True))).scalar_one_or_none()
         required = {PERM_EDIT} if write else {PERM_EDIT, PERM_PUBLISH}
-        if (organisation is None or organisation.status != "active"
-                or profile.organisation_id != organisation.id
-                or member is None or member.status != "active"
-                or not required & {p.strip() for p in member.permissions.split(",")}):
+        matched = (
+            await active_org_membership(
+                session,
+                user_id,
+                agent.owner_org_id,
+                required_permissions=required,
+                lock=True,
+            )
+            if agent.owner_org_id
+            else None
+        )
+        if matched is None or profile.organisation_id != matched[0].id:
             raise DelegationAccessError("delegation draft not accessible")
-        owner = f"organisation:{organisation.id}"
+        owner = format_org_principal(matched[0].id)
     config = (await session.execute(select(AgentConfiguration).where(
         AgentConfiguration.id == config_id,
     ).with_for_update(read=not write).execution_options(populate_existing=True))).scalar_one()

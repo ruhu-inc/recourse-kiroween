@@ -38,7 +38,7 @@ from app.models.documents import (
     PrivateDocumentVersion,
 )
 from app.models.durable import DurableTask
-from app.models.identity import AgentIdentity, Membership
+from app.models.identity import AgentIdentity
 from app.models.inquiry import Fact, Inquiry
 from app.models.legal_agents import (
     INITIAL_TASK_TYPES,
@@ -58,13 +58,16 @@ from app.models.network import AgentMandate
 from app.models.professional import AgentConfiguration, LawyerProfile
 from app.models.screening import CLEARED, ConflictScreening, SubstantiveConsent
 from app.research.pipeline_identity import deployed_identity
-from app.services import professional_service, screening, task_service
+from app.services import professional_service, release_lifecycle, screening, task_service
 from app.services.authority import (
     PERM_EDIT,
     PERM_PUBLISH,
     PERM_REVIEW,
     agents_user_can_act_for,
     can_act_for_agent,
+    can_act_for_principal,
+    format_org_principal,
+    format_user_principal,
 )
 from app.services.durable_step import hash_payload
 
@@ -226,8 +229,8 @@ def _require_deployed_capability(cap: LegalAgentCapabilityVersion) -> None:
 def owner_principal_id_for_profile(profile: LawyerProfile) -> str:
     """Canonical accountable principal key for a solo lawyer or firm profile."""
     if profile.organisation_id:
-        return f"org:{profile.organisation_id}"
-    return f"user:{profile.owner_user_id}"
+        return format_org_principal(profile.organisation_id, short=True)
+    return format_user_principal(profile.owner_user_id)
 
 
 def _split_csv(value: str | None) -> set[str]:
@@ -269,9 +272,9 @@ async def _user_firm_principals(
     principals: set[str] = set()
     for agent in agents:
         if agent.owner_org_id:
-            principals.add(f"org:{agent.owner_org_id}")
+            principals.add(format_org_principal(agent.owner_org_id, short=True))
         elif agent.owner_user_id:
-            principals.add(f"user:{agent.owner_user_id}")
+            principals.add(format_user_principal(agent.owner_user_id))
     return principals
 
 
@@ -298,24 +301,12 @@ async def _can_act_for_owner_principal(
     *,
     permissions: tuple[str, ...] = (PERM_REVIEW, PERM_EDIT, PERM_PUBLISH),
 ) -> bool:
-    if owner_principal_id.startswith("user:"):
-        return owner_principal_id == f"user:{user_id}"
-    if owner_principal_id.startswith("org:"):
-        org_id = owner_principal_id.split(":", 1)[1]
-        membership = (
-            await session.execute(
-                select(Membership).where(
-                    Membership.user_id == user_id,
-                    Membership.organisation_id == org_id,
-                    Membership.status == "active",
-                )
-            )
-        ).scalar_one_or_none()
-        if membership is None:
-            return False
-        perms = _split_csv(membership.permissions)
-        return any(p in perms for p in permissions)
-    return False
+    return await can_act_for_principal(
+        session,
+        user_id,
+        owner_principal_id,
+        permissions=permissions,
+    )
 
 
 # --------------------------------------------------------------------------- catalogue
@@ -438,9 +429,18 @@ async def enable_task_type_scope(
     )
     if cap is None or cap.supplier != "platform":
         raise LegalAgentCapabilityError("Capability version not found or not platform-supplied.")
-    if cap.state == "suspended" or cap.suspended_at is not None:
+    if release_lifecycle.is_suspended(cap.state, suspended_at=cap.suspended_at):
         raise LegalAgentSuspendedError("Cannot enable a suspended capability version.")
     _require_deployed_capability(cap)
+    try:
+        release_lifecycle.assert_transition(
+            cap.state,
+            release_lifecycle.ACTIVE,
+            profile=release_lifecycle.LEGAL_AGENT_PROFILE,
+            subject="capability version",
+        )
+    except release_lifecycle.ReleaseLifecycleError as exc:
+        raise LegalAgentCapabilityError(str(exc), code="invalid_capability_state") from exc
 
     tt = (
         await session.execute(
@@ -454,11 +454,21 @@ async def enable_task_type_scope(
     ).scalar_one_or_none()
     if tt is None:
         raise LegalAgentUnsupportedTaskTypeError(f"Task type not found: {task_type}")
-    if tt.state == "suspended" or tt.suspended_at is not None:
+    if release_lifecycle.is_suspended(tt.state, suspended_at=tt.suspended_at):
         raise LegalAgentSuspendedError("Cannot enable a suspended task type.")
+    try:
+        release_lifecycle.assert_transition(
+            tt.state,
+            release_lifecycle.ACTIVE,
+            profile=release_lifecycle.LEGAL_AGENT_PROFILE,
+            subject="task type",
+        )
+    except release_lifecycle.ReleaseLifecycleError as exc:
+        raise LegalAgentCapabilityError(str(exc), code="invalid_task_type_state") from exc
 
     now = await task_service.database_time(session)
-    cap.state = "enabled"
+    enabled_state = release_lifecycle.to_legal_agent_state(release_lifecycle.ACTIVE)
+    cap.state = enabled_state
     cap.evaluation_evidence_refs = sorted(
         set(cap.evaluation_evidence_refs or []) | set(evaluation_evidence_refs)
     )
@@ -486,7 +496,7 @@ async def enable_task_type_scope(
         )
     tt.enabled_scopes = scopes
     tt.capability_version_id = cap.id
-    tt.state = "enabled"
+    tt.state = enabled_state
     tt.revision += 1
     await session.flush()
     return tt
@@ -794,7 +804,9 @@ async def resume_legal_agent(
     cap = await session.get(
         LegalAgentCapabilityVersion, inst.capability_version_id, populate_existing=True
     )
-    if cap is not None and (cap.state == "suspended" or cap.suspended_at is not None):
+    if cap is not None and release_lifecycle.is_suspended(
+        cap.state, suspended_at=cap.suspended_at
+    ):
         raise LegalAgentSuspendedError("Underlying capability version is suspended")
 
     inst.status = "active"
@@ -845,8 +857,15 @@ async def suspend_capability(
                 )
             ).scalars()
         )
+        suspended_state = release_lifecycle.to_legal_agent_state(release_lifecycle.SUSPENDED)
         for tt in tt_rows:
-            tt.state = "suspended"
+            release_lifecycle.assert_transition(
+                tt.state,
+                release_lifecycle.SUSPENDED,
+                profile=release_lifecycle.LEGAL_AGENT_PROFILE,
+                subject="task type",
+            )
+            tt.state = suspended_state
             tt.suspended_at = now
             tt.suspended_by_subject = operator_subject
             tt.suspension_reason = clean_reason
@@ -862,7 +881,13 @@ async def suspend_capability(
             .execution_options(populate_existing=True)
         )
     else:
-        cap.state = "suspended"
+        release_lifecycle.assert_transition(
+            cap.state,
+            release_lifecycle.SUSPENDED,
+            profile=release_lifecycle.LEGAL_AGENT_PROFILE,
+            subject="capability version",
+        )
+        cap.state = release_lifecycle.to_legal_agent_state(release_lifecycle.SUSPENDED)
         cap.suspended_at = now
         cap.suspended_by_subject = operator_subject
         cap.suspension_reason = clean_reason
@@ -1040,10 +1065,14 @@ async def evaluate_inherited_authority(
         raise LegalAgentCapabilityError(
             "Non-platform capability is refused.", code="unsupported_capability_supplier"
         )
-    if capability_version.state == "suspended" or capability_version.suspended_at is not None:
+    if release_lifecycle.is_suspended(
+        capability_version.state, suspended_at=capability_version.suspended_at
+    ):
         raise LegalAgentSuspendedError("Capability version is suspended.")
     _require_deployed_capability(capability_version)
-    if task_type_version.state == "suspended" or task_type_version.suspended_at is not None:
+    if release_lifecycle.is_suspended(
+        task_type_version.state, suspended_at=task_type_version.suspended_at
+    ):
         raise LegalAgentSuspendedError("Task type is suspended.")
     if instance.status == "suspended" or instance.suspended_at is not None:
         raise LegalAgentSuspendedError("Legal agent instance is suspended.")
@@ -1055,7 +1084,9 @@ async def evaluate_inherited_authority(
         raise LegalAgentUnsupportedTaskTypeError()
 
     # 2. Enabled task-type scope (coverage gap check).
-    if capability_version.state != "enabled" or task_type_version.state != "enabled":
+    if not release_lifecycle.is_live(capability_version.state) or not release_lifecycle.is_live(
+        task_type_version.state
+    ):
         raise LegalAgentCoverageGapError(
             f"Task type '{task_type_version.task_type}' is not enabled on capability "
             f"'{capability_version.version_key}'."

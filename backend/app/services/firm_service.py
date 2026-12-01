@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.identity import Membership, Organisation, User
+from app.services.authority import PERM_MANAGE_TEAM, has_permission
 from app.services.professional_service import OwnershipError, PublicationError
 
 PERMISSIONS = frozenset(
@@ -47,7 +48,7 @@ async def member_access(
         or org.status != "active"
         or member is None
         or member.status != "active"
-        or (manage and "manage_team" not in member.permissions.split(","))
+        or (manage and not has_permission(member.permissions, PERM_MANAGE_TEAM))
     ):
         raise OwnershipError("firm not accessible")
     return member
@@ -114,7 +115,7 @@ async def set_member(
             .scalars()
             .all()
         )
-        if not any("manage_team" in m.permissions.split(",") for m in others):
+        if not any(has_permission(m.permissions, PERM_MANAGE_TEAM) for m in others):
             raise PublicationError("keep at least one active team manager")
     if member is None:
         member = Membership(user_id=user_id, organisation_id=organisation_id, role="staff")

@@ -21,8 +21,12 @@ from app.models.durable import (
     ModelBudgetPolicyVersion,
     ModelCallBudgetPolicy,
 )
-from app.models.identity import Membership, Organisation, User
-from app.services.authority import PERM_MANAGE_BUDGET
+from app.models.identity import User
+from app.services.authority import (
+    PERM_MANAGE_BUDGET,
+    active_org_membership,
+    format_org_principal,
+)
 from app.services.durable_step import hash_payload
 from app.services.task_service import database_time
 
@@ -248,32 +252,17 @@ async def owner_authority(
             "decision": "allow",
             "grants_execution": False,
         }
-    organisation = await session.scalar(
-        select(Organisation)
-        .where(
-            Organisation.id == organisation_id,
-        )
-        .with_for_update(read=True)
-        .execution_options(populate_existing=True)
+    matched = await active_org_membership(
+        session,
+        principal.user_id,
+        organisation_id,
+        required_permissions=(PERM_MANAGE_BUDGET,),
+        lock=True,
     )
-    membership = await session.scalar(
-        select(Membership)
-        .where(
-            Membership.organisation_id == organisation_id,
-            Membership.user_id == principal.user_id,
-        )
-        .with_for_update(read=True)
-        .execution_options(populate_existing=True)
-    )
-    if (
-        organisation is None
-        or organisation.status != "active"
-        or membership is None
-        or membership.status != "active"
-        or PERM_MANAGE_BUDGET not in {p.strip() for p in membership.permissions.split(",")}
-    ):
+    if matched is None:
         raise BudgetPolicyAccessError("owner budget not accessible")
-    key = "organisation:" + organisation_id
+    _organisation, membership = matched
+    key = format_org_principal(organisation_id)
     return key, {
         "schema": "owner-budget-authority-v1",
         "scope_key": key,

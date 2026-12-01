@@ -35,13 +35,12 @@ from app.models.advisory import (
     DRAFT,
     RETIRED,
     SUSPENDED,
-    TRANSITIONS,
     AdvisoryCategoryApproval,
     AdvisoryCategoryTransitionReceipt,
     AdvisoryCategoryVersion,
 )
 from app.models.professional import LawyerProfile, Verification
-from app.services import task_service
+from app.services import release_lifecycle, task_service
 from app.services.durable_step import hash_payload
 
 MIN_APPROVERS = 2
@@ -767,8 +766,16 @@ async def advance(
     """Explicit operational state transition with immutable transition receipt."""
     row = await _load(session, category_id, lock=True)
     prior_state = row.state
-    if target not in TRANSITIONS.get(prior_state, frozenset()):
-        raise CategoryStateError(f"a {prior_state} category cannot become {target}")
+    try:
+        canonical_target = release_lifecycle.assert_transition(
+            prior_state,
+            target,
+            profile=release_lifecycle.ADVISORY_CATEGORY_PROFILE,
+            subject="category",
+        )
+    except release_lifecycle.ReleaseLifecycleError as exc:
+        raise CategoryStateError(f"a {prior_state} category cannot become {target}") from exc
+    target = release_lifecycle.to_advisory_category_state(canonical_target)
     now = await task_service.database_time(session)
     roadmap_ids = _strings(roadmap_approval_record_ids or [], "roadmap_approval_record_ids")
     approver_records: list[dict[str, Any]] = []
