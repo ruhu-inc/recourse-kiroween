@@ -443,9 +443,33 @@ async def test_fabricated_citations_are_removed_by_the_validators(session, fake)
     stored = load_assessment(row.payload)
     assert [f.statement for f in stored.findings] == ["Real rule."]
     codes = {v["code"] for v in row.validation["violations"]}
-    assert {"unresolved_legal_reference", "quote_not_in_evidence",
+    assert {"unresolved_legal_reference", "quote_not_found",
             "legal_evidence_required"} <= codes
     assert sorted(row.validation["removed_finding_ids"]) == ["F2", "F3", "F4"]
+    assert outcome["release_outcome"] == "answer"
+
+
+async def test_a_retyped_quote_is_located_and_stored_as_the_source_text(session, fake):
+    passage = ("A party may end the agreement by giving written\n"
+               "notice of thirty days \u2014 in full.")
+    fake.publish(unit("a1", text=passage))
+
+    def draft(evidence):
+        return {"summary": "s", "findings": [
+            {"issue_id": "i1", "claim_kind": "legal_rule", "statement": "Notice is 30 days.",
+             "legal_citations": [{"anchor_id": "a1",
+                                  "quote": "giving written notice of thirty days - in full"}]},
+        ], "outcome": "answer"}
+
+    user, matter = await world(session)
+    plan, outcome = await run_new(session, user, matter, ScriptedModel(draft=draft))
+    [row] = await rows(session, LegalAssessmentRevision, plan_id=plan.id)
+    stored = load_assessment(row.payload)
+    [found] = stored.findings
+    [cite] = found.legal_refs
+    assert cite.quote == "giving written\nnotice of thirty days \u2014 in full"
+    raw = passage.encode("utf-8")
+    assert raw[cite.byte_start:cite.byte_end].decode("utf-8") == cite.quote
     assert outcome["release_outcome"] == "answer"
 
 

@@ -90,6 +90,17 @@ def test_quote_must_exist_at_byte_range():
     )
 
 
+def test_an_empty_range_means_the_quote_was_not_found():
+    lost = legal_cite().model_copy(update={"byte_start": 0, "byte_end": 0, "quote": "invented"})
+    r = run(assessment(findings=[finding(legal_refs=[lost])]))
+    assert "quote_not_found" in codes(r)
+    assert r.removed_finding_ids == ("F1",)
+    doc_lost = doc_cite().model_copy(update={"byte_start": 0, "byte_end": 0})
+    r = run(assessment(findings=[finding(claim_kind="document_observation", legal_refs=[],
+                                         document_refs=[doc_lost])]))
+    assert "quote_not_found" in codes(r)
+
+
 def test_quote_range_is_utf8_bytes_not_characters():
     quote = "Zoë’s 30 days"
     ok = legal_cite(quote=quote)

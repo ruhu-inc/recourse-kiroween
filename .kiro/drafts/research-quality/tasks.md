@@ -3,8 +3,8 @@
 Draft, 2026-12-01. Nothing is built. Each task names the requirements it serves, and every task ships with the tests listed in the design.
 
 ## 1. Quotes (smallest change, immediate benefit)
-- [ ] 1.1 Add `research/quotes.py`, which locates a quote through a normalised copy of the passage, maps it back to the original bytes and handles an ellipsis. _R4.1–4.3_
-- [ ] 1.2 Replace `assessing._span` and remove the `(0, len)` fallback. Store the passage's exact bytes as the quote, and add the `quote_not_found` reason. _R4.2–4.3_
+- [x] 1.1 Add `research/quotes.py`, which locates a quote through a normalised copy of the passage, maps it back to the original bytes and handles an ellipsis. _R4.1–4.3_
+- [x] 1.2 Replace `assessing._span` and remove the `(0, len)` fallback. Store the passage's exact bytes as the quote, and add the `quote_not_found` reason. _R4.2–4.3_
 
 ## 2. Whole documents
 - [ ] 2.1 Add `research/document_index.py`: index every valid anchor, detect clause units and the definitions unit. _R5.1–5.2_

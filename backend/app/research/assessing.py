@@ -64,7 +64,7 @@ from app.models.research import (
     ResearchPlan,
     ResearchQueryRecord,
 )
-from app.research import admission, ledger
+from app.research import admission, ledger, quotes
 from app.research.inputs import DocumentContext
 
 RULE_ID = "interim_no_active_category_v1"
@@ -173,13 +173,18 @@ async def draft(
 # ---------------------------------------------------------------------- building
 
 
-def _span(text: str | None, quote: str) -> tuple[int, int]:
-    qb = quote.encode("utf-8")
-    if text:
-        idx = text.encode("utf-8").find(qb)
-        if idx >= 0:
-            return idx, idx + len(qb)
-    return 0, len(qb)
+def _span(text: str | None, quote: str) -> tuple[int, int, str]:
+    """The passage's exact text for `quote`, located tolerantly (research-quality R4).
+
+    Returns the byte range and the passage's own text, which is stored as the
+    quote. When the quote can't be located the range is empty (0, 0) and the
+    model's wording is kept, so the validators remove the citation with
+    `quote_not_found`; there is no fallback range.
+    """
+    span = quotes.locate(text, quote)
+    if span is None:
+        return 0, 0, quote
+    return span.byte_start, span.byte_end, span.text
 
 
 def _locator(value: Any) -> str | None:
@@ -192,7 +197,7 @@ def legal_citation(
     c: DraftCitation, by_anchor: dict[str, EvidenceSnapshot], plan: ResearchPlan,
 ) -> OpenAlvaryCitation:
     snap = by_anchor.get(c.anchor_id)
-    start, end = _span(snap.text if snap else None, c.quote)
+    start, end, quote = _span(snap.text if snap else None, c.quote)
     quotable = snap.quotation_allowed if snap else False
     _, export = ledger.derive_rights(snap.licence if snap else None)
     return OpenAlvaryCitation(
@@ -203,7 +208,7 @@ def legal_citation(
         span_hash=snap.span_hash if snap else "unresolved",
         content_hash=snap.content_hash if snap else None,
         original_file_hash=snap.original_sha256 if snap else None,
-        byte_start=start, byte_end=end, quote=c.quote,
+        byte_start=start, byte_end=end, quote=quote,
         currentness=ledger.currentness_of(snap) if snap else "unknown",
         binds=ledger.binds_of(snap) if snap else "unknown",
         rights=_rights(quotable, export), jurisdiction=snap.jurisdiction if snap else None,
@@ -220,14 +225,14 @@ def _rights(quotable: bool, export: bool) -> Any:
 def document_citation(c: DraftCitation, ctx: DocumentContext) -> DocumentCitation:
     entry = ctx.index.get(c.anchor_id)
     fact = next((f for f in ctx.facts if f.anchor_id == c.anchor_id), None)
-    start, end = _span(fact.text if fact else None, c.quote)
+    start, end, quote = _span(fact.text if fact else None, c.quote)
     if entry is None or fact is None:
         unresolved = VersionRef(id="unresolved", hash="unresolved")
         return DocumentCitation(
             provider="private_document", document_version=unresolved,
             extraction_version=unresolved, reading_version_id="unresolved",
             reading_hash="unresolved", anchor_id=c.anchor_id or "unresolved",
-            locator="unresolved", byte_start=start, byte_end=end, quote=c.quote)
+            locator="unresolved", byte_start=start, byte_end=end, quote=quote)
     reading, extraction, block_ref = entry
     return DocumentCitation(
         provider="private_document",
@@ -235,7 +240,7 @@ def document_citation(c: DraftCitation, ctx: DocumentContext) -> DocumentCitatio
         extraction_version=VersionRef(id=extraction.id, hash=reading.extraction_hash),
         reading_version_id=reading.id, reading_hash=reading.reading_hash,
         anchor_id=c.anchor_id, locator=block_ref or "block", byte_start=start, byte_end=end,
-        quote=c.quote)
+        quote=quote)
 
 
 @dataclass

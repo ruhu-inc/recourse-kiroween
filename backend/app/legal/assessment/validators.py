@@ -164,6 +164,8 @@ def check_legal_citation(
     else:
         if fact.verification_receipt_id != cite.verification_receipt_id:
             return v("verification_receipt_mismatch", "receipt differs from stored evidence")
+    if cite.byte_start == cite.byte_end:
+        return v("quote_not_found", "quote could not be located in the evidence")
     if not _quote_matches(fact.text, cite.byte_start, cite.byte_end, cite.quote):
         return v("quote_not_in_evidence", "quote not found at the stated byte range")
     if not fact.rights.quotation_allowed:
@@ -202,6 +204,8 @@ def check_document_citation(
         for r in assessment.selected_readings
     ):
         return v("reading_not_selected", "citation is outside the selected reading")
+    if cite.byte_start == cite.byte_end:
+        return v("quote_not_found", "quote could not be located in the evidence")
     if not _quote_matches(fact.text, cite.byte_start, cite.byte_end, cite.quote):
         return v("quote_not_in_evidence", "quote not found at the stated byte range")
     if fact.quote_role != cite.quote_role:

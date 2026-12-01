@@ -99,7 +99,7 @@ This feature hands off to other specs:
    - runs of whitespace, including line breaks;
    - an ellipsis that joins two exact parts.
 
-   Each matched span SHALL lie within one passage and be at least 20 characters long, or be the whole passage.
+   Each matched span SHALL lie within one passage. Each part of a quote joined by an ellipsis SHALL be at least 20 characters long, or be the whole passage. A quote without an ellipsis has no minimum length, as with exact matching today.
 2. WHEN a quote is located tolerantly, THE Recourse_Platform SHALL store the passage's exact text at that span as the quote, with its byte range. The validators of Requirement 13.4 of `legal-research` SHALL then check that stored text exactly, unchanged. The model's own wording SHALL never be stored as the quote.
 3. WHEN a quote can't be located, THE Recourse_Platform SHALL NOT fall back to a range of `(0, length)`. The citation SHALL be marked `quote_not_found`.
 4. AFTER validation (Requirement 13 of `legal-research`), the support check (Requirement 3) and the coverage check (Requirements 1 and 2), THE Recourse_Platform SHALL make a repair round WHEN any of these failed and the run has repair rounds left:

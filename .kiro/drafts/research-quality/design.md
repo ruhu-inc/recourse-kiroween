@@ -72,9 +72,9 @@ The assessment contract does not change:
   1. Build a normalised copy of the passage, with a map from each normalised index back to its original byte offset. The copy uses NFC; curly quotes, apostrophes and dashes become ASCII; whitespace runs become one space.
   2. Search for the normalised quote.
   3. For an ellipsis, split the quote on `…` or `...` and require each part to be found in order. The stored span covers the first to the last part.
-  4. Return the original bytes. A part must be at least 20 characters long, unless it is the whole passage.
+  4. Return the original bytes. Each ellipsis part must be at least 20 characters long, unless it is the whole passage. A quote without an ellipsis has no minimum (built 2026-12-01: a minimum there rejected short exact quotes that pass today).
 - **The citation stores the passage's exact bytes** at that span as `quote`. `validators._quote_matches` is unchanged and still checks the exact bytes.
-- **No match** returns `None`. The citation is built with `quote_not_found` and no range, and the validators remove it with that reason. The `(0, len)` fallback is deleted.
+- **No match** returns `None`. The citation is built with an empty range `(0, 0)` and the model's wording, and the validators remove it with `quote_not_found` (an empty range is checked before the byte comparison). The `(0, len)` fallback is deleted.
 
 ## Support check (`research/support.py`)
 - **Input:** each surviving `legal_rule`, `application` and `document_observation` finding, with each of its citations, the exact stored passage (or document unit) and the statement, conditions and assumptions.
@@ -119,7 +119,7 @@ The assessment contract does not change:
   The task default of 100 model calls covers this.
 
 ## Tests
-- **Quotes:** curly apostrophes, line breaks, NBSP, en and em dashes, an ellipsis across two exact parts, a quote under 20 characters (refused), a quote spanning two passages (refused), no match (no `(0, len)`).
+- **Quotes:** curly apostrophes, line breaks, NBSP, en and em dashes, an ellipsis across two exact parts, an ellipsis part under 20 characters (refused), a quote spanning two passages (refused), no match (no `(0, len)`).
 - **Support:** a supported verdict releases; `not_supported` and `unclear` remove the finding and its dependants; a missing condition removes; a provider failure waits; an exhausted budget gives `support_unchecked`; a stored verdict with changed hashes is not reused.
 - **Coverage:** an item with no issue gets one; an item over the limit becomes `out_of_scope`; an instruction-like item is refused; `not_applicable` without a fact becomes `ask_user`; any unanswered item lowers `answer` to `answer_partial`. Unasked issues: at most 3; an answered one appears under "Also worth knowing"; an unanswered one never lowers the outcome; requested items win at the issue limit.
 - **Repair:** one round fixes a quote; a second round is refused at the cap; passed findings are untouched; a resumed run doesn't repeat a round; a repaired finding passes every check again.
