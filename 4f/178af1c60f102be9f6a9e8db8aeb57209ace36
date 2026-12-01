@@ -1,0 +1,16 @@
+backend/tests/test_authority.py
+  h_137cc690990511 18,80,154,159-161
+backend/tests/test_scenario_gaps.py
+  h_137cc690990511 219,227-231,236-237,240-243,246-250,266,279,290,292,311-324,575,608,644,647,673,688
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4f178af1c60f102be9f6a9e8db8aeb57209ace36",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
