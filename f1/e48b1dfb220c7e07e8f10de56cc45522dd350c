@@ -1,0 +1,29 @@
+.kiro/steering/stack.md
+  s_6f93cc1a756fa6::t_b6ef64b955b15b 24-26,28,48
+docs/SUBMISSION-DISCLOSURE.md
+  s_6f93cc1a756fa6::t_33f086c9562654 32-33,37
+backend/README.md
+  s_6f93cc1a756fa6::t_b6ef64b955b15b 66-67
+manifest.json
+  s_6f93cc1a756fa6::t_33f086c9562654 287-288,312-313,342-343
+Recourse-Platform-Foundation.md
+  s_6f93cc1a756fa6::t_33f086c9562654 1438,1442-1444,1459,1479,23789-23791,23793,23813
+docs/06-research-and-decisions.md
+  s_6f93cc1a756fa6::t_b6ef64b955b15b 131,135-137,152,172
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f1e48b1dfb220c7e07e8f10de56cc45522dd350c",
+  "prompts": {},
+  "sessions": {
+    "s_6f93cc1a756fa6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "35f8caed-6b8b-45e8-8bc2-34dbeced03af",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
