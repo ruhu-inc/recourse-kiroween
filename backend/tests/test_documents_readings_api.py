@@ -129,6 +129,7 @@ async def test_reading_flow_end_to_end(ctx):
     assert len((await c.get(cs_url, headers=h)).json()["contract_sets"]) == 1
 
 
+@pytest.mark.scenario("RDA17")
 async def test_isolation_and_no_content_in_errors(ctx):
     c, session = ctx
     sub, other = "u_" + uuid.uuid4().hex, "u_" + uuid.uuid4().hex

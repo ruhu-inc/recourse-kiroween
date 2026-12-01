@@ -270,6 +270,7 @@ async def test_missing_category_metadata_fields_block_activation_and_affect_hash
 # --- Task 6.4: Notice and options draft template ----------------------------
 
 
+@pytest.mark.scenario("B05")
 async def test_notice_options_template_creates_inactive_draft_without_jurisdiction(api_env):
     client = api_env["client"]
     path = "/v1/operator/advisory-categories/templates/services_contract_notice_options_v1"
@@ -292,6 +293,7 @@ async def test_notice_options_template_creates_inactive_draft_without_jurisdicti
 # --- Task 6.5: Version drift refuses automatic admission --------------------
 
 
+@pytest.mark.scenario("B19")
 async def test_version_change_refuses_automatic_admission_and_records_versions(
     session, monkeypatch
 ):

@@ -9,6 +9,7 @@ finishes late cannot resurrect them.
 from __future__ import annotations
 
 from collections.abc import Iterable
+from datetime import UTC, datetime
 
 from sqlalchemy import or_, select, update
 from sqlalchemy.dialects.postgresql import array
@@ -60,8 +61,9 @@ async def retire_sets(
 async def cascade_from_readings(
     session: AsyncSession, reading_ids: Iterable[str], *, reason: str,
 ) -> None:
-    """Invalidate live contract sets that contain these readings, and every active
-    review scope that selected the readings or those sets."""
+    """Invalidate live contract sets that contain these readings, every active
+    review scope that selected the readings or those sets, and any current
+    legal assessments that depended on them (RDA16 / B15)."""
     ids = set(reading_ids)
     if not ids:
         return
@@ -69,12 +71,48 @@ async def cascade_from_readings(
         select(ContractSetMember.contract_set_id).where(
             ContractSetMember.reading_version_id.in_(ids))
     )).scalars())
-    await retire_sets(session, set_ids, state="invalidated", reason=reason)
+    retired_sets = await retire_sets(session, set_ids, state="invalidated", reason=reason)
     await _invalidate_scopes(session, set((await session.execute(
         select(ReviewScope.id).where(
             ReviewScope.state == "active",
             ReviewScope.reading_version_ids.has_any(array(sorted(ids))),
         ))).scalars()))
+    reading_rows = (await session.execute(
+        select(
+            DocumentReadingVersion.id,
+            DocumentReadingVersion.matter_id,
+            DocumentReadingVersion.reading_hash,
+        ).where(DocumentReadingVersion.id.in_(ids))
+    )).all()
+    by_matter: dict[str, set[str]] = {}
+    for rid, matter_id, rhash in reading_rows:
+        refs = by_matter.setdefault(matter_id, set())
+        refs.add(rid)
+        if rhash:
+            refs.add(rhash)
+    if retired_sets:
+        set_rows = (await session.execute(
+            select(ContractSetVersion.id, ContractSetVersion.matter_id).where(
+                ContractSetVersion.id.in_(retired_sets))
+        )).all()
+        for sid, matter_id in set_rows:
+            by_matter.setdefault(matter_id, set()).add(sid)
+    if by_matter:
+        from app.legal.assessment import DependencyEvent
+        from app.research import dependents
+
+        now = datetime.now(UTC)
+        for matter_id, ref_ids in by_matter.items():
+            await dependents.mark_stale(
+                session,
+                matter_id=matter_id,
+                events=[
+                    DependencyEvent("document_version_superseded", ref_id)
+                    for ref_id in sorted(ref_ids)
+                ],
+                reason=reason,
+                now=now,
+            )
 
 
 async def invalidate_readings(

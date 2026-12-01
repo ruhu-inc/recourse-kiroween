@@ -251,6 +251,7 @@ async def test_receipt_write_checks_lease_and_revision(session: AsyncSession):
     assert row is not None and row.status == "dispatching" and row.acknowledged_at is None
 
 
+@pytest.mark.scenario("B03")
 async def test_pre_claim_rechecks_block_policy_takeover_screening_review_and_budget(
     session: AsyncSession,
 ):
@@ -391,6 +392,7 @@ async def test_destination_without_reconciliation_stops_for_operator(session: As
 # --- Task 3.3: B03 (revocation & takeover races) ------------------------------------
 
 
+@pytest.mark.scenario("B03")
 async def test_b03_revocation_blocks_not_started_and_reconciles_in_flight(session: AsyncSession):
     # Case 1: Not yet claimed -> mandate revocation blocks send (0 sends).
     _t1, e1, m1 = await _task_with_outbox(session)
@@ -473,6 +475,7 @@ async def test_fault_boundary_1_before_task_commit_writes_nothing(session: Async
     assert count == 0
 
 
+@pytest.mark.scenario("B02")
 async def test_fault_boundary_2_after_commit_before_projection_rebuilds_and_dispatches_once(
     session: AsyncSession,
 ):
@@ -501,6 +504,7 @@ async def test_fault_boundary_2_after_commit_before_projection_rebuilds_and_disp
     assert len(dest.sent) == 1
 
 
+@pytest.mark.scenario("B04")
 async def test_fault_boundary_3_crash_after_dispatch_claim_reconciles_and_sends_once(
     session: AsyncSession,
 ):
@@ -529,6 +533,7 @@ async def test_fault_boundary_3_crash_after_dispatch_claim_reconciles_and_sends_
     assert dest.sent[0].dispatch_identity == claim.dispatch_identity
 
 
+@pytest.mark.scenario("B04")
 async def test_b04_fault_boundary_4_timeout_after_acceptance_and_conflict_rejected(
     session: AsyncSession,
 ):

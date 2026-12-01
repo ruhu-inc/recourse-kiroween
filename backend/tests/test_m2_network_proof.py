@@ -36,6 +36,7 @@ from tests.conftest import (
 pytestmark = requires_pg
 
 
+@pytest.mark.scenario("A16")
 async def test_m2_full_network_proof(session, enable_autonomous_release):
     me = await personal_agent(session)
     lawyer_a, firm_a, _, _ = await published_professional(

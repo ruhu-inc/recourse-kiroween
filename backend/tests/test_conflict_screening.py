@@ -283,6 +283,7 @@ async def test_only_the_matter_owner_can_request(session):
 # ---------------------------------------------------------------------- the gate
 
 
+@pytest.mark.scenario("A09")
 async def test_consent_alone_is_not_enough(session):
     w = await world(session)
     await consent(session, w)
@@ -294,6 +295,7 @@ async def test_consent_alone_is_not_enough(session):
     assert (await access(session, w)).allowed is False  # in review, not cleared
 
 
+@pytest.mark.scenario("A09")
 async def test_screening_alone_is_not_enough(session):
     w = await world(session)
     s, _ = await request(session, w)
@@ -302,6 +304,7 @@ async def test_screening_alone_is_not_enough(session):
     assert (got.allowed, got.screening_ok, got.consent_ok) == (False, True, False)
 
 
+@pytest.mark.scenario("A09")
 async def test_both_open_the_gate_and_revoked_consent_closes_it(session):
     w = await world(session)
     s, _ = await request(session, w)
@@ -378,6 +381,7 @@ async def test_a_firm_can_revoke_a_clearance_it_gave(session):
     assert s.state == CONFLICT and (await access(session, w)).allowed is False
 
 
+@pytest.mark.scenario("B12")
 async def test_changed_parties_invalidate_the_earlier_clearance(session):
     w = await world(session)
     s, _ = await request(session, w)
@@ -401,6 +405,7 @@ async def test_changed_parties_invalidate_the_earlier_clearance(session):
     assert (await access(session, w)).allowed is True
 
 
+@pytest.mark.scenario("B10")
 async def test_sweeper_expires_pending_work_but_can_never_clear(session):
     w = await world(session)
     s, _ = await request(session, w)
@@ -416,6 +421,7 @@ async def test_sweeper_expires_pending_work_but_can_never_clear(session):
     assert (await access(session, w)).allowed is False
 
 
+@pytest.mark.scenario("B10")
 async def test_no_system_path_can_clear_a_screening(session):
     w = await world(session)
     s, _ = await request(session, w)
@@ -509,6 +515,7 @@ async def test_party_names_never_reach_errors_events_or_logs(session, caplog):
     assert secret in json.dumps((await session.get(ConflictScreening, s.id)).package)
 
 
+@pytest.mark.scenario("B09")
 async def test_pre_screening_uploads_stay_owner_scoped(session):
     w = await world(session)
     s, _ = await request(session, w)

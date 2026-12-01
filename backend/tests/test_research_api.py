@@ -3,6 +3,7 @@ URLs or errors, typed outcomes in the response and the matter timeline, and the
 worker reconcile sweep that picks up gradual publication."""
 import json
 
+import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import func, select
@@ -133,6 +134,7 @@ async def test_invalid_body_never_echoes_the_question(env):
     assert r.status_code == 422 and SECRET_QUESTION not in r.text
 
 
+@pytest.mark.scenario("RDA17")
 async def test_ownership_everything_is_404_for_another_user(env):
     c = env["c"]
     m = await matter(c, "user-a")
@@ -168,6 +170,7 @@ async def test_ownership_everything_is_404_for_another_user(env):
     assert unauth.status_code in (401, 403)
 
 
+@pytest.mark.scenario("RDA07")
 async def test_answer_recheck_endpoint_catches_withdrawal(env):
     c, sub, fake = env["c"], "user-a", env["fake"]
     fake.publish(unit("a1"))

@@ -107,6 +107,7 @@ async def test_no_storage_blocks_scan_and_extract(session):
     assert v.state == states.EXTRACTING
 
 
+@pytest.mark.scenario("RDA10")
 async def test_duplicate_scan_result_is_noop_and_infected_rejected(session):
     u, m = await _user_matter(session)
     st = MemoryStorage()
@@ -159,6 +160,7 @@ async def test_tracked_changes_need_confirmation(session):
     assert summary["extraction"]["whole_document_coverage"] is False
 
 
+@pytest.mark.scenario("RDA13")
 async def test_partial_extraction_never_claims_whole_coverage(session):
     u, m = await _user_matter(session)
     st = MemoryStorage()
@@ -173,6 +175,7 @@ async def test_partial_extraction_never_claims_whole_coverage(session):
     assert service.version_summary(v, ext)["extraction"]["whole_document_coverage"] is False
 
 
+@pytest.mark.scenario("RDA14")
 async def test_text_pdf_is_extracted_with_page_anchors(session):
     u, m = await _user_matter(session)
     st = MemoryStorage()
@@ -229,6 +232,7 @@ async def test_pdf_over_the_page_limit_is_rejected(session):
     assert r.outcome == "rejected" and r.reason == "pdf_too_many_pages"
 
 
+@pytest.mark.scenario("RDA11")
 async def test_pdf_text_with_injection_is_stored_as_data(session):
     u, m = await _user_matter(session)
     st = MemoryStorage()
@@ -300,6 +304,7 @@ async def test_dedupe_same_hash(session):
     assert not dedup3 and d3.id != d1.id
 
 
+@pytest.mark.scenario("RDA10")
 async def test_size_and_type_validation():
     tiny = DocumentSettings(max_file_bytes=10)
     with pytest.raises(service.DocumentRejected) as e:
@@ -317,6 +322,7 @@ async def test_size_and_type_validation():
     assert service.validate_upload(PNG, "image/png", S) == "png"
 
 
+@pytest.mark.scenario("RDA23")
 async def test_tombstone_invalidates_and_stale_job_cannot_resurrect(session):
     u, m = await _user_matter(session)
     st = MemoryStorage()
@@ -421,6 +427,7 @@ async def test_review_scope_requires_ready_and_page_limit(session):
     assert e.value.code == "review_page_limit"
 
 
+@pytest.mark.scenario("RDA11")
 async def test_injection_text_is_stored_verbatim_and_inert(session):
     u, m = await _user_matter(session)
     st = MemoryStorage()

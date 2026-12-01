@@ -58,6 +58,7 @@ def test_partition_dedupes_and_collects_codes():
     assert accepted == ["termination by notice"] and codes == ["possible_name"]
 
 
+@pytest.mark.scenario("RDA04")
 def test_as_of_omission_is_recorded_not_hidden():
     result = queries.minimise(
         "termination by notice", narrative="", facts={}, jurisdiction="ng", as_of=None,

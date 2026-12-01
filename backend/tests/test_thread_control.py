@@ -105,6 +105,7 @@ async def test_automatic_reply_path_cannot_bypass_a_human_hold(session):
     assert await count(session, AgentMessage) == 1
 
 
+@pytest.mark.scenario("A15")
 @pytest.mark.parametrize("return_control", [False, True])
 async def test_takeover_during_inference_retains_usage_and_blocks_the_late_reply(
     session, return_control,

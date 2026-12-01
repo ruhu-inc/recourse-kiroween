@@ -116,6 +116,7 @@ def test_quote_range_is_utf8_bytes_not_characters():
     assert "quote_not_in_evidence" in codes(run(assessment(findings=[finding(legal_refs=[cut])])))
 
 
+@pytest.mark.scenario("RDA05")
 @pytest.mark.parametrize(
     ("fact_kw", "code"),
     [
@@ -209,11 +210,13 @@ def test_document_quote_role_and_confirmation():
     assert "unconfirmed_extraction" in codes(run(assessment(findings=[ocr])))
 
 
+@pytest.mark.scenario("RDA15")
 def test_claim_kind_document_observation_needs_document_evidence():
     f = finding(claim_kind="document_observation", legal_refs=[legal_cite()])
     assert "document_evidence_required" in codes(run(assessment(findings=[f])))
 
 
+@pytest.mark.scenario("RDA15")
 def test_legal_rule_needs_legal_evidence_and_private_contract_never_proves_law():
     f = finding(legal_refs=[], document_refs=[doc_cite()])
     r = run(assessment(findings=[f]))
@@ -271,6 +274,7 @@ def test_empty_substantive_legal_answer_unsupported():
     assert "no_issues" in codes(run(assessment(findings=[], issues=[])))
 
 
+@pytest.mark.scenario("RDA22")
 def test_removal_recomputes_summary_options_and_outcome():
     a = assessment(
         findings=[finding("F1"), finding("F2", legal_refs=[legal_cite("ghost")])],
@@ -287,6 +291,7 @@ def test_removal_recomputes_summary_options_and_outcome():
     assert r.summary.finding_ids == []
 
 
+@pytest.mark.scenario("RDA22")
 def test_removal_of_only_support_leaves_no_confident_conclusion():
     a = assessment(
         findings=[finding(legal_refs=[legal_cite("ghost")])],
@@ -299,6 +304,7 @@ def test_removal_of_only_support_leaves_no_confident_conclusion():
     assert [u.issue_id for u in r.unanswered_issues] == ["i1"]
 
 
+@pytest.mark.scenario("RDA22")
 def test_removal_cascades_to_dependent_findings():
     a = assessment(
         findings=[
@@ -312,6 +318,7 @@ def test_removal_cascades_to_dependent_findings():
     assert "dependency_removed" in codes(r)
 
 
+@pytest.mark.scenario("RDA20")
 def test_partial_lists_unanswered_and_hides_held_findings():
     a = assessment(
         findings=[finding("F1"), finding("F2", issue="i2")],
@@ -328,6 +335,7 @@ def test_partial_lists_unanswered_and_hides_held_findings():
     assert run(r).ok
 
 
+@pytest.mark.scenario("RDA13")
 def test_partial_never_implies_whole_contract_clearance():
     a = assessment(
         findings=[
@@ -369,6 +377,7 @@ def test_unresolved_dependency_on_held_issue_holds_finding():
     }
 
 
+@pytest.mark.scenario("RDA20")
 def test_issue_precedence_and_top_level_aggregation():
     order = ["blocked", "ask_user", "wait_dependency", "evidence_gap", "lawyer_review"]
     for i, hi in enumerate(order):

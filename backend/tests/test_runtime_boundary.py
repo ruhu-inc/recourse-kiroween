@@ -139,6 +139,7 @@ def _policy(
 # ------------------------------------------------------------------ Task 14.3
 
 
+@pytest.mark.scenario("A07")
 def test_approved_service_info_pair_passes_and_binds_hashes() -> None:
     config = _service_config()
     ctx = gate.ReleaseContext(
@@ -186,6 +187,7 @@ def test_request_outside_approved_services_routes_to_review() -> None:
     assert decision.boundary.classification == cb.UNKNOWN
 
 
+@pytest.mark.scenario("A08")
 @pytest.mark.parametrize(
     "draft_text",
     [

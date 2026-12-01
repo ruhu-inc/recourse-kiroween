@@ -42,6 +42,7 @@ async def test_429_honours_retry_after_then_succeeds():
     assert c.sleeps == [7.0] and len(rec.requests) == 2  # type: ignore[attr-defined]
 
 
+@pytest.mark.scenario("RDA09")
 async def test_429_long_retry_after_raises_retry_later_without_sleeping():
     rec = Recorder(problem(429, "rate_limited", {"Retry-After": "600"}))
     c = make(rec)
@@ -63,6 +64,7 @@ async def test_503_without_retry_after_backs_off_exponentially_and_bounded():
     assert c.sleeps == [0.5, 1.0]  # type: ignore[attr-defined]
 
 
+@pytest.mark.scenario("RDA09")
 async def test_503_with_retry_after_3600_is_durable_wait():
     rec = Recorder(problem(503, "temporarily_unavailable", {"Retry-After": "3600"}))
     async with make(rec) as c:

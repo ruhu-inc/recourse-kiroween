@@ -144,6 +144,7 @@ async def test_hash_is_canonical_and_binds_the_view(session):
     assert hashing.sha256_hex({"a": 1, "b": 2}) == hashing.sha256_hex({"b": 2, "a": 1})
 
 
+@pytest.mark.scenario("B13")
 async def test_tracked_changes_need_explicit_view_before_ready(session):
     u, m = await _user_matter(session)
     doc, v = await _doc(session, u, m, docx_bytes(TRACKED))
@@ -184,6 +185,7 @@ async def test_tracked_changes_need_explicit_view_before_ready(session):
     assert r.state == "confirmed" and v.state == states.READY
 
 
+@pytest.mark.scenario("B14")
 async def test_comments_need_a_view_choice_too(session):
     u, m = await _user_matter(session)
     doc, v = await _doc(session, u, m, docx_bytes(
@@ -196,6 +198,7 @@ async def test_comments_need_a_view_choice_too(session):
     assert r.detected_features == ["comments"] and v.state == states.READY
 
 
+@pytest.mark.scenario("B14")
 async def test_unsupported_feature_blocks_confirmation(session):
     class UncertainOcr:
         async def recognize(self, data, mime):
@@ -227,6 +230,7 @@ async def test_unmapped_revisions_keep_it_unconfirmed(session):
                                    selected=["rev1"])) == "view_not_available"
 
 
+@pytest.mark.scenario("B14")
 async def test_revisions_in_unextracted_parts_are_detected_not_flattened(session):
     foot = ('<w:footnotes xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/'
             'main"><w:footnote><w:p><w:ins w:id="9"><w:r><w:t>note</w:t></w:r></w:ins></w:p>'
@@ -252,6 +256,7 @@ async def test_stale_hashes_are_refused(session):
     assert await _rejected(_select(session, u, m, doc, "bogus")) == "bad_view"
 
 
+@pytest.mark.scenario("B15")
 async def test_idempotency_and_supersession(session):
     u, m = await _user_matter(session)
     doc, _ = await _doc(session, u, m, docx_bytes(para("x")))
@@ -283,6 +288,7 @@ async def test_confirm_requires_expected_revision(session):
         expected_revision=r.revision + 5)) == "revision_conflict"
 
 
+@pytest.mark.scenario("B15")
 async def test_replace_invalidates_readings_sets_and_scopes(session):
     st = MemoryStorage()
     u, m = await _user_matter(session)
@@ -325,6 +331,7 @@ async def test_tombstone_invalidates_readings(session):
         await _cands(session, u, m, doc)
 
 
+@pytest.mark.scenario("RDA23")
 async def test_late_job_cannot_resurrect_a_reading(session):
     st = MemoryStorage()
     u, m = await _user_matter(session)
@@ -383,6 +390,7 @@ async def _agreement(session, u, m, text="Main agreement", st=None, data=None):
     return doc, v, await _confirmed(session, u, m, doc)
 
 
+@pytest.mark.scenario("B16")
 async def test_set_hash_is_order_independent_and_newest_upload_does_not_control(session):
     u, m1 = await _user_matter(session)
     _, m2 = await _user_matter(session, u)
@@ -409,6 +417,7 @@ async def test_set_hash_is_order_independent_and_newest_upload_does_not_control(
     assert view["ready_for_advice"] is False and view["contract_set_ref"]["hash"] == cs.set_hash
 
 
+@pytest.mark.scenario("B16")
 async def test_precedence_assertion_with_anchor_resolves_the_conflict(session):
     u, m = await _user_matter(session)
     _, mv, main = await _agreement(session, u, m, "Master agreement")
@@ -429,6 +438,7 @@ async def test_precedence_assertion_with_anchor_resolves_the_conflict(session):
     assert cs.state == "confirmed" and view["ready_for_advice"] is True
 
 
+@pytest.mark.scenario("RDA13")
 async def test_missing_schedule_is_recorded_as_a_gap_never_filled(session):
     u, m = await _user_matter(session)
     _, _, main = await _agreement(session, u, m, "Fees are set out in Schedule A and Annex 2.")

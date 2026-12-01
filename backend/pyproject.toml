@@ -67,6 +67,9 @@ extend-immutable-calls = ["fastapi.Depends", "fastapi.Header", "fastapi.Query", 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
+markers = [
+    "scenario(id): marks a test as covering a roadmap acceptance scenario (A01-A16, RDA01-RDA24, B01-B28)",
+]
 
 [tool.mypy]
 python_version = "3.11"

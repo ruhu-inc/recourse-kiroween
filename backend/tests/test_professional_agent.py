@@ -22,6 +22,7 @@ from tests.conftest import (
 pytestmark = requires_pg
 
 
+@pytest.mark.scenario("A07")
 async def test_automatic_reply_when_flag_on_and_in_scope(session, enable_autonomous_release):
     _, firm, _, _ = await published_professional(
         session, action_modes={"service_query": "automatic"})
@@ -37,6 +38,7 @@ async def test_automatic_reply_when_flag_on_and_in_scope(session, enable_autonom
     assert msg.provenance == "automated_under_policy"
 
 
+@pytest.mark.scenario("A08")
 async def test_flag_off_routes_everything_to_review(session):
     """Activation flag defaults OFF: a would-be automatic answer is held."""
     _, firm, _, _ = await published_professional(
@@ -97,6 +99,7 @@ async def test_unknown_category_fails_closed_to_review(session, enable_autonomou
     assert reply.outcome == "review_opened"
 
 
+@pytest.mark.scenario("A08")
 async def test_escalation_trigger_hit_routes_to_review(session, enable_autonomous_release):
     _, firm, _, _ = await published_professional(
         session, action_modes={"service_query": "automatic"},

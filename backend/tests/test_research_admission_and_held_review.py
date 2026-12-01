@@ -141,6 +141,7 @@ def _sample_assessment(
 # --- Unit tests: Task 7.2 Owner-policy intersection (individual & firm) -------------
 
 
+@pytest.mark.scenario("B07")
 @pytest.mark.parametrize("owner_kind", ["individual", "firm"])
 def test_owner_policy_narrowing_equal_missing_invalid_expired_and_overbroad(owner_kind: str):
     now = datetime.now(UTC)
@@ -219,6 +220,7 @@ def test_owner_policy_narrowing_equal_missing_invalid_expired_and_overbroad(owne
 # --- Unit tests: Release gate wiring & policy-free Service-info exception -----------
 
 
+@pytest.mark.scenario("B06")
 def test_release_gate_requires_matching_admission_and_blocks_policy_free_substantive():
     req_text = "What notice is required under section 18 of the contract statute?"
     draft_text = "Under section 18, written notice is required [[src:anc-1]]."
@@ -556,6 +558,7 @@ async def test_category_transition_receipt_gating_and_isolation(session: AsyncSe
     assert not bad_pipe.admitted and CHECK_PIPELINE_VERSION in bad_pipe.failed_checks
 
 
+@pytest.mark.scenario("RDA21")
 @requires_pg
 async def test_rda21_held_assessment_reviewer_path_exact_text_withdrawal_and_deadline(
     session: AsyncSession,

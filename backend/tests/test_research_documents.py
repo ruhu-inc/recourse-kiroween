@@ -2,6 +2,7 @@
 validate against the selected reading, and a fabricated document anchor is removed."""
 import uuid
 
+import pytest
 from sqlalchemy import select
 
 from app.core.config import get_settings
@@ -56,6 +57,7 @@ async def reading_scope(session, user, matter, body=None):
     return scope.id, anchor.id, reading.id
 
 
+@pytest.mark.scenario("RDA19")
 async def test_dual_citations_validate_and_fabricated_document_anchor_is_removed(
         session, monkeypatch):
     fake = FakeAlvary()

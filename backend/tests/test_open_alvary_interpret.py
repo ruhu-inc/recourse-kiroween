@@ -44,6 +44,7 @@ def test_span_mismatch_ignores_any_currentness():
     assert out == (A.REJECT_CITATION_REFETCH_REVALIDATE,)
 
 
+@pytest.mark.scenario("RDA05")
 def test_currentness_states():
     assert interpret_currentness(item("unchanged", currentness=cur("not_in_force"))) == (
         A.CONTINUE_CHECKS, A.EXCLUDE_AS_OPERATIVE_RULE)

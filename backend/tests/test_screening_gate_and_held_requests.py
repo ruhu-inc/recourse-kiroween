@@ -129,6 +129,7 @@ async def _clear_screening(session, w, parties=None):
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.scenario("B12")
 async def test_b12_topic_change_invalidates_clearance_and_restore_does_not_revive(session):
     """Task 1.1 (B12): changing a matter's topic invalidates Clearance immediately,
     and restoring the old topic does NOT revive the earlier Clearance."""
@@ -173,6 +174,7 @@ async def test_b12_topic_change_invalidates_clearance_and_restore_does_not_reviv
     )
 
 
+@pytest.mark.scenario("B12")
 async def test_b12_lost_screener_permission_closes_gate_and_restore_reopens(session):
     """Task 1.2 (B12): removing conflict_screen from the decider closes the Gate at once;
     restoring it reopens because the Gate reads live membership state."""
@@ -238,6 +240,8 @@ async def test_screening_expiry_sweep_only_expires_lapsed_rows(session):
     assert cleared.state == CLEARED
 
 
+@pytest.mark.scenario("B10")
+@pytest.mark.scenario("B11")
 async def test_b10_b11_exact_gate_substantive_consent_and_file_membership(session):
     """Tasks 1.4 & 1.6 (B10, B11): authoritative Gate requires BOTH Clearance and exact
     SubstantiveConsent covering purpose, fields, fact_keys, file_ids, excerpt_ids,
@@ -470,6 +474,7 @@ async def test_all_six_server_bound_reply_scopes_enforced(session):
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.scenario("B09")
 async def test_b09_quarantine_no_leak_idempotent_release_and_subset_filtering(session):
     """Tasks 2.2 & 2.3 (B09): closed-Gate send stays in sender quarantine with zero
     Recipient leakage; opening Gate emits one content-free outbox intent; release

@@ -13,6 +13,7 @@ def ok(**kw):
     return ResearchQuery(**kw)
 
 
+@pytest.mark.scenario("RDA08")
 @pytest.mark.parametrize("text", [
     "ask jane.doe@example.com about the notice",
     "see https://client.example/contract.pdf termination",
