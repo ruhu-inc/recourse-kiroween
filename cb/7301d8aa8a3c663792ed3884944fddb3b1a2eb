@@ -1,0 +1,92 @@
+backend/app/services/advisory_category.py
+  s_bf37e41fad0d7a::t_4e9ea7d34c2f4d 414-447,797
+  s_bf37e41fad0d7a::t_09b7864484a383 48-50,656-669,675,709,711-716,725,730-733,742-755,781-782,806
+backend/app/api/professional.py
+  s_bf37e41fad0d7a::t_de5b145394ff22 226
+  s_bf37e41fad0d7a::t_1a6b47d865b74a 23,25
+  s_bf37e41fad0d7a::t_52d9ba11c04e29 35
+  s_bf37e41fad0d7a::t_0cb11dff42ab5d 227-232,241,248-249,253-304
+frontend/src/lib/operatorApi.ts
+  s_bf37e41fad0d7a::t_48053ae022429b 242-243
+backend/app/api/legal_agents.py
+  s_bf37e41fad0d7a::t_adbf2005458475 429-433,448-449
+frontend/src/components/OperatorConsole.tsx
+  s_bf37e41fad0d7a::t_4fa5f49d7c7abb 626
+  s_bf37e41fad0d7a::t_48053ae022429b 467,494-498,504,638-651,725
+backend/app/models/__init__.py
+  s_bf37e41fad0d7a::t_1a6b47d865b74a 213-214
+  s_bf37e41fad0d7a::t_a55ce1b0ecb9bd 7
+  s_bf37e41fad0d7a::t_af51e55c283386 152,174
+backend/app/services/evaluation_runs.py
+  s_bf37e41fad0d7a::t_de5b145394ff22 192
+  s_bf37e41fad0d7a::t_102b91c1ec4174 1-191,193-264
+backend/app/db/migrations/versions/f3b9d2a6c815_evaluation_runs_and_verification_history.py
+  s_bf37e41fad0d7a::t_af51e55c283386 1-72
+backend/app/models/advisory.py
+  s_bf37e41fad0d7a::t_7bf2a334270620 225,227
+  s_bf37e41fad0d7a::t_a55ce1b0ecb9bd 214-224,226,228-234
+backend/app/models/professional.py
+  s_bf37e41fad0d7a::t_a55ce1b0ecb9bd 162,168-179
+  s_bf37e41fad0d7a::t_8052c37700570f 180-182
+backend/app/api/schemas.py
+  s_bf37e41fad0d7a::t_0cb11dff42ab5d 521-522,532-542
+  s_bf37e41fad0d7a::t_ec1c88c5fbdbeb 543-544
+frontend/src/components/LegalAgentsPanel.tsx
+  s_bf37e41fad0d7a::t_45e8ceccf02943 1731-1733
+backend/app/services/professional_agent.py
+  s_bf37e41fad0d7a::t_f8f6d8d3172971 39
+  s_bf37e41fad0d7a::t_ade81ef547c9e1 580
+backend/app/core/deployment.py
+  s_bf37e41fad0d7a::t_6a02085a2390ae 83-87
+backend/tests/test_legal_agents_m8.py
+  s_bf37e41fad0d7a::t_f343f7bc8a887f 1132-1134
+backend/tests/test_p0_runtime_and_notifications.py
+  s_bf37e41fad0d7a::t_9787cc2b49a9b7 243,248-251
+backend/app/api/advisory.py
+  s_bf37e41fad0d7a::t_844cfd4030acab 26-31,329-338
+  s_bf37e41fad0d7a::t_d32943f5dd5815 111-136,347
+  s_bf37e41fad0d7a::t_7ab813fcf2f8c8 339-340
+backend/tests/test_advisory_admission.py
+  s_bf37e41fad0d7a::t_78b2d57cbca945 32,34,50-80,82,84-86,93,99-113,126,130,174,176
+  s_bf37e41fad0d7a::t_d6c324cd6cb460 242,244,247,312-313,345,388,394,396,409,415,422-423,443-445,452,498
+  s_bf37e41fad0d7a::t_23aabec5be95e9 693-694,696-697,699-713
+backend/app/services/legal_agents.py
+  s_bf37e41fad0d7a::t_7acf0ce2ca2243 60
+  s_bf37e41fad0d7a::t_a671ef078164d0 194-198,211-225,339,343-344,388-393,400,404-405,443,1045
+  s_bf37e41fad0d7a::t_93d84bcd8956d9 72-75,2184,2188-2194,2202-2210,2261,2434
+backend/tests/test_professional_service.py
+  s_bf37e41fad0d7a::t_24b832f6ad49d2 174-179,182-184
+backend/app/services/professional_service.py
+  s_bf37e41fad0d7a::t_72c800ffa5df47 24,36,70-82,521-564,567-568,570-575,578-596,599-601,606-610,613-637
+  s_bf37e41fad0d7a::t_dcfb8f9b993e14 576-577,611-612
+  s_bf37e41fad0d7a::t_f5420516a7d8b4 638-639
+backend/app/research/pipeline_identity.py
+  s_bf37e41fad0d7a::t_7a8217e4009919 98-99,105
+  s_bf37e41fad0d7a::t_43a40ef10bcdc1 1-97,100-104,106-128
+backend/tests/test_advisory_category_controls.py
+  s_bf37e41fad0d7a::t_0aabf691405814 33,37-44,90,189-190,215-220,357,362,364-367,438
+backend/tests/test_deployment.py
+  s_bf37e41fad0d7a::t_671ecc54ddccee 80
+backend/tests/test_release_blockers.py
+  s_bf37e41fad0d7a::t_8d44b6107d66a5 135-139
+  s_bf37e41fad0d7a::t_1c3e5aca24d6e6 1-96,99-134,140-283
+  s_bf37e41fad0d7a::t_a3e2d8852389bf 97-98
+infra/cloud-run/deploy-release.sh
+  s_bf37e41fad0d7a::t_fa01113f0f053f 13-22,43-44
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cb7301d8aa8a3c663792ed3884944fddb3b1a2eb",
+  "prompts": {},
+  "sessions": {
+    "s_bf37e41fad0d7a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c837c01b-9ec7-4b04-b725-956e88112310",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
