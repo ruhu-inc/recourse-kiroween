@@ -1,0 +1,97 @@
+backend/app/documents/invalidation.py
+  s_1af564794cffa3::t_a412a9a93e283c 12,64-66,74,80-115
+backend/pyproject.toml
+  s_aa9e8372c89c67::t_a9a86aa860b04a 70-72
+backend/tests/test_advanced_delegation.py
+  s_1af564794cffa3::t_2e84830dc83aac 160,208,239,356,458,490
+backend/tests/test_advisory_admission.py
+  s_1af564794cffa3::t_52597d7ba20815 299,360,513,550,561,589,607,617
+backend/tests/test_advisory_category_controls.py
+  s_1af564794cffa3::t_ca1774fb3cd226 273,296
+backend/tests/test_agent_builder.py
+  s_1af564794cffa3::t_cac3f3c7e25328 97,151,182,255,282
+backend/tests/test_builder_controls_and_publication_closure.py
+  s_1af564794cffa3::t_3b4b6fb27b09ff 192,330,534
+backend/tests/test_conflict_screening.py
+  s_1af564794cffa3::t_8e543bf8f27e9c 286,298,307,384,408,424,518
+backend/tests/test_document_scopes_anchors.py
+  s_1af564794cffa3::t_17cff872143e9c 45,319
+backend/tests/test_documents_docx.py
+  s_1af564794cffa3::t_2b3fe636ebaa2a 19,58,92
+backend/tests/test_documents_pdf.py
+  s_1af564794cffa3::t_dd6dcbcfc678df 47
+backend/tests/test_documents_pipeline.py
+  s_1af564794cffa3::t_f82d87593f5904 110,163,178,235,307,325,430
+backend/tests/test_documents_readings.py
+  s_1af564794cffa3::t_241d2568ed9738 147,188,201,233,259,291,334,393,420,441
+backend/tests/test_documents_readings_api.py
+  s_1af564794cffa3::t_34d6c340637bdb 132
+backend/tests/test_durable_step.py
+  s_1af564794cffa3::t_a812ef0051997d 62,81,156
+backend/tests/test_freeform_builder.py
+  s_1af564794cffa3::t_fb0c281fd3b100 67,97,314,354,371
+backend/tests/test_legal_assessment_freshness.py
+  s_1af564794cffa3::t_5ebeaf93ab53fc 130,149
+backend/tests/test_legal_assessment_validators.py
+  s_1af564794cffa3::t_a5a5be0fa175cf 119,213,219,277,294,307,321,338,380
+backend/tests/test_m2_network_proof.py
+  s_1af564794cffa3::t_07666fd43f9a36 39
+backend/tests/test_open_alvary_egress.py
+  s_1af564794cffa3::t_5fd86db0747a38 16
+backend/tests/test_open_alvary_errors.py
+  s_1af564794cffa3::t_3f3c3a940e2de5 45,67
+backend/tests/test_open_alvary_interpret.py
+  s_1af564794cffa3::t_10b71dcef0820b 47
+backend/tests/test_open_alvary_routes.py
+  s_1af564794cffa3::t_dbbe67599ea759 25,53
+backend/tests/test_outbox_dispatch.py
+  s_1af564794cffa3::t_563a62de21bf6e 254,395,478,507,536
+backend/tests/test_professional_agent.py
+  s_1af564794cffa3::t_c836d321250dc6 25,41,102
+backend/tests/test_research_admission_and_held_review.py
+  s_1af564794cffa3::t_fa6cebfda60c47 144,223,561
+backend/tests/test_research_flow.py
+  s_1af564794cffa3::t_4157a34cd85248 95,137,176,200,295,377,409,498,515,575,592,641,678,705,747
+backend/tests/test_research_held_review_and_admission.py
+  s_1af564794cffa3::t_e409a8e1b01701 110,159,498
+backend/tests/test_research_units.py
+  s_1af564794cffa3::t_7704f28b0b72ca 61
+backend/tests/test_restart_recovery.py
+  s_1af564794cffa3::t_fa42e153a809a3 44
+backend/tests/test_review_service.py
+  s_1af564794cffa3::t_b381a0f05a2ba4 61,71,83
+backend/tests/test_runtime_boundary.py
+  s_1af564794cffa3::t_1b3ee6826ab18b 142,190
+backend/tests/test_scenario_gaps.py
+  s_1af564794cffa3::t_e6a80f7e72ab64 1-727
+backend/tests/test_screening_gate_and_held_requests.py
+  s_1af564794cffa3::t_f79a58223cb974 132,177,243-244,477
+backend/tests/test_task_controls.py
+  s_1af564794cffa3::t_342297ea529f02 55,123
+backend/tests/test_thread_control.py
+  s_1af564794cffa3::t_d73b72a6d27f83 108
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "32072a9b99acd5d21b3c2ab91eb67b8530adfa4c",
+  "prompts": {},
+  "sessions": {
+    "s_1af564794cffa3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2aa2603f-66a6-42ed-bdf2-7f62e8a4d9d9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    },
+    "s_aa9e8372c89c67": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b50acc8e-1f6c-4e96-9f2f-e9bc4eb87484",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
