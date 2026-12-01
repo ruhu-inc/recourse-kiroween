@@ -1,0 +1,42 @@
+.kiro/drafts/research-quality/requirements.md
+  s_aa9e8372c89c67::t_fbc78f18537b32 1-11,13,16-24,26-51,53-70,73,80-107,109-129,131-138,140-179,181-182
+  s_aa9e8372c89c67::t_f928674085bc94 130
+  s_aa9e8372c89c67::t_4f013b72f5df0d 12,14-15,25,52,71-72,74-79,108,139,180
+.kiro/drafts/research-quality/tasks.md
+  s_aa9e8372c89c67::t_c50ba6e6c78b4e 47
+  s_aa9e8372c89c67::t_0f629ab417faa2 1-16,19-46
+  s_aa9e8372c89c67::t_01bf6398532c40 17-18
+.kiro/drafts/research-quality/design.md
+  s_aa9e8372c89c67::t_2b0030632893dd 1-17,19-43,45-48,50-53,55-88,92-123,125-134
+  s_aa9e8372c89c67::t_01bf6398532c40 18,44,49,54,89-91,124
+.kiro/drafts/agent-platform.md
+  s_bf37e41fad0d7a::t_235e5374bf0053 107-141
+  s_bf37e41fad0d7a::t_08e156edf722a9 1-106,142-447
+.kiro/drafts/alvary-lessons-for-legal-agents.md
+  s_aa9e8372c89c67::t_c50ba6e6c78b4e 14-24
+  s_aa9e8372c89c67::t_4f442cc341f7b8 1-13,25-114
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "61484f23254abd596b8d470cc94b471c7203f010",
+  "prompts": {},
+  "sessions": {
+    "s_aa9e8372c89c67": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b50acc8e-1f6c-4e96-9f2f-e9bc4eb87484",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    },
+    "s_bf37e41fad0d7a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c837c01b-9ec7-4b04-b725-956e88112310",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
