@@ -217,10 +217,9 @@ class Settings(BaseSettings):
     research_deadline_seconds: int = Field(default=86400, ge=60, le=2592000)
     research_default_wait_seconds: int = Field(default=900, ge=60, le=86400)
     research_changes_max_pages: int = Field(default=5, ge=1, le=100)
-    # Whole-document reading (.kiro/drafts/research-quality Requirement 5). Off
-    # until measured (Requirement 8.2): with it off, research sees the first 40
-    # passages of a document, as before.
-    research_whole_document_enabled: bool = False
+    # Whole-document reading (.kiro/drafts/research-quality Requirement 5). With it
+    # off, research sees only the first 40 passages of a document, as before.
+    research_whole_document_enabled: bool = True
     # Characters of document text the drafting call may receive.
     research_document_prompt_chars: int = Field(default=40000, ge=2000, le=400000)
     # Characters per read-window call when a document is larger than the prompt.
