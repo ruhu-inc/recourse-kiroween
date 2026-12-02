@@ -133,6 +133,11 @@ class AccountView(BaseModel):
     preferred_language: str = "en"
     # Languages chat (and translation) works in now; English is always one.
     chat_languages: list[str] = Field(default_factory=lambda: ["en"])
+    # The person's own handle, without the @ (D54). Private: only its owner is
+    # ever shown it. Null for a guest.
+    handle: str | None = None
+    # When the person may next change their handle; null when they may now.
+    handle_rename_after: datetime | None = None
 
 
 class AccountLanguageUpdate(BaseModel):
@@ -162,6 +167,10 @@ class GuestClaimResponse(BaseModel):
 
 class AccountRoleUpdate(BaseModel):
     account_role: Literal["personal", "professional"]
+
+
+class AccountHandleUpdate(BaseModel):
+    handle: str = Field(max_length=64)
 
 
 # The looks a person can choose for their own agent: a body shape, a face and a

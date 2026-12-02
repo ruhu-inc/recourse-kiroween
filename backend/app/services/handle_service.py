@@ -16,13 +16,13 @@ from sqlalchemy import ColumnElement, CursorResult, and_, exists, func, or_, sel
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.identity import Organisation
+from app.models.identity import Organisation, User
 from app.models.professional import (
     AgentHandle,
     LawyerProfile,
     Verification,
 )
-from app.services import handles
+from app.services import handle_words, handles
 
 PENDING_DAYS = 30
 RENAME_COOLDOWN_DAYS = 30
@@ -252,9 +252,11 @@ async def check(
     user_id: str,
     profile: LawyerProfile | None = None,
     organisation: Organisation | None = None,
+    account: bool = False,
 ) -> CheckResult:
-    """Whether `raw` can be claimed: for a profile, for a firm (organisation)
-    or, with neither, for a new agent of this account."""
+    """Whether `raw` can be claimed: for a profile, for a firm (organisation),
+    for the caller's own person handle (`account`, D54) or, with none of
+    these, for a new agent of this account."""
     handle = handles.normalize(raw)
     own_org = organisation.id if organisation else (profile.organisation_id if profile else None)
     names: dict[str, Any] = dict(
@@ -280,6 +282,7 @@ async def check(
     mine = holder is not None and (
         (profile is not None and holder.profile_id == profile.id)
         or (organisation is not None and holder.organisation_id == organisation.id)
+        or (account and holder.account_user_id == user_id)
     )
     if holder is not None and not mine:
         if holder.state == "previous" and profile and await _owned_by(holder, profile, session):
@@ -309,7 +312,7 @@ async def check(
             similar_to=firm[0].handle,
             suggestions=await suggest(session, **names),
         )
-    if organisation is not None:
+    if organisation is not None or account:
         return CheckResult(handle, True)
     owns_pending = profile is not None and any(
         r.state == "pending" for r in [await current(session, profile.id)] if r
@@ -654,6 +657,154 @@ async def firm_handles(session: AsyncSession, organisation_ids: list[str]) -> di
     return {org_id: handle for org_id, handle in rows if org_id}
 
 
+# --------------------------------------------------------------- person handles
+#
+# Every account has a private handle of its own (D54, identity-and-organisations
+# Requirement 22). It is a row naming `account_user_id`, active or previous,
+# never pending, in the same skeleton index as agent and firm handles.
+# `resolve` returns nothing for such a row, so nobody can look it up.
+
+AUTOMATIC_TRIES = 12
+
+
+async def taken_message(session: AsyncSession, handle: str, similar_to: str | None) -> str:
+    """What to say when `handle` is held. Names the look-alike only when it is
+    a public agent or firm handle, never a person's private one."""
+    if similar_to in (None, handle):
+        return f"@{handle} is taken."
+    holder = await session.get(AgentHandle, similar_to)
+    if holder is None or holder.account_user_id is not None:
+        return "Too similar to a handle that is taken."
+    return f"Too similar to @{similar_to}."
+
+
+async def hide_private_holder(session: AsyncSession, result: CheckResult) -> CheckResult:
+    """Drop `similar_to` from a check result when it is a person's handle."""
+    if result.similar_to is None or result.reason not in ("taken", "too_similar"):
+        return result
+    holder = await session.get(AgentHandle, result.similar_to)
+    if holder is not None and holder.account_user_id is not None:
+        result.similar_to = None
+        result.message = (
+            "That handle is taken." if result.reason == "taken"
+            else "Too similar to a handle that is taken."
+        )
+    return result
+
+
+async def person_current(session: AsyncSession, user_id: str) -> AgentHandle | None:
+    """The person's own active handle."""
+    return (
+        await session.execute(
+            select(AgentHandle).where(
+                AgentHandle.account_user_id == user_id, AgentHandle.state == "active"
+            )
+        )
+    ).scalar_one_or_none()
+
+
+async def _lock_user(session: AsyncSession, user_id: str) -> None:
+    """Serialise handle writes for one account. Released at commit."""
+    await session.execute(select(User.id).where(User.id == user_id).with_for_update())
+
+
+async def _put_person(session: AsyncSession, *, handle: str, user_id: str) -> AgentHandle:
+    """Make `handle` the person's active handle, reusing a released row or one
+    of their own previous ones. Raises IntegrityError when the skeleton is held
+    by someone else."""
+    row = await session.get(AgentHandle, handle, populate_existing=True)
+    if row is None:
+        row = AgentHandle(
+            handle=handle,
+            skeleton=handles.skeleton(handle),
+            account_user_id=user_id,
+            owner_user_id=user_id,
+            state="active",
+            expires_at=None,
+        )
+        session.add(row)
+    elif row.state == "released" or (row.state == "previous" and row.account_user_id == user_id):
+        row.profile_id, row.organisation_id = None, None
+        row.account_user_id, row.owner_user_id = user_id, user_id
+        row.state, row.expires_at = "active", None
+        row.revision += 1
+    else:
+        raise HandleTaken(handle, row.handle)
+    await session.flush()
+    return row
+
+
+async def ensure_person_handle(session: AsyncSession, user: User) -> AgentHandle | None:
+    """The person's handle, giving them an automatic one on first use: two
+    plain words and a number, never their name. None for a guest."""
+    if user.is_guest:
+        return None
+    mine = await person_current(session, user.id)
+    if mine is not None:
+        return mine
+    await _lock_user(session, user.id)
+    mine = await person_current(session, user.id)
+    if mine is not None:
+        return mine
+    for _ in range(AUTOMATIC_TRIES):
+        try:
+            handle = handles.validate(handle_words.candidate())
+        except handles.HandleError:
+            continue
+        await _lock_prefixes(session, handles.prefix_skeletons(handle))
+        if await _prefix_firm(session, handle, own_org=None) is not None:
+            continue
+        await _release_expired(session, handles.skeleton(handle))
+        try:
+            async with session.begin_nested():
+                return await _put_person(session, handle=handle, user_id=user.id)
+        except (IntegrityError, HandleTaken):
+            continue
+    raise RuntimeError("no free automatic handle after several tries")
+
+
+async def claim_person(session: AsyncSession, user: User, raw: str) -> AgentHandle:
+    """Change the person's own handle. Takes effect at once; the old one stays
+    theirs as `previous`. The first change is free, then once every 30 days."""
+    handle = handles.validate(raw)
+    await _lock_user(session, user.id)
+    mine = await person_current(session, user.id)
+    if mine is not None and mine.handle == handle:
+        return mine
+    skeleton = handles.skeleton(handle)
+    await _lock_prefixes(session, handles.prefix_skeletons(handle))
+    firm = await _prefix_firm(session, handle, own_org=None)
+    if firm is not None:
+        raise FirmPrefixTaken(handle, firm[0].handle, firm[1].name)
+    await _release_expired(session, skeleton)
+    try:
+        async with session.begin_nested():
+            if mine is not None:
+                renamed = await session.execute(
+                    update(User)
+                    .where(
+                        User.id == user.id,
+                        or_(
+                            User.handle_renamed_at.is_(None),
+                            User.handle_renamed_at
+                            < func.now() - timedelta(days=RENAME_COOLDOWN_DAYS),
+                        ),
+                    )
+                    .values(handle_renamed_at=func.now())
+                    .execution_options(synchronize_session=False)
+                )
+                if cast(CursorResult[Any], renamed).rowcount != 1:
+                    raise RenameTooSoon()
+                mine.state = "previous"
+                mine.revision += 1
+                await session.flush()
+            row = await _put_person(session, handle=handle, user_id=user.id)
+    except IntegrityError:
+        holder = await _holder(session, skeleton)
+        raise HandleTaken(handle, holder.handle if holder else None) from None
+    return row
+
+
 # ------------------------------------------------------------------ resolution
 
 
@@ -718,6 +869,7 @@ async def resolve(
             return None
         return await _resolve_firm(session, handle, organisation, moved=row.state == "previous")
     if row.profile_id is None:
+        # A person's own handle (D54) never resolves, even for its owner.
         return None
     profile = await session.get(LawyerProfile, row.profile_id)
     if profile is None:

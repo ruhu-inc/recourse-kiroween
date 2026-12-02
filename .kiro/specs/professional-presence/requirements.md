@@ -208,7 +208,7 @@ _Traces to old spec: none in the old R-numbers; docs/14 section 4, section 7 (ra
 9. WHEN a pending handle reaches 30 days, THE Recourse_Platform SHALL treat it as released, so anyone may claim it. It SHALL NOT release a pending handle while its profile has a verification record in state `pending`.
 10. WHEN a claim names the handle the profile already holds, THE Recourse_Platform SHALL succeed and change nothing.
 11. WHEN a handle is invalid or reserved, THE Recourse_Platform SHALL respond 422 with code `invalid_format` or `reserved`.
-12. THE Recourse_Platform SHALL give a personal account, a personal agent and a legal agent no way to obtain a handle.
+12. THE Recourse_Platform SHALL give a personal agent and a legal agent no way to obtain a handle. A person's own private handle (D54) is `identity-and-organisations` Requirement 22; it shares this namespace and these rules, and it never names an agent or firm.
 13. WHEN a draft was given an automatic handle by the migration, THE Recourse_Platform SHALL show the owner a one-time prompt to confirm or change it.
 _Traces to old spec: none in the old R-numbers; docs/14 sections 1, 6, 7 and 8; docs/14 acceptance 5, 10; old tasks 6.1_
 ### Requirement 15: Handle availability check

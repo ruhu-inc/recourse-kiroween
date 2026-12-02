@@ -61,6 +61,11 @@ class User(Base, IdMixin, TimestampMixin):
         DateTime(timezone=True), nullable=True)
     # HMAC-SHA256 of the client network address keyed by GUEST_TOKEN_SECRET.
     guest_network_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # When the person last changed their own handle (D54); at most once every
+    # 30 days. Null until the first change, so leaving the automatic handle is
+    # never limited.
+    handle_renamed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True)
 
 
 class Organisation(Base, IdMixin, TimestampMixin):

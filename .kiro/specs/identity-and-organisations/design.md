@@ -78,7 +78,9 @@ Custom application errors use the Problem shape `{code, message, retryable, corr
 |---|---|---|---|
 | any `/v1` route except `GET /v1/coverage` | `Authorization: Bearer <token>` | route runs | 401 `unauthorized` ("missing bearer token", "malformed token", "invalid token: <ExceptionClass>", "token was issued for an unauthorised party", "unsupported token", "authentication is not configured") |
 | `GET /health`, `GET /ready`, `GET /v1/coverage` | none | per route | none for auth |
-| `GET /v1/account` | none | `AccountView {account_role: str or null, has_practice: bool}` | 404 if the user row is gone |
+| `GET /v1/account` | none | `AccountView {account_role: str or null, has_practice: bool, handle: str or null, handle_rename_after: datetime or null}`; gives a non-guest account its person handle on first call (Requirement 22.1); `handle_rename_after` is when the next change is allowed, null when it is allowed now | 404 if the user row is gone |
+| `PUT /v1/account/handle` | `{handle}` | `AccountView` | 422 `invalid_format` or `reserved`; 409 `handle_taken`; 429 `rename_too_soon`; 404 for a guest |
+| `GET /v1/handles/check?handle=&account=true` | none | `HandleCheckResponse`, answered for the caller's own handle | 429 `rate_limited` |
 | `PUT /v1/account/role` | `{account_role: "personal" or "professional"}` | `AccountView` | 422 on any other value; 404 |
 | `GET /v1/my-agent` | none | `MyAgentResponse {agent_id, agent_type, display_name, status}` | none expected |
 | `GET /v1/professional/firms` | none | `{user_id, permissions[8 sorted], firms[{id, name, permissions[]}]}` | none |
@@ -108,6 +110,7 @@ Operator status does not widen any other route. A grep of `is_operator` finds on
 | `app/api/builder.py` (`my_firms`, `create_firm`, `members`, `update_member`) | Firm routes and their error mapping. |
 | `app/services/firm_service.py` (`PERMISSIONS`, `member_access`, `create`, `set_member`) | Firm creation, team reads and team writes. |
 | `app/services/authority.py` (`can_act_for_agent`, `agents_user_can_act_for`, `PERM_*`) | The one authority rule for professional agents. |
+| `app/services/handle_service.py` (`ensure_person_handle`, `claim_person`, `person_current`) and `app/services/handle_words.py` | Person handles (Requirement 22): created on first use from two words and a number, renamed with the shared rules, and never resolved. |
 | `app/services/people.py` (`own_name`, `person_name`, `acting_person_name`, `owner_name`) | The authoritative server-side conversion from stable internal user/owner ids to safe names. It filters empty names and values equal to the auth subject, uses `A team member` for a known unnamed reviewer/author, and never returns an auth subject. |
 | `frontend/src/main.tsx`, `AuthGate.tsx`, `lib/api.ts` (`setTokenProvider`, `authToken`, `req`) | Sign-in screens and the token provider. |
 | `frontend/src/lib/accountRole.ts`, `components/Onboarding.tsx`, `App.tsx` (`loadAccount`, `chooseRole`) | Role choice, cache and onboarding. |
@@ -129,6 +132,8 @@ Constraint gap: the permission strings are not validated by the database. `set_m
 `id`, `agent_type` (`personal`, `lawyer`, `firm`; no check constraint), `owner_user_id`, `owner_org_id` (both nullable), `display_name`, `status` (default `active`), `capability_version` (default `"1"`), `verification_state` (default `demo_only`; `unverified` for agents made by `create_profile`), `revision`.
 Constraint: partial unique index `uq_personal_agent_owner` on `owner_user_id` where `agent_type = 'personal' AND owner_user_id IS NOT NULL`.
 Constraint gap: there is no database check that exactly one of `owner_user_id` and `owner_org_id` is set, or that a `firm` agent has an organisation owner. The three creation paths (`my_agent`, `conversation_work`, `professional_service.create_profile`) set them correctly. A check exists on other tables (the budget owner tables) but not here.
+### Person handle (`agent_handles` row with `account_user_id`)
+A person's own handle (D54, Requirement 22) is a row in `agent_handles`, which `professional-presence` owns, with `account_user_id` set and `profile_id` and `organisation_id` null. Rows are `active` or `previous`, never `pending`. The owner check allows exactly one of `profile_id`, `organisation_id` and `account_user_id`. A partial unique index allows one `active` row per `account_user_id`. `users.handle_renamed_at` carries the 30-day rename limit in the same atomic update as the rename, as `lawyer_profiles.handle_renamed_at` does for agents. `handle_service.resolve` returns nothing for such a row, so the handle is private by construction.
 ### Principal (in memory)
 `user_id`, `auth_subject`, `is_operator`. Frozen dataclass built in `get_principal`. `auth_subject` remains inside the authentication and operator-membership boundary; it is not a business-record reviewer, author or actor identifier.
 ### Stable actor references (cross-spec handoff)
@@ -196,6 +201,9 @@ For any user, agent, profile and organisation combination, no name returned by `
 ### Property 12: Attributed people use stable internal identities
 For any created record that attributes a reviewer, author or actor, the persisted attribution is the authenticated Principal's stable internal user id or immutable operator-action id, and every authorised display resolves to a safe name or `A team member` without returning an auth subject.
 **Validates: Requirements 16.6, 16.7, 16.8, 20.4**
+### Property 13: A person's handle stays private
+For any two accounts A and B, no response to B contains A's person handle, and resolving A's handle (active or previous) answers 404 for every caller.
+**Validates: Requirements 22.3, 22.10**
 ## Error Handling
 | Condition | Response | Raised in |
 |---|---|---|
@@ -324,6 +332,7 @@ Status values: **Built** (code does it), **Partial** (code does part of it), **N
 | 20.1 to 20.4 | Built | Owner assignments use `principal.user_id` in `inquiries.py`, `network.py`, `builder.py`, `professional.py`; `acting_agent_id` is checked by `_owned_agent` | Each feature spec carries its own tests. A cross-cutting test is task 6.1. This spec did not read every route; task 6.1 is the check. |
 | 21.1, 21.2, 21.3, 21.6, 21.7 | Built | `not_found()` in `problem.py:39` is the only 404 constructor and no caller passes another message; `inquiry_service._load_owned`; `network._owned_agent`; `firm_service.member_access`; the only 403s in `api/` are `professional_send_not_allowed` and `mandate_violation` (`network.py:583`, `:650`) | No test walks the route list (task 6.1). |
 | 21.4, 21.5 | Built | `can_act_for_agent` permissions; matter routes ignore memberships | none |
+| 22.1 to 22.11 | Built | Migration `e5b9a3c4d812`; `handle_service.ensure_person_handle`, `claim_person`, `taken_message`, `hide_private_holder`; `network.get_account` (with `handle_rename_after`), `set_account_handle`; `professional.check_handle` (`account`); `test_person_handles.py`, `test_person_handles_migration.py`. Apps (branch mobile-phase-1): web `HandlePage.tsx` at `/account`, mobile `account.tsx` and `HandleInput.tsx`, shared `api.setAccountHandle` and `checkHandle(..., account)`; `frontend/tests/person-handle.test.mjs`, `mobile/src/__tests__/HandleInput.test.tsx` | None. |
 ## Observed behaviours not stated as requirements
 These are true of the code and not worth a criterion today. Each could cause a problem later.
 1. **No audience check.** `_verify_clerk` does not pass `audience`. Clerk session tokens carry no `aud`, so PyJWT accepts them. A token that carries an `aud` claim would raise `InvalidAudienceError` and become a 401. If Clerk later adds `aud`, every sign-in breaks.

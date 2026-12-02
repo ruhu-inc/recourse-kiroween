@@ -54,18 +54,18 @@
     },
     {
       "path": ".kiro/specs/identity-and-organisations/design.md",
-      "bytes": 45394,
-      "sha256": "b32819f38e19000233ca802f9de966f7daa93a78f642b8162622f0c6cd5cc633"
+      "bytes": 47723,
+      "sha256": "d0db05ed918b90b890fc7bd46c47768e5126ca7986656f35af6ca32b584d8ee7"
     },
     {
       "path": ".kiro/specs/identity-and-organisations/requirements.md",
-      "bytes": 42971,
-      "sha256": "ed876f50cac4506974e4bb8a4d4b36d602341ce990a80fa905bbe77899a2e48d"
+      "bytes": 46252,
+      "sha256": "c6277179cc0b5ab3c862db6d819df0c58599ead02f7a6590e7b2abc90fbfc5d7"
     },
     {
       "path": ".kiro/specs/identity-and-organisations/tasks.md",
-      "bytes": 12129,
-      "sha256": "7a46a977adb2638dc6b59da40cd74dd3f7f6b1ae92280e1f0afe5318414ed6c8"
+      "bytes": 14817,
+      "sha256": "5570f13fb4aadf6b2ddf636a9f08b9b9f50c00f6a500597925ada7345c835484"
     },
     {
       "path": ".kiro/specs/legal-agents/design.md",
@@ -204,13 +204,13 @@
     },
     {
       "path": ".kiro/specs/professional-presence/design.md",
-      "bytes": 61615,
-      "sha256": "deb227263905d47fe80ca9875186cd51aff153b341eef211e41358835769072d"
+      "bytes": 61833,
+      "sha256": "66a5a1b33adc3c84768de62b626ad235984e3be6af16ffc56cb9506a7d7c1c07"
     },
     {
       "path": ".kiro/specs/professional-presence/requirements.md",
-      "bytes": 75333,
-      "sha256": "61fedb57e92d9972be85011143bc38c1203e20757812c5b2a951b4da707f1fd4"
+      "bytes": 75476,
+      "sha256": "4183feba172b7673563c0c5e4b76c1c04b28204abf91fea33648cf7b4bb6e8aa"
     },
     {
       "path": ".kiro/specs/professional-presence/tasks.md",
@@ -309,8 +309,8 @@
     },
     {
       "path": "Recourse-Platform-Foundation.md",
-      "bytes": 3078388,
-      "sha256": "e3cc5152644969cd182dcb26e5fe9c13b9688116317c7d1eed615e6d19f5e6bd"
+      "bytes": 3090854,
+      "sha256": "00954fe40a428bb4f86347fc005828605f48d4968f8734afa24384295ebbaad6"
     },
     {
       "path": "docs/01-product-specification.md",
@@ -339,8 +339,8 @@
     },
     {
       "path": "docs/06-research-and-decisions.md",
-      "bytes": 78673,
-      "sha256": "3fdf018bacb0550a969f77e4ae26e64631d5cb6d55b95aba4ea9ba08c3e91312"
+      "bytes": 81621,
+      "sha256": "92673bea9d3459110e6f4b857ed19c01304c2e6602f7bbd1777756d92299d674"
     },
     {
       "path": "docs/07-agent-network-memory-and-runtime.md",
@@ -379,8 +379,8 @@
     },
     {
       "path": "docs/14-agent-handles.md",
-      "bytes": 25249,
-      "sha256": "1023bab40ffb00ebb4151ab7865a5bc818c321bb245dc5385b2d86d84c84c082"
+      "bytes": 26108,
+      "sha256": "50e42f3caab60fbd18c458da7c913df21721b245b4020249e0aa285df27fc7be"
     },
     {
       "path": "scripts/check_spec_package.py",

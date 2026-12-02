@@ -13,6 +13,7 @@ All authority is owner-scoped and derived from the authenticated principal:
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query
@@ -24,6 +25,7 @@ from app.api.schemas import (
     AGENT_AVATAR_COLORS,
     AGENT_AVATAR_SHAPES,
     AGENT_AVATAR_STYLES,
+    AccountHandleUpdate,
     AccountLanguageUpdate,
     AccountRoleUpdate,
     AccountView,
@@ -67,7 +69,16 @@ from app.models.network import (
 )
 from app.models.professional import AgentConfiguration, LawyerProfile
 from app.models.screening import DisclosureRequest
-from app.services import disclosures, languages, message_budget, people, reply_scope, screening
+from app.services import (
+    disclosures,
+    handle_service,
+    handles,
+    languages,
+    message_budget,
+    people,
+    reply_scope,
+    screening,
+)
 from app.services import inbox as inbox_svc
 from app.services import inquiry_service as inquiry_svc
 from app.services import mandate_service as mandate_svc
@@ -94,6 +105,13 @@ async def _account(
 ) -> AccountView:
     owns_profile = await session.scalar(
         select(LawyerProfile.id).where(LawyerProfile.owner_user_id == user.id).limit(1))
+    own_handle = await handle_service.person_current(session, user.id)
+    rename_after = None
+    if user.handle_renamed_at is not None:
+        rename_after = user.handle_renamed_at + timedelta(
+            days=handle_service.RENAME_COOLDOWN_DAYS)
+        if rename_after <= datetime.now(UTC):
+            rename_after = None
     return AccountView(
         account_role=user.account_role,
         has_practice=owns_profile is not None,
@@ -101,6 +119,8 @@ async def _account(
         is_guest=user.is_guest,
         preferred_language=user.preferred_language,
         chat_languages=list(languages.chat_ready_codes()),
+        handle=own_handle.handle if own_handle else None,
+        handle_rename_after=rename_after,
     )
 
 
@@ -112,6 +132,38 @@ async def get_account(
     user = await session.get(User, principal.user_id)
     if user is None:
         raise not_found()
+    # Every person has a private handle of their own, given on first use (D54).
+    if await handle_service.person_current(session, user.id) is None and not user.is_guest:
+        await handle_service.ensure_person_handle(session, user)
+        await session.commit()
+    return await _account(session, user, is_operator=principal.is_operator)
+
+
+@router.put("/account/handle", response_model=AccountView)
+async def set_account_handle(
+    body: AccountHandleUpdate,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> AccountView:
+    """Change the person's own handle (D54). It takes effect at once; the old
+    one stays theirs. Nobody else can look either up."""
+    user = await session.get(User, principal.user_id)
+    if user is None or user.is_guest:
+        raise not_found()
+    try:
+        await handle_service.claim_person(session, user, body.handle)
+    except handles.HandleError as exc:
+        raise Problem(422, exc.code, str(exc)) from exc
+    except handle_service.FirmPrefixTaken as exc:
+        raise Problem(409, "handle_taken", exc.message) from exc
+    except handle_service.HandleTaken as exc:
+        detail = await handle_service.taken_message(session, exc.handle, exc.similar_to)
+        raise Problem(409, "handle_taken", detail) from exc
+    except handle_service.RenameTooSoon as exc:
+        raise Problem(429, "rename_too_soon",
+                      "You can change your handle once every 30 days.") from exc
+    await session.commit()
+    await session.refresh(user)
     return await _account(session, user, is_operator=principal.is_operator)
 
 

@@ -223,7 +223,7 @@ async def test_someone_elses_draft_and_unknown_handles_do_not_resolve(client):
     assert (await client.get("/v1/handles/no-such-desk", headers=_auth(viewer))).status_code == 404
 
 
-async def test_a_personal_account_cannot_get_a_handle(client):
+async def test_a_person_cannot_take_an_agent_handle_by_profile(client):
     owner = await _draft(client, "Owned Desk")
     person = "u_" + uuid.uuid4().hex
     taken = await client.put(
@@ -232,8 +232,9 @@ async def test_a_personal_account_cannot_get_a_handle(client):
         json={"handle": "personal-handle"},
     )
     assert taken.status_code == 404
+    # The person has a private handle of their own instead (D54).
     account = (await client.get("/v1/account", headers=_auth(person))).json()
-    assert "handle" not in account
+    assert account["handle"] and account["handle"] != "personal-handle"
 
 
 async def test_checks_are_rate_limited(client):
