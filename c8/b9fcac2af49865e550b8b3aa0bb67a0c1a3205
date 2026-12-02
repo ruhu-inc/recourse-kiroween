@@ -1,0 +1,42 @@
+.kiro/hooks/post-task-exec-tenant-isolation.kiro.hook
+  h_137cc690990511 12
+backend/app/memory/lifecycle.py
+  h_137cc690990511 178-182,189-194,213-216,261-265,288-289,302-315,317-318,333-361
+backend/app/research/inputs.py
+  h_137cc690990511 189-196
+backend/app/research/jurisdictions/registry.py
+  h_137cc690990511 168,174,179,199-201,205,211,216,236-238,347-353
+backend/app/research/runner.py
+  h_137cc690990511 200-201,476-477,625,694-702,704,711-724
+backend/app/services/billing.py
+  h_137cc690990511 522,533
+backend/app/services/direct_chat.py
+  h_137cc690990511 668-682
+backend/app/services/held_requests.py
+  h_137cc690990511 86-90,93-100,107-114,425-429
+backend/app/services/model_allowance.py
+  h_137cc690990511 52-54
+backend/app/services/professional_agent.py
+  h_137cc690990511 444-452,455
+backend/app/services/referrals.py
+  h_137cc690990511 314-319,322-329,387-388,404-406
+backend/app/workers/service.py
+  h_137cc690990511 197,667-682,699-712
+backend/tests/test_direct_chat.py
+  h_137cc690990511 234-267
+backend/tests/test_jurisdiction_grounding.py
+  h_137cc690990511 569-572,574-576,578
+firebase.json
+  h_137cc690990511 25-32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c8b9fcac2af49865e550b8b3aa0bb67a0c1a3205",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
