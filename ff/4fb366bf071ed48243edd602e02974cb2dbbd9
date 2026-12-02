@@ -1,0 +1,26 @@
+.kiro/specs/legal-research/requirements.md
+  h_137cc690990511 70
+.kiro/specs/legal-research/tasks.md
+  h_137cc690990511 210-211
+.kiro/specs/operations/design.md
+  h_137cc690990511 153
+README.md
+  h_137cc690990511 158
+Recourse-Platform-Foundation.md
+  h_137cc690990511 15076,16132-16133,22994
+backend/app/core/deployment.py
+  h_137cc690990511 76-77,81-82
+manifest.json
+  h_137cc690990511 92-93,97-98,132-133,307-308,312-313
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ff4fb366bf071ed48243edd602e02974cb2dbbd9",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
