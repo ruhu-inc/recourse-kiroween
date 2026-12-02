@@ -119,6 +119,8 @@ export const en = {
     navigation: "Navigation",
     openMenu: "Open menu",
     closeMenu: "Close menu",
+    collapseSidebar: "Collapse sidebar",
+    expandSidebar: "Expand sidebar",
     newChat: "New chat",
     yourPractice: "Your practice",
     yourPracticeHeading: "Your Practice",

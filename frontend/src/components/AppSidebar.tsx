@@ -1,9 +1,11 @@
 // One navigation for everyone. Every account has a personal legal agent and its
 // chats; lawyers and firms use the same account, and also have a practice with
 // the agents that act for them. On phones this is a drawer opened from the top
-// bar, and behaves as a modal dialog while open.
+// bar, and behaves as a modal dialog while open. On wider screens it can collapse
+// to a strip of icons (the button at the top, or ⌘\ / Ctrl+\); the chat list
+// is hidden there and every icon keeps its name as a tooltip and for screen readers.
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
-import { AtSign, Bell, Bot, Briefcase, Handshake, Inbox, MessageSquare, MessagesSquare, Receipt, Scale, Send, Settings, SquarePen, UserSearch, Users, X } from "lucide-react";
+import { AtSign, Bell, Bot, Briefcase, Handshake, Inbox, LogIn, MessageSquare, MessagesSquare, PanelLeftClose, PanelLeftOpen, Receipt, Scale, Send, Settings, SquarePen, UserSearch, Users, X } from "lucide-react";
 import type { AccountRole } from "../lib/accountRole";
 import { BrandMark } from "./BrandMark";
 import { AccountMenu } from "./AccountMenu";
@@ -26,7 +28,7 @@ const PRACTICE_NAV: Array<{ id: string; label: MessageKey; icon: typeof Inbox }>
 
 export function AppSidebar({
   matters, selectedId, view, role, practiceTab, practice, unreadNotifications = 0, isOperator = false, agentName, coverage = null,
-  open, onClose, onNewChat, onOpenMatter,
+  open, onClose, collapsed = false, onToggleCollapsed, onSignIn, onNewChat, onOpenMatter,
   onOpenPractice, onOpenDirectory, onOpenNotifications, onOpenMemory, onOpenBudgets, onOpenHandle, handle, onOpenOperator, onOpenSettings, onSwitchRole,
   guestCard, onLanguageChosen,
 }: {
@@ -44,6 +46,11 @@ export function AppSidebar({
   coverage?: { jurisdictions: string[]; note: string } | null;
   open: boolean;
   onClose: () => void;
+  // Wider screens only: the sidebar shows as a strip of icons.
+  collapsed?: boolean;
+  onToggleCollapsed?: () => void;
+  // Signed-out visitors, in the strip of icons, where the sign-in card doesn't fit.
+  onSignIn?: () => void;
   onNewChat: () => void;
   onOpenMatter: (id: string) => void;
   onOpenPractice: (tab?: string) => void;
@@ -67,6 +74,10 @@ export function AppSidebar({
 }) {
   const t = useT();
   const panel = useRef<HTMLElement | null>(null);
+  // The phone drawer always shows in full.
+  const rail = collapsed && !open;
+  // In the strip of icons the name shows as a tooltip; the label stays for screen readers.
+  const tip = (text: string) => (rail ? text : undefined);
   useEffect(() => {
     if (!open || typeof document === "undefined") return;
     const opener = document.activeElement as HTMLElement | null;
@@ -89,17 +100,24 @@ export function AppSidebar({
 
   return <>
     {open && <div className="sidebar-backdrop" aria-hidden="true" onClick={onClose} />}
-    <aside ref={panel} id="app-sidebar" className={open ? "sidebar open" : "sidebar"}
+    <aside ref={panel} id="app-sidebar" className={open ? "sidebar open" : rail ? "sidebar rail" : "sidebar"}
       aria-label={t("nav.navigation")} onKeyDown={onKeyDown}
       {...(open ? { role: "dialog", "aria-modal": true } : {})}>
       <div className="sidebar-head">
         <BrandMark />
+        {!open && onToggleCollapsed && <button type="button" className="icon-btn sidebar-collapse"
+          aria-label={rail ? t("nav.expandSidebar") : t("nav.collapseSidebar")}
+          title={rail ? t("nav.expandSidebar") : t("nav.collapseSidebar")}
+          aria-expanded={!rail} aria-controls="app-sidebar" onClick={onToggleCollapsed}>
+          {rail ? <PanelLeftOpen size={18} aria-hidden="true" className="flip-rtl" />
+            : <PanelLeftClose size={18} aria-hidden="true" className="flip-rtl" />}
+        </button>}
         {open && <button className="icon-btn sidebar-close" aria-label={t("nav.closeMenu")} onClick={onClose}>
           <X size={18} aria-hidden="true" />
         </button>}
       </div>
-      <button className="secondary new-chat" onClick={onNewChat}>
-        <SquarePen size={16} aria-hidden="true" /> {t("nav.newChat")}
+      <button className="secondary new-chat" onClick={onNewChat} title={tip(t("nav.newChat"))}>
+        <SquarePen size={16} aria-hidden="true" /> <span className="nav-label">{t("nav.newChat")}</span>
       </button>
 
       {role === "professional" && <>
@@ -109,7 +127,7 @@ export function AppSidebar({
           {PRACTICE_NAV.map(({ id, label, icon: Icon }) => (
             <li key={id}>
               <button className="nav-item" aria-current={view === "practice" && practiceTab === id ? "page" : undefined}
-                onClick={() => onOpenPractice(id)}>
+                onClick={() => onOpenPractice(id)} title={tip(t(label))}>
                 <Icon size={15} aria-hidden="true" />
                 <span className="nav-label">{t(label)}</span>
                 {id === "inbox" && practice && practice.awaitingReview > 0 && (
@@ -130,7 +148,7 @@ export function AppSidebar({
           <span aria-hidden="true" /><span aria-hidden="true" /><span aria-hidden="true" />
         </div>}
         {matters && matters.length === 0 && <p className="sidebar-empty">{t("nav.noChats")}</p>}
-        {matters && matters.length > 0 && <ul className="nav-list">
+        {matters && matters.length > 0 && <ul className="nav-list chat-list">
           {matters.map((m) => (
             <li key={m.id}>
               <button className="nav-item" aria-current={view === "chat" && m.id === selectedId ? "page" : undefined}
@@ -141,7 +159,8 @@ export function AppSidebar({
             </li>
           ))}
         </ul>}
-        <button className="nav-item" aria-current={view === "directory" ? "page" : undefined} onClick={onOpenDirectory}>
+        <button className="nav-item" aria-current={view === "directory" ? "page" : undefined} onClick={onOpenDirectory}
+          title={tip(t("nav.findLawyer"))}>
           <UserSearch size={15} aria-hidden="true" />
           <span className="nav-label">{t("nav.findLawyer")}</span>
         </button>
@@ -150,6 +169,7 @@ export function AppSidebar({
             className="nav-item"
             aria-current={view === "notifications" ? "page" : undefined}
             onClick={onOpenNotifications}
+            title={tip(t("nav.notifications"))}
           >
             <Bell size={15} aria-hidden="true" />
             <span className="nav-label">{t("nav.notifications")}</span>
@@ -161,7 +181,8 @@ export function AppSidebar({
           </button>
         )}
         {onOpenHandle && (
-          <button className="nav-item" aria-current={view === "handle" ? "page" : undefined} onClick={onOpenHandle}>
+          <button className="nav-item" aria-current={view === "handle" ? "page" : undefined} onClick={onOpenHandle}
+            title={tip(handle ? `Your handle: @${handle}` : "Your handle")}>
             <AtSign size={15} aria-hidden="true" />
             <span className="nav-label">Your handle
               {handle && <span className="nav-sub">@{handle}</span>}</span>
@@ -170,13 +191,16 @@ export function AppSidebar({
       </nav>
       <div className="sidebar-footer">
         {guestCard ? <>
-          {guestCard}
+          {rail && onSignIn ? <button className="nav-item" onClick={onSignIn} title={t("common.signIn")}>
+            <LogIn size={15} aria-hidden="true" className="flip-rtl" />
+            <span className="nav-label">{t("common.signIn")}</span>
+          </button> : guestCard}
           <AccountMenu mode="language" />
-          {onOpenSettings && <button className="nav-item" onClick={onOpenSettings}>
+          {onOpenSettings && <button className="nav-item" onClick={onOpenSettings} title={tip(t("account.settings"))}>
             <Settings size={15} aria-hidden="true" />
             <span className="nav-label">{t("account.settings")}</span>
           </button>}
-          <button className="nav-item" onClick={() => onSwitchRole("professional")}>
+          <button className="nav-item" onClick={() => onSwitchRole("professional")} title={tip(t("account.forLawyers"))}>
             <Briefcase size={15} aria-hidden="true" />
             <span className="nav-label">{t("account.forLawyers")}</span>
           </button>

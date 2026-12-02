@@ -117,6 +117,8 @@ export const sw: Catalogue = {
     navigation: "Urambazaji",
     openMenu: "Fungua menyu",
     closeMenu: "Funga menyu",
+    collapseSidebar: "Kunja upau wa pembeni",
+    expandSidebar: "Panua upau wa pembeni",
     newChat: "Mazungumzo mapya",
     yourPractice: "Ofisi yako ya sheria",
     yourPracticeHeading: "Ofisi yako ya sheria",

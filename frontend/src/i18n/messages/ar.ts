@@ -125,6 +125,8 @@ export const ar: Catalogue = {
     navigation: "التنقل",
     openMenu: "فتح القائمة",
     closeMenu: "إغلاق القائمة",
+    collapseSidebar: "طي الشريط الجانبي",
+    expandSidebar: "توسيع الشريط الجانبي",
     newChat: "محادثة جديدة",
     yourPractice: "مكتبك",
     yourPracticeHeading: "مكتبك",

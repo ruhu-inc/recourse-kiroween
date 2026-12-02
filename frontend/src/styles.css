@@ -396,6 +396,35 @@ legend { font-size: var(--text-sm); font-weight: var(--weight-semibold); padding
 }
 .icon-btn:hover { background: var(--color-surface-hover); color: var(--color-text); }
 .sidebar-backdrop, .mobile-bar { display: none; }
+.sidebar-head .sidebar-collapse { color: var(--color-text-subtle); }
+.new-chat .nav-label { text-align: start; }
+/* Practice sections are in the sidebar on wider screens; the tab row is for phones. */
+@media (min-width: 861px) { .tabs.tabs-narrow-only { display: none; } }
+
+/* The sidebar collapsed to a strip of icons (wider screens). Names stay in the
+   page for screen readers and show as tooltips; the chat list is hidden. */
+.sidebar.rail { padding-inline: var(--space-2); align-items: center; overflow: visible; }
+.sidebar.rail .sidebar-head { flex-direction: column; gap: var(--space-2); padding-inline: 0; }
+.sidebar.rail .sidebar-head .brand-name { display: none; }
+.sidebar.rail .sidebar-section { width: 100%; margin-bottom: var(--space-2); }
+.sidebar.rail .sidebar-section + .sidebar-section { padding-top: var(--space-2); border-top: var(--border-width) solid var(--color-divider); }
+.sidebar.rail .sidebar-heading, .sidebar.rail .chat-list, .sidebar.rail .sidebar-empty, .sidebar.rail .nav-skeleton { display: none; }
+.sidebar.rail .nav-label, .sidebar.rail .account-row-text,
+.sidebar.rail .account-language-row .account-menu-label, .sidebar.rail .account-language-row .account-menu-end {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+.sidebar.rail .nav-item, .sidebar.rail .new-chat.secondary { position: relative; justify-content: center; padding-inline: 0; }
+.sidebar.rail .new-chat.secondary { width: var(--control-md, 2.5rem); margin-inline: auto; }
+.sidebar.rail .nav-item .tab-count {
+  position: absolute; top: 2px; inset-inline-end: 2px; min-width: 1rem; height: 1rem; padding: 0 3px;
+  font-size: 0.625rem; line-height: 1rem;
+}
+.sidebar.rail .sidebar-footer { width: 100%; align-items: center; }
+.sidebar.rail .account { width: 100%; }
+.sidebar.rail .account-row { justify-content: center; padding-inline: 0; }
+.sidebar.rail .account-row-chevron { display: none; }
+.sidebar.rail .account-language-row { justify-content: center; }
+.sidebar.rail .account-menu { inset-inline-end: auto; inset-inline-start: 0; width: 16rem; }
 
 /* Agent presence: the agent's state is shown through its avatar. */
 .agent-presence {
@@ -2628,7 +2657,7 @@ button.setup-item-btn:hover { background: var(--color-surface-hover); }
 /* A document beside the chat, in the inspector's column and resizable. */
 /* As specific as the two-column rule above, and later, so it wins. */
 .app.reading-open:not(.inspector-open) { grid-template-columns: var(--sidebar-width) minmax(0, 1fr) min(var(--reading-width, 35rem), 60vw); }
-.app.sidebar-collapsed.reading-open:not(.inspector-open) { grid-template-columns: minmax(0, 1fr) min(var(--reading-width, 35rem), 70vw); }
+.app.sidebar-collapsed.reading-open:not(.inspector-open) { grid-template-columns: var(--sidebar-width) minmax(0, 1fr) min(var(--reading-width, 35rem), 70vw); }
 .document-pane {
   position: relative; display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0;
   background: var(--color-surface); border-inline-start: var(--border-width) solid var(--color-border);

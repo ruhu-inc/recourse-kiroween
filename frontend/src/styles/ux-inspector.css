@@ -13,18 +13,10 @@
   grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
 }
 
-.app.sidebar-collapsed > .sidebar {
-  display: none;
-}
-
-.app.sidebar-collapsed.inspector-open {
-  grid-template-columns: minmax(0, 1fr) minmax(20rem, 23rem);
-}
-
-.app.sidebar-collapsed.inspector-collapsed,
-.app.app-home.sidebar-collapsed,
-.app.app-practice.sidebar-collapsed {
-  grid-template-columns: minmax(0, 1fr);
+/* A collapsed sidebar is a strip of icons: every layout keeps its sidebar
+   column, only narrower (the strip's own styles are in styles.css). */
+.app.sidebar-collapsed {
+  --sidebar-width: var(--sidebar-rail-width);
 }
 
 /* Header inspector toggle — visible on both desktop and mobile */

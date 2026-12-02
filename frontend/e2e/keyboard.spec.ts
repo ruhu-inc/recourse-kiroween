@@ -166,3 +166,24 @@ test("a public page's link opens Find a lawyer on that agent", async ({ page }) 
   await expect(page.getByText("part of @hale-okafor").first()).toBeVisible();
   expect(new URL(page.url()).searchParams.get("agent")).toBeNull();
 });
+
+test("the sidebar collapses to icons, keeps their names and is remembered", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "Phones use the drawer instead");
+  await open(page, "client", "light");
+  const sidebar = page.locator("#app-sidebar");
+  await page.getByRole("button", { name: "Collapse sidebar" }).click();
+  await expect(page.getByRole("button", { name: "Expand sidebar" })).toHaveAttribute("aria-expanded", "false");
+  await expect.poll(async () => (await sidebar.boundingBox())?.width ?? 999).toBeLessThan(80);
+  // Icons keep their names for screen readers and show them as tooltips.
+  const inbox = sidebar.getByRole("button", { name: "Inbox", exact: true });
+  await expect(inbox).toHaveAttribute("title", "Inbox");
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Expand sidebar" })).toBeVisible();
+  // The practice's sections are in the sidebar, so its own row of tabs is hidden.
+  await inbox.click();
+  await expect(page.getByRole("tablist", { name: "Your practice" })).toBeHidden();
+  await expect(inbox).toHaveAttribute("aria-current", "page");
+  await page.getByRole("button", { name: "Expand sidebar" }).click();
+  await expect(page.getByRole("button", { name: "Collapse sidebar" })).toHaveAttribute("aria-expanded", "true");
+  await expect.poll(async () => (await sidebar.boundingBox())?.width ?? 0).toBeGreaterThan(200);
+});

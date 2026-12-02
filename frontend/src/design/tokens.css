@@ -191,6 +191,7 @@
   --control-md: 2.5rem;    /* 40 */
   --control-lg: 2.75rem;   /* 44 — minimum touch target */
   --sidebar-width: 17rem;  /* 272 */
+  --sidebar-rail-width: 3.75rem;  /* 60, the sidebar collapsed to icons */
   --facts-width: 20rem;    /* 320 */
   --reading-width: 46rem;  /* 736 — conversation column */
   --console-width: 60rem;  /* 960 */

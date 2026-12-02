@@ -14,11 +14,14 @@ export interface TabSpec {
   panel: ReactNode;
 }
 
-export function Tabs({ tabs, selected, onSelect, label }: {
+export function Tabs({ tabs, selected, onSelect, label, listOnNarrowOnly = false }: {
   tabs: TabSpec[];
   selected: string;
   onSelect: (id: string) => void;
   label: string;
+  // The app's sidebar already lists these sections on wider screens, so the
+  // row of tabs shows only on phones.
+  listOnNarrowOnly?: boolean;
 }) {
   const [visited, setVisited] = useState<Set<string>>(() => new Set([selected]));
   if (!visited.has(selected)) setVisited(new Set(visited).add(selected));
@@ -37,7 +40,7 @@ export function Tabs({ tabs, selected, onSelect, label }: {
 
   return (
     <>
-      <div className="tabs" role="tablist" aria-label={label}>
+      <div className={listOnNarrowOnly ? "tabs tabs-narrow-only" : "tabs"} role="tablist" aria-label={label}>
         {tabs.map((tab, index) => {
           const active = tab.id === selected;
           return (

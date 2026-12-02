@@ -242,6 +242,7 @@ export const borderWidth = {
 // Widths of the web layout's columns, for tablets and wide screens.
 export const layout = {
   "sidebar": 272,
+  "sidebarRail": 60,
   "facts": 320,
   "reading": 736,
   "console": 960

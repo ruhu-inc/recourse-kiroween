@@ -121,6 +121,8 @@ export const fr: Catalogue = {
     navigation: "Navigation",
     openMenu: "Ouvrir le menu",
     closeMenu: "Fermer le menu",
+    collapseSidebar: "Réduire la barre latérale",
+    expandSidebar: "Développer la barre latérale",
     newChat: "Nouvelle conversation",
     yourPractice: "Votre cabinet",
     yourPracticeHeading: "Votre cabinet",

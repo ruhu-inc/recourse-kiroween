@@ -133,6 +133,12 @@ export function applyNotificationNavigation(
 
 // Where each page lives in the address bar (see lib/routes.ts). A chat is
 // /m/<id>; the other pages have a path of their own.
+const SIDEBAR_KEY = "recourse.sidebarCollapsed";
+function savedSidebarCollapsed(): boolean {
+  try { return typeof window !== "undefined" && window.localStorage.getItem(SIDEBAR_KEY) === "1"; }
+  catch { return false; }
+}
+
 export function routeOf(view: AppView, matterId: string | null, practiceTab: string): AppRoute {
   switch (view) {
     case "chat": return matterId ? { name: "matter", matterId } : { name: "home" };
@@ -215,7 +221,11 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [appSettingsOpen, setAppSettingsOpen] = useState(false);
   const look = useAgentAppearance();
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  // A strip of icons on wider screens; the choice is remembered in this browser.
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(savedSidebarCollapsed);
+  useEffect(() => {
+    try { window.localStorage.setItem(SIDEBAR_KEY, sidebarCollapsed ? "1" : "0"); } catch { /* storage unavailable */ }
+  }, [sidebarCollapsed]);
   const timelineShellRef = useRef<HTMLDivElement | null>(null);
   const nearBottomRef = useRef(true);
   const prevItemCountRef = useRef(0);
@@ -1040,6 +1050,9 @@ export function App() {
       isOperator={isOperator}
       open={navOpen}
       onClose={() => setNavOpen(false)}
+      collapsed={sidebarCollapsed}
+      onToggleCollapsed={() => setSidebarCollapsed((collapsed) => !collapsed)}
+      onSignIn={guest.active ? () => guest.openAuth("sign_in") : undefined}
       onNewChat={newChat}
       onOpenMatter={(id) => void openMatter(id)}
       onOpenPractice={openPractice}
@@ -1145,7 +1158,8 @@ export function App() {
         {sidebar}
         <main className="practice">
           {invitationPrompt}
-          <ProfessionalConsole tab={practiceTab} onTabChange={setPracticeTab} onChanged={loadPractice} />
+          <ProfessionalConsole tab={practiceTab} onTabChange={setPracticeTab} onChanged={loadPractice}
+            sectionsInSidebar={role === "professional"} />
         </main>
       </div>
     );

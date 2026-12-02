@@ -686,13 +686,15 @@ function ConversationButton({ item, index, onOpen, selected = false, humanContro
 // The professional side: create a profile, verify, configure and publish an
 // agent, and work a review inbox. Everything drives the real endpoints — a
 // published config is what the firm agent reasons over (no canned behaviour).
-export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabChange, onChanged }: {
+export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabChange, onChanged, sectionsInSidebar = false }: {
   startTab?: string;
   // When the app's navigation picks the tab, it passes it here.
   tab?: string;
   onTabChange?: (tab: string) => void;
   // Lets the navigation update its "awaiting review" count.
   onChanged?: () => void;
+  // The sidebar lists the practice's sections, so the tab row shows only on phones.
+  sectionsInSidebar?: boolean;
 } = {}) {
   const [inboxVersion, setInboxVersion] = useState(0);
   const [profiles, setProfiles] = useState<Profile[]>([]);
@@ -1378,6 +1380,7 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
       </PageHeader>
       <Tabs
         label="Your practice"
+        listOnNarrowOnly={sectionsInSidebar}
         selected={tab}
         onSelect={setTab}
         tabs={[
