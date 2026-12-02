@@ -1,0 +1,23 @@
+Recourse-Platform-Foundation.md
+  s_aa9e8372c89c67::t_470364e68438dd 1883-1891
+backend/app/services/delegation_runtime.py
+  s_aa9e8372c89c67::t_3b47f79e212839 442-450,470
+manifest.json
+  s_aa9e8372c89c67::t_b4f5cb6ec3048a 312-313,342-343
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "969e6345e611a0d05cb802fa23d933c95e1794c2",
+  "prompts": {},
+  "sessions": {
+    "s_aa9e8372c89c67": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b50acc8e-1f6c-4e96-9f2f-e9bc4eb87484",
+        "model": "unknown"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
