@@ -163,7 +163,7 @@ export function AccountMenu({
       </div>}
       {mode === "account" ? (
         <button ref={trigger} type="button" className="account-row" aria-haspopup="menu" aria-expanded={open}
-          aria-controls={open ? menuId : undefined} aria-label={t("account.open")} onClick={toggle}>
+          aria-controls={open ? menuId : undefined} title={t("account.open")} onClick={toggle}>
           {identity.imageUrl
             ? <img className="account-avatar" src={identity.imageUrl} alt="" />
             : <span className="account-avatar" aria-hidden="true">{initials(identity.name, identity.email)}</span>}

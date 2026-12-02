@@ -27,7 +27,9 @@ for (const theme of ["light", "dark"] as Theme[]) {
       await open(page, "personal", theme);
       await expect(page.getByRole("heading", { name: "What's going on?" })).toBeVisible();
       await openNav(page);
-      await expect(page.getByRole("button", { name: /Are you a lawyer or firm/ })).toBeVisible();
+      // Setting up a practice is in the account menu, which is scanned open.
+      await page.getByRole("button", { name: /Personal account/ }).click();
+      await expect(page.getByRole("menuitem", { name: "Set Up Your Practice" })).toBeVisible();
       await scan(page);
     });
 
