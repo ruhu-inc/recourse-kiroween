@@ -155,8 +155,7 @@ The running Kiro usage record is [KIRO_USAGE.md](KIRO_USAGE.md); the final write
 ## Product boundaries
 
 - **Open Alvary** (`open.alvary.ai`) — public legal data foundation used as a retrieval source. Source access, rights and covered jurisdictions are confirmed before any public legal answer depends on it.
-- **Alvary** (`alvary.ai`) — existing professional workspace for research, drafting and firm workflows. This platform exposes a compatible intake handoff but does not rebuild billing, trust accounting or litigation tooling.
-- **This platform** — the public-facing persistent agent network. No production integration with either product is assumed without a confirmed contract.
+- **This platform** — the public-facing persistent agent network. No production integration is assumed without a confirmed contract.
 
 ## Disclaimer
 

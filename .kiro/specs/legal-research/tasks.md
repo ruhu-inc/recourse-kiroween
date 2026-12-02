@@ -207,8 +207,8 @@ No task here enables live research, activates a category or approves a pilot as 
     - _Requirements: 1.4_
     - _Old task: 1.4_
   - [ ] 10.5 Accept a live capability only from a matching receipt (decided: open question 13)
-    - Changed 2026-11-25 by the owner: this applies to `alvary_handoff_enabled` and `autonomous_release_enabled` only. Open Alvary publishes only reviewed texts, so `live_legal_corpus_enabled` needs only its key in a deployed environment (`core/deployment.py`, Requirement 1.8).
-    - Decided 2026-11-12: no environment flag, operator status or recording need grants release. Keep `live_legal_corpus_enabled`, `alvary_handoff_enabled` and `autonomous_release_enabled` off in a deployed environment until their separate recorded gates pass. Change `deployment_errors` (with `operations` Requirement 5.3) so a gated capability is accepted only for the exact deployment and category hashes named by the operational receipt of task 6.7, and keep the release switch off for every category without a current matching receipt.
+    - Changed 2026-11-25 by the owner: this applies to `autonomous_release_enabled` only. Open Alvary publishes only reviewed texts, so `live_legal_corpus_enabled` needs only its key in a deployed environment (`core/deployment.py`, Requirement 1.8).
+    - Decided 2026-11-12: no environment flag, operator status or recording need grants release. Keep `live_legal_corpus_enabled` and `autonomous_release_enabled` off in a deployed environment until their separate recorded gates pass. Change `deployment_errors` (with `operations` Requirement 5.3) so a gated capability is accepted only for the exact deployment and category hashes named by the operational receipt of task 6.7, and keep the release switch off for every category without a current matching receipt.
     - Needs: 6.7.
     - _Requirements: 1.8, 19.13, 26.7_
     - _Old task: 10.11_

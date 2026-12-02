@@ -179,7 +179,6 @@ class Settings(BaseSettings):
     # Briefly log X-Forwarded-For, cut to networks, to measure trusted_proxy_hops.
     log_forwarded_shape: bool = False
 
-    alvary_handoff_enabled: bool = False
     live_legal_corpus_enabled: bool = False
     autonomous_release_enabled: bool = False
     # Billing live payment provider seam (billing Groups 10.1 & 11.1-11.2).

@@ -75,7 +75,6 @@ def test_complete_configuration_is_not_live_verification(component):
     ("fallback_model", "openai/test-fallback", "FALLBACK_MODEL"),
     ("bulk_model", "bedrock/", "BULK_MODEL"),
     ("model_budget_rates", {}, "MODEL_BUDGET_RATES"),
-    ("alvary_handoff_enabled", True, "flags off"),
     ("autonomous_release_enabled", True, "flags off"),
     ("web_grounding_enabled", True, "WEB_GROUNDING_ENABLED"),
 ])

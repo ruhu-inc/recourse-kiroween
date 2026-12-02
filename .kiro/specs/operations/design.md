@@ -150,7 +150,7 @@ The workflow has `permissions: contents: read`. Actions are pinned by tag, not b
 | Worker dispatch | `WORKER_DISPATCH_MODE`, `CLOUD_TASKS_PROJECT`, `CLOUD_TASKS_LOCATION`, `CLOUD_TASKS_QUEUE`, `WORKER_SERVICE_URL`, `WORKER_OIDC_AUDIENCE`, `WORKER_TASKS_SERVICE_ACCOUNT`, `WORKER_INVOKER_SERVICE_ACCOUNTS`, `WORKER_TRUST_CLOUD_RUN_IAM`, `WORKER_DEV_AUTH_SECRET` | Default mode `none`; Cloud Tasks location `europe-west1`; an empty Cloud Tasks project falls back to `GCP_PROJECT_ID`. |
 | Worker limits | `WORKER_STEP_BUDGET_SECONDS` 240, `WORKER_LEASE_SECONDS` 300, `WORKER_REQUEST_TIMEOUT_SECONDS` 300, `CLOUD_TASKS_DISPATCH_DEADLINE_SECONDS` 360, `WORKER_RECONCILE_BATCH_LIMIT` 50, `WORKER_REDISPATCH_AFTER_SECONDS` 900, `WORKER_DISPATCH_TIMEOUT_SECONDS` 10 | `_check_worker_limits` validates the order. |
 | Identity | `OPERATOR_SUBJECTS`, `CLERK_JWKS_URL`, `CLERK_ISSUER`, `CLERK_AUTHORIZED_PARTIES`, `TEST_AUTH_SECRET` | The last one is test-only. |
-| Flags | `ALVARY_HANDOFF_ENABLED`, `LIVE_LEGAL_CORPUS_ENABLED`, `AUTONOMOUS_RELEASE_ENABLED` | All default false. |
+| Flags | `LIVE_LEGAL_CORPUS_ENABLED`, `AUTONOMOUS_RELEASE_ENABLED` | All default false. |
 | Open Alvary | `OPEN_ALVARY_BASE_URL`, `OPEN_ALVARY_API_KEY` (`SecretStr`, alias `OPEN_ALVARY_KEY`), `OPEN_ALVARY_TIMEOUT_SECONDS`, `OPEN_ALVARY_MAX_ATTEMPTS`, `OPEN_ALVARY_REQUESTS_PER_MINUTE` | Owned by `legal-research`. |
 | Research | `RESEARCH_*` (ten limits) | Owned by `legal-research`. |
 | Task defaults | `TASK_DEFAULT_*`, `TASK_MAX_OUTPUT_TOKENS`, `BUILDER_MAX_OUTPUT_TOKENS` | Owned by `durable-runtime` and `usage-budgets`. |

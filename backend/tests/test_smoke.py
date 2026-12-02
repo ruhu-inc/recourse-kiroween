@@ -11,7 +11,6 @@ def test_config_defaults_match_locked_decisions() -> None:
     assert settings.gcp_region == "europe-west1"  # D24
     assert settings.primary_model == "vertex_ai/gemini-3.8-flash"  # D21
     # Unconfirmed integrations must default off
-    assert settings.alvary_handoff_enabled is False
     assert settings.live_legal_corpus_enabled is False
     assert settings.autonomous_release_enabled is False
 
