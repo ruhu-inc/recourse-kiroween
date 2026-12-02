@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import select, text, update
+from sqlalchemy import delete, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -162,6 +162,12 @@ async def new_run(
         session, owner_user_id=plan.owner_user_id, agent_id=agent.id, matter_id=plan.matter_id,
         goal="Run sourced legal research for the user's question", max_messages=0)
     plan.run_number += 1
+    if reason != "resume":
+        # Support calls and repair rounds are limits per attempt. A run resumed after
+        # a wait continues the same attempt and keeps its counts (research-quality
+        # R4.6, R6.4); a start or a recheck is a new bounded attempt.
+        plan.support_calls_used = 0
+        plan.repair_rounds_used = 0
     if plan.run_number == 1:
         turn = await inquiry_service.add_turn(
             session, inquiry_id=plan.matter_id, owner_user_id=plan.owner_user_id,
@@ -340,6 +346,10 @@ async def recheck(
         plan.planned = False
         await session.execute(update(ResearchIssue).where(
             ResearchIssue.plan_id == plan.id).values(state="superseded"))
+        # The requested items belong to the plan being replaced: their issues are
+        # superseded, and the new plan lists the items again (research-quality R1.1).
+        await session.execute(delete(ResearchRequestedItem).where(
+            ResearchRequestedItem.plan_id == plan.id))
     _, job = await new_run(session, plan, reason="recheck")
     await session.commit()
     return StartResult(plan, True, job)

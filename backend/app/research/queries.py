@@ -38,6 +38,10 @@ class ProposedIssue(BaseModel):
     fact_keys: list[str] = Field(default_factory=list, max_length=20)
     document_anchor_ids: list[str] = Field(default_factory=list, max_length=20)
     source_classes: list[str] = Field(default_factory=list, max_length=8)
+    # A confirmed fact or document anchor that makes the issue not arise at all
+    # (research-quality R1.6). Checked in code; never a statement about the law.
+    not_applicable_fact_keys: list[str] = Field(default_factory=list, max_length=5)
+    not_applicable_anchor_ids: list[str] = Field(default_factory=list, max_length=5)
 
 
 class ProposedRequestedItem(BaseModel):
@@ -46,11 +50,15 @@ class ProposedRequestedItem(BaseModel):
     text: str = Field(min_length=1, max_length=300)
     issue_keys: list[str] = Field(default_factory=list, max_length=12)
     is_instruction: bool = False
+    # Generic search wording for the item, used only when it maps to no issue and
+    # needs one of its own (R1.2). The person's words can't be searched.
+    phrasing: str = Field(default="", max_length=200)
 
 
 class ProposedPlan(BaseModel):
     issues: list[ProposedIssue] = Field(default_factory=list, max_length=20)
-    requested_items: list[ProposedRequestedItem] = Field(default_factory=list, max_length=12)
+    # Accepted beyond 12 and trimmed in code (R1.1), so a long list isn't a failed plan.
+    requested_items: list[ProposedRequestedItem] = Field(default_factory=list, max_length=40)
     unasked_issue_keys: list[str] = Field(default_factory=list, max_length=6)
 
 

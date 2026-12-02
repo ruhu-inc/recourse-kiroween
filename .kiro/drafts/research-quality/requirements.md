@@ -112,7 +112,7 @@ This feature hands off to other specs:
    - the evidence the model may use for them.
 
    It SHALL ask for replacements for those findings only. Findings that passed SHALL be kept unchanged.
-6. THE Recourse_Platform SHALL allow at most 2 repair rounds per run. A resumed or rechecked run SHALL NOT get new rounds. After the last round, anything still failing SHALL be removed and recorded as a limit, as today.
+6. THE Recourse_Platform SHALL allow at most 2 repair rounds per attempt. A run resumed after a wait SHALL NOT get new rounds. A recheck, which plans or drafts again, is a new attempt with its own rounds and support calls. After the last round, anything still failing SHALL be removed and recorded as a limit, as today.
 7. Each repaired finding SHALL pass every check again: the validators, the support check and the coverage check. A repair round SHALL NOT add evidence, widen scope or change the jurisdiction.
 8. Only these SHALL trigger a repair round: the support check, the quote location and the coverage check. Signal-only checks, such as Requirement 7's check for unsupported specifics, SHALL NOT.
 

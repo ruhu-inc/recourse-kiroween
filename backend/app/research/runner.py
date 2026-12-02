@@ -15,6 +15,7 @@ from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import select, text, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.budget import ResourceBudgetUnavailable
@@ -34,6 +35,7 @@ from app.models.research import (
     ResearchPlan,
     ResearchQueryRecord,
     ResearchRequestedItem,
+    ResearchRunMetrics,
 )
 from app.research import (
     adapter,
@@ -42,12 +44,14 @@ from app.research import (
     held_review,
     inputs,
     ledger,
+    metering,
     planning,
     repair,
     reply,
     retrieval,
     service,
     specifics,
+    stored_calls,
     support,
 )
 from app.research import coverage as coverage_mod
@@ -163,6 +167,9 @@ async def _execute(
     plan = await _load_plan(session, plan_id)
     now = await task_service.database_time(session)
     recheck_run = plan.stage == "recheck"
+    # Only a recheck of the same plan may end quietly when the corpus hasn't changed.
+    # A re-planned one (its facts or documents changed) must research again.
+    quiet_if_unchanged = recheck_run and plan.planned
     if recheck_run:
         # A recheck is a NEW bounded attempt: fresh counters and deadline.
         plan.usage = {"queries": 0, "retrieved_bytes": 0, "expansions": 0, "reformulations": 0}
@@ -184,10 +191,12 @@ async def _execute(
         return await _finish(
             session, claim, plan_id=plan_id, task_id=task_id, request_id=request_id,
             task_token=task_token, task_revision=task_revision,
-            final=_blocked(plan, [], handle.state))
+            final=_blocked(plan, [], handle.state, metrics=_no_calls_metrics()))
     execution = TaskModelProvider(
         provider, sessions=async_sessionmaker(session.bind, expire_on_commit=False),
         task_id=task_id, job_id=claim.job_id, lease_token=claim.lease_token)
+    # Notes which stage made each model call, for the run's metrics (R8.1).
+    meter = metering.StageMeter(execution)
     facts = await inputs.confirmed_facts(session, plan.matter_id)
     doc_ctx = await inputs.document_context(
         session, owner_user_id=plan.owner_user_id, matter_id=plan.matter_id,
@@ -202,8 +211,8 @@ async def _execute(
             if not plan.planned:
                 assert plan.jurisdiction is not None
                 proposed = await planning.propose(
-                    execution, question=plan.question, facts=fact_values, doc_ctx=doc_ctx,
-                    jurisdiction=plan.jurisdiction, as_of=plan.as_of,
+                    meter.for_stage("plan"), question=plan.question, facts=fact_values,
+                    doc_ctx=doc_ctx, jurisdiction=plan.jurisdiction, as_of=plan.as_of,
                     max_issues=settings.research_max_issues)
                 plan = await _load_plan(session, plan_id)
                 await planning.persist(session, plan=plan, proposed=proposed, facts=facts,
@@ -216,7 +225,7 @@ async def _execute(
                 session, client, plan, run_number=plan.run_number, now=now, settings=settings)
             issues = await service.plan_issues(session, plan_id)
             await _fence(session, claim)
-            if recheck_run and not retrieval.fingerprint_changed(
+            if quiet_if_unchanged and not retrieval.fingerprint_changed(
                     plan.coverage_fingerprint, coverage.fingerprint):
                 # Gradual publication has not changed anything: end quietly.
                 return await _finish(
@@ -226,7 +235,8 @@ async def _execute(
                         release_outcome=plan.outcome or "evidence_gap", state="completed",
                         reply_payload=plan.last_reply or {}, gap_recheck=True,
                         fingerprint=plan.coverage_fingerprint, quiet=True,
-                        outcome_reason="coverage_unchanged"))
+                        outcome_reason="coverage_unchanged",
+                        metrics=await _stopped_metrics(session, task_id, claim.job_id, meter)))
             # ---- retrieve per issue (bounded)
             plan.stage = "retrieve"
             pack_facts: dict[str, Any] = {}
@@ -265,11 +275,17 @@ async def _execute(
                 if doc_ctx.reading_refs:
                     plan.stage = "read_documents"
                     prepared = await document_reading.prepare(
-                        session, execution, plan=plan, issues=issues, doc_ctx=doc_ctx,
+                        session, meter.for_stage("read_documents"), plan=plan,
+                        issues=issues, doc_ctx=doc_ctx,
                         settings=settings, fence=lambda: _fence(session, claim))
                     plan.stage = "assess"
+                # Stored by its prompt, so a resumed run gets the same draft back and
+                # the stored support verdicts and repair rounds still apply (R6.4).
                 draft_obj = await assessing.draft(
-                    execution, issues=issues, snapshots=active, doc_ctx=doc_ctx, facts=facts,
+                    stored_calls.StoredProvider(session, meter.for_stage("draft"), plan=plan,
+                                                kind="draft",
+                                                fence=lambda: _fence(session, claim)),
+                    issues=issues, snapshots=active, doc_ctx=doc_ctx, facts=facts,
                     explanation_language=plan.explanation_language)
             queries = await _queries(session, plan_id)
             task_id_text = task_id
@@ -286,6 +302,7 @@ async def _execute(
             }
             findings_repaired = 0
             tolerant_quotes_total = 0
+            rounds_this_attempt = 0
 
             # Stages 6 -> 7 -> 8 -> 9 -> 10 (repair loops back to stage 6).
             while True:
@@ -306,7 +323,8 @@ async def _execute(
                     plan = await _load_plan(session, plan_id)
                     plan.stage = "support"
                     sup = await support.check_support(
-                        session, execution, plan=plan, assessment=pass1.assessment,
+                        session, meter.for_stage("support"), plan=plan,
+                        assessment=pass1.assessment,
                         snapshots=snapshots, doc_ctx=doc_ctx, settings=settings, now=now,
                         fence=lambda: _fence(session, claim))
                     support_map = sup.support_map
@@ -338,12 +356,14 @@ async def _execute(
                 uncovered = coverage_mod.uncovered_with_evidence(
                     checked_val.assessment, issues, requested_items, snapshots)
 
-                if draft_obj is None:
+                if draft_obj is None or rounds_this_attempt >= settings.research_max_repair_rounds:
                     break
+                rounds_this_attempt += 1
                 plan = await _load_plan(session, plan_id)
                 plan.stage = "repair"
                 repair_out = await repair.run_round(
-                    session, execution, plan=plan, draft=draft_obj, validation=checked_val,
+                    session, meter.for_stage("repair"), plan=plan, draft=draft_obj,
+                    validation=checked_val,
                     uncovered=uncovered, issues=issues, snapshots=snapshots, doc_ctx=doc_ctx,
                     facts=facts, settings=settings, fence=lambda: _fence(session, claim))
                 if repair_out is None:
@@ -353,6 +373,8 @@ async def _execute(
                         extra_limit_lines.append(line)
                 if repair_out.budget_exhausted or repair_out.repaired_findings == 0:
                     break
+                if repair_out.draft == draft_obj:
+                    break  # the round changed nothing; another would only repeat it
                 findings_repaired += repair_out.repaired_findings
                 draft_obj = repair_out.draft
 
@@ -379,6 +401,13 @@ async def _execute(
                     doc_ctx=doc_ctx, draft_result=draft_obj, task_id=task_id_text, now=now,
                     notes=notes)
                 tolerant_quotes_total = notes.tolerant_quotes
+            claim_support: bool | None = None
+            if settings.research_claim_support_enabled:
+                # Release only on stored verdicts (R3.8): a citation without a stored
+                # `supported` verdict for its current passage and statement fails.
+                support_map = await support.stored_support_map(
+                    session, plan_id=plan_id, assessment=assessment, snapshots=snapshots,
+                    doc_ctx=doc_ctx)
             evidence = ledger.evidence_set(
                 snapshots, doc_ctx.facts, assessing.fact_list(facts),
                 support=support_map or None)
@@ -388,21 +417,13 @@ async def _execute(
                 labels=assessing.finding_labels(draft_obj),
                 documents_fully_read=docs_fully_read)
             # Final dispositions & coverage outcome rule (R1.3-1.6, R2.4).
-            coverage_mod.dispositions(
-                result.assessment, issues, requested_items,
-                confirmed_fact_ids=confirmed_fact_ids,
-                document_anchor_ids=doc_anchor_ids)
-            adjusted = coverage_mod.apply_coverage_outcome(
-                result.assessment, issues, requested_items)
-            if adjusted is not result.assessment:
-                result = ValidationResult(
-                    assessment=adjusted,
-                    violations=result.violations,
-                    removed_finding_ids=result.removed_finding_ids,
-                    declared_outcome_mismatch=result.declared_outcome_mismatch,
-                    review_valid=result.review_valid,
-                )
-                decision["outcome"] = adjusted.outcome
+            result = coverage_mod.settle(
+                result, decision, issues, requested_items,
+                confirmed_fact_ids=confirmed_fact_ids, document_anchor_ids=doc_anchor_ids)
+            if settings.research_claim_support_enabled:
+                claim_support = await support.claim_support_satisfied(
+                    session, plan_id=plan_id, assessment=result.assessment,
+                    snapshots=snapshots, doc_ctx=doc_ctx)
             # Requirement 7: signal-only unverified specifics (reviewers only, never a gate).
             unverified_spec = specifics.check_assessment(
                 result.assessment, snapshots=snapshots, facts=facts, doc_ctx=doc_ctx)
@@ -413,15 +434,15 @@ async def _execute(
             row = await assessing.store_assessment(
                 session, plan=plan, result=result, decision=decision, draft_obj=draft_obj,
                 snapshots=snapshots, doc_ctx=doc_ctx, reply=payload, now=now,
-                unverified_specifics=unverified_spec or None)
+                unverified_specifics=unverified_spec or None, claim_support=claim_support)
             payload["assessment_id"] = row.id
             row.reply = payload
             run_metrics = await _build_metrics(
                 session, plan=plan, task_id=task_id, job_id=claim.job_id,
                 issues=issues, requested_items=requested_items, result=result,
                 support_verdict_counts=support_verdict_counts,
-                findings_repaired=findings_repaired,
-                tolerant_quotes=tolerant_quotes_total)
+                findings_repaired=findings_repaired, repair_ran=rounds_this_attempt > 0,
+                tolerant_quotes=tolerant_quotes_total, meter=meter)
             gap = outcome == "evidence_gap" and any(
                 i.completion_reason in retrieval.RECHECKABLE for i in issues)
             fingerprint = {**coverage.fingerprint}
@@ -441,11 +462,13 @@ async def _execute(
                 reply_payload=reply.build_reply(
                     "wait_dependency", plan=plan, issues=issues,
                     wait_until=wait.until.isoformat()),
-                wait_until=wait.until, wait_code=wait.code, outcome_reason=wait.code)
+                wait_until=wait.until, wait_code=wait.code, outcome_reason=wait.code,
+                metrics=await _stopped_metrics(session, task_id, claim.job_id, meter))
         except AccessBlocked as blocked:
             plan = await _load_plan(session, plan_id)
             issues = await service.plan_issues(session, plan_id)
-            final = _blocked(plan, issues, blocked.code)
+            final = _blocked(plan, issues, blocked.code,
+                             metrics=await _stopped_metrics(session, task_id, claim.job_id, meter))
     return await _finish(
         session, claim, plan_id=plan_id, task_id=task_id, request_id=request_id,
         task_token=task_token, task_revision=task_revision, final=final)
@@ -455,14 +478,15 @@ def _seconds(n: int) -> timedelta:
     return timedelta(seconds=n)
 
 
-def _blocked(plan: ResearchPlan, issues: list[ResearchIssue], code: str) -> _Final:
+def _blocked(plan: ResearchPlan, issues: list[ResearchIssue], code: str,
+             metrics: dict[str, Any] | None = None) -> _Final:
     return _Final(
-        release_outcome="blocked", state="blocked", outcome_reason=code,
+        release_outcome="blocked", state="blocked", outcome_reason=code, metrics=metrics,
         reply_payload=reply.build_reply("blocked", plan=plan, issues=issues, reasons=[code]))
 
 
 def _in_issues(snapshot: Any, issues: list[ResearchIssue]) -> bool:
-    return snapshot.issue_id in {i.id for i in issues}
+    return bool(ledger.issue_ids_of(snapshot) & {i.id for i in issues})
 
 
 def _settle_issue_states(issues: list[ResearchIssue], snapshots: list[Any]) -> None:
@@ -470,7 +494,7 @@ def _settle_issue_states(issues: list[ResearchIssue], snapshots: list[Any]) -> N
     for issue in issues:
         if issue.state != "retrieved":
             continue
-        mine = [s for s in snapshots if s.issue_id == issue.id]
+        mine = [s for s in snapshots if issue.id in ledger.issue_ids_of(s)]
         if not any(s.state == "active" for s in mine):
             stale = any(s.state == "stale" for s in mine)
             issue.state = "stale" if stale else "evidence_gap"
@@ -512,7 +536,9 @@ async def _build_metrics(
     result: ValidationResult,
     support_verdict_counts: dict[str, int],
     findings_repaired: int,
+    repair_ran: bool,
     tolerant_quotes: int,
+    meter: metering.StageMeter,
 ) -> dict[str, Any]:
     """Count-only per-run metrics (Requirement 8.1). Never stores content."""
     by_disp: dict[str, int] = {}
@@ -534,7 +560,7 @@ async def _build_metrics(
     for st in doc_cov_rows:
         doc_cov_counts[st] = doc_cov_counts.get(st, 0) + 1
 
-    receipts = await _model_receipts(session, task_id, job_id)
+    calls = await _calls_metrics(session, task_id, job_id, meter)
     return {
         "requested_items": {
             "total": len(requested_items),
@@ -549,20 +575,45 @@ async def _build_metrics(
         "repair": {
             "rounds_used": plan.repair_rounds_used,
             "findings_repaired": findings_repaired,
-            "findings_removed_after_repair": len(result.removed_finding_ids),
+            "findings_removed": len(result.removed_finding_ids),
+            # Still failing after this attempt's repair rounds (R4.6); 0 without repair.
+            "findings_removed_after_repair": (
+                len(result.removed_finding_ids) if repair_ran else 0),
         },
         "quotes": {
             "located_tolerantly": tolerant_quotes,
         },
         "document_coverage": doc_cov_counts,
-        "calls": {
-            "total": len(receipts),
-            "support": plan.support_calls_used,
-            "repair": plan.repair_rounds_used,
-            "tokens": sum(int(r.accounted_tokens or 0) for r in receipts),
-            "cost_usd_nanos": sum(int(r.accounted_cost_usd_nanos or 0) for r in receipts),
-        },
+        "calls": calls,
     }
+
+
+async def _calls_metrics(
+    session: AsyncSession, task_id: str, job_id: str, meter: metering.StageMeter,
+) -> dict[str, Any]:
+    """This run's model calls: totals and, per stage, calls, tokens and cost."""
+    receipts = await _model_receipts(session, task_id, job_id)
+    by_stage = meter.summary(receipts)
+    return {
+        "total": len(receipts),
+        "support": by_stage.get("support", {}).get("calls", 0),
+        "repair": by_stage.get("repair", {}).get("calls", 0),
+        "tokens": sum(int(r.accounted_tokens or 0) for r in receipts),
+        "cost_usd_nanos": sum(int(r.accounted_cost_usd_nanos or 0) for r in receipts),
+        "by_stage": by_stage,
+    }
+
+
+async def _stopped_metrics(
+    session: AsyncSession, task_id: str, job_id: str, meter: metering.StageMeter,
+) -> dict[str, Any]:
+    """Metrics for a run that waits, is blocked or ends quietly: what it spent."""
+    return {"calls": await _calls_metrics(session, task_id, job_id, meter)}
+
+
+def _no_calls_metrics() -> dict[str, Any]:
+    return {"calls": {"total": 0, "support": 0, "repair": 0, "tokens": 0,
+                      "cost_usd_nanos": 0, "by_stage": {}}}
 
 
 async def _finish(
@@ -655,6 +706,13 @@ async def _finish(
             current_plan.coverage_fingerprint = final.fingerprint
         if final.metrics is not None:
             current_plan.metrics = final.metrics
+            # One row per run, so runs can be compared and none is overwritten (R8.1).
+            await session.execute(insert(ResearchRunMetrics).values(
+                plan_id=plan_id, run_number=run_number,
+                outcome=final.release_outcome, metrics=final.metrics,
+            ).on_conflict_do_update(
+                constraint="uq_research_run_metrics",
+                set_={"outcome": final.release_outcome, "metrics": final.metrics}))
         current_plan.revision += 1
         held_review_id: str | None = None
         if final.release_outcome == "lawyer_review" and final.assessment_row_id is not None:

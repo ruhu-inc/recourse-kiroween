@@ -10,10 +10,13 @@ requested item lowers `answer` to `answer_partial`.
 from __future__ import annotations
 
 from collections.abc import Collection
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from typing import Any
 
 from app.legal.assessment.models import Assessment, IssueOutcome, ReleaseOutcome
+from app.legal.assessment.validators import ValidationResult
 from app.models.research import EvidenceSnapshot, ResearchIssue, ResearchRequestedItem
+from app.research.ledger import issue_ids_of
 
 # Worst-first precedence for combining multiple issues mapped to one requested item.
 DISPOSITION_PRECEDENCE: tuple[str, ...] = (
@@ -117,6 +120,8 @@ def dispositions(
     out: list[ItemDisposition] = []
 
     for item in items:
+        disp: str
+        reason: str | None
         if item.refused:
             disp, reason = "out_of_scope", item.reason or "instruction_refused"
         elif not item.issue_keys:
@@ -159,8 +164,14 @@ def uncovered_with_evidence(
     """Requested items with no surviving finding although their issues retrieved
     active evidence (R4.4). These are eligible for a repair round."""
     issue_by_key = {i.key: i for i in issues}
-    active_issue_ids = {s.issue_id for s in snapshots if s.state == "active" and s.issue_id}
-    covered_issue_keys = {f.issue_id for f in assessment.findings}
+    active_issue_ids = {i for s in snapshots if s.state == "active" for i in issue_ids_of(s)}
+    outcome_by_key = {c.issue_id: c.outcome for c in assessment.coverage}
+    # An issue with a surviving finding is covered. So is one with any outcome other
+    # than a gap: a partial release strips the findings of an issue held for a
+    # lawyer's review or waiting on the person, and repairing it would only add
+    # duplicates of findings that already passed.
+    covered_issue_keys = {f.issue_id for f in assessment.findings} | {
+        k for k, o in outcome_by_key.items() if o != "evidence_gap"}
     out: list[UncoveredItem] = []
 
     for item in items:
@@ -171,6 +182,7 @@ def uncovered_with_evidence(
         with_ev = [
             k for k in item.issue_keys
             if (iss := issue_by_key.get(k)) is not None and iss.id in active_issue_ids
+            and iss.completion_reason != "not_applicable"
         ]
         if with_ev:
             out.append(UncoveredItem(
@@ -249,8 +261,11 @@ def unanswered_item_lines(
                     f"Not covered: {item.text}. This item is outside the scope of this run."
                 )
         elif disp == "not_applicable":
-            basis = f" ({item.reason})" if item.reason else ""
-            lines.append(f"Not applicable: {item.text}{basis}.")
+            # The stored reason names the fact or anchor by id, for audit; the
+            # reply says where it comes from without exposing ids (R1.5, R1.6).
+            source = ("your documents" if (item.reason or "").startswith("anchor:")
+                      else "the facts you confirmed")
+            lines.append(f"Not applicable: {item.text}. On {source}, this doesn't arise.")
         elif disp == "ask_user":
             lines.append(
                 f"Not covered: {item.text}. More information from you is needed before this "
@@ -265,3 +280,25 @@ def unanswered_item_lines(
             why = gap_words(item.reason)
             lines.append(f"Not covered: {item.text}. {why.capitalize()}{where}.")
     return lines
+
+
+def settle(
+    result: ValidationResult,
+    decision: dict[str, Any],
+    issues: list[ResearchIssue],
+    items: list[ResearchRequestedItem],
+    *,
+    confirmed_fact_ids: Collection[str] | None = None,
+    document_anchor_ids: Collection[str] | None = None,
+) -> ValidationResult:
+    """Give every requested item its disposition and apply the outcome rules of
+    Requirements 1.4 and 2.4 to a validated result. Run after every validation that
+    is released, both at the end of a run and when a stored assessment is checked
+    again, so a recheck can't undo them."""
+    dispositions(result.assessment, issues, items,
+                 confirmed_fact_ids=confirmed_fact_ids, document_anchor_ids=document_anchor_ids)
+    adjusted = apply_coverage_outcome(result.assessment, issues, items)
+    if adjusted is result.assessment:
+        return result
+    decision["outcome"] = adjusted.outcome
+    return replace(result, assessment=adjusted)

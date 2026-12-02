@@ -1413,6 +1413,7 @@ function createInitialState() {
       reading_hash: string;
       assessment_hash: string;
     };
+    validation?: { unverified_specifics?: Record<string, string[]> };
   }
 
   const heldAssessments: PreviewHeldAssessment[] = [
@@ -1438,6 +1439,8 @@ function createInitialState() {
       decided_at: null,
       invalidation_reason: null,
       created_at: "2026-11-21T09:05:00Z",
+      // Preview fixture: a period the cited sources don't state.
+      validation: { unverified_specifics: { "fnd-2": ["14 days"] } },
       citations: [
         {
           finding_id: "fnd-2",
@@ -3724,7 +3727,7 @@ export function createWave2MockHandler() {
       const stateFilter = url.searchParams.get("state");
       const items = state.heldAssessments
         .filter((h) => !stateFilter || stateFilter === "all" || h.state === stateFilter)
-        .map(({ exact_reply_text: text, citations: _c, live_recheck: _l, ...summary }) => ({
+        .map(({ exact_reply_text: text, citations: _c, live_recheck: _l, validation: _v, ...summary }) => ({
           ...summary,
           // Like the server: the opening sentence of the exact reply.
           reply_preview: previewOf(text),

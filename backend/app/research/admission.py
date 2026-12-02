@@ -34,6 +34,7 @@ from app.models.advisory import (
 )
 from app.models.inquiry import Fact, Inquiry
 from app.models.research import EvidenceSnapshot, ResearchIssue, ResearchPlan
+from app.research import ledger
 from app.services.durable_step import hash_payload
 
 TRUE, FALSE, UNKNOWN = "true", "false", "unknown"
@@ -216,7 +217,8 @@ def _facts_predicate(auth: Authority, facts: list[Fact]) -> dict[str, Any]:
 def _source_classes_predicate(
     auth: Authority, issues: list[ResearchIssue], snapshots: list[EvidenceSnapshot],
 ) -> dict[str, Any]:
-    active_issue_ids = {s.issue_id for s in snapshots if s.state == "active"}
+    active_issue_ids = {
+        i for s in snapshots if s.state == "active" for i in ledger.issue_ids_of(s)}
     covered = {c for i in issues if i.id in active_issue_ids for c in i.source_classes}
     missing = sorted(auth.required_source_classes - covered)
     if missing:

@@ -148,7 +148,11 @@ def draft_messages(
 ) -> list[ChatMessage]:
     evidence = [{
         "anchor_id": s.anchor_id, "issue_id": next(
-            (i.key for i in issues if i.id == s.issue_id), None),
+            (i.key for i in issues if i.id == s.issue_id), None)
+        or next((i.key for i in issues if i.id in ledger.issue_ids_of(s)), None),
+        **({"also_for": also} if (also := [
+            i.key for i in issues if i.id in s.shared_issue_ids and i.id != s.issue_id])
+            else {}),
         "citation": s.citation, "title": s.title,
         "text": (s.text or "")[:MAX_EVIDENCE_CHARS],
     } for s in snapshots[:MAX_PROMPT_EVIDENCE]]
@@ -300,7 +304,8 @@ def assessment_issues(
 ) -> list[AssessmentIssue]:
     out: list[AssessmentIssue] = []
     for i in issues:
-        found = [s.anchor_id for s in snapshots if s.issue_id == i.id and s.state == "active"]
+        found = [s.anchor_id for s in snapshots
+                 if i.id in ledger.issue_ids_of(s) and s.state == "active"]
         used = [q.q for q in queries if q.issue_id == i.id and q.q and q.kind == "retrieve"]
         gaps = ([f"{i.completion_reason}"] if i.state in ("evidence_gap", "stale")
                 and i.completion_reason else [])
@@ -504,6 +509,7 @@ async def store_assessment(
     decision: dict[str, Any], draft_obj: DraftAssessment | None,
     snapshots: list[EvidenceSnapshot], doc_ctx: DocumentContext, reply: dict[str, Any],
     now: datetime, unverified_specifics: dict[str, list[str]] | None = None,
+    claim_support: bool | None = None,
 ) -> LegalAssessmentRevision:
     assessment = result.assessment
     await session.execute(update(LegalAssessmentRevision).where(
@@ -533,6 +539,11 @@ async def store_assessment(
     }
     if unverified_specifics:
         validation_payload["unverified_specifics"] = unverified_specifics
+    if claim_support is not None:
+        # The `claim_support` policy check (research-quality R3.8): every checked
+        # citation released has a stored `supported` verdict.
+        validation_payload["claim_support"] = (
+            "satisfied" if claim_support else "not_satisfied")
     row.validation = validation_payload
     row.reply = reply
     row.state = "current"

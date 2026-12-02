@@ -47,7 +47,8 @@ _SPECIFIC_PATTERNS: tuple[re.Pattern[str], ...] = (
         re.IGNORECASE,
     ),
     # Percentages: 15%, 2.5 %, 10 percent, 10 per cent
-    re.compile(r"\b\d+(?:\.\d+)?\s?(?:%|per\s?cent|percent)\b", re.IGNORECASE),
+    # ("%" is not a word character, so no \b after it: "5%." must still match.)
+    re.compile(r"\b\d+(?:\.\d+)?\s?(?:%|(?:per\s?cent|percent)\b)", re.IGNORECASE),
     # Durations: N days/months/years/weeks/hours (with optional business/working/calendar)
     re.compile(
         r"\b\d+\s+(?:(?:business|working|calendar)\s+)?(?:days?|weeks?|months?|years?|hours?)\b",
@@ -107,7 +108,9 @@ def find_unverified(text: str, grounding_texts: list[str]) -> list[str]:
     out: list[str] = []
     for item in specifics:
         norm = _normalise_for_match(item)
-        if norm not in corpus:
+        # Whole numbers only: "3 days" is not grounded by "13 days", nor "$500" by
+        # "$5000", nor "5%" by "2.5%".
+        if not re.search(rf"(?<![\w.,]){re.escape(norm)}(?![\w])", corpus):
             out.append(item)
     return out
 

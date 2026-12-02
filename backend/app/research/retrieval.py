@@ -495,11 +495,14 @@ async def check_snapshots(
                 snap.currentness = result.currentness.model_dump(mode="json")
             if result.applicability is not None:
                 snap.applicability = result.applicability.model_dump(mode="json")
-        if issues is not None and snap.issue_id in issues and snap.state != "active":
-            issue = issues[snap.issue_id]
-            if snap.state == "stale":
-                issue.completion_reason = "newer_version_available"
-            elif issue.completion_reason == "evidence_retrieved":
-                issue.completion_reason = "evidence_withdrawn"
+        if issues is not None and snap.state != "active":
+            for owner in sorted(ledger.issue_ids_of(snap)):
+                if owner not in issues:
+                    continue
+                issue = issues[owner]
+                if snap.state == "stale":
+                    issue.completion_reason = "newer_version_available"
+                elif issue.completion_reason == "evidence_retrieved":
+                    issue.completion_reason = "evidence_withdrawn"
     await session.flush()
     return out

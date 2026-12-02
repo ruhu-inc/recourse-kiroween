@@ -241,6 +241,36 @@ def check_document_citation(
     return _check_support(evidence, finding_id, ref)
 
 
+_SUPPORT_CODES = frozenset(code for code, _ in _SUPPORT_ERRORS.values())
+
+
+def _without_unsupported(
+    finding: Finding, assessment: Assessment, evidence: EvidenceFacts, now: datetime,
+) -> tuple[Finding, list[Violation]]:
+    """Research-quality R3.3: a citation that fails only the claim-support check is
+    dropped from its finding. The finding stays while another citation supports it;
+    the claim-kind rules then remove one left without the evidence it needs. Any
+    other citation failure still removes the whole finding."""
+    dropped: list[Violation] = []
+    legal = []
+    for lcite in finding.legal_refs:
+        vs = check_legal_citation(lcite, evidence, now, finding.id)
+        if vs and all(v.code in _SUPPORT_CODES for v in vs):
+            dropped.extend(vs)
+        else:
+            legal.append(lcite)
+    docs = []
+    for dcite in finding.document_refs:
+        vs = check_document_citation(dcite, evidence, assessment, finding.id)
+        if vs and all(v.code in _SUPPORT_CODES for v in vs):
+            dropped.extend(vs)
+        else:
+            docs.append(dcite)
+    if not dropped:
+        return finding, []
+    return finding.model_copy(update={"legal_refs": legal, "document_refs": docs}), dropped
+
+
 # ------------------------------------------------------------------ findings
 
 
@@ -406,6 +436,9 @@ def validate_and_recompute(
         violations.append(Violation("duplicate_issue_id", "issue ids must be unique"))
 
     removed: dict[str, list[Violation]] = {}
+    # Findings kept without the citations that failed the support check (R3.3).
+    narrowed: dict[str, Finding] = {}
+    citation_drops: list[Violation] = []
     for fid in withheld_finding_ids:
         if fid in by_id:
             removed[fid] = [Violation("withheld", "withheld by caller", fid)]
@@ -420,14 +453,23 @@ def validate_and_recompute(
         if f.issue_id not in issue_by_id:
             removed[f.id] = [Violation("unknown_issue", "finding issue is not declared", f.id)]
             continue
-        found = check_finding(f, assessment, evidence, now)
+        stripped, support_drops = _without_unsupported(f, assessment, evidence, now)
+        found = check_finding(stripped, assessment, evidence, now)
         if found:
-            removed[f.id] = found
+            removed[f.id] = support_drops + found
+        elif support_drops:
+            citation_drops.extend(support_drops)
+            narrowed[f.id] = stripped
         for dep in f.depends_on_findings:
             if dep not in by_id:
                 removed.setdefault(f.id, []).append(
                     Violation("unresolved_finding_dependency", "unknown dependency", f.id, dep)
                 )
+
+    if narrowed:
+        assessment = assessment.model_copy(update={"findings": [
+            narrowed.get(f.id, f) for f in assessment.findings]})
+        violations.extend(citation_drops)
 
     issue_outcomes: dict[str, IssueOutcome] = {}
     issue_reasons: dict[str, list[str]] = {}

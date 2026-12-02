@@ -25,7 +25,7 @@ from app.models.research import (
     ResearchRequestedItem,
     ResearchSupportVerdict,
 )
-from app.research import adapter, assessing, runner, support
+from app.research import adapter, assessing, inputs, runner, support
 from app.research import service as research
 from app.workers import processor
 from tests.conftest import requires_pg
@@ -210,11 +210,13 @@ async def test_support_check_verdicts_and_claim_support_satisfied(session, monke
     satisfied = await support.claim_support_satisfied(
         session,
         plan_id=plan.id,
-        run_number=plan.run_number,
         assessment=stored,
         snapshots=await ledger.snapshots_for_plan(session, plan.id),
+        doc_ctx=inputs.DocumentContext(),
     )
     assert satisfied is True
+    # The policy check is recorded with the release (R3.8).
+    assert row.validation["claim_support"] == "satisfied"
 
 
 async def test_support_missing_condition_removes_finding(session, monkeypatch):
@@ -326,23 +328,43 @@ async def test_repair_fixes_bad_quote_and_passes_all_checks(session, monkeypatch
     assert plan.metrics["repair"]["findings_repaired"] == 1
 
 
-async def test_repair_stops_at_cap_and_does_not_repeat_committed_rounds(session, monkeypatch):
+def _bad_finding(quote: str) -> dict:
+    return {
+        "issue_id": "i1", "claim_kind": "legal_rule",
+        "statement": "Bad quote.",
+        "legal_citations": [{"anchor_id": "a1", "quote": quote}],
+    }
+
+
+async def test_repair_stops_at_cap(session, monkeypatch):
     fake = FakeAlvary()
     fake.publish(unit("a1"))
     model = ScriptedModel()
-    bad_finding = {
-        "issue_id": "i1", "claim_kind": "legal_rule",
-        "statement": "Bad quote.",
-        "legal_citations": [{"anchor_id": "a1", "quote": "still nonexistent"}],
-    }
-    model.draft = lambda ev: {"summary": "s", "findings": [bad_finding]}
-    model.repair = lambda failed, uncovered, ev: {"summary": "", "findings": [bad_finding]}
+    model.draft = lambda ev: {"summary": "s", "findings": [_bad_finding("still nonexistent")]}
+    attempts = iter(range(1, 10))
+    model.repair = lambda failed, uncovered, ev: {
+        "summary": "", "findings": [_bad_finding(f"invented quote {next(attempts)}")]}
 
     settings = Settings(_env_file=None, research_max_repair_rounds=2)
     plan, outcome = await _run_plan(session, fake, model, monkeypatch, settings_override=settings)
     assert outcome["release_outcome"] == "evidence_gap"
     assert plan.repair_rounds_used == 2
     assert model.kinds.count("repair") == 2
+
+
+async def test_a_repair_round_that_changes_nothing_is_not_repeated(session, monkeypatch):
+    fake = FakeAlvary()
+    fake.publish(unit("a1"))
+    model = ScriptedModel()
+    bad = _bad_finding("still nonexistent")
+    model.draft = lambda ev: {"summary": "s", "findings": [bad]}
+    model.repair = lambda failed, uncovered, ev: {"summary": "", "findings": [bad]}
+
+    settings = Settings(_env_file=None, research_max_repair_rounds=2)
+    plan, outcome = await _run_plan(session, fake, model, monkeypatch, settings_override=settings)
+    assert outcome["release_outcome"] == "evidence_gap"
+    assert plan.repair_rounds_used == 1
+    assert model.kinds.count("repair") == 1
 
 
 # ------------------------------------------------------------------ Group 6 (Signals)

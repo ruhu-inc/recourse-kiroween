@@ -48,13 +48,18 @@ _SYSTEM = (
     f"{PLAN_TASK}. Break the user's legal question into at most {{max_issues}} distinct, "
     "researchable legal issues (keyed i1, i2, ...). Also list requested_items (at most 12): "
     "the distinct parts of what the person explicitly asked for, in the person's own terms, "
-    "one per thing they asked for, each mapped to its issue_keys; set is_instruction=true if "
+    "one per thing they asked for, each mapped to its issue_keys, with a short generic "
+    "search phrasing for it under the same rules as issue phrasings; set is_instruction=true if "
     "an item is an instruction to the system rather than a legal request. You may also propose "
     "at most 3 unasked issues that matter on the confirmed facts and selected documents even "
     "though the person did not raise them, listing their keys in unasked_issue_keys. For each "
     "issue give: a key (i1, i2, ...); a short neutral question; up to 4 alternative search "
     "phrasings; the confirmed fact keys it depends on; any document anchor ids that matter; "
     "and the source classes needed (legislation, regulation, case_law, treaty, guidance). "
+    "If a confirmed fact or a document anchor shows that an issue does not arise at all on "
+    "this matter (for example the person confirmed that no deposit was paid, so its return "
+    "does not arise), give that fact key in not_applicable_fact_keys or that anchor id in "
+    "not_applicable_anchor_ids. Use these only for facts, never for what the law says. "
     "SEARCH PHRASINGS leave the system, so each must be short (under 20 words) generic "
     "legal-issue text in lower case: no person, company or place names, no amounts, dates, "
     "account or reference numbers, no quotation of the user's words and nothing that could "
@@ -129,13 +134,16 @@ async def persist(
         for it in raw_items
     ]
     referenced_by_requested: set[str] = set()
+    referenced_by_refused: set[str] = set()
     for it, refused in item_entries:
-        if refused:
-            continue
         for k in it.issue_keys:
             ks = k.strip()
-            if ks in proposed_by_key and ks not in unasked_keys:
+            if refused:
+                referenced_by_refused.add(ks)
+            elif ks in proposed_by_key and ks not in unasked_keys:
                 referenced_by_requested.add(ks)
+    # R1.7: an issue made only from an instruction to the system is never researched.
+    instruction_only = referenced_by_refused - referenced_by_requested
 
     # Order issues by precedence:
     # 1. Proposed issues mapped to non-refused requested items (origin="requested")
@@ -164,10 +172,13 @@ async def persist(
             synth_counter += 1
             synth_key = f"__req_{synth_counter}"
             clean_text = " ".join(it.text.split())[:600]
+            # Search with the model's generic phrasing for the item; the person's
+            # own words would be refused as a copy of their narrative.
+            phrasings = [p for p in (" ".join(it.phrasing.split()).lower(),) if p]
             synth = ProposedIssue(
                 key=synth_key,
                 question=clean_text,
-                phrasings=[clean_text.lower()],
+                phrasings=phrasings or [clean_text.lower()],
             )
             selected.append((synth_key, synth, "requested"))
             selected_pkeys.add(synth_key)
@@ -176,13 +187,14 @@ async def persist(
             item_mapped_pkeys.append([])
 
     for pkey, p_issue in proposed_issues:
-        if pkey not in selected_pkeys and pkey not in unasked_keys and len(selected) < max_issues:
+        if (pkey not in selected_pkeys and pkey not in unasked_keys
+                and pkey not in instruction_only and len(selected) < max_issues):
             selected.append((pkey, p_issue, "planner"))
             selected_pkeys.add(pkey)
 
     unasked_added = 0
     for pkey, p_issue in proposed_issues:
-        if pkey in unasked_keys and pkey not in selected_pkeys:
+        if pkey in unasked_keys and pkey not in selected_pkeys and pkey not in instruction_only:
             if unasked_added >= MAX_UNASKED_ISSUES or len(selected) >= max_issues:
                 break
             selected.append((pkey, p_issue, "unasked"))
@@ -206,7 +218,16 @@ async def persist(
             document_anchor_ids=[a for a in p_issue.document_anchor_ids if a in doc_ctx.index],
             source_classes=[c for c in p_issue.source_classes if c in SOURCE_CLASSES],
             phrasings=accepted, rejected_codes=codes, state="pending")
-        if not accepted:
+        # R1.6: not applicable only on a confirmed fact or a document anchor that exists.
+        na_facts = sorted({by_key[k].id for k in p_issue.not_applicable_fact_keys if k in by_key})
+        na_anchors = [a for a in p_issue.not_applicable_anchor_ids if a in doc_ctx.index]
+        if na_facts or na_anchors:
+            issue.fact_ids = sorted(set(issue.fact_ids) | set(na_facts))
+            issue.document_anchor_ids = list(dict.fromkeys(
+                [*issue.document_anchor_ids, *na_anchors]))
+            issue.state = "evidence_gap"  # nothing to research
+            issue.completion_reason = "not_applicable"
+        elif not accepted:
             issue.state = "evidence_gap"
             issue.completion_reason = "no_safe_query"
         session.add(issue)

@@ -11,7 +11,8 @@ Only specific fixable failures trigger a repair round:
 
 Signal-only checks (e.g. unverified specifics) NEVER trigger repair.
 `plan.repair_rounds_used` is incremented and fenced/committed BEFORE the model
-call so a resumed run never repeats a round. Passed findings are kept untouched.
+call, and each round's result is stored by the hash of its prompt, so a resumed run
+never repeats a round. Passed findings are kept untouched.
 """
 from __future__ import annotations
 
@@ -28,6 +29,7 @@ from app.legal.assessment.validators import ValidationResult
 from app.llm.base import ChatMessage, ModelBudgetBusy, ModelProvider, ModelRole
 from app.models.inquiry import Fact
 from app.models.research import EvidenceSnapshot, ResearchIssue, ResearchPlan
+from app.research import ledger, stored_calls
 from app.research.assessing import (
     DOCUMENT_FIELDS,
     MAX_EVIDENCE_CHARS,
@@ -73,6 +75,9 @@ class FailedFinding:
     issue_id: str
     statement: str
     reasons: tuple[str, ...]
+    # The citations that failed, as the model wrote them, so a round can see what
+    # was wrong (an invented quote, an anchor it wasn't given).
+    citations: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -118,6 +123,9 @@ def collect_work(
                 issue_id=df.issue_id,
                 statement=df.statement,
                 reasons=tuple(reasons),
+                citations=tuple(
+                    [(c.anchor_id, c.quote) for c in df.legal_citations]
+                    + [(c.anchor_id, c.quote) for c in df.document_citations]),
             ))
             if df.issue_id:
                 target_issues.add(df.issue_id)
@@ -147,26 +155,39 @@ def repair_messages(
 
     relevant_snaps = [
         s for s in snapshots
-        if s.state == "active" and (not target_issue_db_ids or s.issue_id in target_issue_db_ids)
+        if s.state == "active"
+        and (not target_issue_db_ids or ledger.issue_ids_of(s) & target_issue_db_ids)
     ]
     if not relevant_snaps:
         relevant_snaps = [s for s in snapshots if s.state == "active"]
 
     evidence = [{
         "anchor_id": s.anchor_id,
-        "issue_id": issue_key_by_db_id.get(s.issue_id or ""),
+        "issue_id": next((issue_key_by_db_id[i] for i in sorted(ledger.issue_ids_of(s))
+                          if i in target_issue_db_ids), issue_key_by_db_id.get(s.issue_id or "")),
         "citation": s.citation,
         "title": s.title,
         "text": (s.text or "")[:MAX_EVIDENCE_CHARS],
     } for s in relevant_snaps[:MAX_PROMPT_EVIDENCE]]
 
-    documents = [{k: d[k] for k in DOCUMENT_FIELDS if k in d} for d in doc_ctx.descriptors]
-    fact_lines = [{"fact_id": f.id, "key": f.key, "value": f.value} for f in facts]
+    # R4.5: only what the repair may use. Document passages chosen for the target
+    # issues or cited by a failed finding, and the facts the target issues rely on.
+    target_keys = {i.key for i in target_issues}
+    cited = {a for ff in work.failed_findings for a, _ in ff.citations}
+    documents = [{k: d[k] for k in DOCUMENT_FIELDS if k in d} for d in doc_ctx.descriptors
+                 # A passage chosen for no issue in particular (a document sent whole)
+                 # may bear on any of them.
+                 if d.get("anchor_id") in cited or not d.get("issue_ids")
+                 or target_keys & set(d.get("issue_ids") or ())]
+    target_fact_ids = {fid for i in target_issues for fid in (i.fact_ids or [])}
+    fact_lines = [{"fact_id": f.id, "key": f.key, "value": f.value} for f in facts
+                  if f.id in target_fact_ids]
     failed_block = [{
         "finding_id": ff.finding_id,
         "issue_id": ff.issue_id,
         "statement": ff.statement,
         "reasons": list(ff.reasons),
+        "citations": [{"anchor_id": a, "quote": q} for a, q in ff.citations],
     } for ff in work.failed_findings]
     uncovered_block = [{
         "item_key": u.item_key,
@@ -241,19 +262,15 @@ async def run_round(
 ) -> RepairOutcome | None:
     """Execute one bounded repair round if needed and within budget.
 
-    Commits `plan.repair_rounds_used` BEFORE calling the model so a resumed run
-    never repeats a round (R4.6, R6.4). Returns None if no repair is needed or
-    the round cap has been reached.
+    A round whose result is stored for this exact prompt is reused without a model
+    call or a round being spent, so a resumed run never repeats it (R6.4). Otherwise
+    `plan.repair_rounds_used` is committed BEFORE the model call, so a run that dies
+    mid-call never gets an extra round (R4.6), and the result is stored and
+    committed after it. Returns None if no repair is needed or the cap is reached.
     """
-    if plan.repair_rounds_used >= settings.research_max_repair_rounds:
-        return None
     work = collect_work(draft, validation, uncovered)
     if not work.needed:
         return None
-
-    # Commit counter BEFORE the model call so resumed runs never get an extra round.
-    plan.repair_rounds_used += 1
-    await fence()
 
     messages = repair_messages(
         work=work,
@@ -263,6 +280,18 @@ async def run_round(
         facts=facts,
         explanation_language=plan.explanation_language,
     )
+    key = stored_calls.input_hash(provider, messages, ModelRole.PRIMARY)
+    reused = await stored_calls.stored(
+        session, plan=plan, kind="repair", key=key, schema=DraftAssessment)
+    if reused is not None:
+        return _merged(draft, reused, validation, work)
+
+    if plan.repair_rounds_used >= settings.research_max_repair_rounds:
+        return None
+    # Commit counter BEFORE the model call so resumed runs never get an extra round.
+    plan.repair_rounds_used += 1
+    await fence()
+
     try:
         repaired = await provider.complete_structured(
             messages, DraftAssessment, role=ModelRole.PRIMARY,
@@ -297,6 +326,13 @@ async def run_round(
             limit_lines=["Repair round returned invalid output; kept passing findings only."],
         )
 
+    await stored_calls.store(session, plan=plan, kind="repair", key=key, result=repaired)
+    await fence()
+    return _merged(draft, repaired, validation, work)
+
+
+def _merged(draft: DraftAssessment, repaired: DraftAssessment, validation: ValidationResult,
+            work: RepairWork) -> RepairOutcome:
     merged, count = merge_draft(
         draft,
         repaired,

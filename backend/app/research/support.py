@@ -8,9 +8,12 @@ anchor) and the finding's statement, conditions and assumptions.
   `ModelRole.PRIMARY`), with all text JSON-encoded as untrusted data.
 - Only `supported` (with `missing_condition=False`) counts as support.
   `not_supported`, `unclear` and `missing_condition` all fail the citation.
-- Verdicts are stored in `research_support_verdicts` keyed by
-  `(plan_id, run_number, finding_key, citation_ref, passage_hash, statement_hash)`
-  and reused only while those hashes match.
+- Verdicts are stored in `research_support_verdicts` and reused, across the
+  plan's runs, for any finding whose citation, passage hash and statement hash
+  match (R3.6). The finding's position-based id is recorded but never part of the
+  match, so a repair round that renumbers findings doesn't re-check them, and a
+  resumed run doesn't repeat a completed check (R6.4). `unchecked` rows record a
+  limit; they are never reused as a verdict.
 - Provider failures raise `retrieval.WaitRequired` (`wait_dependency`);
   exhausted budget or invalid model output marks remaining citations
   `unchecked` (`support_unchecked`) so nothing is ever treated as supported.
@@ -42,8 +45,8 @@ from app.models.research import (
 )
 from app.research.inputs import DocumentContext
 from app.research.retrieval import WaitRequired
-from app.services import task_service
-from app.services.durable_step import BudgetExhaustedError
+from app.services import model_budget, task_service
+from app.services.durable_step import BudgetExhaustedError, StaleLeaseError
 
 SUPPORT_TASK = "TASK:claim_support_v1"
 MAX_CITATIONS_PER_CALL = 20
@@ -243,6 +246,49 @@ async def _upsert_verdict(
     await session.execute(stmt)
 
 
+def _content_key(citation_ref: str, p_hash: str, s_hash: str) -> tuple[str, str, str]:
+    return (citation_ref, p_hash, s_hash)
+
+
+async def _stored_verdicts(
+    session: AsyncSession, plan_id: str,
+) -> dict[tuple[str, str, str], ResearchSupportVerdict]:
+    """The plan's real verdicts by content, newest first wins. `unchecked` is a limit
+    that was hit, not a verdict, so it is never reused."""
+    rows = (await session.execute(
+        select(ResearchSupportVerdict).where(
+            ResearchSupportVerdict.plan_id == plan_id,
+            ResearchSupportVerdict.verdict != "unchecked",
+        ).order_by(ResearchSupportVerdict.checked_at.desc())
+        .execution_options(populate_existing=True)
+    )).scalars()
+    out: dict[tuple[str, str, str], ResearchSupportVerdict] = {}
+    for r in rows:
+        out.setdefault(_content_key(r.citation_ref, r.passage_hash, r.statement_hash), r)
+    return out
+
+
+async def stored_support_map(
+    session: AsyncSession,
+    *,
+    plan_id: str,
+    assessment: Assessment,
+    snapshots: list[EvidenceSnapshot],
+    doc_ctx: DocumentContext,
+) -> dict[tuple[str, str], SupportVerdict]:
+    """A verdict for every citation the support check covers, from stored verdicts
+    only (R3.8). A citation with no stored verdict is `unchecked`, which never
+    counts as support, so nothing reaches release without a stored `supported`."""
+    stored = await _stored_verdicts(session, plan_id)
+    out: dict[tuple[str, str], SupportVerdict] = {}
+    for item in _collect_items(assessment, snapshots, doc_ctx):
+        row = stored.get(_content_key(item.anchor_id, item.passage_hash, item.statement_hash))
+        out[(item.finding_id, item.anchor_id)] = (
+            _to_validator_verdict(row.verdict, row.missing_condition) if row is not None
+            else "unchecked")
+    return out
+
+
 async def check_support(
     session: AsyncSession,
     provider: ModelProvider,
@@ -265,21 +311,12 @@ async def check_support(
     if not items:
         return result
 
-    existing_rows = list((await session.execute(
-        select(ResearchSupportVerdict).where(
-            ResearchSupportVerdict.plan_id == plan.id,
-            ResearchSupportVerdict.run_number == plan.run_number,
-        ).execution_options(populate_existing=True)
-    )).scalars())
-    stored_by_key = {
-        (r.finding_key, r.citation_ref, r.passage_hash, r.statement_hash): r
-        for r in existing_rows
-    }
+    stored_by_key = await _stored_verdicts(session, plan.id)
 
     pending: list[_CitationItem] = []
     for item in items:
-        key = (item.finding_id, item.anchor_id, item.passage_hash, item.statement_hash)
-        row = stored_by_key.get(key)
+        row = stored_by_key.get(_content_key(item.anchor_id, item.passage_hash,
+                                             item.statement_hash))
         if row is not None:
             v = _to_validator_verdict(row.verdict, row.missing_condition)
             result.support_map[(item.finding_id, item.anchor_id)] = v
@@ -386,6 +423,10 @@ async def check_support(
                 result.unchecked_issue_ids.add(item.issue_id)
             await fence()
             continue
+        except (task_service.TaskStateError, model_budget.ModelLeaseError, StaleLeaseError):
+            # Losing the job's lease is not a provider failure: the runner ends the
+            # attempt as stale, and whoever holds the lease continues it.
+            raise
         except (httpx.HTTPError, TimeoutError, ConnectionError, OSError, RuntimeError) as exc:
             # Retryable provider failure -> wait_dependency (R3.5).
             raise WaitRequired(
@@ -426,33 +467,13 @@ async def claim_support_satisfied(
     session: AsyncSession,
     *,
     plan_id: str,
-    run_number: int,
     assessment: Assessment,
     snapshots: list[EvidenceSnapshot],
+    doc_ctx: DocumentContext,
 ) -> bool:
-    """True when every released legal citation on legal_rule/application findings
-    has a stored `supported` verdict (with matching hashes and no missing condition).
-    Satisfies the `claim_support` policy check of Requirement 3.8."""
-    snap_by_anchor = {s.anchor_id: s for s in snapshots if s.state == "active" and s.text}
-    rows = list((await session.execute(
-        select(ResearchSupportVerdict).where(
-            ResearchSupportVerdict.plan_id == plan_id,
-            ResearchSupportVerdict.run_number == run_number,
-        ).execution_options(populate_existing=True)
-    )).scalars())
-    by_key = {
-        (r.finding_key, r.citation_ref, r.passage_hash, r.statement_hash): r
-        for r in rows
-    }
-    for finding in assessment.findings:
-        if finding.claim_kind not in ("legal_rule", "application"):
-            continue
-        sh = statement_hash(finding)
-        for lcite in finding.legal_refs:
-            snap = snap_by_anchor.get(lcite.anchor_id)
-            passage = snap.text if snap and snap.text else lcite.quote
-            ph = passage_hash(passage)
-            row = by_key.get((finding.id, lcite.anchor_id, ph, sh))
-            if row is None or row.verdict != "supported" or row.missing_condition:
-                return False
-    return True
+    """True when every citation the support check covers on a released finding has a
+    stored `supported` verdict for its current passage and statement. This is the
+    `claim_support` policy check of Requirement 3.8, recorded with each release."""
+    verdicts = await stored_support_map(
+        session, plan_id=plan_id, assessment=assessment, snapshots=snapshots, doc_ctx=doc_ctx)
+    return all(v == "supported" for v in verdicts.values())

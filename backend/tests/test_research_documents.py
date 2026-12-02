@@ -241,6 +241,16 @@ async def test_a_clause_near_the_end_is_found_by_reading_the_whole_contract(
             fence=commit)
         assert again.complete
         assert model.kinds.count("window") == calls
+
+        # A run resumed after a wait has a new run number; it still reads no window
+        # twice, because each window's result is stored by its prompt.
+        plan.run_number += 1
+        await session.commit()
+        resumed = await document_reading.prepare(
+            session, model, plan=plan, issues=issues, doc_ctx=ctx, settings=get_settings(),
+            fence=commit)
+        assert resumed.complete
+        assert model.kinds.count("window") == calls
     finally:
         get_settings.cache_clear()
 

@@ -25,7 +25,7 @@ from app.legal.assessment.evidence import (
     SupportVerdict,
 )
 from app.legal.open_alvary.models import EvidenceUnit
-from app.models.research import EvidenceSnapshot
+from app.models.research import EvidenceSnapshot, ResearchIssue
 
 _CURRENTNESS = ("in_force", "not_in_force", "unknown", "contested", "partly_in_force")
 _DENY_KEYS = ("quotation_allowed", "quote_allowed", "quotable")
@@ -95,10 +95,32 @@ async def preserve_unit(
         index_elements=["plan_id", "anchor_id", "span_hash"])
     await session.execute(stmt)
     await session.flush()
-    return (await session.execute(select(EvidenceSnapshot).where(
+    row = (await session.execute(select(EvidenceSnapshot).where(
         EvidenceSnapshot.plan_id == plan_id, EvidenceSnapshot.anchor_id == unit.anchor_id,
         EvidenceSnapshot.span_hash == unit.span_hash,
     ).execution_options(populate_existing=True))).scalar_one()
+    if issue_id is not None and row.issue_id != issue_id:
+        # A re-planned plan supersedes its issues but keeps their snapshots. The same
+        # passage found again belongs to the new issue, or the new plan would have
+        # no evidence of its own for it.
+        owner_state = (await session.scalar(select(ResearchIssue.state).where(
+            ResearchIssue.id == row.issue_id)) if row.issue_id is not None else None)
+        if row.issue_id is None or owner_state == "superseded":
+            row.issue_id = issue_id
+            row.query_id = query_id
+        elif issue_id not in (row.shared_issue_ids or []):
+            # Another live issue found the same passage: it is evidence for both.
+            row.shared_issue_ids = [*(row.shared_issue_ids or []), issue_id]
+        await session.flush()
+    return row
+
+
+def issue_ids_of(snapshot: EvidenceSnapshot) -> set[str]:
+    """Every issue a stored passage is evidence for."""
+    owners = {i for i in (snapshot.shared_issue_ids or []) if i}
+    if snapshot.issue_id:
+        owners.add(snapshot.issue_id)
+    return owners
 
 
 async def snapshots_for_plan(

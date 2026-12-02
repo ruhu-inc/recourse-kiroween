@@ -34,10 +34,11 @@ New tables (one migration):
 | `research_support_verdicts` | `plan_id`, `run_number`, `finding_key`, `citation_ref` (anchor id), `passage_hash`, `statement_hash`, `verdict`, `reason` (≤200), `model`, `checked_at` |
 | `research_document_coverage` | `plan_id`, `run_number`, `reading_version_id`, `unit_ref`, `position`, `first_page`, `last_page`, `state` (`sent`, `read`, `partly_sent`, `not_read_budget`, `unreadable`) |
 | `research_read_windows` | `plan_id`, `run_number`, `window_index`, `unit_refs` (JSONB), `relevant` (JSONB, issue key to unit refs), `result_hash` |
+| `research_model_outputs` | `plan_id`, `run_number`, `kind` (`draft` or `repair`), `input_hash` (of the model, role and exact messages), `output` (JSONB). Added after review, 2026-12-02 |
 
 `research_plans` gains:
 - `repair_rounds_used` (int);
-- `support_calls_used` (int);
+- `support_calls_used` (int). Both count one attempt: a start or a recheck sets them to 0, and a run resumed after a wait keeps them;
 - `metrics` (JSONB of counts only: Requirement 8.1).
 
 The assessment contract does not change:
@@ -81,15 +82,19 @@ The assessment contract does not change:
 - **Input:** each surviving `legal_rule`, `application` and `document_observation` finding, with each of its citations, the exact stored passage (or document unit) and the statement, conditions and assumptions.
 - **The call:** batches of up to 20 citations, through `TaskModelProvider` with `ModelRole.PRIMARY`; open question 1 is whether to use a different model family. The task is `TASK:claim_support_v1`, with JSON-encoded inputs. The output is `[{citation_id, verdict: supported|not_supported|unclear, missing_condition: bool, reason}]`.
 - **The prompt rule:** the passage alone must establish the statement, including its scope and conditions. A statement broader than the passage is `not_supported`. A statement that leaves out an exception the passage states sets `missing_condition`.
-- **Verdicts are stored** keyed by `(finding_key, citation_ref, passage_hash, statement_hash)`. A rerun reuses a stored verdict only when the hashes are equal.
+- **Verdicts are stored** with `(finding_key, citation_ref, passage_hash, statement_hash)` and reused, across the plan's runs, for any finding whose `(citation_ref, passage_hash, statement_hash)` match. The finding key is recorded but not matched, because a repair round renumbers findings. An `unchecked` row records a limit and is never reused.
 - **Validation pass 2** passes the verdicts into `EvidenceSet` (a new field: `support: dict[(finding_key, anchor_id), verdict]`). `check_legal_citation` and `check_document_citation` then fail any citation whose verdict isn't `supported`, with the new reason codes `support_not_supported`, `support_unclear`, `support_missing_condition` and `support_unchecked`. Requirement 13.8's existing recompute removes findings and their dependants.
 - **Failure:** a provider error goes through the existing `retrieval.WaitRequired` path to `wait_dependency`. Exhausted budget or invalid output gives `support_unchecked`. Nothing is ever counted as supported by default.
 - **Delegation:** `delegation_runtime.py:158` stops refusing `claim_support` once this is enabled behind `research_claim_support_enabled`. The check is satisfied when every released legal citation has a stored `supported` verdict.
+- **Release (R3.8):** with the flag on, the final validation and Check Again take their verdicts from storage only (`support.stored_support_map`): a citation without a stored `supported` verdict for its current passage and statement is `unchecked` and fails. The result is recorded as `validation.claim_support`. Delegation policies don't evaluate required checks at run time, so this release rule is where the check is enforced.
 
 ## Coverage check (`research/coverage.py`)
 - **`dispositions(plan, issues, items)`.** Maps each requested item to the worst outcome of its issues, in the order of Requirement 13.6 of `legal-research`. An issue whose `completion_reason` is `not_applicable` must name a confirmed fact or a document anchor, or it is treated as `ask_user`.
 - **`uncovered_with_evidence(...)`.** Lists the requested items that have no surviving finding although their issues retrieved active evidence. These are what a repair round can still fix.
-- **The top-level outcome rule** (Requirement 1.4). Applied after `validate_and_recompute`: if any requested item isn't `answered`, an `answer` becomes `answer_partial`. Unasked issues are left out of this rule: an unanswered one is dropped from the reply (Requirement 2.4), and an answered one goes under "Also worth knowing". Because this rule only lowers an outcome, it can never raise one.
+- **Not applicable (R1.6).** The planner may give `not_applicable_fact_keys` or `not_applicable_anchor_ids` for an issue that doesn't arise on the facts. Code keeps only confirmed facts and anchors that exist; such an issue isn't researched and ends `evidence_gap` with the reason `not_applicable`. The reply says "Not applicable: … On the facts you confirmed, this doesn't arise." and never shows ids.
+- **`uncovered_with_evidence`** counts an issue as covered when it has a surviving finding or any outcome other than `evidence_gap`, so an issue held for a lawyer's review is never sent to repair.
+- **`settle(...)`** applies dispositions and the outcome rule. Both the run and Check Again call it, so a recheck can't undo them.
+- **The top-level outcome rule** (Requirement 1.4). Applied after `validate_and_recompute`: if any requested item isn't `answered`, an `answer` becomes `answer_partial`. Unasked issues are left out of this rule: an unanswered one is dropped from the reply (Requirement 2.4), and an answered one goes under "Also worth knowing". It lowers `answer` for requested items. For unasked issues it can raise `answer_partial` to `answer`, when the only unanswered issues are unasked ones (Requirement 2.4).
 
 ## Repair (`research/repair.py`)
 - **Triggers:** findings removed with `quote_not_found`, a support failure, or a citation outside the evidence, plus `uncovered_with_evidence`. Only when `plan.repair_rounds_used < research_max_repair_rounds`.
@@ -100,7 +105,8 @@ The assessment contract does not change:
 
   The output is `DraftAssessment`, restricted to replacements and new findings for the listed issues.
 - **Merging:** passed findings are kept exactly as they were. Replacements take the failed finding's place. Then the run goes back to locating quotes, validation pass 1, the support check and the coverage check.
-- **Persistence:** `repair_rounds_used` is committed before the call, so a resumed run never gets an extra round.
+- **Persistence:** each round's output is stored in `research_model_outputs` by its prompt hash, and so is the draft. A resumed or retried run that sends the same prompt reuses the stored output without spending a round. Otherwise `repair_rounds_used` is committed before the call, so a run that dies mid-call never gets an extra round.
+- **Failed citations are sent back:** each failed finding goes with the citations it made, so a round sees the quote that was wrong. A round that changes nothing ends the repair loop.
 
 ## Signals (`research/specifics.py`)
 - Uses regular expressions for dates, times, amounts with currency, percentages, and "N days/months/years". Each match is compared against the text of the finding's cited passages, the confirmed facts and the selected anchors, after normalising digits.

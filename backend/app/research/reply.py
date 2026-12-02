@@ -29,6 +29,7 @@ _GAP_WORDS = {
     "evidence_withdrawn": "the evidence found was withdrawn before release",
     "newer_version_available": "the evidence found has a newer version that must be reassessed",
     "support_unchecked": "claim support could not be verified within the run limits",
+    "not_applicable": "it doesn't arise on the facts confirmed or the documents given",
 }
 
 
@@ -56,7 +57,7 @@ def _where(plan: ResearchPlan) -> str:
 
 def _message(
     outcome: str, plan: ResearchPlan, issues: list[ResearchIssue], assessment: Assessment | None,
-    *, reasons: list[str],
+    *, reasons: list[str], unanswered_items: int = 0,
 ) -> str:
     searched = _searched(plan, issues)
     looked = (f"I ran {searched['queries']} minimised search"
@@ -88,9 +89,13 @@ def _message(
                 "fact-specific advice or a recommendation, which needs a lawyer's review "
                 "before it can be released. Nothing has been sent to anyone.")
     if outcome == "answer_partial":
+        # Unanswered issues, or, when only a requested item lowered the answer
+        # (research-quality R1.4), the parts of the question left unanswered.
         n = len(assessment.unanswered_issues) if assessment else 0
+        what = "issue(s)" if n else "part(s) of your question"
+        n = n or unanswered_items
         return (f"{looked} Part of the question is supported by cited sources. {n} "
-                "issue(s) remain unanswered and are listed below; the supported part is not "
+                f"{what} remain unanswered and are listed below; the supported part is not "
                 "a clearance of the whole matter.")
     return (f"{looked} The answer below is limited to what the cited sources support "
             "as of the stated date.")
@@ -123,7 +128,8 @@ def build_reply(
     items = requested_items or []
     unasked_keys = {i.key for i in issues if i.origin == "unasked"}
     unanswered_lines = coverage_mod.unanswered_item_lines(items, jurisdiction=plan.jurisdiction)
-    message = _message(outcome, plan, issues, assessment, reasons=reasons)
+    message = _message(outcome, plan, issues, assessment, reasons=reasons,
+                       unanswered_items=len(unanswered_lines))
     if unanswered_lines:
         message = message + "\n\n" + "\n".join(unanswered_lines)
     reply: dict[str, Any] = {

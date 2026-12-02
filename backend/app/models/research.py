@@ -186,6 +186,10 @@ class EvidenceSnapshot(Base, IdMixin, TimestampMixin):
     plan_id: Mapped[str] = mapped_column(
         ForeignKey("research_plans.id"), index=True, nullable=False)
     issue_id: Mapped[str | None] = mapped_column(ForeignKey("research_issues.id"), nullable=True)
+    # Other live issues whose retrieval found this same passage. `issue_id` is the
+    # first; a passage is stored once per plan (research-quality review, 2026-12-02).
+    shared_issue_ids: Mapped[list[str]] = mapped_column(
+        JSONB, default=list, server_default="[]", nullable=False)
     query_id: Mapped[str | None] = mapped_column(
         ForeignKey("research_queries.id"), nullable=True)
     owner_user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True, nullable=False)
@@ -326,6 +330,42 @@ class ResearchReadWindow(Base, IdMixin, TimestampMixin):
     # issue key -> unit refs the model found relevant, validated against unit_refs.
     relevant: Mapped[dict[str, list[str]]] = mapped_column(JSONB, nullable=False)
     result_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+
+
+class ResearchModelOutput(Base, IdMixin, TimestampMixin):
+    """A stored draft, repair-round or read-window result (research-quality R6.4), keyed by the
+    hash of the exact prompt. A run that resumes or is retried after losing its
+    lease reuses it instead of calling the model again, so a completed round is
+    never repeated. Like the assessment it feeds, it may quote the person's
+    documents; it is matter data and goes with the plan."""
+
+    __tablename__ = "research_model_outputs"
+    __table_args__ = (
+        UniqueConstraint("plan_id", "kind", "input_hash", name="uq_research_model_output"),
+        CheckConstraint("kind IN ('draft', 'repair', 'window')",
+                        name="ck_research_model_output_kind"),
+    )
+    plan_id: Mapped[str] = mapped_column(
+        ForeignKey("research_plans.id"), index=True, nullable=False)
+    run_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    input_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    output: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+
+
+class ResearchRunMetrics(Base, IdMixin, TimestampMixin):
+    """Count-only metrics for one run of a plan (research-quality Requirement 8.1),
+    including runs that end waiting or blocked. Never holds text."""
+
+    __tablename__ = "research_run_metrics"
+    __table_args__ = (
+        UniqueConstraint("plan_id", "run_number", name="uq_research_run_metrics"),
+    )
+    plan_id: Mapped[str] = mapped_column(
+        ForeignKey("research_plans.id"), index=True, nullable=False)
+    run_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    outcome: Mapped[str] = mapped_column(String(32), nullable=False)
+    metrics: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
 
 
 REQUESTED_ITEM_DISPOSITIONS = (

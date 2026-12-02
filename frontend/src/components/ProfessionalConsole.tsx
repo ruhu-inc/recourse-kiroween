@@ -90,6 +90,10 @@ interface HeldAssessmentReviewSummary {
 interface HeldAssessmentReviewDetail extends HeldAssessmentReviewSummary {
   exact_reply_text: string;
   citations?: HeldAssessmentCitation[];
+  /** Reviewer-only signals stored with the assessment. `unverified_specifics` maps a
+   *  finding id (or "summary") to dates, amounts or periods found in no cited
+   *  passage, confirmed fact or selected document (research-quality R7). */
+  validation?: { unverified_specifics?: Record<string, string[]> } | null;
   live_recheck?: {
     valid: boolean;
     reasons: string[];
@@ -394,6 +398,23 @@ function HeldAssessmentsSection({
                         : `Do not approve: ${detail.live_recheck.reasons.join(", ").replaceAll("_", " ") || "it is no longer valid"}.`}
                     </p>
                   )}
+                  {(() => {
+                    // Never a gate: shown so the lawyer checks these before approving.
+                    const specifics = Object.values(detail.validation?.unverified_specifics ?? {}).flat();
+                    const unique = [...new Set(specifics)];
+                    return unique.length > 0 ? (
+                      <>
+                        <h3 className="ux-subhead">{titleCase("Details to check")}</h3>
+                        <p className="muted">
+                          These dates, amounts or periods don't appear in any cited source, confirmed
+                          fact or selected document. Check them before you approve.
+                        </p>
+                        <ul aria-label="Details to check">
+                          {unique.map((item) => <li key={item}>{item}</li>)}
+                        </ul>
+                      </>
+                    ) : null;
+                  })()}
                   {detail.citations && detail.citations.length > 0 && (
                     <>
                       <h3 className="ux-subhead">Sources cited</h3>

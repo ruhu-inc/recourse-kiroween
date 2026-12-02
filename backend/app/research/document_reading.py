@@ -32,6 +32,7 @@ from app.models.research import (
     ResearchPlan,
     ResearchReadWindow,
 )
+from app.research import stored_calls
 from app.research.document_index import IssueNeed, Unit, select_units, windows
 from app.research.inputs import DocumentContext
 
@@ -113,6 +114,10 @@ async def _read_windows(
     fence: Callable[[], Awaitable[None]],
 ) -> tuple[set[str], dict[str, set[str]]]:
     """Units read in full, and the units each issue's windows picked."""
+    # A window's result is also stored by its prompt, so a run that resumes after a
+    # wait (a new run number) reads no window twice (research-quality R6.4).
+    provider = stored_calls.StoredProvider(session, provider, plan=plan, kind="window",
+                                           fence=fence)
     stored = {w.window_index: w for w in (await session.execute(select(ResearchReadWindow).where(
         ResearchReadWindow.plan_id == plan.id,
         ResearchReadWindow.run_number == plan.run_number))).scalars()}
