@@ -41,7 +41,7 @@ test("landing: shows guidance, three ways in and coverage without signing in", a
   let renderer;
   await act(async () => {
     renderer = TestRenderer.create(React.createElement(PublicLanding, {
-      signIn: React.createElement("div", { id: "clerk" }, "CLERK"),
+      signIn: React.createElement("div", { id: "auth-card" }, "SIGN_IN_CARD"),
       onChoose: (p) => chosen.push(p),
       loadCoverage: async () => ({ jurisdictions: ["England & Wales"], topics: [], languages: ["en"], note: "Reviewed for housing." }),
     }));
@@ -50,16 +50,16 @@ test("landing: shows guidance, three ways in and coverage without signing in", a
   for (const part of ["Describe a problem", "Find a lawyer", "Join as a lawyer or firm", "England & Wales", "English", "Reviewed for housing."]) {
     assert.ok(text.includes(part), `missing ${part}`);
   }
-  assert.ok(!text.includes("CLERK"), "sign-in card waits for a chosen path");
+  assert.ok(!text.includes("SIGN_IN_CARD"), "sign-in card waits for a chosen path");
 
   await act(async () => { button(renderer.root, "Set up my practice").props.onClick(); });
   assert.deepEqual(saved, ["professional"]);
   assert.deepEqual(chosen, ["practice"]);
-  assert.ok(textOf(renderer.toJSON()).includes("CLERK"));
+  assert.ok(textOf(renderer.toJSON()).includes("SIGN_IN_CARD"));
 
   await act(async () => { button(renderer.root, "Back").props.onClick(); });
   assert.deepEqual(chosen, ["practice", null]);
-  assert.ok(!textOf(renderer.toJSON()).includes("CLERK"));
+  assert.ok(!textOf(renderer.toJSON()).includes("SIGN_IN_CARD"));
 });
 
 test("landing: coverage failure is said plainly, and a handle opens its public page", async () => {

@@ -83,22 +83,22 @@ def document_capability(settings: Settings) -> dict[str, Any]:
 
 
 def capability_report(settings: Settings) -> dict[str, Any]:
-    from app.core.auth import clerk_configured, test_auth_enabled
+    from app.core.auth import firebase_configured, test_auth_enabled
     from app.workers.auth import dev_auth_enabled, worker_auth_missing
     from app.workers.dispatch import dispatch_capability
 
-    clerk_missing = [name for name, value in (
-        ("CLERK_JWKS_URL", settings.clerk_jwks_url), ("CLERK_ISSUER", settings.clerk_issuer),
-    ) if not value]
-    clerk: dict[str, Any] = {
-        "state": "configured" if clerk_configured(settings) else "not_configured",
-        "authorized_parties_checked": bool(settings.clerk_authorized_parties.strip()),
-        "native_sessions_allowed": settings.clerk_allow_native_sessions,
+    firebase_missing = [name for name, value in (
+        ("FIREBASE_PROJECT_ID", settings.firebase_project_id),
+        ("FIREBASE_JWKS_URL", settings.firebase_jwks_url),
+    ) if not value.strip()]
+    firebase_auth: dict[str, Any] = {
+        "state": "configured" if firebase_configured(settings) else "not_configured",
+        "project_id_configured": bool(settings.firebase_project_id.strip()),
         "test_token_path_enabled": test_auth_enabled(settings),
         "live_access": NOT_VERIFIED,
     }
-    if clerk_missing:
-        clerk["missing"] = clerk_missing
+    if firebase_missing:
+        firebase_auth["missing"] = firebase_missing
 
     provider = settings.llm_provider.lower()
     models: dict[str, Any] = {
@@ -162,7 +162,7 @@ def capability_report(settings: Settings) -> dict[str, Any]:
         "environment": settings.environment,
         "gcp_region": settings.gcp_region,
         "capabilities": {
-            "auth.clerk": clerk,
+            "auth.firebase": firebase_auth,
             "models": models,
             "worker.dispatch": worker_dispatch,
             "worker.oidc": worker_oidc,

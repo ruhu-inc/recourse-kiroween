@@ -11,7 +11,7 @@ export function entryFromLink(search: string): EntryPath | null {
 }
 
 // The current address with `start` set (or removed when `path` is null),
-// keeping every other part, including the hash Clerk's sign-in uses.
+// keeping every other part of the URL intact.
 export function withEntry(href: string, path: EntryPath | null): string {
   const url = new URL(href);
   if (path) url.searchParams.set("start", path);

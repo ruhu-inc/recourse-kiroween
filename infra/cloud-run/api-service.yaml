@@ -1,4 +1,4 @@
-# Public API (D30, D39). Application routes require Clerk; worker stays private.
+# Public API (D30, D39). Application routes require Firebase Auth; worker stays private.
 # Deploy: gcloud run services replace infra/cloud-run/api-service.yaml \
 #   --project=recourse-513902 --region=europe-west1
 # Budget rates: owner-approved 2026-11-10, rounded-up per-token ceilings, expire 2027-02-08.
@@ -11,7 +11,7 @@ metadata:
   annotations:
     run.googleapis.com/ingress: all
     # The org policy blocks allUsers bindings (domain-restricted sharing), so the
-    # public API disables the invoker IAM check instead. Clerk guards app routes.
+    # public API disables the invoker IAM check instead. Firebase Auth guards app routes.
     run.googleapis.com/invoker-iam-disabled: "true"
 spec:
   template:
@@ -57,9 +57,7 @@ spec:
             - {name: WORKER_TASKS_SERVICE_ACCOUNT, value: recourse-tasks-invoker@recourse-513902.iam.gserviceaccount.com}
             - {name: DOCUMENTS_STORAGE_BACKEND, value: gcs}
             - {name: DOCUMENTS_GCS_BUCKET, value: recourse-private-documents-recourse-513902}
-            - {name: CLERK_ISSUER, value: "https://clerk.getrecourse.tech"}
-            - {name: CLERK_JWKS_URL, value: "https://clerk.getrecourse.tech/.well-known/jwks.json"}
-            - {name: CLERK_AUTHORIZED_PARTIES, value: "https://getrecourse.tech,https://app.getrecourse.tech"}
+            - {name: FIREBASE_PROJECT_ID, value: recourse-513902}
             - {name: OPERATOR_SUBJECTS, value: user_3LjPJoiQhe3w6yjPwNR3H3vvgQg}
             - {name: LIVE_LEGAL_CORPUS_ENABLED, value: "true"}
             - name: OPEN_ALVARY_API_KEY

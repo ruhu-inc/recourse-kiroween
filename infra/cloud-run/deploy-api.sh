@@ -10,7 +10,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 echo "== Deploying recourse-api"
 gcloud run services replace "$HERE/api-service.yaml" --project="$P" --region="$R"
 
-echo "== Allowing public access (every app route still requires Clerk)"
+echo "== Allowing public access (every app route still requires Firebase Auth)"
 # The org blocks allUsers bindings, so turn off the invoker IAM check instead.
 gcloud run services update recourse-api --project="$P" --region="$R" --no-invoker-iam-check
 

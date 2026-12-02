@@ -6,7 +6,7 @@ import { Lock, X } from "lucide-react";
 import { signInMessage, type SignInReason } from "../lib/guestContext";
 import { useT } from "../i18n/i18n";
 
-// One button: Clerk's sign-in also lets someone new create an account.
+// One button: the sign-in dialog also lets someone new create an account.
 export function SignInCard({ reason, onSignIn }: {
   reason: SignInReason;
   onSignIn: () => void;

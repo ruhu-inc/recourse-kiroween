@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
-import { useAuth, useClerk } from "@clerk/react";
+import { FirebaseAuthModal, useFirebaseAuth } from "./lib/firebaseAuth";
 import { IdentityContext, type Identity } from "./lib/identity";
 import { setTokenProvider } from "./lib/api";
 import { Skeleton } from "./components/Skeleton";
@@ -10,35 +10,6 @@ import { claimGuest, currentGuest, forgetGuest, guestStatus, guestToken, guestWo
 import {
   GuestContext, HandoffContext, SIGNED_IN, type GuestMode, type Handoff, type SignInReason,
 } from "./lib/guestContext";
-
-// Clerk's sign-in card, drawn with the Recourse design tokens so it follows the
-// light and dark themes.
-export const signInAppearance = {
-  variables: {
-    colorPrimary: "var(--color-primary)",
-    colorPrimaryForeground: "var(--color-on-primary)",
-    colorDanger: "var(--color-danger-text)",
-    colorBackground: "var(--color-surface)",
-    colorForeground: "var(--color-text)",
-    colorMutedForeground: "var(--color-text-subtle)",
-    colorInput: "var(--color-field)",
-    colorInputForeground: "var(--color-text)",
-    colorBorder: "var(--color-border)",
-    colorRing: "var(--color-focus-ring)",
-    colorNeutral: "var(--color-text)",
-    fontFamily: "var(--font-sans)",
-    borderRadius: "var(--radius-md)",
-  },
-  elements: {
-    cardBox: { boxShadow: "var(--shadow-md)", border: "1px solid var(--color-border)" },
-    headerTitle: { fontFamily: "var(--font-serif)", fontWeight: 600, letterSpacing: "-0.01em" },
-    formButtonPrimary: { boxShadow: "none" },
-    // Clerk derives these borders from colorNeutral, which it cannot do from a
-    // CSS variable, so they are set directly.
-    socialButtonsBlockButton: { border: "1px solid var(--color-border-strong)", boxShadow: "none" },
-    dividerLine: { background: "var(--color-border)" },
-  },
-};
 
 // Where a signed-out visitor arrived wanting to go somewhere that needs an
 // account: an emailed firm invitation, Find a lawyer (also `?agent=@handle`
@@ -56,14 +27,14 @@ function arrivalReason(search: string): SignInReason | null {
 
 const NO_HANDOFF: Handoff = { openMatterId: null, draft: null };
 
-// Lives inside ClerkProvider. Signed-out visitors use the app as guests: the
-// API signs a guest token on their first message, and they are asked to sign
-// in only when they need an account. Once signed in, the guest chat is handed
-// to the account before the app loads, so it opens where they left off.
+// Lives inside FirebaseAuthProvider. Signed-out visitors use the app as guests:
+// the API signs a guest token on their first message, and they are asked to
+// sign in only when they need an account. Once signed in, the guest chat is
+// handed to the account before the app loads, so it opens where they left off.
 export function AuthGate({ children }: { children: ReactNode }) {
-  const { isLoaded, isSignedIn, getToken } = useAuth();
-  const clerk = useClerk();
+  const { isLoaded, isSignedIn, user, getToken, signOut } = useFirebaseAuth();
   const [prompt, setPrompt] = useState<SignInReason | null>(null);
+  const [authModalMode, setAuthModalMode] = useState<"sign_in" | "sign_up" | null>(null);
   const [started, setStarted] = useState(() => currentGuest() !== null);
   const [repliesLeft, setRepliesLeft] = useState<number | null>(null);
   const [handoff, setHandoff] = useState<Handoff | null>(null);
@@ -130,15 +101,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
 
   const openAuth = useCallback((mode: "sign_in" | "sign_up") => {
     setPrompt(null);
-    // Back to this page afterwards, keeping `?start=`, `?agent=` or `?invite=`.
-    const back = window.location.href;
-    if (mode === "sign_up") {
-      clerk.openSignUp({ appearance: signInAppearance, forceRedirectUrl: back, signInForceRedirectUrl: back });
-    } else {
-      clerk.openSignIn({ appearance: signInAppearance, withSignUp: true, forceRedirectUrl: back,
-        signUpForceRedirectUrl: back });
-    }
-  }, [clerk]);
+    setAuthModalMode(mode);
+  }, []);
 
   const guest: GuestMode = useMemo(() => ({
     active: true,
@@ -162,12 +126,11 @@ export function AuthGate({ children }: { children: ReactNode }) {
 
   if (isSignedIn) {
     // Name and email for the account row at the bottom of the menu.
-    const user = clerk.user;
     const identity: Identity = {
-      name: user?.fullName ?? null,
-      email: user?.primaryEmailAddress?.emailAddress ?? null,
-      imageUrl: user?.hasImage ? user.imageUrl : null,
-      signOut: clerk.signOut ? () => { void clerk.signOut({ redirectUrl: "/" }); } : null,
+      name: user?.displayName ?? null,
+      email: user?.email ?? null,
+      imageUrl: user?.photoURL ?? null,
+      signOut: () => { void signOut().then(() => { window.location.assign("/"); }); },
     };
     return (
       <GuestContext.Provider value={SIGNED_IN}>
@@ -186,6 +149,9 @@ export function AuthGate({ children }: { children: ReactNode }) {
         <Fragment key="guest">{children}</Fragment>
         {prompt && <SignInDialog reason={prompt} onSignIn={() => openAuth("sign_in")}
           onClose={() => setPrompt(null)} />}
+        {authModalMode && (
+          <FirebaseAuthModal initialMode={authModalMode} onClose={() => setAuthModalMode(null)} />
+        )}
       </HandoffContext.Provider>
     </GuestContext.Provider>
   );

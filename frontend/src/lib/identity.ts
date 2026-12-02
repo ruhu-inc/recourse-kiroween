@@ -1,5 +1,5 @@
 // Who is signed in, for the account row at the bottom of the menu: a name and
-// email to show, and how to sign out. AuthGate fills it from Clerk; guests and
+// email to show, and how to sign out. AuthGate fills it from Firebase Auth; guests and
 // tests get the empty default.
 import { createContext, useContext } from "react";
 

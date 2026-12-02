@@ -40,7 +40,7 @@ class User(Base, IdMixin, TimestampMixin):
         Index("ix_users_guest_expiry", "guest_expires_at", postgresql_where=text("is_guest")),
     )
 
-    # Clerk subject — the external auth identity
+    # External auth subject (Firebase Auth UID)
     auth_subject: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)
     display_name: Mapped[str] = mapped_column(String(255), nullable=False)
     preferred_language: Mapped[str] = mapped_column(String(16), default="en", nullable=False)

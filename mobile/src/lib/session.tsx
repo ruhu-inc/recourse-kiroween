@@ -3,10 +3,9 @@
 // Privacy (personal-agent Requirement 24, mobile plan section 6): server data
 // is held in memory only. The query cache is never persisted, and it is
 // cleared the moment the person signs out, so nothing about their matters
-// stays on the device. Clerk keeps its session token in the Keychain or
-// Keystore (expo-secure-store).
+// stays on the device. Firebase Auth manages its session token separately.
 import { useEffect, useRef } from "react";
-import { useAuth } from "@clerk/expo";
+import { useFirebaseAuth } from "./firebaseAuth";
 import { QueryClient } from "@tanstack/react-query";
 import { setTokenProvider } from "@recourse/core/api";
 import { clearDocumentNames } from "./documentNames";
@@ -26,7 +25,7 @@ export const queryClient = new QueryClient({
 });
 
 export function ApiSession() {
-  const { isLoaded, isSignedIn, getToken } = useAuth();
+  const { isLoaded, isSignedIn, getToken } = useFirebaseAuth();
   const getTokenRef = useRef(getToken);
   getTokenRef.current = getToken;
   const wasSignedIn = useRef(false);

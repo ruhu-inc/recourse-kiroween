@@ -664,7 +664,6 @@ async def send_direct_message(
             json.dumps({"question": text_body.strip(), "facts": shared_facts}),
         )
     )
-    now = await task_service.database_time(session)
     if not is_protected:
         gate_open = True
     else:

@@ -5,7 +5,6 @@ import { useCallback, useState } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from "react-native";
 import Constants from "expo-constants";
 import { router } from "expo-router";
-import { useAuth, useUser } from "@clerk/expo";
 import { useQueryClient } from "@tanstack/react-query";
 import { ExternalLink, FileText, Info, ShieldCheck, UserRound, type LucideIcon } from "lucide-react-native";
 import { api } from "@recourse/core/api";
@@ -14,6 +13,7 @@ import { normalizeHandle, renameDate } from "@recourse/core/handles";
 import { HandleInput, type HandleStatus } from "@/components/HandleInput";
 import { Button, Card, ErrorText, Txt } from "@/components/ui";
 import { clearDocumentNames } from "@/lib/documentNames";
+import { useFirebaseAuth } from "@/lib/firebaseAuth";
 import { openLegalPage } from "@/lib/legal";
 import { unregisterPushDevice } from "@/lib/pushNotifications";
 import { keys, useAccount } from "@/lib/queries";
@@ -22,8 +22,7 @@ import { font, space, text, TOUCH, usePalette } from "@/theme";
 
 export default function Account() {
   const c = usePalette();
-  const { signOut } = useAuth();
-  const { user } = useUser();
+  const { signOut, user } = useFirebaseAuth();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -47,7 +46,7 @@ export default function Account() {
     router.push("/delete-account" as never);
   }
 
-  const email = user?.primaryEmailAddress?.emailAddress;
+  const email = user?.email;
   const version = Constants.expoConfig?.version;
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}

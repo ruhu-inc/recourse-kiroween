@@ -30,10 +30,10 @@ fi
 echo "== Worker (private, ClamAV sidecar, Bedrock role)"
 gcloud run services replace "$ROOT/infra/cloud-run/worker-service.yaml" --project="$P" --region="$R"
 
-echo "== API (public, Clerk-guarded, Bedrock role)"
+echo "== API (public, Firebase Auth-guarded, Bedrock role)"
 gcloud run services replace "$ROOT/infra/cloud-run/api-service.yaml" --project="$P" --region="$R"
 
-echo "== Building the website with the production Clerk key"
+echo "== Building the website with the production Firebase config"
 cd "$ROOT/frontend"
 # A private cache avoids a root-owned ~/.npm (EACCES) breaking the install.
 NPM_CACHE="$(mktemp -d)"
@@ -43,10 +43,6 @@ rm -rf dist
 # Type-check first: vite build alone strips types without checking them.
 npx tsc -b
 npx vite build --mode production
-if grep -qE 'pk_test_[A-Za-z0-9]{20,}' dist/assets/*.js; then
-  echo "Refusing to publish: the build contains a development Clerk key." >&2
-  exit 1
-fi
 
 echo "== Linking Firebase to the project and making sure the site exists"
 # Read the whole list first: with pipefail, `grep -q` closing the pipe early can

@@ -5,8 +5,6 @@ import { AppState, Platform, View } from "react-native";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import * as SplashScreen from "expo-splash-screen";
-import { ClerkProvider } from "@clerk/expo";
-import { tokenCache } from "@clerk/expo/token-cache";
 import { focusManager, QueryClientProvider } from "@tanstack/react-query";
 import { useFonts } from "expo-font";
 import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold } from "@expo-google-fonts/inter";
@@ -15,7 +13,8 @@ import {
 } from "@expo-google-fonts/source-serif-4";
 import { JetBrainsMono_400Regular } from "@expo-google-fonts/jetbrains-mono";
 import { setApiBaseUrl } from "@recourse/core/api";
-import { API_BASE_URL, CLERK_PUBLISHABLE_KEY, missingConfig } from "@/config";
+import { API_BASE_URL, FIREBASE_CONFIG, missingConfig } from "@/config";
+import { FirebaseAuthProvider } from "@/lib/firebaseAuth";
 import { ApiSession, queryClient } from "@/lib/session";
 import { PrivacyCover } from "@/components/PrivacyCover";
 import { Heading, Txt } from "@/components/ui";
@@ -58,7 +57,7 @@ export default function RootLayout() {
   }
 
   return (
-    <ClerkProvider publishableKey={CLERK_PUBLISHABLE_KEY} tokenCache={tokenCache}>
+    <FirebaseAuthProvider config={FIREBASE_CONFIG}>
       <QueryClientProvider client={queryClient}>
         <ApiSession />
         <StatusBar style="auto" />
@@ -68,6 +67,6 @@ export default function RootLayout() {
         }} />
         <PrivacyCover />
       </QueryClientProvider>
-    </ClerkProvider>
+    </FirebaseAuthProvider>
   );
 }

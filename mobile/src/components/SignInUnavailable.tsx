@@ -1,4 +1,4 @@
-// Shown when Clerk could not start (no connection, or the sign-in service
+// Shown when Firebase Auth could not start (no connection, or the sign-in service
 // refused this build), instead of a spinner that never ends.
 import { View } from "react-native";
 import { Heading, Txt } from "./ui";

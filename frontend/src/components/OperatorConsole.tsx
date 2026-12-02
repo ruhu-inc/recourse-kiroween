@@ -218,7 +218,7 @@ function CapabilitiesTab() {
   const capabilityCards = report
     ? (
         [
-          ["auth.clerk", "Sign-in (Clerk)", report.capabilities["auth.clerk"]],
+          ["auth.firebase", "Sign-in (Firebase Auth)", report.capabilities["auth.firebase"]],
           ["database", "Database", report.capabilities.database],
           ["worker.dispatch", "Worker dispatch", report.capabilities["worker.dispatch"]],
           ["worker.oidc", "Worker authentication (OIDC)", report.capabilities["worker.oidc"]],

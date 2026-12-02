@@ -28,7 +28,7 @@ export interface GuestMode {
   refreshAllowance: () => void;
   /** Marks the guest session as started (after the first send). */
   markStarted: () => void;
-  /** Opens Clerk's sign-in or sign-up. */
+  /** Opens Firebase Auth sign-in or sign-up. */
   openAuth: (mode: "sign_in" | "sign_up") => void;
 }
 

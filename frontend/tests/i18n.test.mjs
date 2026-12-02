@@ -110,20 +110,6 @@ test("phase 1 and phase 2 screens have no literal English text or labels", () =>
   }
 });
 
-test("Clerk localisation covers supported languages and falls back to English for Swahili", () => {
-  const { clerkLocalization, clerkSupportsLanguage } = loadSource("../src/i18n/clerkLocalization.ts");
-  assert.equal(clerkSupportsLanguage("en"), true);
-  assert.equal(clerkSupportsLanguage("fr"), true);
-  assert.equal(clerkSupportsLanguage("pt"), true);
-  assert.equal(clerkSupportsLanguage("ar"), true);
-  assert.equal(clerkSupportsLanguage("sw"), false);
-  assert.equal(clerkLocalization("en"), undefined);
-  assert.equal(clerkLocalization("sw"), undefined);
-  assert.equal(clerkLocalization("fr")?.locale, "fr-FR");
-  assert.equal(clerkLocalization("pt")?.locale, "pt-PT");
-  assert.equal(clerkLocalization("ar")?.locale, "ar-SA");
-});
-
 test("friendlyError maps stable API error codes and parameters in the active language", async () => {
   const { friendlyError } = loadSource("../src/lib/errors.ts", (id) =>
     id === "../i18n/i18n" ? i18n : undefined);

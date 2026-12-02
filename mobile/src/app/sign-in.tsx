@@ -1,178 +1,74 @@
-// Sign in or create an account with a one-time code sent by email, through
-// the same Clerk instance as the web app. Sign in with Apple joins this screen
-// when social sign-in is offered (App Store guideline 4.8), which needs the
-// Apple developer account.
+// Sign in or create an account with email and password through Firebase Auth,
+// sharing the same Firebase project as the web app and API.
 import { useState } from "react";
-import { Image, KeyboardAvoidingView, Platform, ScrollView, Switch, View } from "react-native";
-import { ChevronLeft } from "lucide-react-native";
+import { Image, KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
 import { Redirect, router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useAuth, useClerk, useSession, useSignIn, useSignUp } from "@clerk/expo";
-import { IconButton } from "@/components/IconButton";
-import { PendingAccountTask } from "@/components/PendingAccountTask";
 import { SignInUnavailable } from "@/components/SignInUnavailable";
 import { openLegalPage } from "@/lib/legal";
-import { clerkErrorCode, clerkErrorMessage } from "@/lib/clerkErrors";
+import { authErrorMessage } from "@/lib/authErrors";
+import { useFirebaseAuth } from "@/lib/firebaseAuth";
 import { Button, ErrorText, Heading, InlineField, Txt } from "@/components/ui";
 import { radius, space, text, TOUCH, usePalette } from "@/theme";
 
-type Step =
-  | { kind: "email" }
-  | { kind: "code"; mode: "signIn" | "signUp"; email: string }
-  // A new account the Clerk instance won't create without these details.
-  | { kind: "details"; fields: DetailField[] };
-
-// The sign-up details this screen can ask for. Anything else Clerk requires
-// sends the person to finish on the web.
-const DETAIL_FIELDS = ["first_name", "last_name", "password", "legal_accepted"] as const;
-type DetailField = (typeof DETAIL_FIELDS)[number];
-const isDetailField = (f: string): f is DetailField => (DETAIL_FIELDS as readonly string[]).includes(f);
+type Mode = "signIn" | "signUp" | "reset";
 
 export default function SignIn() {
   const c = usePalette();
-  const { isSignedIn } = useAuth();
-  const { signIn } = useSignIn();
-  const { signUp } = useSignUp();
-  const [step, setStep] = useState<Step>({ kind: "email" });
+  const { isSignedIn, status, signInWithEmail, signUpWithEmail, sendPasswordReset } = useFirebaseAuth();
+  const [mode, setMode] = useState<Mode>("signIn");
   const [email, setEmail] = useState("");
-  const [code, setCode] = useState("");
+  const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [firstName, setFirstName] = useState("");
-  const [lastName, setLastName] = useState("");
-  const [password, setPassword] = useState("");
-  const [accepted, setAccepted] = useState(false);
   const [notice, setNotice] = useState("");
 
-  const { status } = useClerk();
-  const { session } = useSession();
   if (isSignedIn) return <Redirect href="/" />;
   if (status === "error") return <SignInUnavailable />;
-  if (session?.currentTask) return <PendingAccountTask taskKey={session.currentTask.key} />;
 
-  async function sendCode() {
+  async function submit() {
     const address = email.trim();
     if (!address || busy) return;
+    if (mode !== "reset" && !password) return;
     setBusy(true); setError(""); setNotice("");
     try {
-      const started = await signIn.create({ identifier: address });
-      if (!started.error) {
-        const sent = await signIn.emailCode.sendCode();
-        if (sent.error) { setError(clerkErrorMessage(sent.error)); return; }
-        setStep({ kind: "code", mode: "signIn", email: address });
-        return;
-      }
-      if (clerkErrorCode(started.error) !== "form_identifier_not_found") {
-        setError(clerkErrorMessage(started.error));
-        return;
-      }
-      // No account with this email yet: the same code creates one.
-      const created = await signUp.create({ emailAddress: address });
-      if (created.error) { setError(clerkErrorMessage(created.error)); return; }
-      const sent = await signUp.verifications.sendEmailCode();
-      if (sent.error) { setError(clerkErrorMessage(sent.error)); return; }
-      setStep({ kind: "code", mode: "signUp", email: address });
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function verify() {
-    if (step.kind !== "code" || !code.trim() || busy) return;
-    setBusy(true); setError(""); setNotice("");
-    try {
-      const navigate = () => { router.replace("/"); };
-      if (step.mode === "signIn") {
-        const checked = await signIn.emailCode.verifyCode({ code: code.trim() });
-        if (checked.error) { setError(clerkErrorMessage(checked.error)); return; }
-        if (signIn.status !== "complete") {
-          setError("This account needs another sign-in step that the app doesn't support yet. Sign in on the web instead.");
-          return;
-        }
-        await signIn.finalize({ navigate });
+      if (mode === "signIn") {
+        await signInWithEmail(address, password);
+        router.replace("/");
+      } else if (mode === "signUp") {
+        await signUpWithEmail(address, password);
+        router.replace("/");
       } else {
-        const checked = await signUp.verifications.verifyEmailCode({ code: code.trim() });
-        if (checked.error) { setError(clerkErrorMessage(checked.error)); return; }
-        if (signUp.status === "complete") { await signUp.finalize({ navigate }); return; }
-        const missing = signUp.missingFields.map(String);
-        if (signUp.status === "missing_requirements" && missing.length && missing.every(isDetailField)) {
-          setStep({ kind: "details", fields: missing });
-          return;
-        }
-        setError("Your account needs details the app can't ask for yet. Finish signing up on the web.");
+        await sendPasswordReset(address);
+        setNotice(`If an account exists for ${address}, a password reset link is on its way.`);
       }
+    } catch (e) {
+      setError(authErrorMessage(e));
     } finally {
       setBusy(false);
     }
   }
 
-  const needs = (f: DetailField) => step.kind === "details" && step.fields.includes(f);
-  const detailsReady = step.kind === "details"
-    && (!needs("first_name") || !!firstName.trim())
-    && (!needs("last_name") || !!lastName.trim())
-    && (!needs("password") || password.length > 0)
-    && (!needs("legal_accepted") || accepted);
-
-  async function finishSignUp() {
-    if (step.kind !== "details" || !detailsReady || busy) return;
-    setBusy(true); setError(""); setNotice("");
-    try {
-      const updated = await signUp.update({
-        ...(needs("first_name") ? { firstName: firstName.trim() } : {}),
-        ...(needs("last_name") ? { lastName: lastName.trim() } : {}),
-        ...(needs("password") ? { password } : {}),
-        ...(needs("legal_accepted") ? { legalAccepted: accepted } : {}),
-      });
-      if (updated.error) { setError(clerkErrorMessage(updated.error)); return; }
-      if (signUp.status !== "complete") {
-        setError("Your account needs details the app can't ask for yet. Finish signing up on the web.");
-        return;
-      }
-      await signUp.finalize({ navigate: () => { router.replace("/"); } });
-    } finally {
-      setBusy(false);
-    }
+  function switchMode(next: Mode) {
+    setMode(next);
+    setError("");
+    setNotice("");
   }
 
-  function startOver() {
-    setStep({ kind: "email" }); setCode(""); setError(""); setNotice("");
-  }
-
-  async function resend() {
-    if (step.kind !== "code" || busy) return;
-    setBusy(true); setError(""); setNotice("");
-    try {
-      const sent = step.mode === "signIn"
-        ? await signIn.emailCode.sendCode()
-        : await signUp.verifications.sendEmailCode();
-      if (sent.error) { setError(clerkErrorMessage(sent.error)); return; }
-      setNotice(`A new code is on its way to ${step.email}.`);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const title = step.kind === "email" ? "Sign In or Sign Up" : step.kind === "code" ? "Check Your Inbox" : "Finish Your Account";
-  const intro = step.kind === "email"
-    ? "Enter your email and we'll send you a code. New here? The same code creates your account."
-    : step.kind === "code"
-      ? `Enter the code we just sent to ${step.email}.`
-      : "Your email is confirmed. A few details finish your new account.";
+  const title = mode === "signIn" ? "Sign In" : mode === "signUp" ? "Create Account" : "Reset Password";
+  const intro = mode === "signIn"
+    ? "Sign in with your email and password to access your matters."
+    : mode === "signUp"
+      ? "Create a Recourse account with your email and a password."
+      : "Enter your email and we'll send you a password reset link.";
+  const submitLabel = mode === "signIn" ? "Sign In" : mode === "signUp" ? "Create Account" : "Send Reset Link";
   const openTerms = () => openLegalPage("terms-of-service");
   const openPrivacy = () => openLegalPage("privacy-policy");
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: c.bg }}>
-      {/* Back to the email step, where the platform puts back. */}
-      <View style={{ height: TOUCH + space[2], paddingHorizontal: space[2], justifyContent: "center" }}>
-        {step.kind !== "email" ? (
-          <IconButton label="Use a different email" onPress={startOver}>
-            <ChevronLeft size={24} color={c.text} />
-          </IconButton>
-        ) : null}
-      </View>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        <ScrollView contentContainerStyle={{ flexGrow: 1, paddingHorizontal: space[6], paddingTop: space[4], gap: space[5] }}
+        <ScrollView contentContainerStyle={{ flexGrow: 1, paddingHorizontal: space[6], paddingTop: space[8], gap: space[5] }}
           keyboardShouldPersistTaps="handled">
           <View style={{ alignItems: "center", gap: space[3] }}>
             <Image source={MARK} accessibilityIgnoresInvertColors
@@ -182,60 +78,39 @@ export default function SignIn() {
           </View>
 
           <View style={{ gap: space[3] }}>
-            {step.kind === "email" ? (
-              <InlineField label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false}
-                keyboardType="email-address" autoComplete="email" textContentType="emailAddress"
-                returnKeyType="go" onSubmitEditing={() => void sendCode()} editable={!busy} />
-            ) : step.kind === "code" ? (
-              <InlineField label="Code" value={code} onChangeText={setCode} keyboardType="number-pad"
-                autoComplete="one-time-code" textContentType="oneTimeCode" maxLength={8}
-                returnKeyType="done" onSubmitEditing={() => void verify()} editable={!busy} />
-            ) : (
-              <>
-                {needs("first_name") ? (
-                  <InlineField label="First Name" value={firstName} onChangeText={setFirstName} autoComplete="given-name"
-                    textContentType="givenName" editable={!busy} />
-                ) : null}
-                {needs("last_name") ? (
-                  <InlineField label="Last Name" value={lastName} onChangeText={setLastName} autoComplete="family-name"
-                    textContentType="familyName" editable={!busy} />
-                ) : null}
-                {needs("password") ? (
-                  <InlineField label="Password" value={password} onChangeText={setPassword}
-                    secureTextEntry autoComplete="new-password" textContentType="newPassword" editable={!busy} />
-                ) : null}
-                {needs("legal_accepted") ? (
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: space[3], paddingTop: space[1] }}>
-                    <Switch value={accepted} onValueChange={setAccepted} disabled={busy}
-                      accessibilityLabel="I agree to the Terms of Service and Privacy Policy"
-                      trackColor={{ true: c.primary, false: c.borderStrong }} />
-                    <Txt tone="muted" size="sm" style={{ flex: 1 }}>
-                      {"I agree to the "}
-                      <Txt size="sm" style={{ textDecorationLine: "underline" }} onPress={openTerms}
-                        accessibilityRole="link">Terms of Service</Txt>
-                      {" and "}
-                      <Txt size="sm" style={{ textDecorationLine: "underline" }} onPress={openPrivacy}
-                        accessibilityRole="link">Privacy Policy</Txt>
-                    </Txt>
-                  </View>
-                ) : null}
-              </>
-            )}
+            <InlineField label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false}
+              keyboardType="email-address" autoComplete="email" textContentType="emailAddress"
+              returnKeyType={mode === "reset" ? "go" : "next"}
+              onSubmitEditing={mode === "reset" ? () => void submit() : undefined}
+              editable={!busy} />
+            {mode !== "reset" ? (
+              <InlineField label="Password" value={password} onChangeText={setPassword}
+                secureTextEntry autoComplete={mode === "signUp" ? "new-password" : "current-password"}
+                textContentType={mode === "signUp" ? "newPassword" : "password"}
+                returnKeyType="go" onSubmitEditing={() => void submit()} editable={!busy} />
+            ) : null}
             {error ? <ErrorText>{error}</ErrorText> : null}
             {notice ? <Txt tone="muted" size="sm" accessibilityLiveRegion="polite">{notice}</Txt> : null}
           </View>
 
           <View style={{ gap: space[2] }}>
-            {step.kind === "email" ? (
-              <Button label="Continue" onPress={() => void sendCode()} busy={busy} disabled={!email.trim()} style={PILL} />
-            ) : step.kind === "details" ? (
-              <Button label="Continue" onPress={() => void finishSignUp()} busy={busy} disabled={!detailsReady} style={PILL} />
-            ) : (
+            <Button
+              label={submitLabel}
+              onPress={() => void submit()}
+              busy={busy}
+              disabled={!email.trim() || (mode !== "reset" && !password)}
+              style={PILL}
+            />
+            {mode === "signIn" ? (
               <>
-                <Button label="Continue" onPress={() => void verify()} busy={busy} disabled={!code.trim()} style={PILL} />
-                <Button label="Resend Email" variant="link" onPress={() => void resend()} disabled={busy}
+                <Button label="Create an Account" variant="link" onPress={() => switchMode("signUp")} disabled={busy}
+                  style={{ alignSelf: "center", minHeight: TOUCH }} textStyle={{ textDecorationLine: "none" }} />
+                <Button label="Forgot Password?" variant="link" onPress={() => switchMode("reset")} disabled={busy}
                   style={{ alignSelf: "center", minHeight: TOUCH }} textStyle={{ textDecorationLine: "none" }} />
               </>
+            ) : (
+              <Button label="Back to Sign In" variant="link" onPress={() => switchMode("signIn")} disabled={busy}
+                style={{ alignSelf: "center", minHeight: TOUCH }} textStyle={{ textDecorationLine: "none" }} />
             )}
           </View>
 

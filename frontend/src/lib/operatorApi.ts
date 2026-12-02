@@ -185,7 +185,7 @@ export interface OperatorCapabilitiesReport {
   environment: string;
   gcp_region: string;
   capabilities: {
-    "auth.clerk": GenericCapability;
+    "auth.firebase": GenericCapability;
     models: ModelsCapability;
     "worker.dispatch": GenericCapability;
     "worker.oidc": GenericCapability;

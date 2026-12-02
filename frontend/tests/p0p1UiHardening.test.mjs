@@ -202,13 +202,13 @@ test("P1.4: documentsExtendedApi calls exact backend endpoints and refuses unaut
   };
   try {
     const replaced = await extApi.replaceDocument("m-1", "doc-1", blob, {
-      getToken: async () => "clerk-jwt-token",
+      getToken: async () => "firebase-jwt-token",
     });
     assert.equal(replaced.deduplicated, false);
     assert.equal(fetchCalls.length, 1);
     assert.equal(fetchCalls[0].url, "/v1/matters/m-1/documents/doc-1/replace");
     assert.equal(fetchCalls[0].init.method, "POST");
-    assert.equal(fetchCalls[0].init.headers.Authorization, "Bearer clerk-jwt-token");
+    assert.equal(fetchCalls[0].init.headers.Authorization, "Bearer firebase-jwt-token");
     assert.equal(fetchCalls[0].init.headers["Content-Type"], "application/pdf");
   } finally {
     globalThis.fetch = origFetch;

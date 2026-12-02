@@ -19,17 +19,16 @@ shared packages free of their own dependencies.
 ## Set up
 
 ```bash
-cp .env.example .env.local   # API base URL and Clerk publishable key
+cp .env.example .env.local   # API base URL and Firebase Auth config
 npm install
 npm run ios                  # or: npm run android (builds a development app)
 ```
 
 Sign-in needs two settings outside this folder:
 
-- Clerk: turn on the Native API for the instance (Clerk dashboard, Native
-  applications).
-- API: `CLERK_ALLOW_NATIVE_SESSIONS=true`, because native session tokens carry
-  no `azp` claim.
+- Firebase Console: enable Email/Password (and Google if offered) under
+  Authentication -> Sign-in method for the project.
+- API: set `FIREBASE_PROJECT_ID` to the same Firebase project ID.
 
 ## Checks
 
@@ -41,7 +40,7 @@ npm test
 ## Privacy rules on the device
 
 - Server data stays in memory (TanStack Query, never persisted) and is cleared
-  on sign-out. Clerk's session token is in the Keychain or Keystore.
+  on sign-out. Firebase Auth manages the session token separately.
 - Links, routes and notifications carry opaque ids only, never content.
 - Android backups are off (`allowBackup: false`).
 

@@ -544,7 +544,7 @@ test("OperatorConsole renders honest capability badges and requires confirmation
     environment: "staging",
     gcp_region: "europe-west2",
     capabilities: {
-      "auth.clerk": { state: "configured", live_access: "not_verified" },
+      "auth.firebase": { state: "configured", live_access: "not_verified" },
       models: {
         provider: "vertex_ai",
         primary: {

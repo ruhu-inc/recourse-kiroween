@@ -8,7 +8,7 @@ import { type EntryPath } from "../lib/entry";
 import { handleFormatHint, normalizeHandle } from "../lib/handles";
 
 export interface PublicLandingProps {
-  // The Clerk sign-in card, drawn by AuthGate once a path is chosen.
+  // The Firebase Auth sign-in card, drawn by AuthGate once a path is chosen.
   signIn: ReactNode;
   // Records where the visitor wants to go after signing in.
   onChoose: (path: EntryPath | null) => void;

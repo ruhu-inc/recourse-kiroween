@@ -15,8 +15,8 @@ jest.mock("expo-router", () => ({
   Stack: { Screen: () => null },
 }));
 
-jest.mock("@clerk/expo", () => ({
-  useAuth: () => ({ signOut: jest.fn(async () => undefined) }),
+jest.mock("@/lib/firebaseAuth", () => ({
+  useFirebaseAuth: () => ({ signOut: jest.fn(async () => undefined) }),
 }));
 
 afterEach(() => {

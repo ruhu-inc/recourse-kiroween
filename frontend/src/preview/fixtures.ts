@@ -1,6 +1,6 @@
 // Design preview fixtures. Replaces the API client's methods with in-memory
 // data so the real components can be rendered and reviewed without a backend
-// or a Clerk session. Imported only by src/preview/main.tsx (preview.html),
+// or a Firebase Auth session. Imported only by src/preview/main.tsx (preview.html),
 // which is a dev-only entry and is never part of the production build.
 import type {
   BuilderView, DocumentFact, MatterDocument, ConversationRequest, FactView, HumanConversation, InquirySummary, MandatePreview,

@@ -39,9 +39,7 @@ def deployment_settings(**changes):
         "worker_tasks_service_account": "tasks@test-project.iam.gserviceaccount.com",
         "worker_invoker_service_accounts": "tasks@test-project.iam.gserviceaccount.com",
         "worker_trust_cloud_run_iam": True,
-        "clerk_issuer": "https://identity.example.invalid",
-        "clerk_jwks_url": "https://identity.example.invalid/.well-known/jwks.json",
-        "clerk_authorized_parties": "https://app.example.invalid",
+        "firebase_project_id": "test-project",
         "operator_subjects": "test-operator", **changes,
     })
 
@@ -149,16 +147,10 @@ def test_default_local_database_is_not_a_deployment_target():
     assert any("DATABASE_CONNECTION_MODE" in issue for issue in deployment_errors(settings, "api"))
 
 
-@pytest.mark.parametrize("origin", [
-    "", "*", "https://*.example.invalid", "http://app.example.invalid",
-    "https://app.example.invalid/", "https://app.example.invalid/path",
-    "https://user:password@app.example.invalid", "https://app.example.invalid#token",
-    "https://app.example.invalid:invalid", "https://app.example.invalid,",
-    "https://app.example.invalid\\other", "https://app.example.invalid:8443",
-])
-def test_clerk_requires_exact_https_origins(origin):
-    settings = deployment_settings(clerk_authorized_parties=origin)
-    assert any("CLERK_AUTHORIZED_PARTIES" in issue for issue in deployment_errors(settings, "api"))
+@pytest.mark.parametrize("project_id", ["", "BAD_PROJECT", "ab", "https://example.invalid"])
+def test_firebase_requires_valid_project_id(project_id):
+    settings = deployment_settings(firebase_project_id=project_id)
+    assert any("FIREBASE_PROJECT_ID" in issue for issue in deployment_errors(settings, "api"))
 
 
 def test_model_rates_must_match_region_and_stay_current():

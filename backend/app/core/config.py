@@ -133,16 +133,15 @@ class Settings(BaseSettings):
     # explicit allowlist of auth subjects. Operator authority is never
     # self-grantable; it is configured server-side only.
     operator_subjects: str = ""  # comma-separated auth subjects
-    # Clerk session-token verification (required for any deployed environment).
-    clerk_jwks_url: str = ""
-    clerk_issuer: str = ""
-    # Comma-separated allowed `azp` origins, e.g. https://app.example.com
-    clerk_authorized_parties: str = ""
-    # Native iOS and Android apps (Clerk's native SDKs) send no Origin, so
-    # their session tokens carry no `azp`. When true, a token with no `azp` is
-    # accepted; a token that has one must still match the list above. Tokens
-    # are still signed by this Clerk instance and checked for issuer and expiry.
-    clerk_allow_native_sessions: bool = False
+    # Firebase Auth ID-token verification (required for any deployed environment).
+    # Tokens are RS256 JWTs issued by https://securetoken.google.com/<project_id>
+    # with aud=<project_id>, verified against Google's public JWKS.
+    firebase_project_id: str = ""
+    firebase_jwks_url: str = (
+        "https://www.googleapis.com/service_accounts/v1/jwk/"
+        "securetoken@system.gserviceaccount.com"
+    )
+    firebase_issuer: str = ""  # empty -> https://securetoken.google.com/<firebase_project_id>
     # Firm invitation emails, sent over SMTP so any provider works (Resend,
     # Postmark, SES, Google Workspace). Empty host: no email is sent and the
     # inviter copies the invitation link instead. Links use public_app_url.
@@ -155,7 +154,7 @@ class Settings(BaseSettings):
     smtp_timeout_seconds: float = Field(default=10.0, gt=0, le=60)
     firm_invitation_days: int = Field(default=14, ge=1, le=60)
     # Automated tests ONLY: HS256 secret for signed test tokens. Refused in
-    # production; leave empty everywhere else so missing Clerk fails closed.
+    # production; leave empty everywhere else so missing Firebase Auth fails closed.
     test_auth_secret: str = ""
     # Guest chat (.kiro/drafts/guest-chat.md): visitors chat with their personal
     # agent for a few free replies before signing in. Off unless explicitly
@@ -310,6 +309,13 @@ class Settings(BaseSettings):
     @property
     def effective_cloud_tasks_project(self) -> str:
         return self.cloud_tasks_project or self.gcp_project_id
+
+    @property
+    def effective_firebase_issuer(self) -> str:
+        if self.firebase_issuer.strip():
+            return self.firebase_issuer.strip()
+        pid = self.firebase_project_id.strip()
+        return f"https://securetoken.google.com/{pid}" if pid else ""
 
     @property
     def effective_vertex_project(self) -> str:

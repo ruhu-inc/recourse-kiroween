@@ -109,14 +109,15 @@ def deployment_errors(settings: Settings, component: Component) -> list[str]:
         checks.append((bool(rate and rate.valid_until > now and rate.location == region),
                        f"MODEL_BUDGET_RATES requires current regional rates for {role}_MODEL"))
     if component == "api":
-        parties = [p.strip() for p in settings.clerk_authorized_parties.split(",")]
         checks.extend([
             (not settings.aws_role_arn,
              "AWS_ROLE_ARN must not be configured on the API component"),
-            (_https_url(settings.clerk_jwks_url) and _https_url(settings.clerk_issuer),
-             "CLERK_JWKS_URL and CLERK_ISSUER must be HTTPS URLs"),
-            (bool(parties) and all(_https_url(p, origin=True) for p in parties),
-             "CLERK_AUTHORIZED_PARTIES must contain exact HTTPS frontend origins"),
+            (bool(re.fullmatch(
+                r"[a-z][a-z0-9-]{4,28}[a-z0-9]", settings.firebase_project_id.strip())),
+             "FIREBASE_PROJECT_ID must identify the Firebase project"),
+            (_https_url(settings.firebase_jwks_url)
+             and _https_url(settings.effective_firebase_issuer),
+             "FIREBASE_JWKS_URL and FIREBASE_ISSUER must be HTTPS URLs"),
             (bool(settings.operator_subjects.strip()), "OPERATOR_SUBJECTS must be configured"),
         ])
     else:

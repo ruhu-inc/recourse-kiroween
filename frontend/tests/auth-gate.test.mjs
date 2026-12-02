@@ -7,16 +7,16 @@ import { loadSource } from "./load-source.mjs";
 
 const require = createRequire(import.meta.url);
 
-test("initial child requests have the Clerk token, including strict mode", async () => {
+test("initial child requests have the Firebase token, including strict mode", async () => {
   const api = loadSource("../src/lib/api.ts");
-  let auth = { isLoaded: false, isSignedIn: false, getToken: async () => "first-token" };
+  let auth = { isLoaded: false, isSignedIn: false, getToken: async () => "first-token", user: null, signOut: async () => {} };
   const guestStub = {
     currentGuest: () => null, forgetGuest() {}, guestStatus: async () => ({}),
     guestToken: async () => "guest-token", claimGuest: async () => ({ outcome: "expired" }),
     guestWords: async () => "",
   };
   const { AuthGate } = loadSource("../src/AuthGate.tsx", (id) => {
-    if (id === "@clerk/react") return { useAuth: () => auth, useClerk: () => ({}) };
+    if (id === "./lib/firebaseAuth") return { useFirebaseAuth: () => auth, FirebaseAuthModal: () => null };
     if (id === "./lib/api") return api;
     if (id === "./lib/guest") return guestStub;
     return require(id);
@@ -67,7 +67,7 @@ function gateWith({ auth, guest }) {
   const api = loadSource("../src/lib/api.ts");
   const ctx = loadSource("../src/lib/guestContext.ts");
   const { AuthGate } = loadSource("../src/AuthGate.tsx", (id) => {
-    if (id === "@clerk/react") return { useAuth: () => auth, useClerk: () => ({ openSignIn() {}, openSignUp() {} }) };
+    if (id === "./lib/firebaseAuth") return { useFirebaseAuth: () => ({ user: null, signOut: async () => {}, ...auth }), FirebaseAuthModal: () => null };
     if (id === "./lib/api") return api;
     if (id === "./lib/guest") return guest;
     if (id === "./lib/guestContext") return ctx;

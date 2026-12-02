@@ -2,18 +2,15 @@
 import { useEffect } from "react";
 import * as Linking from "expo-linking";
 import { Redirect, router, Stack } from "expo-router";
-import { useAuth, useClerk, useSession } from "@clerk/expo";
-import { PendingAccountTask } from "@/components/PendingAccountTask";
 import { SignInUnavailable } from "@/components/SignInUnavailable";
 import { Loading } from "@/components/ui";
 import { resolveDeepLink } from "@/lib/deepLinks";
+import { useFirebaseAuth } from "@/lib/firebaseAuth";
 import { font, usePalette } from "@/theme";
 
 export default function SignedInLayout() {
   const c = usePalette();
-  const { isLoaded, isSignedIn } = useAuth();
-  const { status } = useClerk();
-  const { session } = useSession();
+  const { isLoaded, isSignedIn, status } = useFirebaseAuth();
 
   // Deep links open their target route only after sign-in, matching routes.ts.
   useEffect(() => {
@@ -31,7 +28,6 @@ export default function SignedInLayout() {
 
   if (status === "error") return <SignInUnavailable />;
   if (!isLoaded) return <Loading label="Loading your account" />;
-  if (!isSignedIn && session?.currentTask) return <PendingAccountTask taskKey={session.currentTask.key} />;
   if (!isSignedIn) return <Redirect href="/sign-in" />;
   return (
     <Stack screenOptions={{

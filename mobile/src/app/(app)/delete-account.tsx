@@ -7,11 +7,11 @@
 import { useRef, useState } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
 import { router, Stack } from "expo-router";
-import { useAuth } from "@clerk/expo";
 import { api, type AccountDeletionResponse } from "@recourse/core/api";
 import { friendlyError } from "@recourse/core/errors";
 import { Button, Card, ErrorText, Field, Heading, Txt } from "@/components/ui";
 import { clearDocumentNames } from "@/lib/documentNames";
+import { useFirebaseAuth } from "@/lib/firebaseAuth";
 import { unregisterPushDevice } from "@/lib/pushNotifications";
 import { queryClient } from "@/lib/session";
 import { space } from "@/theme";
@@ -19,7 +19,7 @@ import { space } from "@/theme";
 export const DELETE_CONFIRMATION_WORD = "DELETE";
 
 export default function DeleteAccountScreen() {
-  const { signOut } = useAuth();
+  const { signOut } = useFirebaseAuth();
   const [confirmation, setConfirmation] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");

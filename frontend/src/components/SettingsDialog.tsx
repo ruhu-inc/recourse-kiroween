@@ -4,7 +4,6 @@
 import { useEffect, useRef, type KeyboardEvent } from "react";
 import { Check, X } from "lucide-react";
 import { isolate, selectableLanguages, setLanguage, useLanguage, useT } from "../i18n/i18n";
-import { clerkSupportsLanguage } from "../i18n/clerkLocalization";
 import type { LanguageCode } from "../i18n/languages";
 import { languageName } from "../lib/translation";
 import type { AgentAppearance } from "../lib/agentAppearance";
@@ -63,9 +62,6 @@ export function SettingsDialog({ agentName, look, onChangeLook, onLanguageChosen
             </button>
           ))}
         </div>
-        {!clerkSupportsLanguage(language) && (
-          <p className="settings-note">{t("settings.signInEnglishNote")}</p>
-        )}
       </section>}
 
       <section className="settings-section" aria-labelledby="settings-theme">

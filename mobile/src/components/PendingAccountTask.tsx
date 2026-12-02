@@ -1,12 +1,8 @@
-// A session Clerk created but holds as pending until a step is done that the
-// app can't do yet, such as setting a new password. Clerk treats it as signed
-// out, so without this the app would loop back to the sign-in form.
-//
-// Clerk organisations are not used (D53): firms live in Recourse's own tables,
-// and Clerk Organizations is off, so nobody is asked to choose or create one.
+// Shown if an account requires an additional web-only setup step before
+// entering the app.
 import { useState } from "react";
 import { View } from "react-native";
-import { useClerk } from "@clerk/expo";
+import { useFirebaseAuth } from "@/lib/firebaseAuth";
 import { queryClient } from "@/lib/session";
 import { Button, ErrorText, Heading, Txt } from "./ui";
 import { space, usePalette } from "@/theme";
@@ -17,7 +13,7 @@ const TASK_WORDS: Record<string, string> = {
 
 export function PendingAccountTask({ taskKey }: { taskKey: string }) {
   const c = usePalette();
-  const { signOut } = useClerk();
+  const { signOut } = useFirebaseAuth();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const step = TASK_WORDS[taskKey] ?? "finish one more step";

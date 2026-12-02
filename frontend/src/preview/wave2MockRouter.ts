@@ -1615,11 +1615,11 @@ function createInitialState() {
     environment: "preview",
     gcp_region: "europe-west2",
     capabilities: {
-      "auth.clerk": {
+      "auth.firebase": {
         state: "configured",
         live_access: "not_verified",
         mode: "jwks",
-        detail: "Preview mock: Clerk RS256 verification configured (not live-verified).",
+        detail: "Preview mock: Firebase Auth RS256 verification configured (not live-verified).",
       },
       models: {
         provider: "vertex_ai",

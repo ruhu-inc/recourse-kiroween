@@ -3,12 +3,12 @@
 The API never trusts a client-supplied user id. Every token's signature is
 verified; there is no unsigned or "development" token path.
 
-- Production and any deployed environment: Clerk session tokens (RS256),
-  verified against Clerk's JWKS with issuer, expiry, not-before and (when
-  configured) authorised-party checks.
+- Production and any deployed environment: Firebase Auth ID tokens (RS256),
+  verified against Google's public JWKS with issuer, audience (project id),
+  expiry and issued-at checks.
 - Automated tests only: HS256 tokens signed with TEST_AUTH_SECRET. This path is
   refused in production even if the secret is set, and is disabled whenever the
-  secret is empty — so a running dev server without Clerk fails closed.
+  secret is empty — so a running dev server without Firebase fails closed.
 
 If neither verifier is configured, every request is rejected with an explicit
 "authentication is not configured" error.
@@ -63,31 +63,37 @@ def _jwks_client(url: str) -> jwt.PyJWKClient:
     return jwt.PyJWKClient(url, cache_keys=True, lifespan=3600)
 
 
-def clerk_configured(settings: Settings) -> bool:
-    return bool(settings.clerk_jwks_url and settings.clerk_issuer)
+def firebase_configured(settings: Settings) -> bool:
+    return bool(
+        settings.firebase_project_id.strip()
+        and settings.firebase_jwks_url.strip()
+        and settings.effective_firebase_issuer
+    )
 
 
 def test_auth_enabled(settings: Settings) -> bool:
     return bool(settings.test_auth_secret) and settings.environment != "production"
 
 
-async def _verify_clerk(token: str, settings: Settings) -> dict[str, Any]:
+async def _verify_firebase(token: str, settings: Settings) -> dict[str, Any]:
     try:
-        client = _jwks_client(settings.clerk_jwks_url)
+        client = _jwks_client(settings.firebase_jwks_url)
         # PyJWKClient fetches over the network; keep it off the event loop.
         signing_key = await asyncio.to_thread(client.get_signing_key_from_jwt, token)
         claims = jwt.decode(
-            token, signing_key.key, algorithms=["RS256"], issuer=settings.clerk_issuer,
-            leeway=_LEEWAY_SECONDS, options={"require": ["sub", "exp", "iat", "iss"]},
+            token,
+            signing_key.key,
+            algorithms=["RS256"],
+            issuer=settings.effective_firebase_issuer,
+            audience=settings.firebase_project_id.strip(),
+            leeway=_LEEWAY_SECONDS,
+            options={"require": ["sub", "exp", "iat", "iss", "aud"]},
         )
     except jwt.PyJWTError as exc:
         raise unauthorized(f"invalid token: {exc.__class__.__name__}") from exc
-    parties = {p.strip() for p in settings.clerk_authorized_parties.split(",") if p.strip()}
-    azp = claims.get("azp")
-    # Native apps' tokens carry no azp; they pass only when explicitly allowed.
-    native = azp is None and settings.clerk_allow_native_sessions
-    if parties and azp not in parties and not native:
-        raise unauthorized("token was issued for an unauthorised party")
+    sub = claims.get("sub")
+    if not isinstance(sub, str) or not sub.strip():
+        raise unauthorized("invalid token: missing subject")
     return claims
 
 
@@ -110,7 +116,7 @@ async def verify_token(token: str, settings: Settings) -> str:
 def verified_email(claims: dict[str, Any]) -> str | None:
     """The email the sign-in provider verified, from custom session claims.
 
-    Clerk adds these when the session token is customised with
+    Firebase ID tokens include these natively when available.
     `"email": "{{user.primary_email_address}}"` and
     `"email_verified": "{{user.email_verified}}"`. Anything else (missing,
     not a string, not explicitly verified) is treated as no email.
@@ -133,11 +139,11 @@ async def verify_claims(token: str, settings: Settings) -> dict[str, Any]:
     # Guest tokens are resolved only by get_principal, never as a sign-in.
     if guest.is_guest_token(token):
         raise unauthorized("unsupported token")
-    if header_alg == "RS256" and clerk_configured(settings):
-        return await _verify_clerk(token, settings)
+    if header_alg == "RS256" and firebase_configured(settings):
+        return await _verify_firebase(token, settings)
     if header_alg == "HS256" and test_auth_enabled(settings):
         return _verify_test_token(token, settings)
-    if not clerk_configured(settings) and not test_auth_enabled(settings):
+    if not firebase_configured(settings) and not test_auth_enabled(settings):
         raise unauthorized("authentication is not configured")
     raise unauthorized("unsupported token")
 
