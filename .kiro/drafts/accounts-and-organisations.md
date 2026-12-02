@@ -103,23 +103,22 @@ Owner decision, 2026-12-01: "everyone must have a handle on the product". This r
 | Legal agent | No. It is never public |
 | Guest | No. A handle is given when the guest chat is claimed into an account |
 
-**Getting one:**
-- At sign-up, after the first question, Recourse suggests a handle built from the person's name and shows it with **Keep** and **Change**. The person can't finish onboarding without one. Skipping keeps the suggestion.
-- The same format, reserved words, look-alike check and single namespace as agent handles (docs/14 sections 3 to 5, `app/services/handles.py`). A person's handle and an agent's handle can never collide.
-- A person can change their handle at most once every 30 days, like a firm handle. An old handle is never given to anyone else.
-- Accounts that exist before this ships get a suggested handle and a one-time prompt to keep or change it, as the agent-handle migration did (Requirement 14.13).
+**Getting one** (as built, docs/06 D54):
+- The platform gives each account a handle the first time it is needed, made of two plain words and a number (for example `quiet-river-482`). It is never built from the person's name or email, so the handle itself reveals nothing.
+- The person can see it and change it on their own handle page (web) and the Account screen (app). The first change takes effect at once; after that the 30-day rename limit applies, like a firm handle. An old handle is never given to anyone else.
+- The same format, reserved words, look-alike check and single namespace as agent handles (docs/14 sections 3 to 5). A person's handle and an agent's handle can never collide.
 - Every reference stores the user ID, never the handle (docs/14 principle 8).
 
-**What a person's handle shows, and to whom:**
-- The handle page shows the display name and handle, and for a lawyer, links to the professional profiles they publish. Nothing else in phase 1: no matters, no topics, no saved profiles, no businesses, no activity.
-- Only signed-in people can open it. It isn't in search engines or in the lawyer directory. Finding a person needs their exact handle.
+**Who can see it** (owner decision, 2026-12-02: keep it private):
+- Only its owner. Nobody else can open it, search for it, check whether it exists or see it in a response. There is no handle page for a person, and it isn't in search engines or the lawyer directory.
+- Agent and firm handles stay public business identifiers, as before.
 
 **Keeping it off matters (the privacy rule):**
 - A lawyer never receives a person's handle through a matter, a screening request, a share package, a consultation brief, a quote or an invoice. On the lawyer's side the person still appears as "Enquirer", or by what they chose to share.
-- A person can choose to share their handle on a matter. It is then a field in the disclosure preview like any other, included in the package hash, and blocked by the send guard when not shared (consent-and-agent-network Requirement 15.12).
+- A later feature may let a person share their handle on one matter. It would then be a field in the disclosure preview like any other, included in the package hash, and blocked by the send guard when not shared (consent-and-agent-network Requirement 15.12). Where sharing is allowed is not decided yet (D54 point 7).
 - Agents never put a person's handle into a message unless it was shared on that matter.
 
-**Deletion:** deleting an account retires its handle. It is never reissued, and the page returns 404.
+**Deletion:** deleting an account retires its handle. It is never reissued.
 
 
 ## 7. Business Details
@@ -263,7 +262,7 @@ Rules:
 
 ## 12. Order of Work
 
-1. **Handles for everyone** (6.2), with the sign-up step and the prompt for existing accounts.
+1. **Handles for everyone** (6.2). Built and merged (D54): every account gets a private handle the first time it is needed.
 2. **Saved profiles under Profile,** with trust notices. Small, and useful to everyone.
 3. **Notification filters:** Needs You and Saved.
 4. **Business details** on a matter, in disclosures and on invoices (section 7).
@@ -289,19 +288,19 @@ If a real need appears later, business organisations can be reconsidered then. T
 | Send guard | Unshared business details blocked like unshared facts |
 | Lawyer matches | The "Saved by you" group |
 | Notifications | A new type, object type and status codes; the two filters; a daily detection job |
-| First screen | Three choices instead of two; the dismissible business prompt; choosing a handle |
-| Handles | `agent_handles` (or a sibling table in the same namespace) also names users; existing accounts get a suggested handle and a prompt |
+| First screen | Three choices instead of two; the dismissible business prompt |
+| Handles | Done (D54): `agent_handles` also names users, through `account_user_id`; existing accounts get a handle the first time it is needed |
 | Frontend | Save on profiles; Saved and Your Businesses under Profile; "This is for a business" on a matter; the notification filters; all strings in five languages |
 
 ## 15. Specs This Affects
 
 | Spec | Change |
 |---|---|
-| `identity-and-organisations` | Requirement 18 (three choices, the business prompt, choosing a handle). Requirement 21 (404 for business details, saved profiles and a deleted person's handle) |
+| `identity-and-organisations` | Requirement 18 (three choices, the business prompt). Requirement 21 (404 for business details and saved profiles that aren't the caller's) |
 | `matters-and-memory` | The copied business fields on a matter; matter export (Requirement 25) |
 | `consent-and-agent-network` | Requirement 2.5 (the "Saved by you" group). Business fields in previews and hashes. Requirement 11 (`needs_reconsent` when they change). Requirement 15.12 (the send guard) |
 | `screening-and-consultation` | Requirement 2 (the business name as the client party). Requirement 9 (fresh screening when it changes). The business fields in briefs, labelled "as stated by the client" |
-| `professional-presence` | Saved profiles, their privacy, tombstones and trust notices. Requirement 7 (detection without a sweeper changing state). Requirements 36.2 and 37.9 only if decision 1 changes them. Requirement 14.12 and a new requirement for person handles (6.2) |
+| `professional-presence` | Saved profiles, their privacy, tombstones and trust notices. Requirement 7 (detection without a sweeper changing state). Requirements 36.2 and 37.9 only if decision 1 changes them. Requirement 14.12 (already amended for person handles by D54) |
 | `billing` | Requirements 2 and 5 (the business named as client from the approved snapshot). Requirement 12.2 (the business as payer) |
 | `usage-budgets` | How plans set allowances within platform ceilings |
 | `operations` | Requirement 29 (retention, export and deletion for the three new tables). Requirement 35 (the wider scope, the new type, object type, status codes and filters) |
@@ -319,5 +318,5 @@ Check for an active Kiro pass before editing any spec in `.kiro/specs/`.
 
 Decided:
 - Large businesses use Alvary, not Recourse (section 13).
-- Everyone has a handle (6.2).
+- Everyone has a handle, and a person's handle is private to its owner (6.2, D54).
 - No law search page and no law-change alerts. People ask legal questions in chat and see the law there.
