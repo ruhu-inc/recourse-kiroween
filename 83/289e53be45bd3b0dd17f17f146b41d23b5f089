@@ -1,0 +1,121 @@
+backend/app/legal/assessment/validators.py
+  s_aa9e8372c89c67::t_fa3b1fa91bd7e0 244-273,439-441,456-457,459-462,469-472
+  s_aa9e8372c89c67::t_064ba866e23425 473
+backend/app/research/assessing.py
+  s_aa9e8372c89c67::t_1296024f65f584 512,542-546
+  s_aa9e8372c89c67::t_947b66ec5eb145 151-155,307-308
+backend/app/models/research.py
+  s_aa9e8372c89c67::t_aa1d7eaadc29e2 189-192
+  s_aa9e8372c89c67::t_6f11aceffc56b0 336,345-346
+  s_aa9e8372c89c67::t_b3b88512065609 335,337-344,347-355
+  s_aa9e8372c89c67::t_efafd234f0fed7 356-370
+backend/app/research/document_reading.py
+  s_aa9e8372c89c67::t_6f11aceffc56b0 35,117-120
+backend/app/db/migrations/versions/b7d3e5f1a204_research_model_outputs.py
+  s_aa9e8372c89c67::t_515c2ecdceab06 1,5-22,28-39,42-47,65-67,70-72
+  s_aa9e8372c89c67::t_6f11aceffc56b0 40-41
+  s_aa9e8372c89c67::t_aa1d7eaadc29e2 2,23-27,73
+  s_aa9e8372c89c67::t_efafd234f0fed7 3-4,48-64,68-69
+.kiro/drafts/research-quality/tasks.md
+  s_aa9e8372c89c67::t_ff688490d65a2c 35
+  s_aa9e8372c89c67::t_5ab503d9d15821 36
+backend/app/research/repair.py
+  s_aa9e8372c89c67::t_947b66ec5eb145 158-159,166-167
+  s_aa9e8372c89c67::t_d9a777d97c2af4 32
+  s_aa9e8372c89c67::t_38cc1656fe2059 14-15,265-269,283-294,329-335
+  s_aa9e8372c89c67::t_82d1368835d5d8 78-80,126-128,190
+  s_aa9e8372c89c67::t_740002ed26174d 173-177,181-184
+  s_aa9e8372c89c67::t_b47487e4031611 178-180
+frontend/src/components/ProfessionalConsole.tsx
+  s_aa9e8372c89c67::t_98ac7112877b85 93-96,401-417
+backend/app/research/pipeline_identity.py
+  s_aa9e8372c89c67::t_ca7ce8757cf240 34-38,51-71,116,121-123,131-134,136-143,150,157
+backend/app/research/retrieval.py
+  s_aa9e8372c89c67::t_947b66ec5eb145 498-506
+backend/tests/test_research_quality_flow.py
+  s_aa9e8372c89c67::t_ab194b98c7e2cb 28,215,218-219,331-332,335,337-346,355-367
+  s_aa9e8372c89c67::t_55491fee81aa5e 368-369
+backend/app/research/ledger.py
+  s_aa9e8372c89c67::t_aa1d7eaadc29e2 111-114,116-123
+  s_aa9e8372c89c67::t_e94e167cc2fd0c 28
+  s_aa9e8372c89c67::t_bb5d7cdfc4f303 98,102-110,115
+backend/app/research/service.py
+  s_aa9e8372c89c67::t_ac453ac74380ca 349-352
+  s_aa9e8372c89c67::t_34e9d59a4ae10d 165-170
+  s_aa9e8372c89c67::t_19880fe39164e5 16
+backend/app/research/stored_calls.py
+  s_aa9e8372c89c67::t_b66223a6291c57 21,77-89,92,101-102
+  s_aa9e8372c89c67::t_4d9759a4323164 3
+  s_aa9e8372c89c67::t_261bfa42df1866 4-7
+  s_aa9e8372c89c67::t_6f11aceffc56b0 25
+  s_aa9e8372c89c67::t_777b93accc35a4 1-2,8-20,22-24,26-76,90-91,93-100,103-105
+backend/app/research/release.py
+  s_aa9e8372c89c67::t_b955f66065c037 19-30,68-74,76,82-86,90,96,100-110
+backend/app/research/support.py
+  s_aa9e8372c89c67::t_2eae5a7951f134 11-16,48-49,249-291,314,318-319,426-429,472,474-479
+backend/app/research/queries.py
+  s_aa9e8372c89c67::t_3a8e11d013477b 53-55,60-61
+  s_aa9e8372c89c67::t_85dfc260c6e8b7 41-44
+backend/app/research/metering.py
+  s_aa9e8372c89c67::t_c506354081e6fa 1-96
+backend/tests/test_p0_runtime_and_notifications.py
+  s_aa9e8372c89c67::t_bf0c702f0fc03a 243,248-251
+backend/app/research/planning.py
+  s_aa9e8372c89c67::t_3a8e11d013477b 51-52,137,141-143,145-146,175-177,181,190-191,197
+  s_aa9e8372c89c67::t_85dfc260c6e8b7 59-62,221-230
+backend/tests/test_research_quality_fixes.py
+  s_aa9e8372c89c67::t_ee389ee6a10a8b 1-35,37-42,50-351
+  s_aa9e8372c89c67::t_9d8c9f5efeab42 36,43-49,352-420,422-504,507-546
+  s_aa9e8372c89c67::t_8981a648f00ad4 421,505-506
+.kiro/drafts/research-quality/design.md
+  s_aa9e8372c89c67::t_ff688490d65a2c 37,41,85,89,94-96,108-109
+  s_aa9e8372c89c67::t_1c656bcd671871 97
+backend/app/models/__init__.py
+  s_aa9e8372c89c67::t_515c2ecdceab06 166,192
+  s_aa9e8372c89c67::t_4d9759a4323164 194
+  s_aa9e8372c89c67::t_efafd234f0fed7 171,193
+frontend/src/preview/wave2MockRouter.ts
+  s_aa9e8372c89c67::t_e66a84960616df 1416,1442-1443,3730
+backend/app/research/admission.py
+  s_aa9e8372c89c67::t_4e40fa2f4fa27c 37
+  s_aa9e8372c89c67::t_947b66ec5eb145 220-221
+backend/app/research/runner.py
+  s_aa9e8372c89c67::t_0130ad30c46a5f 282-283,287-288,305,359,361,376-377,404-410,420-426,437
+  s_aa9e8372c89c67::t_947b66ec5eb145 489,497
+  s_aa9e8372c89c67::t_f68c9c42222565 18,38,47,711
+  s_aa9e8372c89c67::t_14d3e07c80fe6f 194,198-199,238-239,278-279,285-286,326-327,365-366,444-445,465-466,470-471,481-482,484,539,541,563,578-581,587,591-618,709-710,712-715
+  s_aa9e8372c89c67::t_5667a65bab4b76 214-215
+  s_aa9e8372c89c67::t_0858e81324f4d2 170-172,228
+  s_aa9e8372c89c67::t_1296024f65f584 54
+backend/app/research/specifics.py
+  s_aa9e8372c89c67::t_8981a648f00ad4 50-51
+  s_aa9e8372c89c67::t_0e1c065fb78301 111-113
+backend/tests/test_research_documents.py
+  s_aa9e8372c89c67::t_0387d853dc98e4 244-253
+backend/app/research/coverage.py
+  s_aa9e8372c89c67::t_0848dc51b9a034 123-124
+  s_aa9e8372c89c67::t_0cd653013c04d7 13-14,17,168-174,185,264-268,283-304
+  s_aa9e8372c89c67::t_947b66ec5eb145 167
+  s_aa9e8372c89c67::t_d9a777d97c2af4 19
+.kiro/drafts/research-quality/requirements.md
+  s_aa9e8372c89c67::t_ff688490d65a2c 115
+backend/app/research/reply.py
+  s_aa9e8372c89c67::t_3a8e11d013477b 60,92-93,95-96,98,131-132
+  s_aa9e8372c89c67::t_85dfc260c6e8b7 32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "83289e53be45bd3b0dd17f17f146b41d23b5f089",
+  "prompts": {},
+  "sessions": {
+    "s_aa9e8372c89c67": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b50acc8e-1f6c-4e96-9f2f-e9bc4eb87484",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
