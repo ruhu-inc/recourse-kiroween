@@ -519,7 +519,7 @@ async def _check_no_private_matter_leakage(
         marker = (val or "").strip()
         if len(marker) >= 6 and marker.lower() in combined_lower:
             raise BillingPrivacyError(
-                "Billing lines and references must not contain private matter fact values."
+                "Billing lines and references cannot include private matter details."
             )
     doc_assertions = (
         await session.execute(
@@ -530,7 +530,7 @@ async def _check_no_private_matter_leakage(
         marker = (assertion or "").strip()
         if len(marker) >= 6 and marker.lower() in combined_lower:
             raise BillingPrivacyError(
-                "Billing lines and references must not contain private document facts."
+                "Billing lines and references cannot include private matter details."
             )
     screenings: list[Any] = list(
         (

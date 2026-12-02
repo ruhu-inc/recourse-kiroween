@@ -186,6 +186,14 @@ async def document_context(
                 or extraction.text_content is None or extraction.status == "invalidated"):
             ctx.dropped_readings.append(reading.id)
             continue
+        # OCR gaps, missing pages, or omitted features mean the document is NOT fully read.
+        if (
+            extraction.status == "partial"
+            or bool(extraction.missing_pages)
+            or bool(reading.omitted_features)
+        ):
+            ctx.complete = False
+            ctx.unreadable_anchors += max(1, len(extraction.missing_pages or []))
         ctx.reading_refs.append({
             "document_version": {"id": reading.document_version_id,
                                  "hash": reading.document_sha256},

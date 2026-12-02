@@ -197,6 +197,8 @@ async def _execute(
         task_id=task_id, job_id=claim.job_id, lease_token=claim.lease_token)
     # Notes which stage made each model call, for the run's metrics (R8.1).
     meter = metering.StageMeter(execution)
+    start_matter = await session.get(Inquiry, plan.matter_id, populate_existing=True)
+    start_memory_epoch = start_matter.memory_epoch if start_matter is not None else None
     facts = await inputs.confirmed_facts(session, plan.matter_id)
     doc_ctx = await inputs.document_context(
         session, owner_user_id=plan.owner_user_id, matter_id=plan.matter_id,
@@ -471,7 +473,8 @@ async def _execute(
                              metrics=await _stopped_metrics(session, task_id, claim.job_id, meter))
     return await _finish(
         session, claim, plan_id=plan_id, task_id=task_id, request_id=request_id,
-        task_token=task_token, task_revision=task_revision, final=final)
+        task_token=task_token, task_revision=task_revision, final=final,
+        start_memory_epoch=start_memory_epoch)
 
 
 def _seconds(n: int) -> timedelta:
@@ -619,6 +622,7 @@ def _no_calls_metrics() -> dict[str, Any]:
 async def _finish(
     session: AsyncSession, claim: Claim, *, plan_id: str, task_id: str, request_id: str,
     task_token: int, task_revision: int, final: _Final,
+    start_memory_epoch: int | None = None,
 ) -> dict[str, str | None]:
     """The final guarded step: plan end state, typed reply and job completion commit
     together with the task transition, or not at all."""
@@ -687,17 +691,37 @@ async def _finish(
 
     async def apply() -> dict[str, object]:
         current_plan = await _load_plan(session, plan_id)
+        current_matter = await session.get(Inquiry, matter_id, populate_existing=True)
+        matter_changed = (
+            current_matter is None
+            or current_matter.deleted_at is not None
+            or (
+                start_memory_epoch is not None
+                and current_matter.memory_epoch != start_memory_epoch
+            )
+        )
         reply_turn_id: str | None = None
-        if not final.quiet:
+        if not final.quiet and not matter_changed:
             turn = await inquiry_service.add_turn(
                 session, inquiry_id=matter_id, owner_user_id=owner_id, role="agent",
                 kind="legal_assessment", text=final.reply_payload["message"],
                 data=final.reply_payload, commit=False)
             reply_turn_id = turn.id
             current_plan.last_reply = final.reply_payload
-        current_plan.state = final.state
-        current_plan.outcome = final.release_outcome
-        current_plan.outcome_reason = final.outcome_reason
+        if matter_changed:
+            current_plan.state = "stale"
+            current_plan.outcome = final.release_outcome
+            current_plan.outcome_reason = "matter_changed_during_run"
+            if final.assessment_row_id is not None:
+                stale_row = await session.get(
+                    LegalAssessmentRevision, final.assessment_row_id, populate_existing=True
+                )
+                if stale_row is not None:
+                    stale_row.state = "stale"
+        else:
+            current_plan.state = final.state
+            current_plan.outcome = final.release_outcome
+            current_plan.outcome_reason = final.outcome_reason
         current_plan.wait_until = final.wait_until
         current_plan.wait_code = final.wait_code
         current_plan.gap_recheck = final.gap_recheck

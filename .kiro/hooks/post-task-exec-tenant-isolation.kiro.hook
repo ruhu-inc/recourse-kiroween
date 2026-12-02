@@ -9,6 +9,6 @@
   },
   "then": {
     "type": "runCommand",
-    "command": "cd backend && uv run pytest tests/test_screening.py tests/test_release_gate.py tests/test_deployment.py -q"
+    "command": "cd backend && uv run pytest tests/test_conflict_screening.py tests/test_release_gate.py tests/test_deployment.py -q"
   }
 }

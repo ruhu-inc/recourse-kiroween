@@ -665,11 +665,21 @@ async def send_direct_message(
         )
     )
     now = await task_service.database_time(session)
-    gate_open = (
-        True
-        if not is_protected
-        else await screening._screening_ok(session, grant.matter_id, grant.recipient_agent_id, now)
-    )
+    if not is_protected:
+        gate_open = True
+    else:
+        decision = await screening.evaluate_gate(
+            session,
+            screening.AttemptedAccess(
+                matter_id=grant.matter_id,
+                recipient_agent_id=grant.recipient_agent_id,
+                purpose=grant.purpose,
+                fact_keys=frozenset(shared_facts.keys()),
+                file_ids=frozenset(req_file_ids),
+                excerpt_ids=frozenset(req_excerpt_ids),
+            ),
+        )
+        gate_open = decision.allowed
 
     if not gate_open:
         # Confidential direct-entry content stays under the client principal until Gate opens.

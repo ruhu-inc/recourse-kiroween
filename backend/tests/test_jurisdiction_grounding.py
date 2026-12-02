@@ -566,15 +566,16 @@ def test_registry_detects_all_five_jurisdictions_and_state_deadlines() -> None:
     assert "US-NY" in registry.detect_jurisdictions("New York NY Gen. Oblig. Law 7-108 deposit")
     assert "UK" in registry.detect_jurisdictions("United Kingdom Consumer Rights Act 2015")
 
-    ny_hints = registry.detect_deadlines(
-        "New York security deposit return", jurisdictions=["US-NY"]
+    # Hardcoded US state deadlines must never be emitted without retrieved evidence.
+    assert (
+        registry.detect_deadlines("New York security deposit return", jurisdictions=["US-NY"])
+        == []
     )
-    assert any(h.deadline_days == 14 and h.jurisdiction == "US-NY" for h in ny_hints)
-
-    ca_hints = registry.detect_deadlines(
-        "California security deposit return", jurisdictions=["US-CA"]
+    assert (
+        registry.detect_deadlines("California security deposit return", jurisdictions=["US-CA"])
+        == []
     )
-    assert any(h.deadline_days == 21 and h.jurisdiction == "US-CA" for h in ca_hints)
+    assert registry.detect_deadlines("landlord kept my security deposit") == []
 
 
 # ---------------------------------------------------------------------------

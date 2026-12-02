@@ -175,12 +175,23 @@ async def dispute_memory_item(
     item.state = "disputed"
     item.revision += 1
     await session.execute(delete(MemoryEmbedding).where(MemoryEmbedding.item_id == item.id))
+    # Sync underlying Fact so inbox, mandates, and direct chat never share a disputed fact.
+    if item.fact_id is not None:
+        fact = await session.get(Fact, item.fact_id, populate_existing=True)
+        if fact is not None and fact.confirmation_state == "confirmed":
+            fact.confirmation_state = "disputed"
     if item.inquiry_id is not None:
         summary = (await session.execute(
             select(MatterSummary).where(MatterSummary.inquiry_id == item.inquiry_id)
         )).scalar_one_or_none()
         if summary is not None:
             summary.stale = True
+        await inquiry_service._invalidate_dependents(
+            session,
+            inquiry_id=item.inquiry_id,
+            key=item.key,
+            fact_id=item.fact_id,
+        )
     await _record_revision(session, item, action="dispute", actor_user_id=owner_user_id)
     await session.commit()
     return item
@@ -199,6 +210,10 @@ async def resolve_dispute_keep(
         raise MemoryStateError("only a disputed memory item can be resolved as kept")
     item.state = "active"
     item.revision += 1
+    if item.fact_id is not None:
+        fact = await session.get(Fact, item.fact_id, populate_existing=True)
+        if fact is not None and fact.confirmation_state == "disputed":
+            fact.confirmation_state = "confirmed"
     await _record_revision(session, item, action="resolve_keep", actor_user_id=owner_user_id)
     await session.commit()
     return item
@@ -243,6 +258,11 @@ async def forget_memory_item(
     old_fact_id = item.fact_id
     old_source_turn_id = item.source_turn_id
     inquiry_id = item.inquiry_id
+    # Capture cleartext values BEFORE overwriting so we can redact them from all
+    # conversation turns on the matter (not only the overwritten "[forgotten]" literal).
+    cleartext_values: set[str] = set()
+    if item.value and item.value.strip() and item.value.strip() != "[forgotten]":
+        cleartext_values.add(item.value.strip())
 
     try:
         item.state = "deleted"
@@ -265,6 +285,8 @@ async def forget_memory_item(
             prior = await session.get(AgentMemoryItem, prior_id, populate_existing=True)
             if prior is None or prior.owner_user_id != item.owner_user_id:
                 break
+            if prior.value and prior.value.strip() and prior.value.strip() != "[forgotten]":
+                cleartext_values.add(prior.value.strip())
             prior.state = "deleted"
             if retained:
                 prior.retention_state = "retained"
@@ -277,16 +299,23 @@ async def forget_memory_item(
                 delete(MemoryEmbedding).where(MemoryEmbedding.item_id == prior.id))
             prior_id = prior.supersedes_id
 
-        # Update underlying Fact so no fact consumer can ever read or share it.
-        if old_fact_id is not None:
-            fact = await session.get(Fact, old_fact_id, populate_existing=True)
-            if fact is not None:
-                fact.confirmation_state = inquiry_service.SUPERSEDED
-                if not retained:
-                    fact.value = "[forgotten]"
-                    fact.source_quote = None
+        # Update underlying Fact and all earlier Fact versions in its supersession chain
+        # so no fact consumer or historical row retains cleartext.
+        cur_fact_id: str | None = old_fact_id
+        while cur_fact_id is not None:
+            fact = await session.get(Fact, cur_fact_id, populate_existing=True)
+            if fact is None:
+                break
+            if fact.value and fact.value.strip() and fact.value.strip() != "[forgotten]":
+                cleartext_values.add(fact.value.strip())
+            fact.confirmation_state = inquiry_service.SUPERSEDED
+            if not retained:
+                fact.value = "[forgotten]"
+                fact.source_quote = None
+            cur_fact_id = fact.supersedes_id
 
-        # Bump matter memory_epoch, exclude source turn, and invalidate dependents.
+        # Bump matter memory_epoch, exclude source turn, redact forgotten values from
+        # other conversation turns on this matter, and invalidate dependents.
         if inquiry_id is not None:
             inquiry = await inquiry_service._load_owned(
                 session, inquiry_id, owner_user_id, lock=True,
@@ -300,6 +329,35 @@ async def forget_memory_item(
                 )
                 if turn is not None and turn.inquiry_id == inquiry_id:
                     turn.excluded_from_context = True
+
+            if not retained and cleartext_values:
+                import re
+
+                ordered_vals = sorted(
+                    (v for v in cleartext_values if len(v) >= 3),
+                    key=len,
+                    reverse=True,
+                )
+                if ordered_vals:
+                    matter_turns = (
+                        await session.execute(
+                            select(ConversationTurn).where(
+                                ConversationTurn.inquiry_id == inquiry_id,
+                                ConversationTurn.owner_user_id == owner_user_id,
+                            )
+                        )
+                    ).scalars().all()
+                    for mturn in matter_turns:
+                        updated_text = mturn.text
+                        for val in ordered_vals:
+                            updated_text = re.sub(
+                                rf"(?<!\w){re.escape(val)}(?!\w)",
+                                "[forgotten]",
+                                updated_text,
+                                flags=re.IGNORECASE,
+                            )
+                        if updated_text != mturn.text:
+                            mturn.text = updated_text
 
             await inquiry_service._invalidate_dependents(
                 session,

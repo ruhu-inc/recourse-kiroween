@@ -49,8 +49,10 @@ async def _scope_limits(
     settings = get_settings()
     job = await session.get(ProcessingJob, job_id)
     if job is not None and job.kind in ("personal_conversation", "translation"):
+        from app.models.translation import Translation
+
+        request: Translation | ConversationRequest | None
         if job.kind == "translation":
-            from app.models.translation import Translation
             request = (await session.get(Translation, job.translation_id)
                        if job.translation_id else None)
         else:

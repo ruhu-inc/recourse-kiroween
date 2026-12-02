@@ -311,9 +311,22 @@ async def _resolve_confirmed_facts(
     return keys, selected
 
 
-def _payload_for_role(referral: MatterReferral, role: str) -> dict[str, Any]:
+def _payload_for_role(
+    referral: MatterReferral,
+    role: str,
+    *,
+    matter_deleted: bool = False,
+) -> dict[str, Any]:
     raw = referral.approved_payload or {}
     keys = list(raw.get("confirmed_fact_keys", []))
+    # Withdrawn, expired, or deleted matters must never continue exposing fact values.
+    if matter_deleted or referral.state in {REF_WITHDRAWN, "expired", REF_DECLINED}:
+        return {
+            "confirmed_fact_keys": keys,
+            "confirmed_facts": [] if role in {"client", "receiving_lawyer"} else None,
+            "summary": "",
+            "reason": "",
+        }
     summary = str(raw.get("summary", ""))
     reason = str(raw.get("reason", ""))
     if role in {"client", "receiving_lawyer"}:
@@ -371,6 +384,8 @@ async def _serialize_referral(
     events: list[ReferralEvent] | None = None,
     replayed: bool = False,
 ) -> dict[str, Any]:
+    matter = await session.get(Inquiry, referral.matter_id, populate_existing=True)
+    matter_deleted = matter is None or matter.deleted_at is not None
     data: dict[str, Any] = {
         "id": referral.id,
         "referring_profile_id": referral.referring_profile_id,
@@ -386,7 +401,9 @@ async def _serialize_referral(
         "state": referral.state,
         "revision": referral.revision,
         "package_hash": referral.package_hash,
-        "approved_payload": _payload_for_role(referral, role),
+        "approved_payload": _payload_for_role(
+            referral, role, matter_deleted=matter_deleted
+        ),
         "client_approved_at": (
             referral.client_approved_at.isoformat() if referral.client_approved_at else None
         ),

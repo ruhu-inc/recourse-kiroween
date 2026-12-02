@@ -231,6 +231,40 @@ async def test_property_12_non_widening_revocation_expiry_and_new_workflow_confi
     scr = await clear_screening(
         session, matter_id=matter.id, owner_user_id=user.id, recipient_agent_id=prof.id,
     )
+    from app.services import screening as screening_svc
+
+    consent_prev = await screening_svc.preview_substantive_consent(
+        session,
+        user_id=user.id,
+        matter_id=matter.id,
+        recipient_agent_id=prof.id,
+        purpose="Contract review",
+        permitted_fields=["free_text", "facts", "files"],
+        fact_keys=["amount"],
+        file_ids=["doc-1"],
+        excerpt_ids=[],
+        package_revision=1,
+        reply_scope="document_review",
+        valid_days=14,
+    )
+    await screening_svc.create_substantive_consent(
+        session,
+        user_id=user.id,
+        matter_id=matter.id,
+        recipient_agent_id=prof.id,
+        screening_id=scr.id,
+        screening_revision=scr.revision,
+        purpose="Contract review",
+        permitted_fields=["free_text", "facts", "files"],
+        fact_keys=["amount"],
+        file_ids=["doc-1"],
+        excerpt_ids=[],
+        package_revision=1,
+        reply_scope="document_review",
+        package_hash=consent_prev["package_hash"],
+        valid_days=14,
+    )
+    await session.commit()
     pv = await direct_chat.preview_direct_chat(
         session,
         owner_user_id=user.id,

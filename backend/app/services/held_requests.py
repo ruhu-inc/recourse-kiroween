@@ -83,17 +83,35 @@ def _mandate_expired(expires_at: str | None, today: date) -> bool:
 async def _check_authority_terminal(
     session: AsyncSession, held: HeldRequest, now: datetime
 ) -> tuple[str, str] | None:
-    """Return `(terminal_state, reason)` if mandate, task, or expiry terminated the hold."""
+    """Return `(terminal_state, reason)` if mandate, task, or expiry terminated the hold.
+
+    Acquires row locks (`FOR UPDATE`) on the mandate and task so a concurrent
+    `revoke_mandate`, pause, or cancellation cannot race with release.
+    """
     if held.expires_at is not None and held.expires_at <= now:
         return ("expired", "held_request_expired")
-    mandate = await session.get(AgentMandate, held.mandate_id, populate_existing=True)
+    mandate = (
+        await session.execute(
+            select(AgentMandate)
+            .where(AgentMandate.id == held.mandate_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one_or_none()
     today = now.astimezone(UTC).date()
     if mandate is None or mandate.state != "active" or mandate.needs_reconsent:
         return ("revoked", "mandate_revoked_or_needs_reconsent")
     if _mandate_expired(mandate.expires_at, today):
         return ("expired", "mandate_expired")
     if held.task_id:
-        task = await session.get(DurableTask, held.task_id, populate_existing=True)
+        task = (
+            await session.execute(
+                select(DurableTask)
+                .where(DurableTask.id == held.task_id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+        ).scalar_one_or_none()
         if task is None or task.state in task_service.TERMINAL:
             return ("cancelled", "task_cancelled_or_terminal")
         if task.expires_at is not None and task.expires_at <= now:
@@ -403,6 +421,11 @@ async def release_held_request(
         await _cancel_outbox_for_held(session, held)
         await session.flush()
         raise HeldRequestTerminalError(f"held request terminated before release: {t_reason}")
+
+    if held.task_id:
+        task = await session.get(DurableTask, held.task_id, populate_existing=True)
+        if task is not None and task.state == "paused":
+            raise HeldRequestGateClosedError("task_paused")
 
     decision = await screening.evaluate_gate(session, _attempt_for_held(held))
     if not decision.allowed:

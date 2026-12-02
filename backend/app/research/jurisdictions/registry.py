@@ -165,23 +165,18 @@ class USFedCompositeAdapter:
 
 
 class USCaliforniaStateAdapter:
-    """California state-law descriptor & statutory deadline detector (grounding-backed)."""
+    """California state-law descriptor (grounding-backed; no hardcoded deadlines)."""
 
     def __init__(self, *, web_grounding_enabled: bool = False) -> None:
         self._metadata = AdapterMetadata(
             jurisdiction_code="US-CA",
             country="United States (California)",
-            display_name="California State Law (Statutory Deadlines + Web Grounding)",
+            display_name="California State Law (Web Grounding)",
             languages=["en", "es"],
             provenance="web_grounded",
             source_api="google_search_grounding",
             verification_authority="California Legislative Information (via web grounding)",
-            deadline_rules=[
-                "Cal. Civ. Code § 1950.5 Security Deposit Return: 21 days",
-                "Cal. Lab. Code §§ 201-203 Final Wage Payment: immediate / 72 hours",
-                "CCPA / CPRA Consumer Data Request Response: 45 days",
-                "Cal. Gov. Code § 12964.5 Separation Agreement Review: 5 business days",
-            ],
+            deadline_rules=[],
             enabled=web_grounding_enabled,
             configured=web_grounding_enabled,
         )
@@ -201,75 +196,24 @@ class USCaliforniaStateAdapter:
         return []
 
     def detect_deadlines(self, text: str) -> list[DeadlineHint]:
-        lower = text.lower()
-        hints: list[DeadlineHint] = []
-
-        if any(
-            kw in lower
-            for kw in ("security deposit", "deposit", "1950.5", "move-out", "move out")
-        ):
-            hints.append(
-                DeadlineHint(
-                    jurisdiction="US-CA",
-                    rule_name="CA 21-Day Security Deposit Return",
-                    deadline_days=21,
-                    summary=(
-                        "California Civil Code § 1950.5(g) requires landlords to return the "
-                        "security deposit or provide an itemized deduction statement within "
-                        "21 calendar days of move-out."
-                    ),
-                    severity="high",
-                    statute_citation="Cal. Civ. Code § 1950.5(g)",
-                )
-            )
-        if any(kw in lower for kw in ("final paycheck", "final wages", "unpaid wages", "201")):
-            hints.append(
-                DeadlineHint(
-                    jurisdiction="US-CA",
-                    rule_name="CA Final Wage Payment Window (Immediate / 72 Hours)",
-                    deadline_days=3,
-                    summary=(
-                        "California Labor Code §§ 201-202 requires immediate final wage payment "
-                        "upon discharge or within 72 hours (3 days) of quitting without notice."
-                    ),
-                    severity="high",
-                    statute_citation="Cal. Lab. Code §§ 201-203",
-                )
-            )
-        if any(kw in lower for kw in ("ccpa", "cpra", "california privacy", "opt-out", "dsar")):
-            hints.append(
-                DeadlineHint(
-                    jurisdiction="US-CA",
-                    rule_name="CCPA / CPRA 45-Day Consumer Privacy Request Response",
-                    deadline_days=45,
-                    summary=(
-                        "Under the CCPA/CPRA, businesses must respond to verifiable consumer "
-                        "requests to know, delete, or correct personal information within 45 days."
-                    ),
-                    severity="medium",
-                    statute_citation="Cal. Civ. Code § 1798.130(a)(2)",
-                )
-            )
-        return hints
+        # Never emit hardcoded statutory deadlines without retrieved passages and currentness.
+        del text
+        return []
 
 
 class USNewYorkStateAdapter:
-    """New York state-law descriptor & statutory deadline detector (grounding-backed)."""
+    """New York state-law descriptor (grounding-backed; no hardcoded deadlines)."""
 
     def __init__(self, *, web_grounding_enabled: bool = False) -> None:
         self._metadata = AdapterMetadata(
             jurisdiction_code="US-NY",
             country="United States (New York)",
-            display_name="New York State Law (Statutory Deadlines + Web Grounding)",
+            display_name="New York State Law (Web Grounding)",
             languages=["en"],
             provenance="web_grounded",
             source_api="google_search_grounding",
             verification_authority="New York State Legislature (via web grounding)",
-            deadline_rules=[
-                "NY Gen. Oblig. Law § 7-108 Residential Security Deposit Return: 14 days",
-                "NY CPLR § 213 Breach of Contract Statute of Limitations: 6 years (2190 days)",
-                "NY Labor Law § 198 Unpaid Wage Claim Limitation: 6 years (2190 days)",
-            ],
+            deadline_rules=[],
             enabled=web_grounding_enabled,
             configured=web_grounding_enabled,
         )
@@ -289,58 +233,9 @@ class USNewYorkStateAdapter:
         return []
 
     def detect_deadlines(self, text: str) -> list[DeadlineHint]:
-        lower = text.lower()
-        hints: list[DeadlineHint] = []
-
-        if any(
-            kw in lower
-            for kw in ("security deposit", "deposit", "7-108", "move-out", "move out", "landlord")
-        ):
-            hints.append(
-                DeadlineHint(
-                    jurisdiction="US-NY",
-                    rule_name="NY 14-Day Residential Security Deposit Return",
-                    deadline_days=14,
-                    summary=(
-                        "Under NY General Obligations Law § 7-108(1-a)(e), residential landlords "
-                        "must return the security deposit and any itemized deduction statement "
-                        "within 14 days after the tenant vacates."
-                    ),
-                    severity="high",
-                    statute_citation="N.Y. Gen. Oblig. Law § 7-108(1-a)(e)",
-                )
-            )
-        if any(kw in lower for kw in ("breach of contract", "contract claim", "cplr 213")):
-            hints.append(
-                DeadlineHint(
-                    jurisdiction="US-NY",
-                    rule_name="NY 6-Year Contract Statute of Limitations",
-                    deadline_days=2190,
-                    summary=(
-                        "Actions upon a contractual obligation or liability in New York are "
-                        "generally subject to a 6-year statute of limitations."
-                    ),
-                    severity="info",
-                    statute_citation="N.Y. CPLR § 213(2)",
-                )
-            )
-        if any(
-            kw in lower for kw in ("unpaid wages", "wage theft", "overtime", "ny labor law")
-        ):
-            hints.append(
-                DeadlineHint(
-                    jurisdiction="US-NY",
-                    rule_name="NY 6-Year Unpaid Wage Claim Limitation",
-                    deadline_days=2190,
-                    summary=(
-                        "Wage and overtime recovery claims under the New York Labor Law "
-                        "generally carry a 6-year limitation period."
-                    ),
-                    severity="medium",
-                    statute_citation="N.Y. Lab. Law § 198(3)",
-                )
-            )
-        return hints
+        # Never emit hardcoded statutory deadlines without retrieved passages and currentness.
+        del text
+        return []
 
 
 class JurisdictionRegistry:
@@ -449,6 +344,13 @@ class JurisdictionRegistry:
         seen: set[tuple[str, str, str]] = set()
         for code in codes:
             adapter = self._adapters[code]
+            # Never emit statutory deadlines from disabled adapters or without live retrieval.
+            if not adapter.metadata.enabled:
+                continue
+            if adapter.metadata.provenance == "public_api" and not self.public_api_enabled:
+                continue
+            if adapter.metadata.provenance == "web_grounded" and not self.web_grounding_enabled:
+                continue
             for hint in adapter.detect_deadlines(text):
                 key = (hint.jurisdiction, hint.rule_name, hint.statute_citation)
                 if key not in seen:

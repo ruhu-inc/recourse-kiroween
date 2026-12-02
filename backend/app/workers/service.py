@@ -194,7 +194,7 @@ async def deliver_held_request_outbox(
     ).scalar_one_or_none()
     if event is None:
         return {"outcome": "unknown_event", "event_id": event_id}
-    if event.status in ("delivered", "cancelled", "failed"):
+    if event.status in ("delivered", "cancelled", "failed", "paused"):
         return {"outcome": "already_completed", "status": event.status, "event_id": event_id}
     try:
         payload = json.loads(event.payload or "{}")
@@ -664,50 +664,52 @@ def create_worker_app() -> FastAPI:
     ) -> JSONResponse:
         limit = (body.limit if body else None) or settings.worker_reconcile_batch_limit
         sweep_errors: dict[str, str] = {}
-        scheduled_jobs = await isolated_pass(
-            session, "delegation_followup", sweep_errors, _enqueue_followups, limit)
-        expired_tasks = await isolated_pass(
-            session, "expire_due_tasks", sweep_errors,
-            lambda s, n: task_service.expire_due_tasks(s, limit=n), limit)
         from app.services import firm_domains, guest_chat, screening
-        expired_screenings = await isolated_pass(
-            session, "expire_due_screenings", sweep_errors,
-            lambda s, n: screening.expire_due(s, limit=n), limit)
+
+        # Core durable task, projection, outbox, and held-request passes run FIRST so
+        # slow external passes (DNS, Open Alvary, GCS) can never starve recovery.
+        projected_steps = await task_projection.reconcile(
+            session, limit=limit,
+        )
+        outbox_rec = await isolated_pass(
+            session, "outbox_reconcile", sweep_errors,
+            lambda s, n: outbox_dispatch.reconcile_outbox_rows(s, registry, limit=n), limit)
         held_reconcile = await isolated_pass(
             session, "reconcile_held_requests", sweep_errors,
             _reconcile_held_requests, limit)
         held_release_rec = await isolated_pass(
             session, "held_request_releases", sweep_errors,
             lambda s, n: _reconcile_held_request_releases(s, n, dispatcher=dispatcher), limit)
-        domain_checks = await isolated_pass(
-            session, "domain_recheck", sweep_errors,
-            lambda s, n: firm_domains.recheck_due(s, limit=n), limit)
+        scheduled_jobs = await isolated_pass(
+            session, "delegation_followup", sweep_errors, _enqueue_followups, limit)
+        expired_tasks = await isolated_pass(
+            session, "expire_due_tasks", sweep_errors,
+            lambda s, n: task_service.expire_due_tasks(s, limit=n), limit)
+        expired_screenings = await isolated_pass(
+            session, "expire_due_screenings", sweep_errors,
+            lambda s, n: screening.expire_due(s, limit=n), limit)
+        consultation_rec = await isolated_pass(
+            session, "consultation_deliveries", sweep_errors,
+            _reconcile_consultation_deliveries, limit)
+        # Before the matter deletion pass, so it finishes any guest matter
+        # deletion left pending in the same run.
+        guest_retention = await isolated_pass(
+            session, "guest_retention", sweep_errors,
+            lambda s, n: guest_chat.reconcile_expired_guests(s, limit=n), limit)
+        # Slower external/maintenance passes run after core recovery.
         expired_invoices = await isolated_pass(
             session, "expire_overdue_unpaid_invoices", sweep_errors,
             _expire_overdue_unpaid_invoices, limit)
         expired_quotes = await isolated_pass(
             session, "expire_overdue_quotes", sweep_errors,
             _expire_overdue_quotes, limit)
-        projected_steps = await task_projection.reconcile(
-            session, limit=(body.limit if body else None) or settings.worker_reconcile_batch_limit,
-        )
-        outbox_rec = await isolated_pass(
-            session, "outbox_reconcile", sweep_errors,
-            lambda s, n: outbox_dispatch.reconcile_outbox_rows(s, registry, limit=n), limit)
-        consultation_rec = await isolated_pass(
-            session, "consultation_deliveries", sweep_errors,
-            _reconcile_consultation_deliveries, limit)
+        domain_checks = await isolated_pass(
+            session, "domain_recheck", sweep_errors,
+            lambda s, n: firm_domains.recheck_due(s, limit=n), limit)
         research_report = await research_reconcile(
-            session, settings, limit=(body.limit if body else None)
-            or settings.worker_reconcile_batch_limit)
+            session, settings, limit=limit)
         purged_originals = await purge_deleted_originals(
-            session, limit=(body.limit if body else None)
-            or settings.worker_reconcile_batch_limit)
-        # Before the matter deletion pass, so it finishes any guest matter
-        # deletion left pending in the same run.
-        guest_retention = await isolated_pass(
-            session, "guest_retention", sweep_errors,
-            lambda s, n: guest_chat.reconcile_expired_guests(s, limit=n), limit)
+            session, limit=limit)
         matter_deletions = await isolated_pass(
             session, "reconcile_matter_deletions", sweep_errors,
             _reconcile_matter_deletions, limit)
