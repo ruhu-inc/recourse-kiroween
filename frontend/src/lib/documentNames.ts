@@ -23,6 +23,14 @@ export function documentName(documentId: string): string | null {
   return read()[documentId] ?? null;
 }
 
+export function clearDocumentNames(): void {
+  try {
+    localStorage.removeItem(KEY);
+  } catch {
+    // Storage unavailable.
+  }
+}
+
 const TYPE_LABELS: Record<string, string> = {
   "application/pdf": "PDF document",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "Word document",

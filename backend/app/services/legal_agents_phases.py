@@ -2661,8 +2661,13 @@ async def professional_approve_filing_package(
     if confirm_forum_deadline_fees:
         pkg.professional_confirmed_forum_deadline_fees = True
         pkg.deadline_status = "confirmed"
-    if fee_authority_reference and fee_authority_reference.strip():
-        pkg.fee_authority_reference = fee_authority_reference.strip()
+        if fee_authority_reference and fee_authority_reference.strip():
+            pkg.fee_authority_reference = fee_authority_reference.strip()
+    elif fee_authority_reference and fee_authority_reference.strip():
+        raise legal_agents.LegalAgentCapabilityError(
+            "fee_authority_reference requires confirm_forum_deadline_fees=True.",
+            code="fee_confirmation_required",
+        )
     if (
         pkg.client_authorized_hash == pkg.package_hash
         and pkg.professional_confirmed_forum_deadline_fees
@@ -2794,6 +2799,13 @@ async def submit_filing(
         )
 
     now = await task_service.database_time(session)
+    if initial_status == "confirmed" and not (
+        submission_channel == "manual_with_receipt" and clean_receipt
+    ):
+        raise legal_agents.LegalAgentCapabilityError(
+            "initial_status='confirmed' is only permitted for manual_with_receipt with a receipt.",
+            code="invalid_initial_status",
+        )
     if initial_status is not None:
         sub_status = initial_status
     elif submission_channel == "manual_with_receipt":

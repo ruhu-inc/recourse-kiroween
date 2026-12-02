@@ -5,6 +5,7 @@ import { setTokenProvider } from "./lib/api";
 import { Skeleton } from "./components/Skeleton";
 import { SignInDialog } from "./components/SignInPrompt";
 import { entryFromLink } from "./lib/entry";
+import { clearDocumentNames } from "./lib/documentNames";
 import { claimGuest, currentGuest, forgetGuest, guestStatus, guestToken, guestWords } from "./lib/guest";
 import {
   GuestContext, HandoffContext, SIGNED_IN, type GuestMode, type Handoff, type SignInReason,
@@ -76,13 +77,20 @@ export function AuthGate({ children }: { children: ReactNode }) {
   }, [isLoaded, isSignedIn, getToken]);
 
   // Signed in with a guest chat on this device: hand it to the account first.
+  // On sign-out, clear device-remembered document names from localStorage.
   useEffect(() => {
-    if (!isLoaded || !isSignedIn) { setHandoff(null); return; }
+    if (!isLoaded) return;
+    if (!isSignedIn) {
+      clearDocumentNames();
+      setHandoff(null);
+      return;
+    }
     const guest = currentGuest();
     if (!guest) { setHandoff(NO_HANDOFF); return; }
     let cancelled = false;
     (async () => {
       let next: Handoff = NO_HANDOFF;
+      let handoffSucceeded = false;
       try {
         const result = await claimGuest(guest.token);
         if (result.outcome === "adopted") {
@@ -92,12 +100,15 @@ export function AuthGate({ children }: { children: ReactNode }) {
           // visitor's words into a new chat instead.
           next = { openMatterId: null, draft: (await guestWords(guest.token)) || null };
         }
+        handoffSucceeded = true;
       } catch {
-        // The account still works; the guest chat stays until it expires.
+        // Keep the guest chat intact until it succeeds or expires.
       }
       if (cancelled) return;
-      forgetGuest();
-      setStarted(false);
+      if (handoffSucceeded) {
+        forgetGuest();
+        setStarted(false);
+      }
       setHandoff(next);
     })();
     return () => { cancelled = true; };

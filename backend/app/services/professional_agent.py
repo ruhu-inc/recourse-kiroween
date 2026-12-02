@@ -346,13 +346,15 @@ async def apply_prepared(
         return ProfessionalReply(None, None, outcome, None, failed_checks=decision.failed_checks)
     assert draft is not None
     if decision.decision == gate.RELEASE_AUTOMATIC:
+        auto_scope = "service_information"
         msg, _ = await inbox_svc.stage_message(
             session, authenticated_agent_id=inbound.recipient_agent_id,
             msg=inbox_svc.OutboundMessage(
                 thread_id=inbound.thread_id, client_message_id=f"reply_{inbound.id}",
                 recipient_agent_id=inbound.sender_agent_id,
                 message_type="result", purpose="service information",
-                payload=json.dumps({"text": draft}), in_reply_to=inbound.id,
+                payload=json.dumps({"text": draft, "reply_scope": auto_scope}),
+                in_reply_to=inbound.id,
             ),
         )
         msg.provenance = "automated_under_policy"

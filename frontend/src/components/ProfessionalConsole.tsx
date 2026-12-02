@@ -789,7 +789,7 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
           return;
         }
         await api.approveReview(review.review_id, review.draft_content, scope);
-        notify({ tone: "success", message: "Reply approved and sent." });
+        notify({ tone: "success", message: "Reply approved for delivery." });
       } else {
         await api.rejectReview(review.review_id);
         notify({ tone: "info", message: "Draft rejected. Nothing was sent." });

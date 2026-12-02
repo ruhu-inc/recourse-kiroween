@@ -426,7 +426,7 @@ async def expand_context(
         except oa_errors.OpenAlvaryError as exc:
             handle_error(exc, now=now, settings=settings)
             continue
-        if anchor.text and (anchor.span_hash in (None, snap.span_hash)):
+        if anchor.text and anchor.span_hash is not None and anchor.span_hash == snap.span_hash:
             snap.text = anchor.text
             snap.complete = True
             bump(plan, retrieved_bytes=len(anchor.text.encode("utf-8")))

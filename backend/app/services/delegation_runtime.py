@@ -439,6 +439,15 @@ async def effective_config(
     ]
     mode = max((choice[0] for choice in choices), key=MODE_RANK.__getitem__)
     reasons = tuple(reason for _, detail in choices for reason in detail)
+    # Never let a newer policy loosen escalation triggers for a running task:
+    # take the stricter union of original and current escalation keywords.
+    orig_kw = set(getattr(original.policy, "escalation_keywords", ()) or ())
+    curr_kw = set(getattr(current.policy, "escalation_keywords", ()) or ())
+    merged_triggers = (
+        json.dumps(sorted(orig_kw | curr_kw))
+        if (orig_kw or curr_kw)
+        else config.escalation_triggers
+    )
     clone = AgentConfiguration(
         id=config.id,
         profile_id=config.profile_id,
@@ -458,7 +467,7 @@ async def effective_config(
         intake_questions=config.intake_questions,
         availability_message=config.availability_message,
         action_modes=json.dumps({inbound.message_type: mode}),
-        escalation_triggers=config.escalation_triggers,
+        escalation_triggers=merged_triggers,
     )
     tool_sets = []
     for value in (original, current):

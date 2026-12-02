@@ -24,6 +24,7 @@ export function useConversationWork(
   useEffect(() => {
     let active = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let failures = 0;
     setError(null);
     if (!matterId) return;
     const id = matterId;
@@ -31,6 +32,8 @@ export function useConversationWork(
       try {
         const requests = await api.conversationRequests(id);
         if (!active) return;
+        failures = 0;
+        setError(null);
         setSnapshot({ matterId: id, requests });
         if (requests.some((r) => r.state === "queued" || r.state === "running")) {
           timer = setTimeout(poll, intervalMs);
@@ -38,7 +41,11 @@ export function useConversationWork(
           await settled.current(id);
         }
       } catch (e) {
-        if (active) setError(String(e));
+        if (!active) return;
+        failures += 1;
+        setError(String(e));
+        const backoff = Math.min(intervalMs * 2 ** Math.min(failures, 4), 15_000);
+        timer = setTimeout(poll, backoff);
       }
     }
     void poll();

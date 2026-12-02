@@ -309,8 +309,8 @@
     },
     {
       "path": "Recourse-Platform-Foundation.md",
-      "bytes": 3090729,
-      "sha256": "6c7165d47e15e4aac9aaf651e25e00f047b1eb0acae0bbe18286061d1ac99abd"
+      "bytes": 3091742,
+      "sha256": "fab873d22e7b976a2294ace0476189799ac991c7c4170be0dfbda48757316706"
     },
     {
       "path": "docs/01-product-specification.md",
@@ -339,8 +339,8 @@
     },
     {
       "path": "docs/06-research-and-decisions.md",
-      "bytes": 81621,
-      "sha256": "92673bea9d3459110e6f4b857ed19c01304c2e6602f7bbd1777756d92299d674"
+      "bytes": 82634,
+      "sha256": "59c56a12399b2fd3b3aceb1a7940fd55e996a88f613ef235d9420186bddf16c3"
     },
     {
       "path": "docs/07-agent-network-memory-and-runtime.md",
