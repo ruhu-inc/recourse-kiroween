@@ -1,0 +1,800 @@
+frontend/src/components/MatterDocuments.tsx
+  s_aa9e8372c89c67::t_04fbd19849b4e3 5-8,20,22,24,56-58,229,234,330,338,343,348,390,432,474
+  s_aa9e8372c89c67::t_b647a1c714db21 47,55
+  s_aa9e8372c89c67::t_3625ffdba237be 515-516,530,533-535,568-572,575-577,580,582-586,589-592,611,613-663,750
+backend/app/documents/work.py
+  s_aa9e8372c89c67::t_5904b6480d6f11 68,593,600,727
+  s_aa9e8372c89c67::t_995ae41fe30227 96-100,295-297,302-304,311-315,334,338-340,343-344
+  s_aa9e8372c89c67::t_1406c96d8e203f 1-67,69-95,101-294,305-310,316-333,335-337,341-342,345-592,594-599,601-726
+  s_aa9e8372c89c67::t_1759e69ebed606 298-301
+backend/app/services/model_budget.py
+  s_aa9e8372c89c67::t_472fd05dac24bb 122-124,126-127
+  s_aa9e8372c89c67::t_049820bee29ef1 72-76
+backend/tests/test_chat_titles_memory_default_migration.py
+  s_aa9e8372c89c67::t_f333c81ebb5809 1-14,17-49
+  s_aa9e8372c89c67::t_8dac5c01535582 15-16
+frontend/src/components/JurisdictionConfirmation.tsx
+  s_aa9e8372c89c67::t_1df24f45f21d5c 4,7,12-13,47-50,54-57,67-68
+backend/app/db/migrations/versions/c3f8a1d6e472_founder_admin_fees_verification_notice.py
+  s_aa9e8372c89c67::t_58a9fd91f4b99a 46
+  s_aa9e8372c89c67::t_384118ecb18d31 1-45,47-89
+backend/app/services/allowance_estimate.py
+  s_aa9e8372c89c67::t_f5214d397aca95 1-99,102,104-115
+  s_aa9e8372c89c67::t_7b5980367c7a8f 100-101,103
+frontend/tests/screening-ui.test.mjs
+  s_aa9e8372c89c67::t_62c9e0e98201b7 51-53,55-56
+  s_aa9e8372c89c67::t_47a6a079b450ff 106-107,139,252-254
+  s_aa9e8372c89c67::t_74bd003e2dfd93 64,75,155
+  s_aa9e8372c89c67::t_7ad218052b0874 194-195
+frontend/src/components/ScreeningInbox.tsx
+  s_aa9e8372c89c67::t_7ad218052b0874 259,262,270,272-273
+  s_aa9e8372c89c67::t_ff799d42b558a0 10,42-57,187-188,226-227,235,237-243,289-291,328-330,334-338,424-425
+frontend/src/components/FirmFees.tsx
+  s_aa9e8372c89c67::t_69fb26afb80df1 1-105
+frontend/tests/professional-console-ux.test.mjs
+  s_aa9e8372c89c67::t_869cd1803f76a9 269-323,337,347,349-351
+  s_aa9e8372c89c67::t_3b7bc5f6e88ecb 225,229-230,238-240
+  s_aa9e8372c89c67::t_4d8abb3da97076 324-336,338-346,348
+backend/app/db/migrations/versions/a6c4e2f8b915_chat_titles_and_memory_default_off.py
+  s_aa9e8372c89c67::t_72fb0ea01a3de3 1-3,5-15,17-21,25-43
+  s_aa9e8372c89c67::t_681e85dc7599bd 4,22
+  s_aa9e8372c89c67::t_6fab4a7f599666 16,23-24
+backend/app/api/direct_chat.py
+  s_aa9e8372c89c67::t_bbe2e778050ae1 24,72-80,100-101,232-242,276-282
+frontend/src/components/Skeleton.tsx
+  s_aa9e8372c89c67::t_e30b698f3d8683 5,26-42
+frontend/src/components/ProfessionalBuilder.tsx
+  s_aa9e8372c89c67::t_219662dde50564 26
+  s_aa9e8372c89c67::t_47221f89831f12 109,121
+  s_aa9e8372c89c67::t_6952111470f218 248,280-295,377,433,444,446-456,459,464-508,512-513,515-525,527-532,534-554
+  s_aa9e8372c89c67::t_aeda7deef039b3 734-739
+  s_aa9e8372c89c67::t_875ac9bb33fac4 13,40-43,509-511,514,679,687,689-690
+  s_aa9e8372c89c67::t_64f3bcec5d3c0c 36-37,259,261
+  s_aa9e8372c89c67::t_86077d3e1de4cc 3,457-458,567-568,597,601,608,611-612,647,651-656,658-661,674-676,706
+  s_aa9e8372c89c67::t_15eb851243e691 766-767,772-774,776
+  s_aa9e8372c89c67::t_9a481a3d2e2001 38,769-770,775,777-778,782-784,942
+  s_aa9e8372c89c67::t_1997cab4020541 16,296-308,310,312,314-344,346-376,383,388-410,412-432,445
+  s_aa9e8372c89c67::t_57e866c804ded1 6,533,593
+  s_aa9e8372c89c67::t_b36ac69e723564 33-35,39,345,526,732
+frontend/src/i18n/messages/ar.ts
+  s_aa9e8372c89c67::t_47221f89831f12 147-148
+  s_aa9e8372c89c67::t_2ee33f2b277c46 118,240-246,343-349,483,550-561,566-567
+  s_aa9e8372c89c67::t_520e218d695af8 68-69,72-79
+  s_aa9e8372c89c67::t_a470c4df3a9d95 70-71
+  s_aa9e8372c89c67::t_afc77533037516 214-218,282-286
+  s_aa9e8372c89c67::t_f4518ac8984f33 254-256
+  s_aa9e8372c89c67::t_1d4a38f444fbe4 512,516-517,520,523,527
+backend/app/services/review_service.py
+  s_aa9e8372c89c67::t_0e9b37d7335d86 48-49,61-70,114-115,119-130,193-221,224,269,347-351
+frontend/src/i18n/messages/fr.ts
+  s_aa9e8372c89c67::t_1d4a38f444fbe4 473,477-478,481,484,488
+  s_aa9e8372c89c67::t_2ee33f2b277c46 114,229-235,318-324,451,504-515,520-521
+  s_aa9e8372c89c67::t_a470c4df3a9d95 66-67
+  s_aa9e8372c89c67::t_47221f89831f12 143-144
+  s_aa9e8372c89c67::t_520e218d695af8 64-65,68-75
+  s_aa9e8372c89c67::t_afc77533037516 203-207,271-275
+  s_aa9e8372c89c67::t_f4518ac8984f33 243-245
+frontend/src/components/MatterManage.tsx
+  s_aa9e8372c89c67::t_aee94762fb21d6 2,6,61-62,117-119,132,151,165-177,179-180,202-215
+backend/app/services/firm_fees.py
+  s_aa9e8372c89c67::t_8b8ac1094c2553 1-86
+frontend/src/styles/ux-operator.css
+  s_aa9e8372c89c67::t_e3f970468e5c72 686-696
+backend/tests/test_builder_test_reply.py
+  s_aa9e8372c89c67::t_cfb4538574cab6 1-218
+frontend/tests/conversation-work.test.mjs
+  s_aa9e8372c89c67::t_893c0b734fa23a 113-129
+frontend/src/i18n/messages/pt.ts
+  s_aa9e8372c89c67::t_47221f89831f12 144-145
+  s_aa9e8372c89c67::t_f4518ac8984f33 244-246
+  s_aa9e8372c89c67::t_a470c4df3a9d95 67-68
+  s_aa9e8372c89c67::t_2ee33f2b277c46 115,230-236,319-325,452,505-516,521-522
+  s_aa9e8372c89c67::t_520e218d695af8 65-66,69-76
+  s_aa9e8372c89c67::t_afc77533037516 204-208,272-276
+  s_aa9e8372c89c67::t_1d4a38f444fbe4 474,478-479,482,485,489
+frontend/src/lib/operatorApi.ts
+  s_aa9e8372c89c67::t_417ef090aabf69 255-268,752-755
+backend/app/services/notifications.py
+  s_aa9e8372c89c67::t_c94e83d41e438d 48,54,57,69,124-125,137,475-484
+  s_aa9e8372c89c67::t_5c90e15813e701 485-486
+backend/app/db/migrations/versions/d4e2a7c9b513_document_work.py
+  s_aa9e8372c89c67::t_e55e820e2de357 1-145
+backend/tests/test_database_runtime.py
+  s_aa9e8372c89c67::t_f9a18fbd77720d 122-123,127
+backend/app/services/builder_work.py
+  s_aa9e8372c89c67::t_9419365d1e13c2 103-104
+  s_aa9e8372c89c67::t_3307fe5e46f844 283-287
+  s_aa9e8372c89c67::t_066f55cfe34f7f 239
+  s_aa9e8372c89c67::t_a3c5099517972a 86-90
+backend/tests/test_builder_history_migration.py
+  s_aa9e8372c89c67::t_2005a82c4dce18 1-16,18,20-27,30
+  s_aa9e8372c89c67::t_32962391081579 19,28-29,31-32
+  s_aa9e8372c89c67::t_db9d5ce6d3c270 17
+frontend/src/components/ChatTitle.tsx
+  s_aa9e8372c89c67::t_d3c737b084be22 38-39
+  s_aa9e8372c89c67::t_48172150fd035e 1-25,29-34,36-37,40-43,45-46,48-52,54-69,71-81,83-87
+  s_aa9e8372c89c67::t_7515ac26b3c974 26-28,35,44,47,53,70,82
+backend/app/services/builder_test_reply.py
+  s_aa9e8372c89c67::t_02c897f62bc3d3 89,247,250
+  s_aa9e8372c89c67::t_1051c21826f564 164-165
+  s_aa9e8372c89c67::t_64ac6b39b422ce 1-88,90-163,166-246,248-249,251-490
+frontend/src/components/HandlePage.tsx
+  s_aa9e8372c89c67::t_8fbac0ccfab9e1 45-47
+frontend/src/components/FactsPanel.tsx
+  s_aa9e8372c89c67::t_2ab34820be58a6 15-16,110-111,121,129,136,147,179
+packages/core/src/api.ts
+  s_aa9e8372c89c67::t_7ad218052b0874 1446,1448-1449
+  s_aa9e8372c89c67::t_acf8b19707ddf6 115-116
+  s_aa9e8372c89c67::t_02c897f62bc3d3 678-685,1257-1258,1271-1288
+  s_aa9e8372c89c67::t_dc6176e1ae6b72 21-22,63-64,697-702
+  s_aa9e8372c89c67::t_ae746e83a3e5fb 752-757
+  s_aa9e8372c89c67::t_712e4b6d23f3cd 1162-1167,1426-1428
+  s_aa9e8372c89c67::t_62c9e0e98201b7 1392,1394-1402,1406-1407
+  s_aa9e8372c89c67::t_e9c1e7620346af 357-358
+  s_aa9e8372c89c67::t_5a41c71809f330 367-377,385-386,389
+  s_aa9e8372c89c67::t_dff809ff976914 974
+  s_aa9e8372c89c67::t_c5c2adc94e947b 331-332
+  s_aa9e8372c89c67::t_74bd003e2dfd93 1413-1414,1420
+  s_aa9e8372c89c67::t_800ac557311cbd 1308-1309,1311-1312
+  s_aa9e8372c89c67::t_bbad58ce5d6f62 134-136,1253-1254,1263-1264,1304
+backend/tests/test_documents_readings.py
+  s_aa9e8372c89c67::t_dbfc28f9b0bd9e 560-562
+backend/app/api/screening.py
+  s_aa9e8372c89c67::t_453c39202fdb63 345
+frontend/src/preview/wave2MockRouter.ts
+  s_aa9e8372c89c67::t_92ed2e496af6ce 1891,3958-3990
+  s_aa9e8372c89c67::t_2bc2405e21dd30 4555,4557-4558
+  s_aa9e8372c89c67::t_70ac60ea97c336 3991
+backend/app/research/legal_guard.py
+  s_aa9e8372c89c67::t_71994d29cffd0f 32-37,40
+  s_aa9e8372c89c67::t_3c99cd0e2f3a38 38-39
+frontend/src/lib/agentName.ts
+  s_aa9e8372c89c67::t_dbf9892e7798a8 1-25
+packages/core/src/handles.ts
+  s_aa9e8372c89c67::t_4778f9fb5b2549 19-20,22-25
+  s_aa9e8372c89c67::t_6a8d0089f9974e 21
+frontend/tests/person-handle.test.mjs
+  s_aa9e8372c89c67::t_8fbac0ccfab9e1 38-43
+frontend/src/i18n/messages/en.ts
+  s_aa9e8372c89c67::t_afc77533037516 201-205,269-273,352
+  s_aa9e8372c89c67::t_47221f89831f12 141-142
+  s_aa9e8372c89c67::t_deb3f23bb373eb 349,376
+  s_aa9e8372c89c67::t_520e218d695af8 62-63,66-73
+  s_aa9e8372c89c67::t_2ee33f2b277c46 112,227-233,316-322,449,502-513,518-519
+  s_aa9e8372c89c67::t_f4518ac8984f33 241-243
+  s_aa9e8372c89c67::t_1d4a38f444fbe4 471,475-476,479,482,486
+  s_aa9e8372c89c67::t_a470c4df3a9d95 64-65
+backend/app/services/firm_service.py
+  s_aa9e8372c89c67::t_9a481a3d2e2001 16-17,73
+  s_aa9e8372c89c67::t_322d721a8cf25b 63-67
+backend/tests/test_conversation_checkpoint.py
+  s_aa9e8372c89c67::t_c3c3b283b2fa4e 394
+frontend/src/lib/errors.ts
+  s_aa9e8372c89c67::t_a06835f0a6fb6f 53,57-58,63-64,90-91
+  s_aa9e8372c89c67::t_afc77533037516 59-62,92
+  s_aa9e8372c89c67::t_7b7d5edc0fe6da 93
+backend/app/api/documents.py
+  s_aa9e8372c89c67::t_5d6a89807c133b 21,61,77,253-254,398-488
+  s_aa9e8372c89c67::t_fbeb8979c59739 489-490
+frontend/tests/document-pane.test.mjs
+  s_aa9e8372c89c67::t_a036c3b359b06c 49,51-53
+frontend/src/components/LawyerDirectory.tsx
+  s_aa9e8372c89c67::t_51044ad67989d2 87-92,94,97,102-103,109-112,120-121,127-130
+  s_aa9e8372c89c67::t_2877d9ef35d1c4 131-132
+frontend/tests/document-review.test.mjs
+  s_aa9e8372c89c67::t_f0477197b419e6 142-143,145-168
+  s_aa9e8372c89c67::t_24f360e52dac85 11-16,100-102,107-141
+  s_aa9e8372c89c67::t_79d14d63bd843a 144
+frontend/tests/manual-test-polish.test.mjs
+  s_aa9e8372c89c67::t_b5c089cd5604fe 1-184,197-208
+  s_aa9e8372c89c67::t_9a97888b23eff8 185-196
+frontend/tests/auth-gate.test.mjs
+  s_aa9e8372c89c67::t_4b5ab0c1868d41 150-181
+  s_aa9e8372c89c67::t_cc9d23af762847 19,70
+packages/core/src/factLabels.ts
+  s_aa9e8372c89c67::t_909cf986e210ad 2-4,8-16,24-31
+  s_aa9e8372c89c67::t_e434dce5ed9b08 32-33
+frontend/src/components/Composer.tsx
+  s_aa9e8372c89c67::t_1df24f45f21d5c 114
+frontend/src/styles/ux-lawyer-work.css
+  s_aa9e8372c89c67::t_5e751870580cdf 27-29
+backend/tests/test_conversation_work.py
+  s_aa9e8372c89c67::t_b9920b94fc612a 386-493
+  s_aa9e8372c89c67::t_ca96822d0a4117 3,329,352-353
+  s_aa9e8372c89c67::t_6dd2864df8480a 255-289,291-328,330-337,341-351,354-385
+  s_aa9e8372c89c67::t_3b4591a82492f4 290
+  s_aa9e8372c89c67::t_859454affe2529 338-340
+  s_aa9e8372c89c67::t_015624fd86ad21 494-512
+packages/core/src/timeline.ts
+  s_aa9e8372c89c67::t_ab791aeb0a05b8 119-128,140
+  s_aa9e8372c89c67::t_551db855f4d726 69-71,76-78,132-139,141-142
+  s_aa9e8372c89c67::t_ae746e83a3e5fb 72-75
+  s_aa9e8372c89c67::t_fb3c627d1f0ddb 163-164
+  s_aa9e8372c89c67::t_bf749b724d93d2 165-172
+  s_aa9e8372c89c67::t_b65b2169e78c90 314-320
+frontend/src/components/ScreeningStep.tsx
+  s_aa9e8372c89c67::t_2a9e82de05bc9b 12,112,230
+  s_aa9e8372c89c67::t_74bd003e2dfd93 69-70,73,157
+  s_aa9e8372c89c67::t_7fbe705b1f0aad 11,26,34-50,118,133,143-144,146-147,158,165-174,179,188,195,205-207,213,223,232,253-256
+backend/app/models/inquiry.py
+  s_aa9e8372c89c67::t_0b649f69d4fcaf 21-23
+backend/app/services/agent_builder.py
+  s_aa9e8372c89c67::t_1759e69ebed606 33,933-934,980-982
+  s_aa9e8372c89c67::t_c8dfda273d06a9 471,579-585
+  s_aa9e8372c89c67::t_91a04cd43f7bc3 102,440,1067-1069,1072,1075-1077,1082-1085,1091-1097,1119-1139,1141
+  s_aa9e8372c89c67::t_4e12e040232fb7 22
+  s_aa9e8372c89c67::t_51554aeade9e4d 70-73,75-76,114-115,233,564,1015-1022,1027
+  s_aa9e8372c89c67::t_066f55cfe34f7f 38-40,57-58,510-514,523-525,535,651-652
+  s_aa9e8372c89c67::t_b0584fda7fe9e5 398-405,459-465,978-979
+  s_aa9e8372c89c67::t_e651593cb32a83 61-69,586-587
+backend/app/models/__init__.py
+  s_aa9e8372c89c67::t_f44ddd7678665a 59
+  s_aa9e8372c89c67::t_ff56b337edddce 235
+packages/core/src/factCheck.ts
+  s_aa9e8372c89c67::t_e38a0bfa187958 10-11,14,21-23,26,41-53,55-62,66-74
+  s_aa9e8372c89c67::t_36e7aa500da004 24,54,63-65
+  s_aa9e8372c89c67::t_0b1331483f6d09 75
+frontend/src/components/FactCheckCard.tsx
+  s_aa9e8372c89c67::t_625e7e6c067ea2 4-10,19,21,23-29,34-48,50-57,62-64,67-70,72,79-80,83,109,113-114,117,120,129-151,158-159,162-164,167-168,173-174,176-177,179-180,192-193,212,217,223,229,249-257,261,305
+  s_aa9e8372c89c67::t_c893291dbda3a2 75-76,101-102
+  s_aa9e8372c89c67::t_5a6c9f88a1c579 49
+  s_aa9e8372c89c67::t_07fb360259ff3e 22,88-92,156,160-161,175,178
+backend/app/services/delegation_runtime.py
+  s_aa9e8372c89c67::t_bc092838ce0ef8 688,690-692,697,720
+  s_aa9e8372c89c67::t_b6f8d1a4180a75 469
+backend/app/services/durable_step.py
+  s_aa9e8372c89c67::t_049820bee29ef1 350,381-387,398
+backend/tests/test_memory_lifecycle.py
+  s_aa9e8372c89c67::t_5d4058cc9d2d82 266-277
+backend/app/services/professional_service.py
+  s_aa9e8372c89c67::t_b6f8d1a4180a75 112,134-136,774
+  s_aa9e8372c89c67::t_f55fe6bd55d1a9 282-289
+  s_aa9e8372c89c67::t_51554aeade9e4d 1167
+  s_aa9e8372c89c67::t_19835b25ec8037 851,854
+  s_aa9e8372c89c67::t_712e4b6d23f3cd 667-710
+  s_aa9e8372c89c67::t_c94e83d41e438d 618,623-640
+  s_aa9e8372c89c67::t_a02a23ccfcb053 641-642
+backend/app/api/professional.py
+  s_aa9e8372c89c67::t_f55fe6bd55d1a9 62,64-65
+  s_aa9e8372c89c67::t_712e4b6d23f3cd 236-260
+frontend/src/components/ReferralsPanel.tsx
+  s_aa9e8372c89c67::t_79bc332f9ff8d3 461-462,485-487,495,501,538-541,543-548,698,704-709,712,823
+  s_aa9e8372c89c67::t_a2551d127ac029 542
+  s_aa9e8372c89c67::t_bb7a1c457dcc68 710
+  s_aa9e8372c89c67::t_24ce0b4bafc9ad 711
+frontend/src/components/FreeformBuilder.tsx
+  s_aa9e8372c89c67::t_0a3928aaaf2d2a 5,84,87,90-93,99-100,144,153,160-161,175-178,202-207,210-212,226-230,235-240,242-243,245,247-250
+  s_aa9e8372c89c67::t_64f3bcec5d3c0c 29-30
+  s_aa9e8372c89c67::t_9e21b26f100b91 241,244,246
+  s_aa9e8372c89c67::t_57e866c804ded1 6
+frontend/tests/wave4Wiring.test.mjs
+  s_aa9e8372c89c67::t_e49556a275182a 319-323,332
+  s_aa9e8372c89c67::t_cc5434a4de0073 533-535
+  s_aa9e8372c89c67::t_3d9904b9f74b16 104,118-122,136-137,165-185
+backend/app/services/conversation_work.py
+  s_aa9e8372c89c67::t_ca51b35d6b8fff 10,20-24,372-451
+  s_aa9e8372c89c67::t_9630fb9c6bd4ff 6,16-17,25,63-228,481-483,493,533,544,568-570,574,579-580
+  s_aa9e8372c89c67::t_859454affe2529 572-573
+  s_aa9e8372c89c67::t_c2d38dbc837ed0 452-454
+packages/core/src/factGroups.ts
+  s_aa9e8372c89c67::t_274aef3c80b7dc 41-59,61
+  s_aa9e8372c89c67::t_5a6c9f88a1c579 60
+frontend/src/styles.css
+  s_aa9e8372c89c67::t_d6b1bcf0012c91 597
+  s_aa9e8372c89c67::t_2d87c274260529 1709-1710,1714,1758,1760
+  s_aa9e8372c89c67::t_adef8218f126fe 2074-2078
+  s_aa9e8372c89c67::t_049b7d1a8a0708 1900-1907
+  s_aa9e8372c89c67::t_1fc3e1f3ededda 2339-2345,2525-2536,2681-2687
+  s_aa9e8372c89c67::t_89aee01119207b 2007
+  s_aa9e8372c89c67::t_c870f17175bad2 773
+  s_aa9e8372c89c67::t_830e015e8d2689 1520,1999-2006,2008-2029
+  s_aa9e8372c89c67::t_51044ad67989d2 2134-2139,2142
+  s_aa9e8372c89c67::t_288fbf5993f962 2841
+  s_aa9e8372c89c67::t_724442ed105eb1 921-927
+  s_aa9e8372c89c67::t_e30b698f3d8683 2827-2840,2842-2851
+frontend/tests/fact-check-and-setup.test.mjs
+  s_aa9e8372c89c67::t_53bf3985673c7a 17,20,24,53,153-178,181-225
+  s_aa9e8372c89c67::t_9d33a96f8d831a 179-180
+frontend/src/components/AccountMenu.tsx
+  s_aa9e8372c89c67::t_1fa2bdbef859d4 17,148-149
+  s_aa9e8372c89c67::t_9eb26a3886b42e 16,19,111-113,118,162-171,178
+frontend/vite.config.ts
+  s_aa9e8372c89c67::t_3d56e36016f172 1,3,14-33,35
+frontend/src/AuthGate.tsx
+  s_aa9e8372c89c67::t_e667da411334ba 28-40,111
+  s_aa9e8372c89c67::t_5f4bb47c0d7b01 2,131-139,142
+frontend/src/components/UsageBudgetsPanel.tsx
+  s_aa9e8372c89c67::t_82dea7be017f27 59-65,75-77,88-90,94,97-100
+  s_aa9e8372c89c67::t_ba2f768a156e79 36-58,66-74,78-87,92-93,95-96,101-103,248,640,642,903
+  s_aa9e8372c89c67::t_329859412d9903 91
+frontend/src/components/SettingsDialog.tsx
+  s_aa9e8372c89c67::t_9b449aaf16a741 15,65,135-139
+  s_aa9e8372c89c67::t_c8a548276ec118 1-5,11-12,17-19,23-27,35-53,64,106,108-109,114-127,129-133
+  s_aa9e8372c89c67::t_7eefe9bea64762 134
+frontend/src/styles/ux-inspector.css
+  s_aa9e8372c89c67::t_5e751870580cdf 556-571
+  s_aa9e8372c89c67::t_fd1d30b4848807 572
+  s_aa9e8372c89c67::t_c9214348ab87b3 518-555
+backend/app/api/research.py
+  s_aa9e8372c89c67::t_746270222e5622 112-130
+frontend/src/components/ReviewScopePicker.tsx
+  s_aa9e8372c89c67::t_563139f043c1ad 1-9,11,13-18,20,29,31,33,36-45,50-52,57-59,66,68-69,71,73-74,76-77,79,81-88,90-93,95-112,115-121,123,126-127,130-131,133,135,139-140,143-150,152-153,158,161-162,164-167,172-174,176,180,183-184,186,188-191,193-199,201-233,235-238,240-243,245-246,250-282
+  s_aa9e8372c89c67::t_719c6d302e611a 283-284
+frontend/src/lib/documentNames.ts
+  s_aa9e8372c89c67::t_480e922084737a 61-95
+backend/app/agents/conversation.py
+  s_aa9e8372c89c67::t_7696d764ade0d6 33,48
+backend/app/services/private_step.py
+  s_aa9e8372c89c67::t_7696d764ade0d6 30-37,39
+packages/core/src/purposes.ts
+  s_aa9e8372c89c67::t_712e4b6d23f3cd 1-23
+backend/app/llm/task_provider.py
+  s_aa9e8372c89c67::t_a0ce3a53d9bcf3 37,41-44,79-91,99,136,178,185-187,217-219
+  s_aa9e8372c89c67::t_ab32ca5051d011 38,51-53,100,125-129
+  s_aa9e8372c89c67::t_b70c127ad1b713 78
+frontend/src/components/SourcedResearchPanel.tsx
+  s_aa9e8372c89c67::t_7f24f6e3106028 170,180,396,507,515-517,527,531,635,775,778,800,804,846,855,857,992
+  s_aa9e8372c89c67::t_4fd749a7e0009e 512
+  s_aa9e8372c89c67::t_7b1d163ee49b45 33,338-346
+frontend/src/lib/sourcedResearchApi.ts
+  s_aa9e8372c89c67::t_d4cb7da3df2b59 35,39,48,63,67,76,81,85,90,94
+  s_aa9e8372c89c67::t_7f24f6e3106028 10
+  s_aa9e8372c89c67::t_7b1d163ee49b45 391-405,409
+backend/app/api/inquiries.py
+  s_aa9e8372c89c67::t_3eeee076599e48 40,85,185,270-286
+  s_aa9e8372c89c67::t_ca5e41fad96711 41,436-452,465-474
+  s_aa9e8372c89c67::t_9c02391a9a0073 62-70,453-464
+  s_aa9e8372c89c67::t_0408e4dd18605f 74,287-289,475-479
+frontend/src/components/GroundedResearchPanel.tsx
+  s_aa9e8372c89c67::t_f5ee980c9e068b 12,113,144,181,185-189,246,252,255-257,270,283,286,296,360,369,372,378-379,391,401,405,544-545
+frontend/tests/freeform-builder.test.mjs
+  s_aa9e8372c89c67::t_e732885e1b2c2e 20-21,24-25,27-54
+frontend/src/components/DocumentPane.tsx
+  s_aa9e8372c89c67::t_a036c3b359b06c 163
+frontend/tests/direct-chat-and-sharing.test.mjs
+  s_aa9e8372c89c67::t_ae34910c7e989e 72-82,102-111,114-115,118,127,132-133,135-140,171,283-303
+  s_aa9e8372c89c67::t_703465d215dc95 161
+backend/app/db/lifecycle.py
+  s_aa9e8372c89c67::t_f9a18fbd77720d 1-2,8,15-16
+backend/app/services/builder_contract.py
+  s_aa9e8372c89c67::t_066f55cfe34f7f 5,43-48
+  s_aa9e8372c89c67::t_d909394b55eba1 49
+backend/app/services/worker_failure.py
+  s_aa9e8372c89c67::t_049820bee29ef1 28-29,58-60,286-288
+backend/tests/test_advanced_delegation.py
+  s_aa9e8372c89c67::t_13426ea31a0885 229-231
+  s_aa9e8372c89c67::t_98d4f047202982 599-649
+frontend/src/components/MatterTimeline.tsx
+  s_aa9e8372c89c67::t_787f32c1b71de2 223
+  s_aa9e8372c89c67::t_3d02a8d0afca23 20,449-454,469-475
+  s_aa9e8372c89c67::t_b750ba4c1f1aca 232-249
+  s_aa9e8372c89c67::t_d1aa80824a9f40 11
+  s_aa9e8372c89c67::t_580fb94d44c684 394,396,400-401,403,405-409,437-444
+  s_aa9e8372c89c67::t_dd7f7e8d3d4368 176-187
+  s_aa9e8372c89c67::t_ab791aeb0a05b8 436
+  s_aa9e8372c89c67::t_46e3db7b0a46e3 117-118,126-129
+  s_aa9e8372c89c67::t_7ca30c468f925c 392-393,397,487-489,492-494
+  s_aa9e8372c89c67::t_1635511e6b7cf1 116,130-131
+  s_aa9e8372c89c67::t_36672adeed66c7 119-120,123-125,206,391,395,410-421
+  s_aa9e8372c89c67::t_edbd3200a74250 490-491
+  s_aa9e8372c89c67::t_129b9930e52a98 203-205,207-208
+backend/app/api/guest.py
+  s_aa9e8372c89c67::t_f68540cdc0e6ba 3-4,13,33-42
+  s_aa9e8372c89c67::t_81c3a82afdbf67 43-44
+backend/app/services/extraction.py
+  s_aa9e8372c89c67::t_adf705046502bf 73-74
+  s_aa9e8372c89c67::t_ab7d8c49ec64c1 75-76
+frontend/src/lib/firebaseAuth.tsx
+  s_aa9e8372c89c67::t_e30b698f3d8683 86,437-458
+  s_aa9e8372c89c67::t_a6f64b68ff80a7 7,10,28,174,178-183,185,189-219,232,234,236-250,255-262,264,273,279-282,285,287,289,293-299,303-304,307-309,312,316,320-323,328-329,333,337,349-370,372,376-379,381-384,386,388,390-394,396-398,401-403,405-411,414,418,420-422,425,427-428
+backend/tests/test_thread_control.py
+  s_aa9e8372c89c67::t_f6bd4dad99d720 314-316
+frontend/src/lib/useConversationWork.ts
+  s_aa9e8372c89c67::t_ae746e83a3e5fb 81-97,105
+frontend/src/lib/builderWords.ts
+  s_aa9e8372c89c67::t_64f3bcec5d3c0c 5
+  s_aa9e8372c89c67::t_57e866c804ded1 1-4,6,8-15,17-46
+  s_aa9e8372c89c67::t_29469221b8daa4 7,16
+packages/core/src/routes.ts
+  s_aa9e8372c89c67::t_4778f9fb5b2549 36-37,66
+frontend/tests/consultation-ui.test.mjs
+  s_aa9e8372c89c67::t_ccf817568dfa8d 208-247
+frontend/src/components/LegalAgentsPanel.tsx
+  s_aa9e8372c89c67::t_47221f89831f12 830-832,887
+frontend/tests/p1Wiring.test.mjs
+  s_aa9e8372c89c67::t_303c0fae47d55d 335,369-370
+frontend/tests/firm-fees-and-verification.test.mjs
+  s_aa9e8372c89c67::t_cf0cca081420eb 1-88,91-100
+  s_aa9e8372c89c67::t_78b9d1f923a2da 89-90
+backend/app/services/firm_invitations.py
+  s_aa9e8372c89c67::t_15eb851243e691 33-35
+  s_aa9e8372c89c67::t_de922e0e7e754a 32
+frontend/src/i18n/messages/sw.ts
+  s_aa9e8372c89c67::t_1d4a38f444fbe4 469,473-474,477,480,484
+  s_aa9e8372c89c67::t_a470c4df3a9d95 62-63
+  s_aa9e8372c89c67::t_2ee33f2b277c46 110,225-231,314-320,447,500-511,516-517
+  s_aa9e8372c89c67::t_47221f89831f12 139-140
+  s_aa9e8372c89c67::t_f4518ac8984f33 239-241
+  s_aa9e8372c89c67::t_520e218d695af8 60-61,64-71
+  s_aa9e8372c89c67::t_afc77533037516 199-203,267-271
+frontend/tests/account-menu.test.mjs
+  s_aa9e8372c89c67::t_db38247929ded5 64,66-70,76-83
+  s_aa9e8372c89c67::t_985fec4b5083a9 84-85
+backend/app/services/professional_agent.py
+  s_aa9e8372c89c67::t_b6f8d1a4180a75 468-471
+  s_aa9e8372c89c67::t_d9ecc05be86ce4 45
+  s_aa9e8372c89c67::t_9891f1531d1e16 83-84
+  s_aa9e8372c89c67::t_da45b6ad3203df 9,16-17,82,196-199,268,439-456,458-459,478-479
+frontend/src/design/tokens.css
+  s_aa9e8372c89c67::t_c870f17175bad2 305-306
+frontend/src/components/MemoryPage.tsx
+  s_aa9e8372c89c67::t_e732885e1b2c2e 213
+  s_aa9e8372c89c67::t_87c92faf01a13e 7-8,27-38,40-41,163-164,166,171,176,246-247
+  s_aa9e8372c89c67::t_5a6c9f88a1c579 39
+frontend/src/lib/documentsExtendedApi.ts
+  s_aa9e8372c89c67::t_a4214b529f0aa3 439-517,520-532,549-552,571-574
+  s_aa9e8372c89c67::t_153c6107826e0f 518-519
+frontend/tests/human-conversation.test.mjs
+  s_aa9e8372c89c67::t_86077d3e1de4cc 167-237
+backend/tests/test_documents_jobs.py
+  s_aa9e8372c89c67::t_032d8822af1f14 109-115
+backend/app/documents/readings.py
+  s_aa9e8372c89c67::t_5b05d1ba948d88 4-7,22,27,36,38
+  s_aa9e8372c89c67::t_03eae7ca4a0c75 360-497
+backend/app/models/durable.py
+  s_aa9e8372c89c67::t_d1a36aed87ad54 470,474,478,482,486,491-498,511-515,543-545
+  s_aa9e8372c89c67::t_a3bca3505b3441 546-548
+frontend/src/lib/publicSources.ts
+  s_aa9e8372c89c67::t_25498069c0593f 16
+  s_aa9e8372c89c67::t_c72adf5715ff65 1-15,17-38
+backend/tests/test_builder_controls_and_publication_closure.py
+  s_aa9e8372c89c67::t_ab626bea0ccba2 54-68,242
+backend/app/core/config.py
+  s_aa9e8372c89c67::t_94a53fd7d3450f 241-247
+backend/app/services/release_gate.py
+  s_aa9e8372c89c67::t_a7852c132d3748 50,146,180-181
+  s_aa9e8372c89c67::t_38dbac6d1cc116 46,120-121,123-126,128-130,132,136,138-145,171-179,182
+  s_aa9e8372c89c67::t_072dc4bf333700 27-30,34-36,71-73,104-110,113-119,122,127,131,133-135,137,147-170,183-202,208-216,249-251,413-414,417,424-434,443-444,476-485,503-506
+  s_aa9e8372c89c67::t_0e9b37d7335d86 450-475
+  s_aa9e8372c89c67::t_c27311fab57e0b 203-207
+backend/app/api/reviews.py
+  s_aa9e8372c89c67::t_70cacdab4e6e29 62-66,162-163,195-196,417-418
+  s_aa9e8372c89c67::t_0c6ce67d2ae4e6 358-367
+  s_aa9e8372c89c67::t_43a52bf3624cf7 90-92,96-100,104,127,130
+backend/app/memory/store.py
+  s_aa9e8372c89c67::t_0b649f69d4fcaf 511-513
+backend/app/services/model_admission.py
+  s_aa9e8372c89c67::t_049820bee29ef1 100,108-109
+  s_aa9e8372c89c67::t_44fdb3b89b95d8 110
+frontend/src/lib/guest.ts
+  s_aa9e8372c89c67::t_f86a5872e5b4da 113-125,128,130-134
+  s_aa9e8372c89c67::t_02569d0158f112 97-112
+  s_aa9e8372c89c67::t_805f661bc61724 126-127,129
+backend/app/api/builder_test.py
+  s_aa9e8372c89c67::t_6716c163c9a79b 1-101
+backend/app/db/migrations/versions/e8b1d4f2c703_builder_history_decisions_as_events.py
+  s_aa9e8372c89c67::t_07548e4c50ef40 1-57,61-106
+  s_aa9e8372c89c67::t_db9d5ce6d3c270 58-60
+backend/tests/test_extraction_prompt.py
+  s_aa9e8372c89c67::t_adf705046502bf 20-24
+frontend/tests/live-controls-and-lawyer-work.test.mjs
+  s_aa9e8372c89c67::t_74bd003e2dfd93 103-106
+backend/tests/test_api_network.py
+  s_aa9e8372c89c67::t_ae34910c7e989e 112-121,126-141,145-154,156,160-168
+  s_aa9e8372c89c67::t_e5f9a52ec91c23 143-144
+  s_aa9e8372c89c67::t_a205b18aca80e2 122-125,142,155,157-159
+frontend/src/App.tsx
+  s_aa9e8372c89c67::t_6202db47cbb3ed 68,114-117,320-323,583,588-590,592-596,614,642-662,1040-1041,1046
+  s_aa9e8372c89c67::t_f86a5872e5b4da 224-225,230-231,234,1258
+  s_aa9e8372c89c67::t_500ed7ccae1ddd 206-213,1401,1435-1441,1473-1475
+  s_aa9e8372c89c67::t_e43e53320947a9 663,748,1033-1034,1076-1082,1557-1558,1619-1620,1637
+  s_aa9e8372c89c67::t_be89d83876f09f 1234,1253,1264-1271
+  s_aa9e8372c89c67::t_ba2f768a156e79 1359
+  s_aa9e8372c89c67::t_8a48bace95e5b3 1635
+  s_aa9e8372c89c67::t_4937879e61aacc 49,497-503,1446,1494-1495,1516,1519,1526,1533,1654
+  s_aa9e8372c89c67::t_065e73ca771606 21,704,720,730-747
+  s_aa9e8372c89c67::t_805f661bc61724 6,226,232-233
+  s_aa9e8372c89c67::t_db570853c9fa76 107-111,324,619-641,664,749,1035-1039,1042-1045,1559-1560,1636
+  s_aa9e8372c89c67::t_465f470b9f6ba6 24,1061-1063,1068,1187,1480,1485,1555,1583,1660,1738,1746
+  s_aa9e8372c89c67::t_b6ab20cb16d319 112-113,124,227-229,252-258,665,750,905,907-910,1556,1603,1638
+backend/app/documents/service.py
+  s_aa9e8372c89c67::t_e43e53320947a9 582-584,643,648-682,707-708,712-758
+  s_aa9e8372c89c67::t_731010daff58f9 762-780,802-803,805
+  s_aa9e8372c89c67::t_357e327758997f 813,816-819
+  s_aa9e8372c89c67::t_b9ca81ae0e14aa 809-812,814-815
+  s_aa9e8372c89c67::t_7d6e905cc1cc1e 248-251,759-760
+backend/app/services/task_service.py
+  s_aa9e8372c89c67::t_dc0e2ff17c1632 190-206
+  s_aa9e8372c89c67::t_277f35c369877c 136
+  s_aa9e8372c89c67::t_049820bee29ef1 142,428,447-448
+  s_aa9e8372c89c67::t_1e4ed6600eb25d 139,143-144
+  s_aa9e8372c89c67::t_cf65a71a2db61b 449
+frontend/src/components/ErrorBoundary.tsx
+  s_aa9e8372c89c67::t_f4518ac8984f33 1-23,25-31
+  s_aa9e8372c89c67::t_291ba0c1e061eb 24
+frontend/tests/disclosure-and-timeline-ux.test.mjs
+  s_aa9e8372c89c67::t_cc5434a4de0073 221-225
+  s_aa9e8372c89c67::t_47a6a079b450ff 78
+  s_aa9e8372c89c67::t_0f6e87872ec831 79-80,82
+backend/tests/test_review_service.py
+  s_aa9e8372c89c67::t_db438d2711a49a 192-225
+  s_aa9e8372c89c67::t_237acce90d68b5 172-174,182-184,186,190-191
+backend/app/services/inquiry_service.py
+  s_aa9e8372c89c67::t_3eeee076599e48 563-579
+frontend/src/components/HumanConversation.tsx
+  s_aa9e8372c89c67::t_c6c6d9ee85f2df 3,7-8,14,16-17,27-29,46-49,55,131-132,165-171,174-176,200-216
+  s_aa9e8372c89c67::t_f7f9e47c68db68 135
+  s_aa9e8372c89c67::t_e4af479e1b9546 30,50-54
+backend/app/services/model_allocation.py
+  s_aa9e8372c89c67::t_049820bee29ef1 170
+frontend/tests/chat-manual-test-fixes.test.mjs
+  s_aa9e8372c89c67::t_57fb80c5bf32db 1-5,7-14,16-112
+  s_aa9e8372c89c67::t_3b5cc6b01fe144 6,15,115
+  s_aa9e8372c89c67::t_893c0b734fa23a 113-114,116-154
+frontend/src/components/MatterInspector.tsx
+  s_aa9e8372c89c67::t_edbd3200a74250 220-222,224,489
+  s_aa9e8372c89c67::t_0b649f69d4fcaf 223
+  s_aa9e8372c89c67::t_bab160115787bc 50-52,96,287-288,311,317-318,323-324,331,403-417,419,421,425-426,437-439,442,446-448
+  s_aa9e8372c89c67::t_25498069c0593f 16
+  s_aa9e8372c89c67::t_731010daff58f9 595-597
+packages/core/src/matters.ts
+  s_aa9e8372c89c67::t_dc6176e1ae6b72 6-10
+backend/tests/test_schema_check.py
+  s_aa9e8372c89c67::t_c5162ae53fd7c5 1,3-33,64-76
+  s_aa9e8372c89c67::t_d983a5e992f7ae 2,44,58-63
+  s_aa9e8372c89c67::t_309e44357d13a5 34-43,45-57
+backend/tests/test_research_units.py
+  s_aa9e8372c89c67::t_c3c3b283b2fa4e 98-101
+frontend/tests/budgetsOperatorResearch.test.mjs
+  s_aa9e8372c89c67::t_685be635a17b84 1257
+  s_aa9e8372c89c67::t_eded765caab5ad 974
+  s_aa9e8372c89c67::t_4d1aa566aae7f1 1132-1133,1227-1256,1258-1266
+  s_aa9e8372c89c67::t_7f24f6e3106028 972-973,1016,1020
+  s_aa9e8372c89c67::t_4fd749a7e0009e 971
+  s_aa9e8372c89c67::t_11db1c6375a9d0 1267
+backend/app/workers/job_registry.py
+  s_aa9e8372c89c67::t_049820bee29ef1 207-211,215-221,239-243,247-258,478-489
+  s_aa9e8372c89c67::t_ae1eca57b82502 212-214,490-491
+mobile/src/components/Timeline.tsx
+  s_aa9e8372c89c67::t_dd9b65fea16448 9,61-64,69-70,73
+backend/tests/test_document_work.py
+  s_aa9e8372c89c67::t_f7f9e47c68db68 170-176,473-479,482-488
+  s_aa9e8372c89c67::t_581bfa82e78409 297-324
+  s_aa9e8372c89c67::t_3538a6bebc66d0 1-169,177-280,282-296,325-378,380-472,480-481
+  s_aa9e8372c89c67::t_4a70dd3366863f 281,379
+frontend/src/components/Onboarding.tsx
+  s_aa9e8372c89c67::t_7593eb492f4c9d 5,37-38
+backend/app/main.py
+  s_aa9e8372c89c67::t_bcd606130db684 14,84
+backend/tests/test_founder_admin_fees_migration.py
+  s_aa9e8372c89c67::t_ca51b35d6b8fff 1-61
+backend/tests/test_reply_rerun_api.py
+  s_aa9e8372c89c67::t_f5ab9651ae3f4c 1-80,82-106
+  s_aa9e8372c89c67::t_c8ffae20e7f9b6 81
+backend/tests/test_research_api.py
+  s_aa9e8372c89c67::t_cba423d71d2587 250-268
+backend/tests/test_firm_decisions_dec3.py
+  s_aa9e8372c89c67::t_ca51b35d6b8fff 139
+  s_aa9e8372c89c67::t_d9ecc05be86ce4 115-116
+  s_aa9e8372c89c67::t_b655231119a01f 1-46,48-114,117-138,140-211,213-266
+  s_aa9e8372c89c67::t_1bf9a7f60bdae5 212
+  s_aa9e8372c89c67::t_005dca481d72df 47
+frontend/src/components/OperatorConsole.tsx
+  s_aa9e8372c89c67::t_417ef090aabf69 60,458-501,506-533,535-556,679-680,684-686,688,690-691
+  s_aa9e8372c89c67::t_e3f970468e5c72 502-505,534
+backend/tests/test_worker_service.py
+  s_aa9e8372c89c67::t_36bdb8d77b4e8e 681,688
+backend/app/models/memory.py
+  s_aa9e8372c89c67::t_0b649f69d4fcaf 264
+backend/app/services/direct_chat.py
+  s_aa9e8372c89c67::t_8723ba23c34b4f 49-55,378,421-423
+  s_aa9e8372c89c67::t_1e4ed6600eb25d 802-822
+  s_aa9e8372c89c67::t_0e8d78dbf58f26 38
+  s_aa9e8372c89c67::t_25614259ccdd60 23,619-623
+  s_aa9e8372c89c67::t_c1b6dc6f1aa5b4 658-663,692-702,746-749,823-833
+  s_aa9e8372c89c67::t_7c140d15c0b99e 727-732,750,761,771-772
+  s_aa9e8372c89c67::t_68c9940d03f810 834-835
+backend/app/services/personal_agent.py
+  s_aa9e8372c89c67::t_eb0a095051666e 33-43,52-53,66,72-73,88-89,99-100
+frontend/src/components/SharedFilesPanel.tsx
+  s_aa9e8372c89c67::t_78057318d8b523 9,27-29,53-55,60,180,182,195,203-204,218,228
+backend/tests/test_agent_builder.py
+  s_aa9e8372c89c67::t_9a481a3d2e2001 270-272
+  s_aa9e8372c89c67::t_46f288f7614f74 400-416,420
+  s_aa9e8372c89c67::t_e1dd65710819f0 261-269,273-282,293
+backend/tests/test_direct_chat.py
+  s_aa9e8372c89c67::t_420c54174fe008 499-504
+  s_aa9e8372c89c67::t_191013b004bd68 508-523,525
+  s_aa9e8372c89c67::t_a1c2be031528a4 489-495
+  s_aa9e8372c89c67::t_dc4364630ae513 524
+  s_aa9e8372c89c67::t_46d4bb5fc8405b 471-477
+  s_aa9e8372c89c67::t_3264acebc342e4 484-488,496-498,505-507
+  s_aa9e8372c89c67::t_93bac97faf02b0 414-470,478-483
+backend/tests/test_thread_control_api.py
+  s_aa9e8372c89c67::t_520e218d695af8 108-109
+  s_aa9e8372c89c67::t_5558ab0a2393f5 68-107,110-117
+frontend/src/components/NotificationsPanel.tsx
+  s_aa9e8372c89c67::t_0a2e7d10eb6047 6,25,36-37,40-55
+backend/tests/test_thread_control_without_review.py
+  s_aa9e8372c89c67::t_556cac64254805 160
+  s_aa9e8372c89c67::t_f6bd4dad99d720 142-143
+frontend/src/styles/ux-memory.css
+  s_aa9e8372c89c67::t_4870bddf6b25d8 41-60
+frontend/tests/p0p1UiHardening.test.mjs
+  s_aa9e8372c89c67::t_7515ac26b3c974 218,247-257,264,267,271-274,281,285,290-291,296-297,305,307-309,317,329-337,344,355-359,361,363,365-368,374,381,391-393,395
+  s_aa9e8372c89c67::t_47a6a079b450ff 574-575,639
+  s_aa9e8372c89c67::t_db1f293c6f08fc 382-383
+  s_aa9e8372c89c67::t_88de9c39604235 578-579
+backend/tests/test_review_reads_lock_free.py
+  s_aa9e8372c89c67::t_237acce90d68b5 184,187-188,203-204,206-207,209-211
+backend/app/services/builder_policy.py
+  s_aa9e8372c89c67::t_60b23b68b760a5 677-678
+  s_aa9e8372c89c67::t_62ca56006ab7b4 205-227,229,231,234-254,258-286,556
+  s_aa9e8372c89c67::t_419c19c79ff380 340-341,343-345
+  s_aa9e8372c89c67::t_7e409f0bff777b 287-288
+backend/app/services/display_names.py
+  s_aa9e8372c89c67::t_a311c746addbe5 1-36
+frontend/src/components/ProfessionalConsole.tsx
+  s_aa9e8372c89c67::t_24d69ad8c31e9c 655-661,668,671,674,679-683,842-843,872-873,1215-1216,1230-1234,1316,1318,1333-1336,1340,1342
+  s_aa9e8372c89c67::t_6a80b977b4abfd 1179,1189-1190
+  s_aa9e8372c89c67::t_1df24f45f21d5c 1408,1414,1420,1426,1434,1440,1446,1452,1457,1463,1497
+  s_aa9e8372c89c67::t_47221f89831f12 1412,1418
+  s_aa9e8372c89c67::t_8c06f9ab06012c 16,809-828
+  s_aa9e8372c89c67::t_16644d0b1d67f3 632,711-712,785,847-848,966,968-971,990-992,1022-1023,1028-1041,1055,1071-1072,1091,1133,1180,1182-1185
+  s_aa9e8372c89c67::t_16300fa97d104a 385,978
+frontend/tests/groundedResearchAndReferrals.test.mjs
+  s_aa9e8372c89c67::t_d0226553228fec 440,875-894
+  s_aa9e8372c89c67::t_97033b83a7b553 895-898
+backend/tests/test_p0_runtime_and_notifications.py
+  s_aa9e8372c89c67::t_2005a82c4dce18 243,248-250
+  s_aa9e8372c89c67::t_9afaeeb700995d 251-252
+  s_aa9e8372c89c67::t_fbef5897bb121b 253-256
+frontend/src/main.tsx
+  s_aa9e8372c89c67::t_f4518ac8984f33 6,43-52
+backend/app/services/matter_lifecycle.py
+  s_aa9e8372c89c67::t_0b649f69d4fcaf 593
+  s_aa9e8372c89c67::t_4db0ec4ff1faec 658-661
+frontend/src/styles/ux-account.css
+  s_aa9e8372c89c67::t_d8233d476d5c34 1-86
+  s_aa9e8372c89c67::t_2c62fbab98c105 87-89
+frontend/src/components/DocumentReview.tsx
+  s_aa9e8372c89c67::t_d4cb7da3df2b59 2-10,12,14-39,75-76,83-84,88,90-91,105-118,122-123,127-152,210-211,216-217,221-222,225,233,278,280,282,295,313-323,331-344
+  s_aa9e8372c89c67::t_f70ea68ef23f15 324-330
+  s_aa9e8372c89c67::t_5772e55433b38f 279
+frontend/tests/document-scopes-anchors.test.mjs
+  s_aa9e8372c89c67::t_394c5ee76f1bf2 142-143,146-152,154,156-162,165-166,168-171,174,182-183,188-195,197,199-201,203-219
+backend/app/models/documents.py
+  s_aa9e8372c89c67::t_ddcdfab2954da6 14,138-146,278-310
+backend/app/api/schemas.py
+  s_aa9e8372c89c67::t_9ff8445420064c 353-354
+  s_aa9e8372c89c67::t_1575d60992dcfb 564
+  s_aa9e8372c89c67::t_438b4a9a2d0918 67-68,102-103,120-127
+  s_aa9e8372c89c67::t_0c6ce67d2ae4e6 638-639
+  s_aa9e8372c89c67::t_f55fe6bd55d1a9 499-502
+  s_aa9e8372c89c67::t_ca5e41fad96711 411-416
+  s_aa9e8372c89c67::t_01580d98f54316 128-129
+frontend/src/lib/chatTitle.ts
+  s_aa9e8372c89c67::t_a331388f873479 1-19
+backend/tests/test_allowance_estimate.py
+  s_aa9e8372c89c67::t_fe02996b1495da 1-70,73-76,78
+  s_aa9e8372c89c67::t_1997cab4020541 71-72,77
+backend/tests/test_prepare_private.py
+  s_aa9e8372c89c67::t_f22be06f26ed75 1,3-6,13,50,53,55,60,62,64-69,74-82,84
+backend/README.md
+  s_aa9e8372c89c67::t_4f2f7a64d61e17 185-197
+  s_aa9e8372c89c67::t_2444651dc0fa3c 34-47
+frontend/src/lib/budgetsApi.ts
+  s_aa9e8372c89c67::t_82dea7be017f27 263-265
+backend/app/services/guest_chat.py
+  s_aa9e8372c89c67::t_ca5e41fad96711 160-170
+backend/tests/test_professional_agent.py
+  s_aa9e8372c89c67::t_87bfc44b0959b1 206-247
+backend/tests/test_release_gate.py
+  s_aa9e8372c89c67::t_db438d2711a49a 50,56-57,83,89-104,106-136
+  s_aa9e8372c89c67::t_989587e53bdcc8 105
+  s_aa9e8372c89c67::t_604343afd13b57 137-138
+backend/app/services/screening.py
+  s_aa9e8372c89c67::t_dff809ff976914 531-534,541
+  s_aa9e8372c89c67::t_7d74b332b32661 495-498
+frontend/tests/handles.test.mjs
+  s_aa9e8372c89c67::t_4778f9fb5b2549 19-21
+frontend/tests/routes.test.mjs
+  s_aa9e8372c89c67::t_4778f9fb5b2549 29-31
+frontend/tests/disclosure-budget.test.mjs
+  s_aa9e8372c89c67::t_47a6a079b450ff 33-34
+frontend/tests/message-content.test.mjs
+  s_aa9e8372c89c67::t_cc5434a4de0073 61-63
+README.md
+  s_aa9e8372c89c67::t_02b43fc2e7660a 55-80
+  s_aa9e8372c89c67::t_4f2f7a64d61e17 81-84
+backend/app/documents/jobs.py
+  s_aa9e8372c89c67::t_e774d3e4ea8a2c 10-11
+  s_aa9e8372c89c67::t_aa47d225f9b8ef 31,143,146-153
+  s_aa9e8372c89c67::t_dbcf1d6b7ee5ef 138-142,144-145,154-155
+backend/app/db/schema_check.py
+  s_aa9e8372c89c67::t_879599e74605a6 1-6,10-21,23-25,28-68,71-75
+  s_aa9e8372c89c67::t_3f9f4ea354a533 7-9,22,26-27,69-70,76-81
+backend/tests/test_api_professional.py
+  s_aa9e8372c89c67::t_b4d4a6fe0494e3 244-259
+  s_aa9e8372c89c67::t_fc103d41cb1b36 214-243
+frontend/src/lib/purposes.ts
+  s_aa9e8372c89c67::t_47910da46bf778 1-2
+frontend/src/components/AppSidebar.tsx
+  s_aa9e8372c89c67::t_b25be5957b2435 127-129
+backend/app/services/model_allowance.py
+  s_aa9e8372c89c67::t_049820bee29ef1 51-53,56,60-62
+frontend/tests/review-inbox.test.mjs
+  s_aa9e8372c89c67::t_cc5434a4de0073 67,82
+frontend/src/components/AgentLookDialog.tsx
+  s_aa9e8372c89c67::t_0b50e245c270c0 66,72
+  s_aa9e8372c89c67::t_1df24f45f21d5c 17,19-20
+backend/app/core/telemetry.py
+  s_aa9e8372c89c67::t_3f9f4ea354a533 166-172
+backend/app/services/thread_control.py
+  s_aa9e8372c89c67::t_774e414365271c 146-160
+  s_aa9e8372c89c67::t_70cacdab4e6e29 48-58,573-575,583
+  s_aa9e8372c89c67::t_43a52bf3624cf7 284-286,307-380
+  s_aa9e8372c89c67::t_e9c1e7620346af 289
+  s_aa9e8372c89c67::t_a790bbdbeb5993 381-382
+frontend/tests/matter-inspector.test.mjs
+  s_aa9e8372c89c67::t_14885bb240be4a 189
+backend/app/services/budget_policy.py
+  s_aa9e8372c89c67::t_36eb42d02c5d3d 25,385-387,400
+  s_aa9e8372c89c67::t_5665c5b98b20a8 294-360,384,397
+frontend/tests/professional-builder.test.mjs
+  s_aa9e8372c89c67::t_de922e0e7e754a 307-308
+  s_aa9e8372c89c67::t_32cb19c47ecdda 74-78,80,82-84,86-93,97-110,112,114-118,226,240,250,255,260,264,274-291
+  s_aa9e8372c89c67::t_159cf0435162f8 111,113
+  s_aa9e8372c89c67::t_bec02bd54b74ee 305-306,309-311
+  s_aa9e8372c89c67::t_e9d4e064d09f86 119,203-205,210-225,227-239,241-249,251-254,256-259,261-263,265
+backend/app/api/network.py
+  s_aa9e8372c89c67::t_9ff8445420064c 743-753,763
+  s_aa9e8372c89c67::t_3eeee076599e48 50,75,224,277-301
+  s_aa9e8372c89c67::t_59537eb6128497 302-305
+frontend/tests/memory-and-matter.test.mjs
+  s_aa9e8372c89c67::t_38b9daf5f91273 83,90
+  s_aa9e8372c89c67::t_b25be5957b2435 67
+  s_aa9e8372c89c67::t_4870bddf6b25d8 139-140,149-151,159,186-195,224-226
+frontend/src/components/HelpFaq.tsx
+  s_aa9e8372c89c67::t_0e35b52b5cf447 1-30
+backend/tests/test_conflict_screening.py
+  s_aa9e8372c89c67::t_5dc09825f204a8 769-786
+frontend/src/components/DirectChatPanel.tsx
+  s_aa9e8372c89c67::t_7696d764ade0d6 12,14-17,21-23,37-38,46-50,83-87,115-118,161,170,192,194-201,216-259,325,350-351,353-360,377,400,403-406,408,412-415,417,421-424,430,440,444,450,458,465
+  s_aa9e8372c89c67::t_16300fa97d104a 59-64,337-340
+frontend/src/components/LawyerWork.tsx
+  s_aa9e8372c89c67::t_edbd3200a74250 45,47,58-59,128,150
+  s_aa9e8372c89c67::t_0b649f69d4fcaf 48,89-91
+  s_aa9e8372c89c67::t_74bd003e2dfd93 38-39,143
+  s_aa9e8372c89c67::t_4c9ba6a7a48b97 13,113,129,144-145,152-154,158-159
+backend/app/api/readings.py
+  s_aa9e8372c89c67::t_cc31b1c425d052 19-21,183,197-199,201-202
+backend/app/models/notification.py
+  s_aa9e8372c89c67::t_be44917cd51d37 31,40,52,64,78-79,84
+backend/app/models/professional.py
+  s_aa9e8372c89c67::t_fcc5b5a1f9169f 224-225,231-233
+frontend/src/components/ConsultationPanel.tsx
+  s_aa9e8372c89c67::t_bc3c254219e44b 13-16,37-38,45-46,85,87,132,159,184-200,319-327,329-330
+frontend/src/components/ContactStepper.tsx
+  s_aa9e8372c89c67::t_4a6729c7499f27 45-46,107-108
+frontend/src/components/DisclosurePreview.tsx
+  s_aa9e8372c89c67::t_3391ee1dce7876 77-88,101,106,119,130
+packages/core/src/notifications.ts
+  s_aa9e8372c89c67::t_fd52afd6cd6e8f 26,65-66,92,232-235
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "577ff5d9e40dd5bca147d1f99849f30115448660",
+  "prompts": {},
+  "sessions": {
+    "s_aa9e8372c89c67": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b50acc8e-1f6c-4e96-9f2f-e9bc4eb87484",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
