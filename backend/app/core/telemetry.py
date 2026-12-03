@@ -163,6 +163,13 @@ def record_diagnostic(event: str, **fields: Any) -> None:
     _event(logging.INFO, {"event": event, "correlation_id": correlation_id.get(), **fields})
 
 
+def record_error(event: str, **fields: Any) -> None:
+    """A one-line ERROR event with a stable `event` name that monitoring alerts
+    on (for example `database_schema_out_of_date`). Callers pass bounded,
+    non-private values only."""
+    _event(logging.ERROR, {"event": event, "correlation_id": correlation_id.get(), **fields})
+
+
 def record_failure(operation: Operation, error: Exception, *, record_id: str) -> None:
     _event(logging.WARNING, {
         "event": "operation_failed", "operation": operation,

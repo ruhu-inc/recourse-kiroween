@@ -64,7 +64,7 @@ test("approval sends the exact visible draft and never substitutes a held respon
     assert.deepEqual(sent, [["approve", "current", "The exact current response.", "scheduling"]]);
   } finally { await TestRenderer.act(async () => view.unmount()); }
 });
-test("a private prepare-only draft is shown to the professional with no send or decide action", async () => {
+test("an older private draft is shown to the professional with no send or decide action", async () => {
   const { view, sent } = await mount({ review_id: "pending", content_available: false,
     draft_content: null, content_hash: null, hold_reason: "held" },
   [{ review_id: "private", reviewer_agent_id: "a", draft_content: "Private prepared text.",
@@ -79,7 +79,7 @@ test("a private prepare-only draft is shown to the professional with no send or 
     await TestRenderer.act(async () => privateView.props.onClick());
     const json = JSON.stringify(view.toJSON());
     assert.match(json, /Private prepared text\./);
-    assert.match(json, /never sent to the person who asked/);
+    assert.match(json, /never sent/);
     // The private draft adds no send or decide action.
     assert.equal(approveButtons(), 0);
     assert.deepEqual(sent, []);

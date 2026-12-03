@@ -13,6 +13,8 @@ PERMISSIONS = frozenset(
     {"edit", "publish", "review", "intake", "connect", "manage_budget", "manage_team",
      "conflict_screen"}
 )
+# The Admin role in Team. "intake" stays reserved and is never granted by default.
+ADMIN_PERMISSIONS = PERMISSIONS - {"intake"}
 
 
 async def member_access(
@@ -58,14 +60,17 @@ async def create(session: AsyncSession, *, user_id: str, name: str) -> Organisat
     org = Organisation(name=name, org_type="firm")
     session.add(org)
     await session.flush()
-    # Onboarding authorises the founder to manage and publish; review is an
-    # explicit separate grant, not a consequence of being an administrator.
+    # The person who sets up a practice is its first administrator and its first
+    # reviewer: a one-person practice must be able to publish, review replies,
+    # clear conflict checks (never their own requests; the screening service
+    # refuses self-screening), refer matters and see its budget. They can hand
+    # any of these to colleagues later in Team.
     session.add(
         Membership(
             user_id=user_id,
             organisation_id=org.id,
             role="founder",
-            permissions="edit,manage_team,publish",
+            permissions=",".join(sorted(ADMIN_PERMISSIONS)),
             status="active",
         )
     )

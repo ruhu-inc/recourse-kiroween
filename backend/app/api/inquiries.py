@@ -37,6 +37,8 @@ from app.api.schemas import (
     MatterExportResponse,
     MatterListResponse,
     MatterSummaryItem,
+    RenameInquiryRequest,
+    RerunReplyRequest,
     RetainedWindowDisclosure,
     TimelineResponse,
     TimelineTurnView,
@@ -57,10 +59,19 @@ from app.models.matter_lifecycle import (
     MatterExportPackage,
 )
 from app.models.network import AgentMessage, ThreadControlOperation
-from app.services import conversation_work, guest_chat, matter_lifecycle, people, task_service
+from app.services import (
+    allowance_estimate,
+    budget_policy,
+    conversation_work,
+    guest_chat,
+    matter_lifecycle,
+    people,
+    task_service,
+)
 from app.services import inquiry_service as svc
 from app.services import mandate_service as mandate_svc
 from app.services import professional_service as prof_svc
+from app.services.display_names import NameTooLongError
 from app.workers import dispatch as dispatch_svc
 
 router = APIRouter(prefix="/v1", tags=["inquiries"])
@@ -71,6 +82,7 @@ def _to_inquiry_response(inq: Inquiry) -> InquiryResponse:
         id=inq.id, jurisdiction=inq.jurisdiction, topic=inq.topic,
         conversation_language=inq.conversation_language,
         desired_outcome=inq.desired_outcome, status=inq.status, revision=inq.revision,
+        title=inq.title,
     )
 
 
@@ -170,7 +182,7 @@ async def list_inquiries(
             MatterSummaryItem(
                 id=m.id, topic=m.topic, jurisdiction=m.jurisdiction,
                 status=m.status, created_at=m.created_at.isoformat(),
-                preview=previews.get(m.id),
+                preview=previews.get(m.id), title=m.title,
             )
             for m in matters
         ]
@@ -252,6 +264,26 @@ async def update_inquiry(
         raise conflict("stale_inquiry", "inquiry already updated") from exc
     except svc.InvalidationError as exc:
         raise Problem(500, "update_rolled_back", "The update was not saved.") from exc
+    return _to_inquiry_response(inq)
+
+
+@router.put("/inquiries/{inquiry_id}/title", response_model=InquiryResponse)
+async def rename_inquiry(
+    inquiry_id: str,
+    body: RenameInquiryRequest,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> InquiryResponse:
+    """Rename a chat. The name is the owner's own: it is not the matter's topic,
+    is never sent with a request, and so changes no consent, preview or check."""
+    try:
+        inq = await svc.rename_inquiry(
+            session, inquiry_id=inquiry_id, owner_user_id=principal.user_id, title=body.title,
+        )
+    except svc.OwnershipError as exc:
+        raise not_found() from exc
+    except NameTooLongError as exc:
+        raise Problem(422, "name_too_long", str(exc)) from exc
     return _to_inquiry_response(inq)
 
 
@@ -396,6 +428,50 @@ async def ask_agent(
     except svc.OwnershipError as exc:
         raise not_found() from exc
     except (conversation_work.ConversationConflict, task_service.TaskStateError) as exc:
+        raise conflict("conversation_conflict", str(exc)) from exc
+    dispatched = await dispatch_svc.dispatch_job(session, dispatcher, job.id)
+    return await _conversation_view(session, request, job, dispatch_state=dispatched)
+
+
+@router.post("/inquiries/{inquiry_id}/requests/{request_id}/rerun",
+             response_model=ConversationRequestView, status_code=202)
+async def rerun_reply(
+    inquiry_id: str,
+    request_id: str,
+    body: RerunReplyRequest,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+    dispatcher: dispatch_svc.WorkerDispatcher | None = Depends(dispatch_svc.get_dispatcher),
+    settings: Settings = Depends(get_settings),
+) -> ConversationRequestView:
+    """Try a failed reply again for the same message, without sending it again.
+
+    Only the latest message's failed reply can be run again; it is admitted
+    against today's allowance like any reply. Repeating the call after it was
+    run again returns the request as it is now."""
+    await guest_chat.enforce_rerun(session, settings, principal)
+    # Nothing is queued when today's allowance is already used up: the run
+    # would only fail again. Admission still decides each call.
+    try:
+        today = await budget_policy.remaining_today(session, principal.user_id)
+    except budget_policy.BudgetPolicyConflict as exc:
+        raise Problem(409, "model_budget_policy", str(exc)) from exc
+    if (today["tokens_available"] < 2 or today["cost_available_usd_nanos"] <= 0
+            or today["model_calls_available"] < allowance_estimate.CHAT_REPLY_MODEL_CALLS):
+        await session.rollback()
+        raise Problem(429, "usage_limit_reached",
+                      "You've used today's allowance. It starts again at "
+                      f"{today['resets_at'][11:16]} UTC.")
+    try:
+        request, job = await conversation_work.rerun(
+            session, inquiry_id=inquiry_id, owner_user_id=principal.user_id,
+            request_id=request_id, expected_task_id=body.expected_task_id,
+        )
+    except svc.OwnershipError as exc:
+        await session.rollback()
+        raise not_found() from exc
+    except (conversation_work.ConversationConflict, task_service.TaskStateError) as exc:
+        await session.rollback()
         raise conflict("conversation_conflict", str(exc)) from exc
     dispatched = await dispatch_svc.dispatch_job(session, dispatcher, job.id)
     return await _conversation_view(session, request, job, dispatch_state=dispatched)

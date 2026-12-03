@@ -411,3 +411,115 @@ async def test_property_12_non_widening_revocation_expiry_and_new_workflow_confi
             session, grant_id=grant_exp.id, owner_user_id=user.id,
             attempted_action="step_2", requested_fields=("free_text",), requires_gate=True,
         )
+
+
+async def test_held_message_is_listed_and_sent_once_after_the_gate_opens(session: AsyncSession):
+    user, matter, _amt, _secret, prof = await _setup_client_and_firm(session)
+    pv = await direct_chat.preview_direct_chat(
+        session, owner_user_id=user.id, matter_id=matter.id, recipient_agent_id=prof.id,
+        purpose="consultation_request", permitted_fields=["free_text", "facts"],
+        permitted_fact_keys=["amount"],
+    )
+    grant = await direct_chat.confirm_direct_chat(
+        session, owner_user_id=user.id, preview_id=pv.id, expected_hash=pv.preview_hash,
+    )
+    msg = {"client_message_id": "dc-held-1", "message_type": "capability_query",
+           "text": "Can you help with my claim?", "disclosed_fact_keys": ["amount"]}
+    async with await _http_client(session) as client:
+        h = auth_headers(user.auth_subject)
+        first = await client.post(f"/v1/direct-chats/{grant.id}/messages", json=msg, headers=h)
+        assert first.status_code == 202 and first.json()["state"] == "held"
+        view = (await client.get(f"/v1/direct-chats/{grant.id}", headers=h)).json()
+        assert [m["client_message_id"] for m in view["held_messages"]] == ["dc-held-1"]
+        assert view["held_messages"][0]["fact_keys"] == ["amount"]
+        # Still closed: sending it again keeps it held and sends nothing.
+        again = await client.post(f"/v1/direct-chats/{grant.id}/messages", json=msg, headers=h)
+        assert again.json()["state"] == "held"
+        assert (await session.execute(select(AgentMessage).where(
+            AgentMessage.thread_id == grant.thread_id))).scalars().all() == []
+
+    scr = await clear_screening(
+        session, matter_id=matter.id, owner_user_id=user.id, recipient_agent_id=prof.id,
+    )
+    scr.permitted_purpose = "consultation_request"
+    await session.commit()
+    from app.services import screening as screening_svc
+
+    consent = await screening_svc.preview_substantive_consent(
+        session, user_id=user.id, matter_id=matter.id, recipient_agent_id=prof.id,
+        purpose="consultation_request", permitted_fields=["free_text", "facts"],
+        fact_keys=["amount"], valid_days=2,
+    )
+    await screening_svc.create_substantive_consent(
+        session, user_id=user.id, matter_id=matter.id, recipient_agent_id=prof.id,
+        screening_id=scr.id, screening_revision=scr.revision, purpose="consultation_request",
+        permitted_fields=["free_text", "facts"], fact_keys=["amount"],
+        package_hash=consent["package_hash"], valid_days=2,
+    )
+    await session.commit()
+
+    async with await _http_client(session) as client:
+        h = auth_headers(user.auth_subject)
+        status = (await client.get(f"/v1/conflict-screenings/{scr.id}", headers=h)).json()
+        assert status["permitted_purpose"] == "consultation_request"
+        sent = await client.post(f"/v1/direct-chats/{grant.id}/messages", json=msg, headers=h)
+        assert sent.status_code == 202 and sent.json()["state"] == "accepted", sent.text
+        replay = await client.post(f"/v1/direct-chats/{grant.id}/messages", json=msg, headers=h)
+        assert replay.json()["duplicate"] is True
+        view = (await client.get(f"/v1/direct-chats/{grant.id}", headers=h)).json()
+        assert view["held_messages"] == []
+        # The person sees their own words in the thread; the firm's owner doesn't get them here.
+        mine = (await client.get(f"/v1/agent-network/threads/{grant.thread_id}", headers=h)).json()
+        assert [m["own_text"] for m in mine["messages"]] == ["Can you help with my claim?"]
+        firm_owner = await session.get(User, prof.owner_user_id)
+        theirs = (await client.get(f"/v1/agent-network/threads/{grant.thread_id}",
+                                   headers=auth_headers(firm_owner.auth_subject))).json()
+        assert [m["own_text"] for m in theirs["messages"]] == [None]
+    rows = (await session.execute(select(AgentMessage).where(
+        AgentMessage.thread_id == grant.thread_id))).scalars().all()
+    assert len(rows) == 1
+    held = (await session.execute(select(DirectChatHeldMessage).where(
+        DirectChatHeldMessage.grant_id == grant.id))).scalar_one()
+    assert held.state == "released"
+    # The firm's side accepts it: the same payload hash every peer request
+    # carries, and the open chat as its scope (no disclosure mandate).
+    import hashlib
+
+    sent_row = rows[0]
+    # It was admitted to the owner's daily message budget like any sent message,
+    # so the owner's allowance isn't withheld as "unallocated".
+    from app.models.message_budget import MessageAdmission
+    from app.services import message_budget
+
+    assert await session.get(MessageAdmission, sent_row.id) is not None
+    assert await message_budget.unallocated_gap(session, f"user:{user.id}") is None
+    assert sent_row.payload_hash == hashlib.sha256(
+        f"{sent_row.message_type}\n{sent_row.purpose}\n{sent_row.payload}".encode()).hexdigest()
+    await task_service.validate_peer_request(session, sent_row)
+    # The firm's lists name the conversation by the enquirer's question.
+    from app.models.network import NetworkThread
+    from app.services import thread_control
+
+    thread = await session.get(NetworkThread, grant.thread_id)
+    assert await thread_control.subject(session, thread) == "Can you help with my claim?"
+    await direct_chat.revoke_direct_chat(session, grant_id=grant.id, owner_user_id=user.id)
+    with pytest.raises(task_service.TaskStateError):
+        await task_service.validate_peer_request(session, sent_row)
+
+
+async def test_an_open_direct_chat_authorises_its_own_task_until_it_ends(session: AsyncSession):
+    # The firm's processing runs under the chat's task, which has no disclosure
+    # mandate: the chat itself is its authority (the Gate checked each message).
+    user, matter, _amt, _secret, prof = await _setup_client_and_firm(session)
+    pv = await direct_chat.preview_direct_chat(
+        session, owner_user_id=user.id, matter_id=matter.id, recipient_agent_id=prof.id,
+        purpose="consultation_request", permitted_fields=["free_text"],
+    )
+    grant = await direct_chat.confirm_direct_chat(
+        session, owner_user_id=user.id, preview_id=pv.id, expected_hash=pv.preview_hash,
+    )
+    assert grant.task_id is not None
+    await task_service.validate_task(session, grant.task_id, permissions=True)
+    await direct_chat.revoke_direct_chat(session, grant_id=grant.id, owner_user_id=user.id)
+    with pytest.raises(task_service.TaskStateError):
+        await task_service.validate_task(session, grant.task_id, permissions=True)

@@ -157,6 +157,17 @@ async def enforce_free_replies(
         raise sign_in_required("free_replies_used", "Sign in to keep chatting")
 
 
+async def enforce_rerun(session: AsyncSession, settings: Settings, principal: Principal) -> None:
+    """A failed reply run again uses one of a guest's free replies, like a new
+    message (a failed one did not count). Holds the guest row like a send."""
+    if not principal.is_guest:
+        return
+    await session.execute(select(User.id).where(User.id == principal.user_id).with_for_update())
+    if await _replies_used(session, principal.user_id) >= settings.guest_free_replies:
+        await session.rollback()
+        raise sign_in_required("free_replies_used", "Sign in to keep chatting")
+
+
 async def account_has_data(session: AsyncSession, user_id: str) -> bool:
     checks = (
         exists().where(Inquiry.owner_user_id == user_id),

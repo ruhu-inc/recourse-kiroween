@@ -1,5 +1,6 @@
 """Durable private conversations: real database, synthetic model calls only."""
 import asyncio
+import dataclasses
 import json
 from datetime import timedelta
 
@@ -251,3 +252,261 @@ async def test_graph_does_not_export_private_context_to_ambient_tracing(session,
     claim = await processor.claim_job(session, job.id)
     assert (await processor.process(session, Provider(), claim))["outcome"] == "answered"
     assert calls == []
+
+
+# --- The person's documents, long replies and repeated facts (manual test D3, C9, A7)
+
+
+async def _document(session, owner_id, matter_id, *, text_content, state="ready",
+                    doc_state="active", sha="1"):
+    from app.models.documents import ExtractionVersion, PrivateDocument, PrivateDocumentVersion
+
+    doc = PrivateDocument(owner_user_id=owner_id, matter_id=matter_id, state=doc_state)
+    session.add(doc)
+    await session.flush()
+    version = PrivateDocumentVersion(
+        document_id=doc.id, owner_user_id=owner_id, matter_id=matter_id,
+        storage_ref="local/x", sha256=sha * 64, size_bytes=10, detected_type="pdf",
+        page_count=1, state=state, retention_state="retained")
+    session.add(version)
+    await session.flush()
+    session.add(ExtractionVersion(
+        owner_user_id=owner_id, matter_id=matter_id, document_version_id=version.id,
+        document_sha256=sha * 64, parser_version="pdf-v1", extraction_hash="2" * 64,
+        status="complete", text_content=text_content))
+    await session.commit()
+    return doc.id
+
+
+async def test_reply_reads_the_owners_usable_documents_and_names_pending_ones(session):
+    personal, matter, request, job = await accepted(session)
+    owner_id, matter_id = personal.owner_user_id, matter.id
+    await _document(session, owner_id, matter_id,
+                    text_content="TENANCY AGREEMENT\nThe deposit is 500,000 naira.")
+    await _document(session, owner_id, matter_id, text_content="Deleted text", sha="3",
+                    doc_state="tombstoned")
+    await _document(session, owner_id, matter_id, text_content="Not yet scanned", sha="4",
+                    state="scanning")
+    other = await personal_agent(session)
+    other_matter = await inquiries.create_inquiry(session, owner_user_id=other.owner_user_id)
+    await _document(session, other.owner_user_id, other_matter.id,
+                    text_content="Another person's secret", sha="5")
+    provider = Provider()
+    claim = await processor.claim_job(session, job.id)
+    outcome = await processor.process(session, provider, claim)
+    assert outcome["outcome"] == "answered"
+    prompt = "\n".join(m.content for role, messages in provider.calls
+                       if role == ModelRole.PRIMARY for m in messages)
+    assert "The deposit is 500,000 naira." in prompt
+    assert "Never say you cannot see" in prompt
+    assert "Deleted text" not in prompt and "Not yet scanned" not in prompt
+    assert "Another person's secret" not in prompt
+    assert "1 more document(s) are still being checked" in prompt
+    reply = (await session.execute(select(ConversationTurn).where(
+        ConversationTurn.role == "agent"))).scalar_one()
+    assert json.loads(reply.data)["documents_read"] == 1
+
+
+def test_long_documents_contribute_their_opening_and_most_relevant_parts():
+    filler = "\n".join(f"Clause {i}: general terms about maintenance." for i in range(400))
+    text_content = "TENANCY AGREEMENT between A and B\n" + filler + (
+        "\nThe deposit shall be returned within fourteen days.\n") + filler
+    shown, shortened = work.relevant_passages(text_content, "When is my deposit returned?", 2000)
+    assert shortened and len(shown) <= 2400
+    assert shown.startswith("TENANCY AGREEMENT")
+    assert "The deposit shall be returned within fourteen days." in shown
+    assert work.relevant_passages("short", "q", 100) == ("short", False)
+
+
+async def test_a_reply_cut_short_at_its_output_cap_is_kept_and_marked(session):
+    _, matter, request, job = await accepted(session)
+    matter_id = matter.id
+
+    class Long(Provider):
+        def result(self, messages, text, *, role=ModelRole.PRIMARY):
+            result = super().result(messages, text, role=role)
+            if role == ModelRole.PRIMARY:
+                result = dataclasses.replace(result, finish_reason="length")
+            return result
+
+    claim = await processor.claim_job(session, job.id)
+    outcome = await processor.process(session, Long(), claim)
+    assert outcome["outcome"] == "answered"
+    reply = (await session.execute(select(ConversationTurn).where(
+        ConversationTurn.inquiry_id == matter_id, ConversationTurn.role == "agent",
+    ))).scalar_one()
+    # Only what the model wrote is saved; the app adds the note in the
+    # person's language from `cut_short` (D9).
+    assert reply.text == "A scoped preparation response."
+    assert json.loads(reply.data)["cut_short"] is True
+    receipts = list((await session.execute(select(ModelCall))).scalars())
+    assert sorted(r.finish_reason for r in receipts) == ["length", "stop"]
+    assert all(r.max_output_tokens <= 4096 for r in receipts)
+
+
+async def test_a_cut_short_extraction_still_fails_rather_than_saving_half_facts(session):
+    _, _, _, job = await accepted(session)
+
+    class Cut(Provider):
+        def result(self, messages, text, *, role=ModelRole.PRIMARY):
+            return dataclasses.replace(
+                super().result(messages, text, role=role), finish_reason="length")
+
+    claim = await processor.claim_job(session, job.id)
+    outcome = await processor.process(session, Cut(), claim)
+    assert outcome["outcome"] == "failed"
+    assert await session.scalar(select(func.count()).select_from(ConversationTurn)) == 1
+
+
+async def test_repeated_facts_are_merged_where_they_are_noted(session):
+    personal = await personal_agent(session)
+    owner_id = personal.owner_user_id
+    matter = await inquiries.create_inquiry(session, owner_user_id=owner_id)
+    matter_id = matter.id
+
+    def fact(key, value):
+        return inquiries.FactInput(key=key, value=value, origin=inquiries.EXTRACTED,
+                                   source_quote=value, controlled_key=True)
+
+    first = await work.add_candidates(session, matter_id=matter_id, owner_user_id=owner_id,
+        candidates=[fact("contract_type", "tenancy agreement"), fact("counterparty", "Landlord")])
+    await session.commit()
+    again = await work.add_candidates(session, matter_id=matter_id, owner_user_id=owner_id,
+        candidates=[fact("contract_type", "Tenancy  Agreement."), fact("counterparty", "Agent")])
+    await session.commit()
+    assert len(first) == 2 and len(again) == 1, "the same contract type is not noted twice"
+    newer = await work.add_candidates(session, matter_id=matter_id, owner_user_id=owner_id,
+        candidates=[fact("contract_type", "flat rental")])
+    await session.commit()
+    assert len(newer) == 1
+    facts = await inquiries.current_facts(session, inquiry_id=matter_id, owner_user_id=owner_id)
+    assert sorted((f.key, f.value) for f in facts) == [
+        ("contract_type", "flat rental"), ("counterparty", "Agent"), ("counterparty", "Landlord"),
+    ], "one contract type waits for an answer; parties may be several"
+
+
+# --- D10: "Try again" runs a failed reply again, without resending ------------
+class _Cut(Provider):
+    """Every call stops at its output cap: the extraction fails the reply."""
+
+    def result(self, messages, text, *, role=ModelRole.PRIMARY):
+        return dataclasses.replace(
+            super().result(messages, text, role=role), finish_reason="length")
+
+
+async def failed_reply(session, provider=None):
+    personal, matter, request, job = await accepted(session)
+    ids = (personal.owner_user_id, matter.id, request.id, request.task_id, job.id)
+    claim = await processor.claim_job(session, job.id)
+    outcome = await processor.process(session, provider or _Cut(), claim)
+    assert outcome["outcome"] == "failed"
+    return ids
+
+
+async def test_a_failed_reply_runs_again_for_the_same_message(session):
+    owner_id, matter_id, request_id, old_task, job_id = await failed_reply(session)
+    request, job = await work.rerun(session, inquiry_id=matter_id, owner_user_id=owner_id,
+                                    request_id=request_id, expected_task_id=old_task)
+    assert (request.id, job.id) == (request_id, job_id)
+    assert request.task_id != old_task and job.state == "queued" and job.attempts == 0
+    assert (await session.get(DurableTask, old_task, populate_existing=True)).state == "failed"
+    provider = Provider()
+    claim = await processor.claim_job(session, job_id)
+    assert (await processor.process(session, provider, claim))["outcome"] == "answered"
+    assert len(provider.calls) == 2
+    turns = list((await session.execute(select(ConversationTurn.role).where(
+        ConversationTurn.inquiry_id == matter_id).order_by(ConversationTurn.seq))).scalars())
+    assert turns == ["user", "agent"]  # The message is not sent twice.
+    assert await session.scalar(select(func.count()).select_from(ConversationRequest)) == 1
+    # The failed attempt's usage stays with its own task.
+    calls = list((await session.execute(select(ModelCall.task_id))).scalars())
+    assert old_task in calls and calls.count(request.task_id) == 2
+
+
+async def test_running_again_is_idempotent_and_refused_once_answered(session):
+    owner_id, matter_id, request_id, old_task, _ = await failed_reply(session)
+    first, _ = await work.rerun(session, inquiry_id=matter_id, owner_user_id=owner_id,
+                                request_id=request_id, expected_task_id=old_task)
+    new_task = first.task_id
+    again, job = await work.rerun(session, inquiry_id=matter_id, owner_user_id=owner_id,
+                                  request_id=request_id, expected_task_id=old_task)
+    assert again.task_id == new_task and job.state == "queued"
+    assert await session.scalar(select(func.count()).select_from(DurableTask)) == 2
+    claim = await processor.claim_job(session, job.id)
+    await processor.process(session, Provider(), claim)
+    with pytest.raises(work.RerunRefused, match="failed"):
+        await work.rerun(session, inquiry_id=matter_id, owner_user_id=owner_id,
+                         request_id=request_id, expected_task_id=new_task)
+    await session.rollback()
+
+
+async def test_only_the_latest_messages_failed_reply_runs_again(session):
+    owner_id, matter_id, request_id, old_task, _ = await failed_reply(session)
+    await work.enqueue(session, inquiry_id=matter_id, owner_user_id=owner_id,
+                       client_request_id="two", message="Something else.")
+    with pytest.raises(work.ConversationConflict):
+        await work.rerun(session, inquiry_id=matter_id, owner_user_id=owner_id,
+                         request_id=request_id, expected_task_id=old_task)
+    await session.rollback()
+    with pytest.raises(inquiries.OwnershipError):
+        await work.rerun(session, inquiry_id=matter_id, owner_user_id=(
+            await personal_agent(session)).owner_user_id,
+            request_id=request_id, expected_task_id=old_task)
+    await session.rollback()
+
+
+async def test_a_newer_message_refuses_running_an_older_reply_again(session):
+    owner_id, matter_id, request_id, old_task, _ = await failed_reply(session)
+    # A newer message whose reply also failed: only that one can run again.
+    second, job = await work.enqueue(session, inquiry_id=matter_id, owner_user_id=owner_id,
+                                     client_request_id="two", message="Something else.")
+    claim = await processor.claim_job(session, job.id)
+    await processor.process(session, _Cut(), claim)
+    with pytest.raises(work.RerunRefused, match="newer message"):
+        await work.rerun(session, inquiry_id=matter_id, owner_user_id=owner_id,
+                         request_id=request_id, expected_task_id=old_task)
+    await session.rollback()
+
+
+async def test_running_again_after_an_unknown_provider_outcome_is_a_new_paid_attempt(session):
+    # Automatic retries never repeat a call whose outcome is unknown; the
+    # person's own Try again does, under a new task, keeping the old hold.
+    class Broken(Provider):
+        async def complete(self, messages, **kwargs):
+            raise RuntimeError("synthetic provider outcome unknown")
+
+    personal, matter, request, job = await accepted(session)
+    owner_id, matter_id, request_id, old_task, job_id = (
+        personal.owner_user_id, matter.id, request.id, request.task_id, job.id)
+    claim = await processor.claim_job(session, job_id)
+    with pytest.raises(RuntimeError):
+        await processor.process(session, Broken(), claim)
+    await session.rollback()
+    await processor.release_after_failure(session, claim, error="synthetic")
+    replacement = await processor.claim_job(session, job_id)
+    assert (await processor.process(session, Broken(), replacement))["outcome"] == "failed"
+    await work.rerun(session, inquiry_id=matter_id, owner_user_id=owner_id,
+                     request_id=request_id, expected_task_id=old_task)
+    claim = await processor.claim_job(session, job_id)
+    assert (await processor.process(session, Provider(), claim))["outcome"] == "answered"
+    states = sorted((await session.execute(select(ModelCall.state))).scalars())
+    assert states.count("uncertain") == 1 and states.count("settled") == 2
+
+
+async def test_a_reply_that_failed_after_its_facts_were_read_runs_again_cleanly(session):
+    class Filtered(Provider):
+        def result(self, messages, text, *, role=ModelRole.PRIMARY):
+            result = super().result(messages, text, role=role)
+            return (dataclasses.replace(result, finish_reason="content_filter")
+                    if role == ModelRole.PRIMARY else result)
+
+    from app.models.conversation import ConversationExtraction
+
+    owner_id, matter_id, request_id, old_task, job_id = await failed_reply(session, Filtered())
+    assert await session.scalar(select(func.count()).select_from(ConversationExtraction)) == 1
+    await work.rerun(session, inquiry_id=matter_id, owner_user_id=owner_id,
+                     request_id=request_id, expected_task_id=old_task)
+    claim = await processor.claim_job(session, job_id)
+    assert (await processor.process(session, Provider(), claim))["outcome"] == "answered"
+    facts = await inquiries.current_facts(session, inquiry_id=matter_id, owner_user_id=owner_id)
+    assert [f.key for f in facts] == ["amount"]

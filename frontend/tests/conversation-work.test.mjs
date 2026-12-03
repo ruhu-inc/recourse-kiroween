@@ -110,3 +110,20 @@ test("pause and resume use the saved task and stop/start polling", async () => {
     assert.deepEqual(controls, [["task", "pause"], ["task", "resume"]]);
   } finally { await view.close(); }
 });
+
+test("Try again runs the failed reply again for the same request, not a new message", async () => {
+  let state = "failed";
+  const sent = [];
+  const view = await mount({
+    conversationRequests: async () => [row(state)],
+    ask: async (...args) => { sent.push(["ask", ...args]); return row("queued"); },
+    rerunReply: async (...args) => { sent.push(["rerun", ...args]); state = "queued";
+      return { ...row("queued"), task_id: "task-2" }; },
+  });
+  try {
+    assert.equal(view.current.requests[0].state, "failed");
+    await TestRenderer.act(async () => { await view.current.rerun(view.current.requests[0], "a"); });
+    assert.deepEqual(sent, [["rerun", "a", "request", "task"]]);
+    assert.equal(view.current.pending?.state, "queued");
+  } finally { await view.close(); }
+});

@@ -18,7 +18,7 @@ from app.core.auth import Principal, get_principal
 from app.core.config import Settings, get_settings
 from app.core.problem import Problem, not_found
 from app.db.session import get_session
-from app.documents import jobs, service
+from app.documents import jobs, service, work
 from app.documents.interfaces import ObjectStorage, StorageError, build_storage, storage_status
 from app.documents.settings import DocumentSettings, get_document_settings
 from app.models.documents import DocumentFact, ExtractionVersion, PrivateDocument, ReviewScope
@@ -58,7 +58,7 @@ _REJECT_STATUS = {
     "fact_not_candidate": 409, "version_not_ready": 409, "review_page_limit": 422,
     "page_count_unknown": 422, "bad_decision": 422, "bad_assertion_kind": 422,
     "empty_scope": 422, "set_not_current": 409, "reading_not_confirmed": 409,
-    "reading_not_in_scope": 422, "idempotency_conflict": 409,
+    "reading_not_in_scope": 422, "idempotency_conflict": 409, "bad_question": 422,
 }
 _REJECT_MESSAGE = {
     "empty_file": "The file is empty.",
@@ -74,6 +74,7 @@ _REJECT_MESSAGE = {
     "reading_not_confirmed": "Every selected reading must be confirmed first.",
     "reading_not_in_scope": "A selected reading does not belong to the chosen document versions.",
     "idempotency_conflict": "This request id was already used for a different request.",
+    "bad_question": "Type a question of up to 2000 characters.",
 }
 
 
@@ -249,6 +250,8 @@ def _fact_json(f: DocumentFact) -> dict[str, Any]:
         "id": f.id, "anchor_id": f.anchor_id, "assertion": f.assertion,
         "assertion_kind": f.assertion_kind, "state": f.state,
         "uncertainty": f.uncertainty, "revision": f.revision,
+        "fact_key": f.fact_key, "fact_value": f.fact_value,
+        "matter_fact_id": f.matter_fact_id,
     }
 
 
@@ -390,6 +393,99 @@ async def list_review_scopes(
     except service.DocumentNotFound:
         raise not_found() from None
     return {"review_scopes": [_scope_json(s) for s in scopes]}
+
+
+class AskDocumentsBody(_ScopeBody):
+    client_request_id: str = Field(min_length=1, max_length=64)
+    question: str = Field(min_length=1, max_length=work.MAX_QUESTION_CHARS)
+    document_version_ids: list[str] = Field(min_length=1, max_length=work.MAX_DOCUMENTS)
+
+
+@router.post("/{matter_id}/document-questions", status_code=201)
+async def ask_documents(
+    matter_id: str, request: Request, response: Response,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+    dispatcher: dispatch_svc.WorkerDispatcher | None = Depends(dispatch_svc.get_dispatcher),
+) -> dict[str, Any]:
+    """Answer a question from the person's own documents only (never the law
+    corpus). The answer arrives on the row; poll the list."""
+    body = await _parse_json_body(request, AskDocumentsBody)
+    try:
+        row, job = await work.ask(
+            session, owner_user_id=principal.user_id, matter_id=matter_id,
+            question=body.question, document_version_ids=body.document_version_ids,
+            client_request_id=body.client_request_id)
+    except service.DocumentNotFound:
+        raise not_found() from None
+    except service.DocumentRejected as exc:
+        raise _problem(exc) from None
+    await session.commit()
+    if job is None:
+        response.status_code = 200
+    else:
+        await dispatch_svc.dispatch_job(session, dispatcher, job.id)
+    return {"question": await work.view(session, row)}
+
+
+@router.get("/{matter_id}/document-questions")
+async def list_document_questions(
+    matter_id: str, principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    try:
+        rows = await work.list_questions(
+            session, owner_user_id=principal.user_id, matter_id=matter_id)
+    except service.DocumentNotFound:
+        raise not_found() from None
+    return {"questions": [await work.view(session, r) for r in rows]}
+
+
+async def _current_version(
+    session: AsyncSession, matter_id: str, document_id: str, principal: Principal,
+) -> Any:
+    try:
+        doc = await service.load_document(
+            session, owner_user_id=principal.user_id, matter_id=matter_id,
+            document_id=document_id)
+    except service.DocumentNotFound:
+        raise not_found() from None
+    return await service.current_version(session, doc.id)
+
+
+@router.get("/{matter_id}/documents/{document_id}/key-facts")
+async def key_facts_status(
+    matter_id: str, document_id: str, principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    """Whether the key facts of the current version were read, are being read,
+    or could not be read (and why)."""
+    version = await _current_version(session, matter_id, document_id, principal)
+    row = (await work.key_facts_for(session, owner_user_id=principal.user_id,
+                                    version_id=version.id) if version is not None else None)
+    return {"key_facts": await work.view(session, row) if row is not None else None}
+
+
+@router.post("/{matter_id}/documents/{document_id}/key-facts", status_code=202)
+async def read_key_facts(
+    matter_id: str, document_id: str, principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+    dispatcher: dispatch_svc.WorkerDispatcher | None = Depends(dispatch_svc.get_dispatcher),
+) -> dict[str, Any]:
+    """Read (or read again, after a failure) the current version's key facts."""
+    version = await _current_version(session, matter_id, document_id, principal)
+    if version is None:
+        raise not_found()
+    job = await work.enqueue_key_facts(session, version, retry=True)
+    await session.commit()
+    if job is not None:
+        await dispatch_svc.dispatch_job(session, dispatcher, job.id)
+    row = await work.key_facts_for(session, owner_user_id=principal.user_id,
+                                   version_id=version.id)
+    if row is None:
+        raise Problem(409, "version_not_ready",
+                      "This document can't be read yet. Wait until it is ready.")
+    return {"key_facts": await work.view(session, row)}
 
 
 @router.get("/{matter_id}/anchors/{anchor_id}")

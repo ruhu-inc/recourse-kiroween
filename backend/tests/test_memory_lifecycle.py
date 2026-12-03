@@ -263,6 +263,18 @@ async def test_permission_filtered_retrieval_isolation_and_rrf_ranking(session: 
         ),
     )
 
+    # Cross-chat memory is off until the person turns it on (manual test A10).
+    assert await store.get_cross_session_preference_enabled(session, user_id=u1.id) is False
+    off_hits = await retrieve_memories(
+        session,
+        RetrievalScope(
+            principal_user_id=u1.id, matter_id=m1.id, purpose="personal_conversation",
+            permitted_classes=("matter", "profile"), query_text="bullet points",
+        ),
+    )
+    assert pref.id not in {h.item.id for h in off_hits}
+    await store.set_cross_session_preference_memory(session, user_id=u1.id, enabled=True)
+
     # New-session recall for Matter 1: gets m1 confirmed fact + u1 profile, ZERO m2/u2/candidate.
     hits = await retrieve_memories(
         session,

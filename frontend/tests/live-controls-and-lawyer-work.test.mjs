@@ -100,9 +100,10 @@ test("live controls: a paused agent resumes; a suspended one cannot; a draft wit
 test("lawyer options: started checks first, suggested names win, latest check per lawyer", () => {
   const matches = [{ agent_id: "a", display_name: "Amara" }, { agent_id: "b", display_name: "Bello" }];
   const screenings = [
-    { id: "s1", recipient_agent_id: "b", state: "conflict" },
-    { id: "s2", recipient_agent_id: "c", state: "requested" },
-    { id: "s3", recipient_agent_id: "b", state: "cleared" },
+    // Newest first, as the API lists them.
+    { id: "s3", recipient_agent_id: "b", status: "cleared" },
+    { id: "s2", recipient_agent_id: "c", status: "requested" },
+    { id: "s1", recipient_agent_id: "b", status: "unavailable" },
   ];
   assert.deepEqual(lawyerOptions(matches, screenings).map((o) => o.agent_id), ["b", "c", "a"]);
   assert.equal(lawyerOptions(matches, screenings)[0].display_name, "Bello");

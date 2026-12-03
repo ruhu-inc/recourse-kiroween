@@ -11,6 +11,7 @@ from app.api import (
     benchmarks,
     billing,
     builder,
+    builder_test,
     capabilities,
     connections,
     consultations,
@@ -80,6 +81,7 @@ def create_app() -> FastAPI:
     app.include_router(direct_chat.router)
     app.include_router(professional.router)
     app.include_router(builder.router)
+    app.include_router(builder_test.router)
     app.include_router(firm_presence.router)
     app.include_router(public_pages.router)
     app.include_router(delegation.router)

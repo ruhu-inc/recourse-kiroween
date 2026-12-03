@@ -1,14 +1,16 @@
-"""prepare_only produces a private draft for the owning professional (docs/09).
+"""prepare_only produces a draft a firm member reviews and sends (manual test K2).
 
-It is never transmitted: no reply is pending for the client, the lawyer sees the
-draft without any approve/send action, and a decision attempt changes nothing.
-Driven through the real API and worker."""
+The agent never sends it on its own: the client is told a reply is being
+reviewed, the draft lands in the firm's review inbox (not a private, unsendable
+list), and only an exact approval delivers it. Driven through the real API and
+worker."""
 import uuid
 
 from sqlalchemy import func, select
 
 from app.llm.mock_provider import MockProvider
 from app.models.network import AgentMessage, HumanReview
+from app.services import review_service as rv
 from app.workers import processor
 from tests.conftest import SCOPE, requires_pg
 from tests.conftest import auth_headers as _auth
@@ -45,43 +47,38 @@ async def _send_prepare_only(client):  # noqa: F811
     return firm, user, inq["id"], sent.json()["job_id"], thread
 
 
-async def test_prepare_only_is_private_end_to_end(client):  # noqa: F811
+async def test_prepare_only_draft_is_reviewed_then_sent_end_to_end(client):  # noqa: F811
     firm, user, inquiry_id, job_id, thread = await _send_prepare_only(client)
 
-    # Client: honest state, nothing pending, nothing delivered.
+    # Client: told a reply is being reviewed; nothing delivered yet.
     job = (await client.get(f"/v1/agent-network/jobs/{job_id}", headers=_auth(user))).json()
-    assert job["outcome"] == "prepared_private"
-    assert job["waiting_for_review"] is False and job["review_opened"] is False
+    assert job["outcome"] == "review_opened"
     assert job["reply_text"] is None and job["reply_message_id"] is None
     timeline = (await client.get(f"/v1/inquiries/{inquiry_id}/timeline",
                                  headers=_auth(user))).json()
     kinds = [t["kind"] for t in timeline["turns"]]
-    assert "prepared_private" in kinds and "waiting" not in kinds
-    turn = next(t for t in timeline["turns"] if t["kind"] == "prepared_private")
-    assert "private_draft_id" not in turn["data"] and not turn["data"].get("review_id")
+    assert "waiting" in kinds and "prepared_private" not in kinds
 
-    # Lawyer: sees the private draft, with no pending review to approve.
+    # Lawyer: the draft is in Needs review with its content, not a private draft.
     inbox = (await client.get("/v1/reviews/inbox", headers=_auth(firm["sub"]))).json()
-    assert inbox["reviews"] == []
-    assert len(inbox["private_drafts"]) == 1
-    draft = inbox["private_drafts"][0]
-    assert draft["draft_content"]
-    # Another professional and the client never see it.
-    assert (await client.get("/v1/reviews/inbox", headers=_auth(user))).json()[
-        "private_drafts"] == []
-
-    # No approve or reject path: both are refused and nothing is sent.
-    approve_body = {"reply_scope": SCOPE, "approved_content": draft["draft_content"]}
-    for action, body in (("approve", approve_body), ("reject", None)):
-        r = await client.post(f"/v1/reviews/{draft['review_id']}/{action}",
-                              headers=_auth(firm["sub"]), json=body)
-        assert r.status_code == 409, r.text
+    assert inbox["private_drafts"] == []
+    assert len(inbox["reviews"]) == 1
+    review = inbox["reviews"][0]
+    assert review["content_available"] and review["draft_content"]
+    # The client never sees it.
+    assert (await client.get("/v1/reviews/inbox", headers=_auth(user))).json()["reviews"] == []
     async with client.maker() as s:
-        review = await s.get(HumanReview, draft["review_id"])
-        assert review.state == "prepared_private" and review.sent_message_id is None
         replies = await s.scalar(select(func.count()).select_from(AgentMessage).where(
             AgentMessage.thread_id == thread, AgentMessage.message_type == "result"))
         assert replies == 0
-    # Still not delivered after the attempts.
+
+    # Approve and send delivers exactly the reviewed text.
+    approved = await client.post(
+        f"/v1/reviews/{review['review_id']}/approve", headers=_auth(firm["sub"]),
+        json={"reply_scope": SCOPE, "approved_content": review["draft_content"]})
+    assert approved.status_code == 200, approved.text
+    async with client.maker() as s:
+        row = await s.get(HumanReview, review["review_id"])
+        assert row.state == rv.APPROVED and row.sent_message_id is not None
     job = (await client.get(f"/v1/agent-network/jobs/{job_id}", headers=_auth(user))).json()
-    assert job["reply_text"] is None
+    assert job["reply_text"] == review["draft_content"]

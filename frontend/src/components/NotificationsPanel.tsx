@@ -3,7 +3,7 @@
 // Displays ONLY notification type, safe state/action text and creation time.
 // Never displays private content and never treats a notice as consent,
 // authority, approval, delivery, engagement or completion.
-import { Bell, Check, ChevronRight, RefreshCw } from "lucide-react";
+import { Bell, Check, ChevronRight, Lock, RefreshCw } from "lucide-react";
 import { useT } from "../i18n/i18n";
 import { EmptyState } from "./EmptyState";
 import { Skeleton } from "./Skeleton";
@@ -22,6 +22,7 @@ export function NotificationsPanel({
   onMarkRead,
   onOpenNotice,
   matterName,
+  onSignIn,
 }: {
   notifications: SafeNotificationView[];
   unreadCount: number;
@@ -32,8 +33,26 @@ export function NotificationsPanel({
   onOpenNotice: (notice: SafeNotificationView) => void;
   /** The person's own name for a matter, so each notice says what it is about. */
   matterName?: (matterId: string) => string | null;
+  /** Given for a signed-out visitor: they have no notifications, so they are asked to sign in. */
+  onSignIn?: () => void;
 }) {
   const t = useT();
+  if (onSignIn) {
+    // Not a refresh error: a guest simply has no notifications yet (manual test G2).
+    return (
+      <section className="notifications-view" aria-label={t("notifications.title")}>
+        <header className="notifications-header">
+          <div><h1>{t("notifications.title")}</h1></div>
+        </header>
+        <div className="notifications-empty">
+          <EmptyState icon={<Lock size={22} />} title={t("notifications.signInTitle")}>
+            {t("notifications.signInBody")}
+          </EmptyState>
+          <button type="button" className="primary" onClick={onSignIn}>{t("common.signIn")}</button>
+        </div>
+      </section>
+    );
+  }
   return (
     <section className="notifications-view" aria-label={t("notifications.title")}>
       <header className="notifications-header">

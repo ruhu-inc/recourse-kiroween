@@ -133,11 +133,15 @@ async def validate_permissions(
     now = await database_time(session)
     root = chain[0]
     if root.mandate_id is None:
+        from app.documents.work import require_authority as require_document_work
         from app.services.builder_work import require_authority as require_builder_authority
         from app.services.conversation_work import require_personal_authority
+        from app.services.direct_chat import require_authority as require_direct_chat
         from app.services.translation_work import require_authority as require_translation
         if (await require_builder_authority(session, root) is None
-                and await require_translation(session, root) is None):
+                and await require_translation(session, root) is None
+                and await require_document_work(session, root) is None
+                and await require_direct_chat(session, root) is None):
             await require_personal_authority(session, root)
     else:
         stmt = select(AgentMandate).where(AgentMandate.id == root.mandate_id)
@@ -183,6 +187,23 @@ async def validate_peer_request(
     mandate = (await session.get(AgentMandate, root.mandate_id, populate_existing=True)
                if root.mandate_id else None)
     thread = await session.get(NetworkThread, message.thread_id, populate_existing=True)
+    if mandate is None and root.mandate_id is None:
+        # A direct chat: the open grant (checked in validate_task) is the scope,
+        # and the Gate checked what each message carries when it was sent.
+        from app.services import direct_chat
+
+        grant = await direct_chat.require_authority(session, root)
+        if (grant is None or thread is None or message.mandate_id is not None
+                or message.thread_id != grant.thread_id
+                or message.sender_agent_id != grant.initiator_agent_id
+                or message.sender_agent_id != thread.initiator_agent_id
+                or message.recipient_agent_id != grant.recipient_agent_id
+                or message.recipient_agent_id != thread.recipient_agent_id
+                or task.matter_id != thread.matter_id
+                or message.message_type not in direct_chat.PERSONAL_REQUEST_TYPES):
+            raise TaskPermissionError(
+                "peer request is outside its current recipient or message scope")
+        return chain
     if (mandate is None or thread is None or message.mandate_id != mandate.id
             or message.sender_agent_id != root.agent_id
             or message.sender_agent_id != thread.initiator_agent_id
@@ -404,6 +425,7 @@ async def _owned_task(
 async def _jobs(session: AsyncSession, task_id: str) -> list[ProcessingJob]:
     from app.models.builder import BuilderGeneration
     from app.models.delegation_runtime import DelegationFollowup
+    from app.models.documents import DocumentWork
     from app.models.translation import Translation
     return list((await session.execute(
         select(ProcessingJob).where(or_(
@@ -421,6 +443,9 @@ async def _jobs(session: AsyncSession, task_id: str) -> list[ProcessingJob]:
             )),
             ProcessingJob.translation_id.in_(select(Translation.id).where(
                 Translation.task_id == task_id,
+            )),
+            ProcessingJob.document_work_id.in_(select(DocumentWork.id).where(
+                DocumentWork.task_id == task_id,
             )),
         )).order_by(ProcessingJob.id)
         .with_for_update(of=ProcessingJob).execution_options(populate_existing=True)

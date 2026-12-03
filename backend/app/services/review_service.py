@@ -45,7 +45,8 @@ APPROVED = "approved"
 REJECTED = "rejected"
 INVALIDATED = "invalidated"
 PENDING = "pending"
-# prepare_only draft: private to the owning professional, never decidable or sent.
+# Historic prepare_only draft: private to the owning professional, never decidable
+# or sent. New prepare_only drafts open a pending review instead.
 PREPARED_PRIVATE = "prepared_private"
 
 
@@ -55,6 +56,16 @@ class ReviewAuthorityError(RuntimeError):
 
 class ReviewStateError(RuntimeError):
     """The review is not in a state that permits this action."""
+
+
+class ReviewChecksFailed(ReviewStateError):
+    """The draft fails a content check. The review stays pending: nothing is
+    invalidated, and the reviewer can edit the reply by taking over."""
+
+    def __init__(self, failures: tuple[str, ...]) -> None:
+        self.failures = failures
+        self.reason = failures[0] if failures else "output_invalid"
+        super().__init__(gate.check_message(failures))
 
 
 @dataclass(frozen=True)
@@ -100,9 +111,22 @@ async def inbox_view(
         except (task_svc.TaskStateError, task_svc.TaskOwnershipError):
             reason = "Client access is paused, stopped or needs renewed permission."
         if (reason is None and await _approval_gap(
-                session, review, review.draft_content, lock=False) is not None):
+                session, review, review.draft_content, lock=False,
+                content_checks=False) is not None):
             reason = "This response needs fresh preparation before review."
     from app.services import disclosures
+
+    if reason is None:
+        # A draft that fails a content check stays readable so the reviewer can
+        # see why and edit it; approval is refused until it is fixed.
+        failures = await _content_failures(session, review, review.draft_content, lock=False)
+        if failures:
+            return ReviewInboxEntry(
+                review.id, review.reviewer_agent_id, review.recipient_agent_id, review.state,
+                review.draft_content, review.content_hash, True, gate.check_message(failures),
+                await disclosures.approved_reply_scope(
+                    session, await session.get(AgentMessage, review.originating_message_id)),
+            )
 
     origin = (
         await session.get(AgentMessage, review.originating_message_id) if reason is None else None
@@ -166,8 +190,38 @@ async def _reviewer(
     return agent
 
 
+async def _content_failures(
+    session: AsyncSession, review: HumanReview, content: str, *, lock: bool = True,
+) -> tuple[str, ...]:
+    """AI-output content checks for an agent's draft, against the firm's current
+    published configuration (its confirmed fees and approved sources). Empty when
+    the configuration or request is gone: _approval_gap reports that instead."""
+    from app.services import professional_service as prof_svc
+
+    origin = await session.get(AgentMessage, review.originating_message_id)
+    status = await prof_svc.agent_may_act_now(
+        session, review.reviewer_agent_id, config_id=review.configuration_id, lock=lock
+    )
+    if origin is None or not status.allowed or status.config is None:
+        return ()
+    return _content_check(origin, review, status.config, content)
+
+
+def _content_check(
+    origin: AgentMessage, review: HumanReview, config: AgentConfiguration, content: str,
+) -> tuple[str, ...]:
+    return gate.output_failures(gate.ReleaseContext(
+        request_type=origin.message_type, jurisdiction=review.scope_jurisdiction,
+        practice_area=review.scope_category, request_text=professional._request_text(origin),
+        draft_text=content, cited_ids=gate.extract_cited_ids(content),
+        available_ids=professional._available_ids(config),
+        confirmed_fees=gate.confirmed_fee_amounts(config),
+    ))
+
+
 async def _approval_gap(
     session: AsyncSession, review: HumanReview, content: str, *, lock: bool = True,
+    content_checks: bool = True,
 ) -> str | None:
     if (hashlib.sha256(content.encode()).hexdigest() != review.content_hash
             or hashlib.sha256(review.draft_content.encode()).hexdigest() != review.content_hash):
@@ -212,14 +266,7 @@ async def _approval_gap(
     mode = decision.mode
     if mode == gate.PROHIBITED:
         return "published policy prohibits this action"
-    if mode == gate.PREPARE_ONLY:
-        return "published policy permits private preparation only"
-    content_failures = gate.output_failures(gate.ReleaseContext(
-        request_type=origin.message_type, jurisdiction=review.scope_jurisdiction,
-        practice_area=review.scope_category, request_text=professional._request_text(origin),
-        draft_text=content, cited_ids=gate.extract_cited_ids(content),
-        available_ids=professional._available_ids(config),
-    ))
+    content_failures = _content_check(origin, review, config, content) if content_checks else ()
     if content_failures:
         return "content checks failed: " + ", ".join(content_failures)
     return None
@@ -297,6 +344,11 @@ async def _decide(
             raise ReviewStateError("task is busy; retry this decision") from exc
         if state == APPROVED:
             await _gate_scope(session, review, str(scope))
+            # A draft that fails a content check is refused, not invalidated: the
+            # reviewer keeps it and can edit it by taking over the conversation.
+            failures = await _content_failures(session, review, content)
+            if failures:
+                raise ReviewChecksFailed(failures)
         reason = await _approval_gap(session, review, content) if state == APPROVED else None
         final_state = INVALIDATED if reason else state
         input_hash = _basis(review)

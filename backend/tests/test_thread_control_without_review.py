@@ -139,7 +139,8 @@ async def test_professional_can_discover_and_control_an_unreviewed_conversation(
     assert (await http.get("/v1/professional-conversations", headers=owner_headers)).json() == {
         "conversations": []}
     found = (await http.get("/v1/professional-conversations", headers=headers)).json()
-    assert found["conversations"] == [{"thread_id": thread_id, "agent_display_name": ANY,
+    assert found["conversations"] == [{"thread_id": thread_id, "subject": ANY,
+                                       "agent_display_name": ANY,
                                        "agent_handle": ANY, "updated_at": ANY}]
     assert found["conversations"][0]["agent_display_name"]
     # The professional sees their published agent's handle beside its name (docs/14).
@@ -156,4 +157,4 @@ async def test_professional_can_discover_and_control_an_unreviewed_conversation(
     held = (await http.get("/v1/human-conversations", headers=headers)).json()
     assert held["conversations"] == [{"review_id": None, "thread_id": thread_id, "revision": 1,
                                       "agent_display_name": ANY, "agent_handle": ANY,
-                                      "updated_at": ANY}]
+                                      "subject": ANY, "updated_at": ANY}]

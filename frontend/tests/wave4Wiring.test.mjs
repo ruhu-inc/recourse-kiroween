@@ -101,7 +101,7 @@ function makeInspectorProps(overrides = {}) {
   };
 }
 
-test("MatterInspector Research tab separates Official Verified Corpus from Non-Binding Public APIs & Web Grounding", () => {
+test("MatterInspector Research tab separates answers from official law from other public sources, in plain words", () => {
   let view;
   TestRenderer.act(() => {
     view = TestRenderer.create(React.createElement(MatterInspector, makeInspectorProps()));
@@ -115,8 +115,11 @@ test("MatterInspector Research tab separates Official Verified Corpus from Non-B
       "data-testid": "inspector-grounded-research-section",
     });
 
-    assert.match(textContent(sourcedSection), /Official Verified Corpus Research & Assessments/i);
-    assert.match(textContent(groundedSection), /Non-Binding Public APIs & Google Search Grounding/i);
+    assert.match(textContent(sourcedSection), /Answers from official law/);
+    assert.match(textContent(groundedSection), /Other public sources/);
+    // No internal terms (manual test I2).
+    const all = textContent(view.root);
+    assert.doesNotMatch(all, /corpus|grounding|public-API/i);
 
     const sourcedPanel = sourcedSection.findByProps({ "data-testid": "sourced-research-panel" });
     const groundedPanel = groundedSection.findByProps({ "data-testid": "grounded-research-panel" });
@@ -130,8 +133,8 @@ test("MatterInspector Research tab separates Official Verified Corpus from Non-B
     // Source view filter toggles between official corpus and public APIs & web
     const filterGroup = view.root.findByProps({ "aria-label": "Research source view" });
     const buttons = filterGroup.findAllByType("button");
-    const officialBtn = buttons.find((b) => textContent(b) === "Official corpus");
-    const groundedBtn = buttons.find((b) => textContent(b) === "Public APIs & web");
+    const officialBtn = buttons.find((b) => textContent(b) === "Official law");
+    const groundedBtn = buttons.find((b) => textContent(b) === "Other public sources");
     assert.ok(officialBtn);
     assert.ok(groundedBtn);
 
@@ -157,6 +160,27 @@ test("MatterInspector Research tab separates Official Verified Corpus from Non-B
   } finally {
     TestRenderer.act(() => view.unmount());
   }
+});
+
+test("MatterInspector offers other public sources only where they cover the matter's place", () => {
+  for (const place of ["Nigeria", "Lagos State, Nigeria", null]) {
+    let view;
+    TestRenderer.act(() => {
+      view = TestRenderer.create(React.createElement(MatterInspector, makeInspectorProps({ defaultJurisdiction: place })));
+    });
+    try {
+      assert.equal(view.root.findAllByProps({ "data-testid": "inspector-grounded-research-section" }).length, 0, place);
+      assert.equal(view.root.findAllByProps({ "aria-label": "Research source view" }).length, 0, place);
+      assert.equal(view.root.findAllByProps({ "data-testid": "inspector-sourced-research-section" }).length, 1, place);
+    } finally {
+      TestRenderer.act(() => view.unmount());
+    }
+  }
+  const { publicSourceCodesFor } = loadSource("../src/lib/publicSources.ts");
+  assert.deepEqual(publicSourceCodesFor("England"), ["UK"]);
+  assert.deepEqual(publicSourceCodesFor("Los Angeles, California"), ["US-FED", "US-CA"]);
+  assert.deepEqual(publicSourceCodesFor("France"), ["EU"]);
+  assert.deepEqual(publicSourceCodesFor("Nigeria"), []);
 });
 
 // ============================================================================
@@ -292,6 +316,11 @@ test("applyNotificationNavigation routes practice tabs and matter inspector tabs
     { objectType: "matter", objectId: "m-2", matterId: null, taskId: null },
     actions,
   );
+  // Verification decided -> the practice's Agents page, where Publish is
+  applyNotificationNavigation(
+    { objectType: "verification", objectId: "v-1", matterId: null, taskId: null },
+    actions,
+  );
 
   assert.deepEqual(routed, [
     { kind: "practice", tab: "inbox" },
@@ -300,6 +329,7 @@ test("applyNotificationNavigation routes practice tabs and matter inspector tabs
     { kind: "matter", matterId: "m-1", tab: "billing" },
     { kind: "matter", matterId: "m-1", tab: "sharing" },
     { kind: "matter", matterId: "m-2", tab: undefined },
+    { kind: "practice", tab: "agent" },
   ]);
 });
 
@@ -500,12 +530,10 @@ test("ProfessionalConsole Held Assessments stays quiet on 404 and supports Reche
       expected_reply_text: "Exact verified reply text for counsel review.",
     });
 
-    // SharedDocReader toggle in inbox detail pane mounts SharedDocReader with recipientAgentId
-    const sharedToggle = view.root.findByProps({ "data-testid": "toggle-inbox-shared-docs" });
+    // No shared-document reader is offered when nothing was shared (manual test K8);
+    // conversations offer it only when the person shares a document.
+    assert.equal(view.root.findAllByProps({ "data-testid": "toggle-inbox-shared-docs" }).length, 0);
     assert.equal(view.root.findAllByProps({ "data-testid": "shared-doc-reader-stub" }).length, 0);
-    await TestRenderer.act(async () => sharedToggle.props.onClick());
-    const readerNode = view.root.findByProps({ "data-testid": "shared-doc-reader-stub" });
-    assert.equal(readerNode.props["data-recipient-agent"], "r1");
 
     // Team tab mounts UsageBudgetsPanel scope="organisation"
     await TestRenderer.act(async () => {

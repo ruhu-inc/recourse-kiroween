@@ -66,8 +66,16 @@ export interface TimelineTrustCard {
 }
 
 export type TimelineItem = (
-  | { kind: "user"; text: string }
-  | { kind: "agent"; text: string }
+  // `research`: a research check the person asked for (from the chat or the
+  // Inspector), not a message they typed. `sending`: shown at once while the
+  // message is on its way, before the server has saved it.
+  // `turnId`: the saved turn, when known. `noReply`: the latest message whose
+  // reply failed; the timeline offers to try it again under it.
+  | { kind: "user"; text: string; research?: boolean; sending?: boolean;
+      turnId?: string; noReply?: boolean }
+  // `research`: the answer of a research check, not an ordinary chat reply.
+  // `cutShort`: the reply stopped at its length limit; what it wrote is kept.
+  | { kind: "agent"; text: string; research?: boolean; cutShort?: boolean }
   | { kind: "system"; text: string; actor?: TimelineActor; trustCard?: TimelineTrustCard }
   | { kind: "review"; text: string; reviewer: string }
   // A sharing decision the person made (a granted mandate). Not a review.
@@ -108,11 +116,30 @@ function strList(v: unknown): string[] {
   return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && x.trim().length > 0) : [];
 }
 
+// Older cut-short replies had this English note appended by the server. The
+// note is now shown by the app in the person's language from `cutShort`, so
+// it is taken off old replies to avoid showing it twice.
+export const LEGACY_CUT_SHORT_NOTE =
+  "\n\n*This reply was cut short. Ask me to carry on and I'll pick up where I stopped.*";
+
+export function withoutLegacyCutShortNote(text: string): string {
+  return text.endsWith(LEGACY_CUT_SHORT_NOTE) ? text.slice(0, -LEGACY_CUT_SHORT_NOTE.length) : text;
+}
+
 // Map one persisted turn to what the timeline renders. Network events carry
 // server-resolved names, owner, provenance and the real reply text.
 export function turnContent(t: TimelineTurn): TimelineItem {
-  if (t.role === "user") return { kind: "user", text: t.text };
-  if (t.role === "agent") return { kind: "agent", text: t.text };
+  if (t.role === "user") {
+    return t.kind === "research_question"
+      ? { kind: "user", text: t.text, research: true }
+      : { kind: "user", text: t.text };
+  }
+  if (t.role === "agent") {
+    if (t.kind === "legal_assessment") return { kind: "agent", text: t.text, research: true };
+    return t.data?.cut_short === true
+      ? { kind: "agent", text: withoutLegacyCutShortNote(t.text), cutShort: true }
+      : { kind: "agent", text: t.text };
+  }
   if (t.role === "system") return { kind: "system", text: t.text };
   const d = t.data;
   const name = str(d.recipient_display_name, "A professional agent");
@@ -133,6 +160,16 @@ export function turnContent(t: TimelineTurn): TimelineItem {
     }
     case "request_sent":
       return { kind: "system", text: `Request sent to ${name}.`, actor: professional() };
+    case "direct_chat_revoked":
+      return { kind: "consent", text: "You ended a direct chat. Nothing more can be sent in it." };
+    case "direct_chat_granted":
+      // The grant records no name; the Lawyers tab shows the chat itself.
+      return {
+        kind: "consent",
+        text: d.recipient_display_name
+          ? `You opened a direct chat with ${name}. It's in the Lawyers tab.`
+          : "You opened a direct chat with a lawyer's agent. It's in the Lawyers tab.",
+      };
     case "reply": {
       const rawScope = str(d.reply_scope) || null;
       if (rawScope !== null && !KNOWN_REPLY_SCOPES.has(rawScope)) {
@@ -272,6 +309,13 @@ export function turnContent(t: TimelineTurn): TimelineItem {
       // Unknown kinds are shown neutrally, never in an agent's voice (24.9).
       return { kind: "system", text: "The matter has an update this version of the app cannot show." };
   }
+}
+
+// The one label on a reply a firm member wrote themselves: whose reply it is,
+// and that a person (not the firm's AI agent) wrote it. The firm's name comes
+// from server data.
+export function humanReplyLabel(owner: string): string {
+  return `Reply from ${owner} (a person)`;
 }
 
 // How a professional reply was produced, in words.

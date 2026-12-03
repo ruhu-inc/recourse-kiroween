@@ -45,6 +45,17 @@ class ControlConflict(RuntimeError):
     """The displayed conversation/control state changed or is not actionable."""
 
 
+class ReplyChecksFailed(ControlConflict):
+    """A human reply fails a structural content check; the message says why."""
+
+    def __init__(self, failures: tuple[str, ...]) -> None:
+        from app.services import release_gate
+
+        self.failures = failures
+        self.reason = failures[0] if failures else "output_invalid"
+        super().__init__(release_gate.check_message(failures))
+
+
 class HumanControlActive(task_service.TaskPermissionError):
     """An explicit professional takeover suppresses automated work in this thread."""
 
@@ -132,6 +143,21 @@ async def _source(
     task = chain[-1]
     if task.agent_id != thread.initiator_agent_id or task.matter_id != thread.matter_id:
         raise ControlConflict("request task differs from the conversation")
+    if chain[0].mandate_id is None:
+        # A direct chat: its open grant is the scope (see direct_chat.require_authority).
+        from app.services import direct_chat
+
+        try:
+            grant = await direct_chat.require_authority(session, chain[0])
+        except task_service.TaskStateError as exc:
+            raise ControlConflict("the direct chat is no longer open") from exc
+        if (grant is None or origin.mandate_id is not None or grant.thread_id != thread.id
+                or grant.recipient_agent_id != thread.recipient_agent_id):
+            raise ControlConflict("request is outside its named recipient permission")
+        from app.services.professional_agent import screening_hold
+        if await screening_hold(session, origin):
+            raise ControlConflict("Client disclosure permission is no longer current.")
+        return origin, task
     mandate = (await session.get(AgentMandate, chain[0].mandate_id, populate_existing=True)
                if chain[0].mandate_id else None)
     if (mandate is None or origin.mandate_id != mandate.id
@@ -255,8 +281,12 @@ async def _context(
     controller_name = await people.acting_person_name(
         session, current.controller_user_id if current else None)
     return {
+        "subject": await subject(session, thread),
+        "prepared_draft": await _prepared_draft(session, thread, latest) if can_reply else None,
+        "shared_documents": await _shared_documents(session, thread) if can_reply else [],
         "review_id": review.id if review else None,
         "thread_id": thread.id,
+        "recipient_agent_id": thread.recipient_agent_id,
         "mode": current.mode if current else "agent",
         "revision": current.revision if current else 0,
         "controller_display_name": controller_name,
@@ -272,6 +302,82 @@ async def _context(
         else None,
         "before_message_id": messages[-1].id if older else None,
     }
+
+
+def _summary(text: str, limit: int = 80) -> str | None:
+    line = " ".join(text.split())
+    if not line:
+        return None
+    return line if len(line) <= limit else line[: limit - 1].rstrip() + "…"
+
+
+async def subject(session: AsyncSession, thread: NetworkThread) -> str | None:
+    """What the conversation is about, in the enquirer's own words: the latest
+    request's question. Only while that request is still readable under the
+    person's current permission; otherwise None and the list says "Enquiry"."""
+    latest = (await session.execute(select(AgentMessage).where(
+        AgentMessage.thread_id == thread.id,
+        AgentMessage.sender_agent_id == thread.initiator_agent_id,
+        AgentMessage.message_type != "cancel",
+    ).order_by(AgentMessage.created_at.desc(), AgentMessage.id.desc()).limit(1))
+    ).scalar_one_or_none()
+    if latest is None or latest.task_id is None:
+        return None
+    try:
+        _, source = await _source(session, thread, latest.id, lock=False)
+        await task_service.validate_task(session, source.id, lock=False, permissions=True)
+    except (task_service.TaskStateError, task_service.TaskOwnershipError, ControlConflict):
+        return None
+    from app.services.professional_agent import _question_from
+
+    return _summary(_question_from(latest))
+
+
+async def _prepared_draft(
+    session: AsyncSession, thread: NetworkThread, latest: AgentMessage | None,
+) -> str | None:
+    """The agent's prepared draft for the latest request, still unanswered, so a
+    firm member who takes over can start their reply from it. Starting from it
+    sends nothing: the reply is the member's own, checked when they send it."""
+    if latest is None:
+        return None
+    answered = await session.scalar(select(AgentMessage.id).where(
+        AgentMessage.thread_id == thread.id,
+        AgentMessage.sender_agent_id == thread.recipient_agent_id,
+        AgentMessage.in_reply_to == latest.id,
+    ).limit(1))
+    if answered is not None:
+        return None
+    review = (await session.execute(select(HumanReview).where(
+        HumanReview.thread_id == thread.id,
+        HumanReview.originating_message_id == latest.id,
+        HumanReview.state.in_(("pending", "invalidated", "prepared_private")),
+        HumanReview.sent_message_id.is_(None),
+    ).order_by(HumanReview.created_at.desc(), HumanReview.id.desc()).limit(1))
+    ).scalar_one_or_none()
+    return review.draft_content if review is not None and review.draft_content else None
+
+
+async def _shared_documents(
+    session: AsyncSession, thread: NetworkThread,
+) -> list[dict[str, Any]]:
+    """Files or excerpts the person currently shares with this firm agent for
+    this matter. Empty when nothing is shared, so no reader is offered."""
+    if not thread.matter_id:
+        return []
+    from app.models.screening import SubstantiveConsent
+
+    now = await task_service.database_time(session)
+    rows = (await session.execute(select(SubstantiveConsent).where(
+        SubstantiveConsent.matter_id == thread.matter_id,
+        SubstantiveConsent.recipient_agent_id == thread.recipient_agent_id,
+        SubstantiveConsent.revoked_at.is_(None),
+        SubstantiveConsent.expires_at > now,
+    ).order_by(SubstantiveConsent.created_at.desc()))).scalars()
+    return [{"matter_id": row.matter_id, "purpose": row.purpose,
+             "package_hash": row.package_hash, "package_revision": row.package_revision,
+             "file_ids": list(row.file_ids), "excerpt_ids": list(row.excerpt_ids)}
+            for row in rows if row.file_ids or row.excerpt_ids]
 
 
 async def _admit(
@@ -464,7 +570,9 @@ async def _authorize(session: AsyncSession, operation_id: str, result_hash: str)
             await reply_scope.require_for(
                 session, operation.reply_scope, matter_id=thread.matter_id,
                 recipient_agent_id=agent.id, origin_id=origin.id)
-            failures = release_gate.output_failures(release_gate.ReleaseContext(
+            # The firm member's own words: the AI promise and fee backstops do
+            # not apply, only the structural checks do.
+            failures = release_gate.human_output_failures(release_gate.ReleaseContext(
                 request_type=origin.message_type, jurisdiction=jurisdiction, practice_area=category,
                 request_text=professional_agent._request_text(origin),
                 draft_text=operation.input_text,
@@ -472,7 +580,7 @@ async def _authorize(session: AsyncSession, operation_id: str, result_hash: str)
                 available_ids=professional_agent._available_ids(config),
             ))
             if failures:
-                raise ControlConflict("response checks failed: " + ", ".join(failures))
+                raise ReplyChecksFailed(failures)
     membership = (await session.execute(select(Membership).where(
         Membership.organisation_id == agent.owner_org_id,
         Membership.user_id == operation.actor_user_id,

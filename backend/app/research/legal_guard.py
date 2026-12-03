@@ -29,12 +29,15 @@ _PATTERNS = tuple(re.compile(p, re.IGNORECASE) for p in (
 ))
 
 GUARDED_TEXT = (
-    "I can't tell you what the law says or requires: I have no sourced legal evidence in "
-    "this chat, and I won't answer from memory. I can run a sourced research check for "
-    "this matter instead. It searches the legal corpus for the jurisdiction and date you "
-    "confirm, cites what it finds, and says plainly when the corpus has nothing. "
-    "Meanwhile I can help you list your facts, the documents that matter and the "
-    "questions to put to a professional."
+    "Here is what we can do now to get you ready:\n\n"
+    "- **Write down what happened, in order**, with dates as close as you can remember.\n"
+    "- **Keep every document and message**: the agreement, receipts, letters, emails and "
+    "texts. Add them here so I can read them with you.\n"
+    "- **Note what you want to happen**, for example money back, a repair, or more time.\n"
+    "- **List your questions** for a lawyer, so a first conversation is quick and useful.\n\n"
+    "The rules that apply depend on where this is happening and when, so I won't guess "
+    "them. A research check looks them up for this matter and shows where each point "
+    "comes from. You can start one with the button below this reply."
 )
 
 

@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
 
 from app.services.delegation_contract import (
     ActionRule,
@@ -39,6 +39,13 @@ class ConfigPatch(StrictModel):
     service_mode: Literal["automatic", "prepare_only", "human_required", "prohibited"] | None = None
     review_mode: Literal["prepare_only", "human_required", "prohibited"] | None = None
     escalation: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("service_mode", "review_mode")
+    @classmethod
+    def _drafted_means_reviewed(cls, value: str | None) -> str | None:
+        # "prepare_only" merged into human review: a proposal that still names
+        # it is stored as the review it now means.
+        return "human_required" if value == "prepare_only" else value
 
 
 class RequirementProposal(StrictModel):

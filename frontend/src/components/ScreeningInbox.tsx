@@ -7,6 +7,7 @@ import {
   type ScreeningDecisionRequest,
   type ScreeningDecisionResponse,
 } from "../lib/api";
+import { INTAKE_PURPOSES } from "../lib/purposes";
 import { EmptyState } from "./EmptyState";
 import { Skeleton } from "./Skeleton";
 
@@ -37,6 +38,22 @@ function makeOpId(prefix: string): string {
   const rand = Math.random().toString(36).slice(2, 10);
   return `${prefix}-${Date.now().toString(36)}-${rand}`;
 }
+
+type Decision = ScreeningDecisionRequest["decision"];
+// The decisions each state allows (backend/app/models/screening.py TRANSITIONS):
+// a new request is first taken into review, then cleared or not.
+const ALLOWED_DECISIONS: Record<string, Decision[]> = {
+  requested: ["start_review"],
+  in_review: ["clear", "conflict", "needs_information"],
+  cleared: ["conflict"],
+};
+const DECISION_LABELS: Record<Decision, string> = {
+  start_review: "Start review",
+  clear: "Clear: no conflict",
+  conflict: "Conflict",
+  needs_information: "Needs more information",
+};
+export const allowedDecisions = (state: string): Decision[] => ALLOWED_DECISIONS[state] ?? [];
 
 const REASON_OPTIONS: Record<ScreeningDecisionRequest["decision"], string[]> = {
   start_review: [],
@@ -76,11 +93,6 @@ const STATE_VIEW: Record<string, { label: string; tone: PillTone }> = {
 function humanize(code: string): string {
   const text = code.replaceAll("_", " ").trim();
   return text ? text.charAt(0).toUpperCase() + text.slice(1) : code;
-}
-
-// Short codes such as "uk" read as initials; full names are kept as written.
-function jurisdictionLabel(value: string): string {
-  return value.length <= 3 ? value.toUpperCase() : value;
 }
 
 function StatePill({ state }: { state: string }) {
@@ -172,6 +184,8 @@ export function ScreeningInbox({
     try {
       const detail = await client.getScreening(screeningId);
       setSelected(detail);
+      const first = allowedDecisions(detail.effective_state ?? detail.state)[0];
+      if (first) handleDecisionChange(first);
     } catch {
       setError("Could not open the screening package.");
     } finally {
@@ -209,6 +223,8 @@ export function ScreeningInbox({
         revision: res.revision,
         expires_at: res.expires_at,
       });
+      const next = allowedDecisions(res.state)[0];
+      if (next) handleDecisionChange(next);
       setItems((prev) =>
         prev.map((item) =>
           item.id === res.id
@@ -216,10 +232,15 @@ export function ScreeningInbox({
             : item,
         ),
       );
-      setNotice("Decision recorded.");
+      setNotice(res.state === "in_review" ? "Review started. Record your decision when you're ready." : "Decision recorded.");
       onDecided?.(res);
-    } catch {
-      setError("Could not record the decision. Someone may have changed this screening; refresh and try again.");
+    } catch (e) {
+      const status = typeof e === "object" && e && "status" in e ? (e as { status: unknown }).status : null;
+      setError(status === 404
+        ? "You can't decide this check. You may not have the Clear Conflict Checks permission any more."
+        : status === 409
+          ? "This check changed since you opened it. Refresh and try again."
+          : "Could not record the decision. Try again.");
     } finally {
       setBusy(false);
     }
@@ -235,11 +256,10 @@ export function ScreeningInbox({
         <h3 className="ux-subhead">Parties to check</h3>
         {!inline && <StatePill state={selected.effective_state} />}
       </div>
-      {(selected.package.topic || selected.package.jurisdiction || (!inline && selected.expires_at)) && (
+      {(selected.package.purpose || (!inline && selected.expires_at)) && (
         <p className="ux-row-meta">
           {[
-            selected.package.topic ? humanize(selected.package.topic) : null,
-            selected.package.jurisdiction ? jurisdictionLabel(selected.package.jurisdiction) : null,
+            selected.package.purpose ? humanize(selected.package.purpose) : null,
             !inline && selected.expires_at ? `Expires ${formatDay(selected.expires_at) ?? selected.expires_at}` : null,
           ]
             .filter(Boolean)
@@ -247,10 +267,10 @@ export function ScreeningInbox({
         </p>
       )}
       <ul className="ux-party-list">
-        {selected.package.parties.map((p, idx) => (
+        {selected.package.parties.map(([role, name], idx) => (
           <li key={idx}>
-            <span className="ux-party-role">{humanize(p.role)}</span>
-            <span className="ux-party-name">{p.name}</span>
+            <span className="ux-party-role">{humanize(role)}</span>
+            <span className="ux-party-name">{name}</span>
           </li>
         ))}
       </ul>
@@ -266,10 +286,9 @@ export function ScreeningInbox({
               handleDecisionChange(e.target.value as ScreeningDecisionRequest["decision"])
             }
           >
-            <option value="clear">Clear: no conflict</option>
-            <option value="conflict">Conflict</option>
-            <option value="needs_information">Needs more information</option>
-            <option value="start_review">Start review</option>
+            {allowedDecisions(selected.effective_state ?? selected.state).map((d) => (
+              <option key={d} value={d}>{DECISION_LABELS[d]}</option>
+            ))}
           </select>
         </label>
 
@@ -306,14 +325,17 @@ export function ScreeningInbox({
               />
             </label>
             <label className="field-label">
-              Permitted intake purpose
-              <input
-                type="text"
-                aria-label="Permitted intake purpose"
+              Cleared for
+              <select
+                aria-label="Cleared for"
                 value={permittedPurpose}
                 disabled={busy}
                 onChange={(e) => setPermittedPurpose(e.target.value)}
-              />
+              >
+                {Object.entries(INTAKE_PURPOSES).map(([code, label]) => (
+                  <option key={code} value={code}>{label}</option>
+                ))}
+              </select>
             </label>
             <label className="team-permission ux-decision-wide">
               <input
@@ -399,7 +421,8 @@ export function ScreeningInbox({
       ) : items.length === 0 ? (
         <EmptyState icon={<ShieldCheck size={22} />} title="No conflict screenings to decide">
           When someone asks you to check for conflicts before sharing their matter, the request
-          appears here.
+          appears here. Only members with the Clear Conflict Checks permission see them, and never their own
+          requests; an admin can grant it under Team.
         </EmptyState>
       ) : (
         <ul className="ux-row-list">

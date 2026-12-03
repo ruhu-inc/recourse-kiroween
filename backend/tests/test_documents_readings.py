@@ -557,8 +557,9 @@ async def test_scope_requires_confirmed_readings_and_a_confirmed_set(session):
     assert await _rejected(service.create_review_scope(
         session, document_version_ids=[], reading_version_ids=[main.id], **kw)) \
         == "reading_not_in_scope"
-    legacy = await service.create_review_scope(session, document_version_ids=[mv.id], **kw)
-    assert legacy.reading_version_ids == [] and legacy.contract_set_version_id is None
+    # Nothing chosen by hand: the version's confirmed reading is used.
+    plain = await service.create_review_scope(session, document_version_ids=[mv.id], **kw)
+    assert plain.reading_version_ids == [main.id] and plain.contract_set_version_id is None
     scopes = (await session.execute(select(ReviewScope))).scalars().all()
     assert len(scopes) == 2
     row = (await session.execute(select(ContractSetVersion))).scalar_one()

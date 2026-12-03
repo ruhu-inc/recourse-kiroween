@@ -12,7 +12,8 @@ import { titleCase } from "../lib/titleCase";
 import React, { useEffect, useRef, useState, type ReactNode } from "react";
 import { useT } from "../i18n/i18n";
 import type { FactView } from "../lib/api";
-import { factLabel } from "../lib/factLabels";
+import { factLabel, factValue } from "../lib/factLabels";
+import { mergeRepeats } from "../lib/factGroups";
 
 export function FactsPanel({
   confirmed,
@@ -106,7 +107,8 @@ export function FactsPanel({
           <p className="muted">
             {t("facts.awaitingNote")}
           </p>
-          {candidates.map((f) => (
+          {/* A detail noted more than once is shown once; an answer covers every copy. */}
+          {mergeRepeats(candidates).map(({ fact: f, repeats }) => (
             <div key={f.id} className="fact candidate">
               <span className="fact-key">
                 {titleCase(factLabel(f.key))}
@@ -116,7 +118,7 @@ export function FactsPanel({
                   </span>
                 )}
               </span>
-              <span className="fact-value" dir="auto">{f.value}</span>
+              <span className="fact-value" dir="auto">{factValue(f.value)}</span>
               {f.source_quote && (
                 <span className="fact-quote" dir="auto">&ldquo;{f.source_quote}&rdquo;</span>
               )}
@@ -124,14 +126,14 @@ export function FactsPanel({
                 <button
                   className="primary"
                   disabled={busyId === f.id}
-                  onClick={() => run(f.id, () => onConfirm(f))}
+                  onClick={() => run(f.id, async () => { for (const x of [f, ...repeats]) await onConfirm(x); })}
                 >
                   {t("facts.confirm")}
                 </button>
                 <button
                   className="secondary"
                   disabled={busyId === f.id}
-                  onClick={() => run(f.id, () => onReject(f))}
+                  onClick={() => run(f.id, async () => { for (const x of [f, ...repeats]) await onReject(x); })}
                 >
                   {t("facts.reject")}
                 </button>
@@ -142,7 +144,7 @@ export function FactsPanel({
       )}
       <div className="panel-subtitle">{t("facts.confirmed")}</div>
       {confirmed.length === 0 && <p className="muted">{t("facts.noConfirmed")}</p>}
-      {confirmed.map((f) => (
+      {mergeRepeats(confirmed).map(({ fact: f }) => (
         <div key={f.id} className="fact">
           <span className="fact-key">{titleCase(factLabel(f.key))}</span>
           {editingId === f.id ? (
@@ -174,7 +176,7 @@ export function FactsPanel({
             </>
           ) : (
             <>
-              <span className="fact-value" dir="auto">{f.value}</span>
+              <span className="fact-value" dir="auto">{factValue(f.value)}</span>
               <div className="fact-actions">
                 <button
                   className="link-btn"

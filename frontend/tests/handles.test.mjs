@@ -16,6 +16,9 @@ test("typing hints agree with the rules", () => {
   assert.equal(normalizeHandle("  @Hale-Okafor "), "hale-okafor");
   assert.equal(handleFormatHint("hale-okafor"), null);
   assert.match(handleFormatHint("ab"), /at least 3/);
+  // Characters that can't be used are named, even when it is also too short.
+  assert.equal(handleFormatHint("A!"), "Use only letters a to z, numbers and hyphens. “!” can't be used.");
+  assert.match(handleFormatHint("hale_okafor"), /“_” can't be used/);
   assert.match(handleFormatHint("1hale"), /Start with a letter/);
   assert.match(handleFormatHint("hale--okafor"), /single hyphens/);
   assert.match(handleFormatHint("a".repeat(31)), /at most 30/);

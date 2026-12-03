@@ -23,6 +23,7 @@ export const SAFE_NOTIFICATION_TYPES: Readonly<Record<string, string>> = Object.
   consultation_update: "Consultation update",
   referral_update: "Referral update",
   billing_update: "Billing update",
+  verification_decided: "Practice verification",
 });
 
 export const SAFE_NOTIFICATION_STATUS: Readonly<Record<string, string>> = Object.freeze({
@@ -61,6 +62,8 @@ export const SAFE_NOTIFICATION_STATUS: Readonly<Record<string, string>> = Object
   invoice_disputed: "Invoice disputed",
   task_waiting: "Task waiting for your decision",
   task_updated: "Task state updated",
+  verification_approved: "Your practice is verified",
+  verification_rejected: "Verification not approved: send new evidence",
 });
 
 export interface SafeNotificationView {
@@ -86,7 +89,7 @@ export type NotificationNavigationTarget =
       readonly taskId: string | null;
       readonly tab?: "billing";
     }
-  | { readonly kind: "practice"; readonly tab: "inbox" | "referrals" | "billing" }
+  | { readonly kind: "practice"; readonly tab: "inbox" | "referrals" | "billing" | "agent" }
   | { readonly kind: "none" };
 
 function compareNewestFirst(a: InAppNotification, b: InAppNotification): number {
@@ -225,6 +228,10 @@ export function resolveNavigationTarget(
   }
   if (isBillingObject) {
     return { kind: "practice", tab: "billing" };
+  }
+  // A verification decision opens the practice's Agents page, where Publish is.
+  if (notice.objectType === "verification") {
+    return { kind: "practice", tab: "agent" };
   }
   return { kind: "none" };
 }

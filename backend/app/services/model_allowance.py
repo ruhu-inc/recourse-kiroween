@@ -48,13 +48,18 @@ async def _scope_limits(
 ) -> list[ScopeLimit]:
     settings = get_settings()
     job = await session.get(ProcessingJob, job_id)
-    if job is not None and job.kind in ("personal_conversation", "translation"):
+    if job is not None and job.kind in ("personal_conversation", "translation",
+                                        "document_work"):
+        from app.models.documents import DocumentWork
         from app.models.translation import Translation
 
-        request: Translation | ConversationRequest | None
+        request: Translation | ConversationRequest | DocumentWork | None
         if job.kind == "translation":
             request = (await session.get(Translation, job.translation_id)
                        if job.translation_id else None)
+        elif job.kind == "document_work":
+            request = (await session.get(DocumentWork, job.document_work_id)
+                       if job.document_work_id else None)
         else:
             request = (await session.get(ConversationRequest, job.conversation_request_id)
                        if job.conversation_request_id else None)

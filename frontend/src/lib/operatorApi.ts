@@ -252,6 +252,20 @@ export interface VerificationDecisionRecord {
   expires_at: string | null;
 }
 
+/** A pending verification in the operator queue (manual test O1). */
+export interface PendingVerification {
+  id: string;
+  profile_id: string;
+  display_name: string;
+  organisation_name: string | null;
+  check_type: string;
+  evidence_reference: string | null;
+  jurisdictions: string[];
+  submitted_at: string | null;
+  /** The operator's own profile or firm: listed, but another operator decides it. */
+  own: boolean;
+}
+
 export interface OperatorProfileRecord {
   id: string;
   organisation_id?: string | null;
@@ -735,6 +749,10 @@ export const operatorApi = {
   },
 
   // 2. Verifications & Profile Suspensions
+  pendingVerifications(signal?: AbortSignal): Promise<PendingVerification[]> {
+    return req<PendingVerification[]>("GET", "/v1/verifications/pending", undefined, undefined, signal);
+  },
+
   decideVerification(
     verificationId: string,
     body: DecideVerificationRequest,

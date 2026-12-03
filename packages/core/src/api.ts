@@ -18,6 +18,8 @@ export interface Inquiry {
   desired_outcome: string | null;
   status: string;
   revision: number;
+  // The owner's own name for the chat, when they gave one.
+  title?: string | null;
 }
 export interface FactView {
   id: string;
@@ -58,6 +60,8 @@ export interface MatterItem {
   status: string;
   // The start of the first message; absent before one is sent or once forgotten.
   preview?: string | null;
+  // The owner's own name for the chat, when they gave one.
+  title?: string | null;
   created_at: string;
 }
 
@@ -108,6 +112,8 @@ export interface PeerMessage {
   message_type: string;
   purpose: string | null;
   provenance: string | null;
+  // Your own words, returned only to you.
+  own_text?: string | null;
 }
 export interface ThreadView {
   thread_id: string;
@@ -125,6 +131,9 @@ export interface Profile {
   languages: string[];
   publication_state: string;
   verified: boolean;
+  // The latest verification check and when its evidence was sent (owner views).
+  verification_status?: "none" | "pending" | "verified" | "rejected" | "revoked" | string;
+  verification_submitted_at?: string | null;
   // docs/14: active once published, pending (held for a while) for a draft.
   handle?: string | null;
   handle_state?: "pending" | "active" | null;
@@ -319,6 +328,8 @@ export interface ReviewItem {
   content_available: boolean;
   hold_reason: string | null;
   state: string;
+  // What the enquirer asked, when still readable.
+  subject?: string | null;
 }
 
 export interface PrivateDraftItem {
@@ -343,6 +354,8 @@ export interface ConnectionAction {
 export interface HumanConversation {
   review_id: string | null;
   thread_id: string;
+  // The firm's own receiving agent in this conversation.
+  recipient_agent_id?: string;
   mode: "agent" | "human";
   revision: number;
   controller_display_name: string | null;
@@ -351,6 +364,17 @@ export interface HumanConversation {
   originating_message_id: string;
   can_reply: boolean;
   approved_reply_scope?: string | null;
+  // What the conversation is about, in the enquirer's words (while readable).
+  subject?: string | null;
+  // The agent's prepared draft for the latest unanswered request: a starting
+  // point for a firm member's own reply after taking over. Sending it is still
+  // the member's own reply.
+  prepared_draft?: string | null;
+  // Files or excerpts the person currently shares with this firm agent.
+  shared_documents?: Array<{
+    matter_id: string; purpose: string; package_hash: string; package_revision: number;
+    file_ids: string[]; excerpt_ids: string[];
+  }>;
   messages: Array<{
     id: string; role: "client" | "professional"; text: string;
     provenance: string | null; author_display_name: string | null;
@@ -358,11 +382,11 @@ export interface HumanConversation {
   before_message_id: string | null;
 }
 
-// A conversation in the professional's lists. Only the professional's own
-// receiving agent and the last activity are listed; client and matter details
-// stay inside the conversation.
+// A conversation in the professional's lists: the receiving agent, the last
+// activity and, while the request is still readable, what the enquirer asked.
 export interface ConversationListItem {
   thread_id: string;
+  subject?: string | null;
   agent_display_name?: string;
   agent_handle?: string | null;
   updated_at?: string;
@@ -651,6 +675,14 @@ export const api = {
     `/v1/professional/profiles/${id}/builder/generations/${generationId}/cancel`),
   builderGeneration: (id:string, generationId:string) => req<{state:string;reason:string|null;task_state:string}>("GET",
     `/v1/professional/profiles/${id}/builder/generations/${generationId}`),
+  // A private test reply from the builder's Test tab: model-written under the
+  // draft, budgeted like a builder message, never sent to anyone.
+  startBuilderTest: (id: string, body: BuilderTestRequest) =>
+    req<{generation_id:string;job_id:string;state:string}>("POST", `/v1/professional/profiles/${id}/builder/test-replies`, body),
+  builderTest: (id: string, generationId: string) => req<BuilderTestStatus>("GET",
+    `/v1/professional/profiles/${id}/builder/test-replies/${generationId}`),
+  cancelBuilderTest: (id: string, generationId: string) => req<{state:string}>("POST",
+    `/v1/professional/profiles/${id}/builder/test-replies/${generationId}/cancel`),
   pauseProfile: (id: string) =>
     req<Profile>("POST", `/v1/profiles/${encodeURIComponent(id)}/pause`),
   resumeProfile: (id: string) =>
@@ -662,6 +694,12 @@ export const api = {
   myAgent: () => req<MyAgent>("GET", "/v1/my-agent"),
   setAgentAppearance: (appearance: { style: string; color: string; shape: string }) =>
     req<MyAgent>("PUT", "/v1/my-agent/appearance", appearance),
+  // Only the owner sees the name; an empty one goes back to the default.
+  setAgentName: (displayName: string) =>
+    req<MyAgent>("PUT", "/v1/my-agent/name", { display_name: displayName }),
+  // The owner's own name for a chat; empty clears it. Never sent to a lawyer.
+  renameMatter: (id: string, title: string) =>
+    req<Inquiry>("PUT", `/v1/inquiries/${encodeURIComponent(id)}/title`, { title }),
   createInquiry: (body: Partial<Inquiry>) => req<Inquiry>("POST", "/v1/inquiries", body),
   summary: (id: string) => req<InquirySummary>("GET", `/v1/inquiries/${id}/summary`),
   addFact: (id: string, key: string, value: string, origin = "user_assertion") =>
@@ -711,6 +749,12 @@ export const api = {
     req<ConversationRequest[]>("GET", `/v1/inquiries/${id}/requests`),
   conversationRequest: (id: string, requestId: string) =>
     req<ConversationRequest>("GET", `/v1/inquiries/${id}/requests/${requestId}`),
+  // Run a failed reply again for the same message, without sending it again.
+  // `expectedTaskId` is the failed attempt's task: a repeat is a no-op.
+  rerunReply: (id: string, requestId: string, expectedTaskId: string) =>
+    req<ConversationRequest>("POST", `/v1/inquiries/${id}/requests/${requestId}/rerun`, {
+      expected_task_id: expectedTaskId,
+    }),
   controlTask: (taskId: string, action: "pause" | "resume" | "cancel") =>
     req<unknown>("POST", `/v1/agent-tasks/${taskId}/${action}`),
   previewMandate: (body: {
@@ -927,6 +971,7 @@ export const api = {
       "GET",
       `/v1/conflict-screenings/${encodeURIComponent(screeningId)}`,
     ),
+
   recordScreeningDecision: (screeningId: string, body: ScreeningDecisionRequest) =>
     req<ScreeningDecisionResponse>(
       "POST",
@@ -1114,6 +1159,12 @@ export interface DirectChatGrant {
   selected_file_ids: string[]; selected_excerpt_ids: string[]; workflow_version: string;
   expires_at: string; grant_hash: string; revision: number; state: "active" | "revoked" | "expired";
   revoked_at: string | null; max_messages: number; messages_used: number;
+  // Messages still held until the firm's clearance and your permission cover them.
+  held_messages?: HeldDirectMessage[];
+}
+export interface HeldDirectMessage {
+  held_message_id: string; client_message_id: string; message_type: string; text: string;
+  fact_keys: string[]; created_at: string;
 }
 export interface DirectChatMessageRequest {
   client_message_id: string; message_type?: string; text: string;
@@ -1199,17 +1250,41 @@ export interface BuilderView {
   candidate: { field?: string; value?: string; before?: string; proposal?: unknown };
   advanced?: {policy?: unknown; workflow?: unknown};
   blockers?: string[];
+  // Each requirement that stops simulation, why, and whether "Keep" settles it.
+  blocking?: Array<{id:string;meaning:string;reason:"described"|"not_set"|"unavailable"|"awaiting"|"changed";can_keep:boolean;text:string}>;
   requirements?: Array<{id:string;meaning:string;source_quote:string;disposition:string;confirmed_revision:number|null}>;
   generation?: {generation_id:string;job_id:string;state:string}|null;
+  // A Test-tab reply still being written, so the tab can pick it up again.
+  test_reply?: {generation_id:string;job_id:string;state:string}|null;
   interpretation?: string;
   conversation: Array<{ role: string; text: string; field?: string }>;
   missing: string[]; questions: Record<string, string>;
   can_edit: boolean; can_publish: boolean; verified: boolean;
+  // False for a firm agent until someone on the team may review replies.
+  reviewer_ready?: boolean;
   scope: { jurisdictions: string[]; topics: string[] };
   config: { id: string; version: number; hash: string; status: string } | null;
   coverage: SimulationScenario[]; limits: string[];
   // Every configuration version of this agent, newest first, for rollback.
   versions?: BuilderVersion[];
+}
+export interface BuilderTestRequest {
+  expected_revision: number; operation_id: string; question: string;
+  request_type: "service_query" | "review_request";
+  max_tokens: number; max_model_calls: number; max_cost_usd_nanos: number;
+}
+export interface BuilderTestStatus {
+  generation_id: string; job_id: string; state: string; task_state: string;
+  question: string; request_type: "service_query" | "review_request";
+  // Plain words when the test couldn't be written.
+  reason: string | null;
+  result: {
+    reply: string;
+    // What would happen to a real message: sent automatically, held for a lawyer, or declined.
+    decision: "automatic" | "review" | "declined";
+    checks: string[];
+    autonomous_release_enabled: boolean;
+  } | null;
 }
 export interface BuilderVersion {
   id: string; version: number; status: string; content_hash: string;
@@ -1226,11 +1301,15 @@ export interface BuilderRestrictions {
 }
 export interface BuilderAction {
   action: "say" | "confirm" | "discard" | "simulate" | "publish" | "revise" | "withdraw_requirement"
-    | "restrict" | "pause" | "resume" | "rollback";
+    | "keep_requirement" | "restrict" | "pause" | "resume" | "rollback";
   operation_id: string; expected_revision: number; expected_hash?: string;
   field?: string; text?: string; requirement_id?: string;
   restrictions?: BuilderRestrictions; target_config_id?: string;
+  /** With action "say" and field "fees": the whole list (at most five; empty clears it). */
+  fees?: FirmFee[];
 }
+/** One of a firm's confirmed fees. `amount` is a plain decimal string ("25000"). */
+export interface FirmFee { amount: string; currency: string; label?: string | null }
 export interface InAppNotification {
   id: string;
   type: string;
@@ -1310,31 +1389,43 @@ export interface ScreeningPreviewRequest {
   recipient_agent_id: string;
   parties: ScreeningParty[];
 }
+// Matches screening.preview() in the API: what would be shared, under `shared`.
 export interface ScreeningPreviewResponse {
-  recipient_agent_id: string;
-  purpose: string;
-  package: {
-    jurisdiction: string | null;
-    topic: string | null;
+  recipient: {
+    agent_id: string;
+    display_name: string;
+    accountable_principal: string | null;
+    agent_type: string;
+  };
+  shared: {
+    purpose: string;
+    consent_scope: string;
     parties: ScreeningParty[];
   };
   package_hash: string;
+  excluded: string[];
+  note: string;
 }
 export interface ScreeningCreateRequest extends ScreeningPreviewRequest {
   client_request_id: string;
   package_hash: string;
 }
+// The person's view (screening.client_view in the API). `status` hides a
+// conflict as "unavailable"; only the firm's view carries `state`.
 export interface ClientScreeningView {
   id: string;
   role?: "client";
   matter_id?: string;
   recipient_agent_id: string;
-  state: string;
+  status: string;
   revision: number;
   expires_at: string | null;
   needs?: string | null;
   package_hash: string;
   replayed?: boolean;
+  // Set once cleared: the purpose the firm cleared and whether files may be shared.
+  permitted_purpose?: string | null;
+  files_allowed?: boolean | null;
 }
 export interface ScreenerInboxItem {
   id: string;
@@ -1352,10 +1443,10 @@ export interface ScreenerScreeningDetail {
   state: string;
   effective_state: string;
   revision: number;
+  // As stored by the API: the matter's topic as purpose, parties as [role, name].
   package: {
-    jurisdiction: string | null;
-    topic: string | null;
-    parties: ScreeningParty[];
+    purpose: string;
+    parties: [string, string][];
   };
   package_hash: string;
   expires_at: string | null;

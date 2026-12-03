@@ -69,6 +69,11 @@ async def _authority(
         translation = (await session.get(Translation, job.translation_id)
                        if job.translation_id else None)
         bound = translation is not None and translation.task_id == task_id
+    elif job.kind == "document_work":
+        from app.models.documents import DocumentWork
+        work_row = (await session.get(DocumentWork, job.document_work_id)
+                    if job.document_work_id else None)
+        bound = work_row is not None and work_row.task_id == task_id
     else:
         origin = await session.get(AgentMessage, job.message_id) if job.message_id else None
         bound = origin is not None and origin.task_id == task_id
@@ -114,8 +119,12 @@ async def _cached_result(
     call_key: str, input_hash: str,
 ) -> ModelResult | None:
     chain = await _authority(session, task_id=task_id, job_id=job_id, lease_token=lease_token)
+    # Only this task's receipts: a failed reply run again on request
+    # (`conversation_work.rerun`) keeps its job under a new task, and the
+    # earlier attempt's receipts stay with the earlier task (D10).
     receipts = (await session.execute(select(ModelCall).where(
-        ModelCall.job_id == job_id, ModelCall.call_key == call_key,
+        ModelCall.job_id == job_id, ModelCall.task_id == task_id,
+        ModelCall.call_key == call_key,
     ).order_by(ModelCall.created_at.desc(), ModelCall.id))).scalars().all()
     for receipt in receipts:
         if receipt.lease_token == lease_token and receipt.input_hash != input_hash:

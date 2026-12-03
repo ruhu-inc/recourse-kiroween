@@ -202,22 +202,88 @@ async def state_hash(session: AsyncSession, draft: AgentBuilderDraft) -> str:
     )
 
 
-async def blockers(session: AsyncSession, draft: AgentBuilderDraft) -> list[str]:
+# Requirements that no longer take part in simulation or blocking: set aside by
+# the owner, or kept on purpose as a description the agent is told but no test
+# can check (manual test B1).
+INACTIVE = ("discarded", "withdrawn", "described")
+
+# Why a requirement blocks simulation, in the owner's words. ``can_keep`` says
+# whether "Keep" resolves it; otherwise the owner revises or withdraws it.
+_BLOCK_TEXT = {
+    "described": (
+        "is a description, not a rule a test can check. Keep it as a description, "
+        "or revise it into something the agent does"
+    ),
+    "not_set": "isn't set in the draft yet. Revise it, or withdraw it",
+    "unavailable": "isn't something your agent can do. Withdraw it",
+    "awaiting": "is waiting for you to confirm or discard the proposal",
+    "changed": (
+        "was worded differently when you confirmed it. Keep the new wording, or revise it"
+    ),
+}
+
+
+async def blocking(session: AsyncSession, draft: AgentBuilderDraft) -> list[dict[str, Any]]:
+    """Each requirement that stops simulation, why, and whether "Keep" resolves it."""
     values, advanced = json.loads(draft.values), json.loads(draft.advanced)
-    result = []
+    result: list[dict[str, Any]] = []
     for row in await requirements(session, draft):
-        if row.disposition in ("discarded", "withdrawn"):
+        if row.disposition in INACTIVE:
             continue
         definition = json.loads(row.definition)
-        if row.disposition != "mapped" or not row.confirmed_by_user_id:
-            result.append(f"{row.meaning} ({row.disposition})")
-        elif builder.digest(target_value(definition["target"], values, advanced)) != definition.get(
-            "binding_hash"
-        ):
-            result.append(
-                f"{row.meaning}: confirmed requirement changed; explicitly revise or withdraw it"
-            )
+        current = target_value(definition["target"], values, advanced)
+        reason: str | None = None
+        if not row.confirmed_by_user_id or row.disposition == "proposed":
+            reason = "awaiting"
+        elif row.disposition == "unsupported":
+            reason = "unavailable"
+        elif row.disposition == "unresolved":
+            reason = "described" if definition["target"] == "purpose" else "not_set"
+        elif row.disposition != "mapped":
+            reason = "not_set"
+        elif builder.digest(current) != definition.get("binding_hash"):
+            reason = "changed" if current is not None else "not_set"
+        if reason is None:
+            continue
+        result.append({
+            "id": row.id,
+            "meaning": row.meaning,
+            "reason": reason,
+            "can_keep": reason in ("described", "changed"),
+            "text": f"“{row.meaning}” {_BLOCK_TEXT[reason]}.",
+        })
     return result
+
+
+async def blockers(session: AsyncSession, draft: AgentBuilderDraft) -> list[str]:
+    return [item["text"] for item in await blocking(session, draft)]
+
+
+async def keep_requirement(
+    session: AsyncSession, draft: AgentBuilderDraft, row: BuilderRequirement
+) -> str:
+    """The owner keeps a blocking requirement as it now stands.
+
+    A changed requirement is bound to the draft's current value (the owner read
+    the new wording and accepted it, as ``restrict`` does for narrowing). A
+    descriptive purpose is kept as a description: it stays in the draft but is
+    not claimed as tested behaviour. Anything else must be revised or withdrawn.
+    """
+    item = next((b for b in await blocking(session, draft) if b["id"] == row.id), None)
+    if item is None or not item["can_keep"]:
+        raise profiles.PublicationError(
+            "this requirement can't be kept as it is; revise or withdraw it"
+        )
+    definition = json.loads(row.definition)
+    if item["reason"] == "described":
+        row.disposition = "described"
+        return "Kept as a description: " + row.meaning
+    values, advanced = json.loads(draft.values), json.loads(draft.advanced)
+    definition["binding_hash"] = builder.digest(
+        target_value(definition["target"], values, advanced)
+    )
+    row.definition = builder.canonical(definition)
+    return "Kept the new wording: " + row.meaning
 
 
 def configured_draft(
@@ -271,8 +337,12 @@ async def compile_policy(
         },
     }
     values = json.loads(draft.values)
+    # A rule's prepare_only and a guided human_required are the same review now
+    # (new guided choices are stored as human_required).
     for field, kind in (("service_mode", "service_query"), ("review_mode", "review_request")):
-        if kind in modes and modes[kind] != values.get(field):
+        if kind in modes and builder.normalise_mode(str(modes[kind])) != builder.normalise_mode(
+            str(values.get(field))
+        ):
             raise profiles.PublicationError("confirm matching conversation and policy action modes")
     active = [row for row in await requirements(session, draft) if row.disposition == "mapped"]
     try:
@@ -483,7 +553,7 @@ async def simulate(
     active = [
         row
         for row in await requirements(session, draft)
-        if row.disposition not in ("discarded", "withdrawn")
+        if row.disposition not in INACTIVE
     ]
     assertion_cases = policy_assertions(snap) if snap else []
     results = list(assertion_cases)
@@ -604,8 +674,8 @@ async def simulate(
                         "name": target.replace("_", " ") + ": action mode",
                         "expected": json.loads(draft.values)[target],
                         "observed": gate.resolve_mode(config, types[0]),
-                        "ok": gate.resolve_mode(config, types[0])
-                        == json.loads(draft.values)[target],
+                        "ok": builder.normalise_mode(gate.resolve_mode(config, types[0]))
+                        == builder.normalise_mode(json.loads(draft.values)[target]),
                         "fixture": "runtime-route-mode-v1",
                     },
                     {

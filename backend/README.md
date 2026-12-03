@@ -31,14 +31,20 @@ With no dispatcher configured the job stays queued and the response says
 
 ### Current workspace local browser test
 
-The local browser setup uses the existing Recourse Clerk application's
-development instance. Production identity settings remain in their separate
-files. The ignored `frontend/.env.development.local` contains only a Vite
-publishable key; `frontend/.env.production.local` retains the production key.
-The ignored `backend/.env.local` selects development identity, the exact
-`http://localhost:5174` origin, real LiteLLM routing, local worker authentication
-and an isolated database. API test-token authentication and release flags stay
-off. No server-side Clerk secret is required for JWT verification.
+The local browser setup signs in with Firebase Auth. The ignored
+`frontend/.env.development.local` holds the four `VITE_FIREBASE_*` settings
+(`VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`
+and the optional `VITE_FIREBASE_APP_ID`); see the table in the top-level README.
+The ignored `backend/.env.local` sets `FIREBASE_PROJECT_ID` to the same project,
+and selects the exact `http://localhost:5174` origin, real LiteLLM routing, local
+worker authentication and an isolated database. API test-token authentication
+and release flags stay off. No server-side Firebase secret is required: ID
+tokens are verified against Google's public keys.
+
+Restart the web dev server after any dependency change, or it serves a blank
+page ("504 Outdated Optimize Dep"). After pulling, run `.venv/bin/alembic upgrade
+head`: in development the API refuses to start while the database is behind the
+latest migration, and names the command that fixes it.
 
 The `recourse-local-postgres` container has its own `recourse-local-pgdata`
 volume and listens only on `127.0.0.1:55433`, with database `recourse_local`.
@@ -175,6 +181,19 @@ packaged Alembic migrations, and no local credentials or development tooling.
 Run migrations separately as `alembic upgrade head` under a controlled DDL
 identity, never during API/worker startup. Use the same reviewed image digest
 for the services and migration job.
+
+**Alert on an out-of-date database.** At startup the API and worker compare the
+database's Alembic revision with the image's. In development a mismatch stops
+the process. In deployed environments the process keeps running (the migration
+job may run just after a new revision starts) and writes one JSON log line with
+`"event": "database_schema_out_of_date"` and `"severity": "ERROR"`, plus
+`environment`, `applied_revisions` and `expected_revisions`. Signed-in requests
+can fail until the migration job runs, so set a log-based alert on that event
+name, for example the Cloud Logging filter
+`jsonPayload.event="database_schema_out_of_date" AND severity>=ERROR`, routed
+to whoever runs releases. The event name is stable
+(`app/db/schema_check.py`, `OUT_OF_DATE_EVENT`); rename it only together with
+the alert. Creating the alert is an infrastructure step outside this repository.
 
 Local image checks cover non-root startup, both app entry points, packaged
 migrations and unauthenticated request rejection. Adapter checks use an

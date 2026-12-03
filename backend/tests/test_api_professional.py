@@ -211,3 +211,49 @@ async def test_publish_with_stale_coverage_refused_then_ok(client):
     )
     assert ok.status_code == 200
     assert ok.json()["status"] == "published"
+
+
+async def test_operator_lists_pending_verifications_with_firm_and_evidence(client):
+    """Manual test O1: operators pick pending checks from a list, not by pasted ID."""
+    sub = "queue_owner_" + uuid.uuid4().hex
+    firm = (await client.post("/v1/professional/firms", headers=_auth(sub),
+                              json={"name": "Queue Chambers"})).json()
+    profile = (await client.post("/v1/profiles", headers=_auth(sub), json={
+        "display_name": "Queue Practice", "organisation_id": firm["id"],
+        "jurisdictions": ["lagos"], "practice_areas": ["housing"], "languages": ["en"],
+    })).json()
+    ev = (await client.post(f"/v1/profiles/{profile['id']}/verification", headers=_auth(sub),
+                            json={"check_type": "bar", "evidence_reference": "NBA-123"})).json()
+
+    # Not an operator surface for anyone else.
+    assert (await client.get("/v1/verifications/pending", headers=_auth(sub))).status_code == 404
+
+    listed = await client.get("/v1/verifications/pending", headers=_auth(OPERATOR_SUB))
+    assert listed.status_code == 200
+    row = next(r for r in listed.json() if r["id"] == ev["id"])
+    assert row["display_name"] == "Queue Practice"
+    assert row["organisation_name"] == "Queue Chambers"
+    assert row["evidence_reference"] == "NBA-123"
+    assert row["submitted_at"] and row["own"] is False
+
+    dec = await client.post(f"/v1/verifications/{ev['id']}/decide", headers=_auth(OPERATOR_SUB),
+                            json={"approve": True})
+    assert dec.status_code == 200
+    after = (await client.get("/v1/verifications/pending", headers=_auth(OPERATOR_SUB))).json()
+    assert all(r["id"] != ev["id"] for r in after)
+
+
+async def test_pending_queue_marks_the_operators_own_firm_and_still_refuses_it(client):
+    firm = (await client.post("/v1/professional/firms", headers=_auth(OPERATOR_SUB),
+                              json={"name": "Operator's Own Chambers"})).json()
+    profile = (await client.post("/v1/profiles", headers=_auth(OPERATOR_SUB), json={
+        "display_name": "Own Practice " + uuid.uuid4().hex[:6], "organisation_id": firm["id"],
+        "jurisdictions": ["lagos"], "practice_areas": ["housing"], "languages": ["en"],
+    })).json()
+    ev = (await client.post(f"/v1/profiles/{profile['id']}/verification",
+                            headers=_auth(OPERATOR_SUB), json={"check_type": "bar"})).json()
+    listed = (await client.get("/v1/verifications/pending", headers=_auth(OPERATOR_SUB))).json()
+    assert next(r for r in listed if r["id"] == ev["id"])["own"] is True
+    dec = await client.post(f"/v1/verifications/{ev['id']}/decide", headers=_auth(OPERATOR_SUB),
+                            json={"approve": True})
+    assert dec.status_code == 409

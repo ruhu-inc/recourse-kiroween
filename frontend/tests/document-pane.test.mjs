@@ -46,9 +46,11 @@ test("a citation opens its document with the cited passage marked", async () => 
     }));
   });
   assert.deepEqual(calls, [["inspect", "b"], ["text", "d1"]]);
+  // Only the cited passage is marked, not every block of the document.
   const marks = r.root.findAllByType("mark");
-  assert.equal(marks.length, 2);
-  assert.equal(marks.find((m) => m.props["data-anchor"] === "b").props.className, "active");
+  assert.equal(marks.length, 1);
+  assert.equal(marks[0].props["data-anchor"], "b");
+  assert.equal(marks[0].props.className, "active");
   assert.match(textOf(r.toJSON()), /9 pages/);
   r.unmount();
 });

@@ -205,3 +205,43 @@ test("ConsultationInbox: a 409 reloads and says it changed", async () => {
   assert.equal(loads, 2);
   assert.ok(textOf(r.toJSON()).includes("changed or was withdrawn"));
 });
+
+test("consultation: when only your permission is missing, Allow These Facts records it for exactly those facts", async () => {
+  const { client, calls } = panelClient();
+  let consentGiven = false;
+  const consentCalls = [];
+  const basePreview = client.previewConsultationPackage;
+  client.previewConsultationPackage = async (matterId, body) => {
+    const pv = await basePreview(matterId, body);
+    return consentGiven ? pv
+      : { ...pv, gate_allowed: false, gate_reasons: ["substantive_consent_missing_or_narrower"] };
+  };
+  client.previewSubstantiveConsent = async (matterId, body) => {
+    consentCalls.push(["preview", body]);
+    return { matter_id: matterId, recipient_agent_id: body.recipient_agent_id, screening_id: "scr_9",
+      screening_revision: 4, purpose: body.purpose, permitted_fields: body.permitted_fields,
+      fact_keys: body.fact_keys, file_ids: [], excerpt_ids: [], package_revision: 1,
+      package_hash: "d".repeat(64), reply_scope: null, valid_days: 30, reasons: [] };
+  };
+  client.createSubstantiveConsent = async (matterId, body) => {
+    consentCalls.push(["create", body]); consentGiven = true;
+    return { id: "cons", ...body, expires_at: "2027-01-01T00:00:00Z", revoked_at: null };
+  };
+  const r = await render(React.createElement(ConsultationPanel, {
+    matterId: "m1", recipient, confirmedFacts: facts, purpose: "consultation_request", client,
+  }));
+  await act(async () => { button(r.root, "New request").props.onClick(); });
+  const box = r.root.findAllByType("input").find((i) => i.props.type === "checkbox");
+  await act(async () => { box.props.onChange(); });
+  await act(async () => { r.root.findByType("form").props.onSubmit({ preventDefault() {} }); });
+  assert.ok(textOf(r.toJSON()).includes("Allow them to receive the facts above"));
+  assert.equal(button(r.root, "Save request").props.disabled, true);
+  await act(async () => { await button(r.root, "Allow These Facts").props.onClick(); });
+  const created = consentCalls.find((c) => c[0] === "create")[1];
+  assert.deepEqual(created.fact_keys, ["jurisdiction"]);
+  assert.equal(created.purpose, "consultation_request");
+  assert.equal(created.package_hash, "d".repeat(64));
+  assert.equal(created.screening_id, "scr_9");
+  assert.equal(button(r.root, "Save request").props.disabled, false);
+  assert.equal(calls.preview.length, 2, "previewed again after allowing");
+});

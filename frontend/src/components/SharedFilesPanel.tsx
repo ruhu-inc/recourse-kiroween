@@ -6,6 +6,7 @@ import {
   type SharedPackagePreview,
   type SharedPackageRequest,
 } from "../lib/api";
+import { purposeLabel } from "../lib/purposes";
 import { readyVersions } from "./lawyerWorkFiles";
 import { useToast } from "./Toast";
 import "../styles/ux-lawyer-work.css";
@@ -23,6 +24,9 @@ export interface SharedFilesPanelProps {
   matterId: string;
   recipient: { agent_id: string; display_name: string };
   cleared: boolean;
+  // The purpose the firm cleared and whether it allows files.
+  purpose?: string | null;
+  filesAllowed?: boolean | null;
   documents: MatterDocument[];
   documentName?: (documentId: string) => string;
   client?: SharedFilesApi;
@@ -46,12 +50,14 @@ const day = (iso: string | null | undefined) => iso
 // Files from this matter shared with one lawyer's agent, only after that
 // lawyer's conflict check has cleared. The client sees exactly which files
 // and for what before sharing, and can withdraw access at any time.
-export function SharedFilesPanel({ matterId, recipient, cleared, documents, documentName, client = api }: SharedFilesPanelProps) {
+export function SharedFilesPanel({
+  matterId, recipient, cleared, purpose: clearedPurpose = null, filesAllowed = true, documents, documentName, client = api,
+}: SharedFilesPanelProps) {
   const notify = useToast();
   const live = useRef(true);
   const [packages, setPackages] = useState<SharedPackage[]>([]);
   const [chosen, setChosen] = useState<string[]>([]);
-  const [purpose, setPurpose] = useState("consultation_request");
+  const purpose = clearedPurpose || "consultation_request";
   const [scope, setScope] = useState<ReplyScope>("document_review");
   const [validDays, setValidDays] = useState(30);
   const [preview, setPreview] = useState<SharedPackagePreview | null>(null);
@@ -171,9 +177,9 @@ export function SharedFilesPanel({ matterId, recipient, cleared, documents, docu
               <li key={p.id} className="sf-item">
                 <span>
                   {p.file_ids.length} {p.file_ids.length === 1 ? "file" : "files"}
-                  {p.excerpt_ids.length > 0 && ` · ${p.excerpt_ids.length} excerpts`} · {p.purpose.replaceAll("_", " ")}
+                  {p.excerpt_ids.length > 0 && ` · ${p.excerpt_ids.length} excerpts`} · {purposeLabel(p.purpose).toLowerCase()}
                 </span>
-                <span className={active ? "badge verified" : "badge"}>{p.status ?? "active"}</span>
+                <span className={active ? "badge verified" : "badge"}>{active ? "Active" : p.revoked_at ? "Withdrawn" : "Ended"}</span>
                 <span className="muted small">{active ? `until ${day(p.expires_at)}` : p.revoked_at ? `withdrawn ${day(p.revoked_at)}` : ""}</span>
                 {active && <button type="button" className="link-btn" disabled={busy} onClick={() => void withdraw(p.id)}>Withdraw</button>}
               </li>
@@ -186,7 +192,7 @@ export function SharedFilesPanel({ matterId, recipient, cleared, documents, docu
         <div className="builder-proposal" role="region" aria-label="Review files to share">
           <h4>You are about to share</h4>
           <ul>{preview.file_ids.map((id) => <li key={id}>{nameOfVersion(id)}</li>)}</ul>
-          <p className="small">With {recipient.display_name}, for {preview.purpose.replaceAll("_", " ")}, for {preview.valid_days} days.
+          <p className="small">With {recipient.display_name}, for {purposeLabel(preview.purpose).toLowerCase()}, for {preview.valid_days} days.
             {preview.reply_scope ? ` They may reply with: ${SCOPES[preview.reply_scope as ReplyScope]?.toLowerCase() ?? preview.reply_scope}.` : ""}</p>
           {preview.reasons.length > 0 && <ul className="muted small">{preview.reasons.map((r) => <li key={r}>{r}</li>)}</ul>}
           <div className="builder-actions">
@@ -194,6 +200,8 @@ export function SharedFilesPanel({ matterId, recipient, cleared, documents, docu
             <button className="secondary" disabled={busy} onClick={() => setPreview(null)}>Change</button>
           </div>
         </div>
+      ) : filesAllowed === false ? (
+        <p className="muted small">{recipient.display_name} cleared your conflict check without files, so files can't be shared with them.</p>
       ) : files.length === 0 ? (
         <p className="muted small">Add a document to this matter first. Only documents that finished their safety check can be shared.</p>
       ) : (
@@ -207,9 +215,7 @@ export function SharedFilesPanel({ matterId, recipient, cleared, documents, docu
               {label(f.documentId, f.index)}
             </label>)}
           </fieldset>
-          <label className="field-label">Purpose
-            <input value={purpose} maxLength={128} required disabled={busy} onChange={(e) => setPurpose(e.target.value)} />
-          </label>
+          <p className="muted small">For: {purposeLabel(purpose)}</p>
           <label className="field-label">What may they reply with?
             <select value={scope} disabled={busy} onChange={(e) => setScope(e.target.value as ReplyScope)}>
               {Object.entries(SCOPES).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
@@ -219,7 +225,7 @@ export function SharedFilesPanel({ matterId, recipient, cleared, documents, docu
             <input type="number" min={1} max={180} value={validDays} disabled={busy}
               onChange={(e) => setValidDays(Math.min(180, Math.max(1, Number(e.target.value) || 1)))} />
           </label>
-          <button className="primary" disabled={busy || chosen.length === 0 || !purpose.trim()}>Review what will be shared</button>
+          <button className="primary" disabled={busy || chosen.length === 0}>Review what will be shared</button>
         </form>
       )}
     </section>

@@ -13,6 +13,7 @@ import { ClientBillingPanel } from "./ClientBillingPanel";
 import { ClientDisclosures } from "./Disclosures";
 import { FactsPanel } from "./FactsPanel";
 import { GroundedResearchPanel } from "./GroundedResearchPanel";
+import { publicSourceCodesFor } from "../lib/publicSources";
 import { LawyerWork } from "./LawyerWork";
 import { MatterDocuments, type PendingUpload } from "./MatterDocuments";
 import { messageTime, type TimelineItem } from "./MatterTimeline";
@@ -46,9 +47,9 @@ export type ActivityCategory = "security" | "firms" | "matter";
 export type ResearchViewFilter = "all" | "sourced" | "grounded";
 
 const RESEARCH_VIEWS: { id: ResearchViewFilter; label: string }[] = [
-  { id: "all", label: "All sources" },
-  { id: "sourced", label: "Official corpus" },
-  { id: "grounded", label: "Public APIs & web" },
+  { id: "all", label: "Everything" },
+  { id: "sourced", label: "Official law" },
+  { id: "grounded", label: "Other public sources" },
 ];
 
 export interface ActivityEntry {
@@ -92,7 +93,7 @@ function entryTitle(item: TimelineItem): string {
     case "user":
       return "You";
     case "agent":
-      return "Personal agent";
+      return "Your agent";
     case "consent":
       return "Sharing permission";
     case "review":
@@ -216,7 +217,11 @@ export interface MatterInspectorProps {
   };
   timelineItems: TimelineItem[];
   // Working with one lawyer: conflict check, files, direct chat, consultation.
-  lawyers?: { jurisdictionConfirmed: boolean; onContact?: (agentId: string) => void };
+  lawyers?: {
+    jurisdictionConfirmed: boolean;
+    onContact?: (agentId: string) => void;
+    focus?: { agentId: string; name?: string; step: "check" | "chat"; n: number } | null;
+  };
 }
 
 export function MatterInspector({
@@ -279,6 +284,8 @@ export function MatterInspector({
   };
 
   const filteredActivity = filterActivityItems(timelineItems, activityFilter);
+  // Public law websites are offered only when they cover the matter's place.
+  const showPublicSources = publicSourceCodesFor(defaultJurisdiction).length > 0;
 
   function handleTabKeyDown(e: React.KeyboardEvent, index: number) {
     const to = e.key === "ArrowRight" ? (index + 1) % TABS.length
@@ -301,28 +308,27 @@ export function MatterInspector({
         id="matter-inspector"
         ref={panelRef}
         className="matter-inspector open"
-        aria-label="Matter inspector"
+        aria-label="Details"
         onKeyDown={trapFocus}
         {...(sheet ? { role: "dialog", "aria-modal": true } : {})}
       >
         <header className="inspector-header">
           <div className="inspector-title-group">
-            <h2 className="inspector-title">Matter inspector</h2>
-            <kbd className="inspector-kbd" title="Toggle inspector (⌘. or Ctrl+.)">
-              ⌘.
-            </kbd>
+            {/* ⌘. or Ctrl+. still opens and closes it; the shortcut is in the toggle's tooltip. */}
+            <h2 className="inspector-title">Details</h2>
           </div>
           <button
             type="button"
             className="icon-btn inspector-close"
-            aria-label="Close matter inspector"
+            aria-label="Close details"
+            title="Close details (⌘. or Ctrl+.)"
             onClick={onClose}
           >
             <X size={16} aria-hidden="true" />
           </button>
         </header>
 
-        <div className="inspector-tabs" role="tablist" aria-label="Matter inspector sections">
+        <div className="inspector-tabs" role="tablist" aria-label="Details sections">
           {TABS.map((tab, index) => {
             const count = badges[tab.id] ?? 0;
             const selected = section === tab.id;
@@ -394,28 +400,30 @@ export function MatterInspector({
               aria-labelledby="inspector-tab-research"
               className="inspector-panel"
             >
-              <div className="inspector-activity-filters" role="group" aria-label="Research source view">
-                {RESEARCH_VIEWS.map((mode) => (
-                  <button
-                    key={mode.id}
-                    type="button"
-                    className="inspector-filter-pill"
-                    aria-pressed={researchView === mode.id}
-                    onClick={() => setResearchView(mode.id)}
-                  >
-                    {mode.label}
-                  </button>
-                ))}
-              </div>
+              {showPublicSources && (
+                <div className="inspector-activity-filters" role="group" aria-label="Research source view">
+                  {RESEARCH_VIEWS.map((mode) => (
+                    <button
+                      key={mode.id}
+                      type="button"
+                      className="inspector-filter-pill"
+                      aria-pressed={researchView === mode.id}
+                      onClick={() => setResearchView(mode.id)}
+                    >
+                      {mode.label}
+                    </button>
+                  ))}
+                </div>
+              )}
 
-              {(researchView === "all" || researchView === "sourced") && (
+              {(!showPublicSources || researchView === "all" || researchView === "sourced") && (
                 <section
-                  aria-label="Official verified corpus research and assessments"
+                  aria-label="Answers from official law"
                   data-testid="inspector-sourced-research-section"
                 >
                   <p className="inspector-section-note">
-                    <strong>Official verified corpus research &amp; assessments</strong>: checked
-                    against official legal sources, with an exact citation for every finding.
+                    <strong>Answers from official law</strong>: every point quotes the exact law it
+                    relies on, checked to be in force today.
                   </p>
                   <SourcedResearchPanel
                     key={`sourced-${matterId}`}
@@ -426,16 +434,18 @@ export function MatterInspector({
                 </section>
               )}
 
-              {(researchView === "all" || researchView === "grounded") && (
+              {/* Other public sources cover a few places only (UK, EU, US): they
+                  aren't offered on a matter elsewhere, such as Nigeria. */}
+              {showPublicSources && (researchView === "all" || researchView === "grounded") && (
                 <section
                   className={researchView === "all" ? "inspector-subsection" : undefined}
-                  aria-label="Non-binding public APIs and web grounding"
+                  aria-label="Other public sources"
                   data-testid="inspector-grounded-research-section"
                 >
                   <p className="inspector-section-note">
-                    <strong>Non-binding public APIs &amp; Google Search grounding</strong>: pointers
-                    from public UK, EU and US sources and the web, for orientation only. Not verified
-                    and not legal advice.
+                    <strong>Other public sources</strong>: links to public law websites for{" "}
+                    {defaultJurisdiction}, to help you get your bearings. They aren't checked and
+                    aren't legal advice.
                   </p>
                   <GroundedResearchPanel
                     key={`grounded-${matterId}`}
@@ -476,6 +486,7 @@ export function MatterInspector({
                   confirmedFacts={facts.confirmed}
                   documents={docs.documents}
                   onContact={lawyers?.onContact}
+                  focus={lawyers?.focus}
                 />
                 <div className="inspector-subsection" aria-label="Referrals">
                   <ClientReferralsPanel
@@ -581,8 +592,9 @@ export function MatterInspector({
   );
 }
 
-// Matches the 860px breakpoint where the inspector becomes a full-screen sheet.
-const SHEET_QUERY = "(max-width: 860px)";
+// Up to 1100px the panel slides over the chat (a full-screen sheet on phones),
+// so it behaves as a modal there (ux-inspector.css).
+const SHEET_QUERY = "(max-width: 1100px)";
 function useNarrowViewport(): boolean {
   const query = () =>
     typeof window !== "undefined" && typeof window.matchMedia === "function"

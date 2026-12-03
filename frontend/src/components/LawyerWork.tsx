@@ -10,7 +10,7 @@ import {
 import { documentName } from "../lib/documentNames";
 import { EmptyState } from "./EmptyState";
 import { Skeleton } from "./Skeleton";
-import { ScreeningStep } from "./ScreeningStep";
+import { ScreeningStep, screeningStatusText } from "./ScreeningStep";
 import { DirectChatPanel } from "./DirectChatPanel";
 import { SharedFilesPanel } from "./SharedFilesPanel";
 import { ConsultationPanel } from "./ConsultationPanel";
@@ -35,14 +35,17 @@ export function lawyerOptions(matches: LawyerMatch[], screenings: ClientScreenin
 
 // The newest conflict check with this lawyer, if any.
 export function latestScreening(screenings: ClientScreeningView[], agentId: string): ClientScreeningView | null {
-  return screenings.filter((s) => s.recipient_agent_id === agentId).at(-1) ?? null;
+  // The API lists a matter's screenings newest first.
+  return screenings.find((s) => s.recipient_agent_id === agentId) ?? null;
 }
 
 // Everything a client does with one chosen lawyer on this matter, in the order
 // the platform requires it: a conflict check first, then files, a direct chat
 // or a consultation request, each with its own preview and approval.
-export function LawyerWork({ matterId, jurisdictionConfirmed, confirmedFacts, documents, onContact, client = api }: {
+export function LawyerWork({ matterId, jurisdictionConfirmed, confirmedFacts, documents, onContact, focus, client = api }: {
   matterId: string;
+  // Opens with this lawyer chosen, e.g. after a held request or "Reply to…".
+  focus?: { agentId: string; name?: string; step: "check" | "chat"; n: number } | null;
   jurisdictionConfirmed: boolean;
   confirmedFacts: FactView[];
   documents: MatterDocument[];
@@ -52,7 +55,8 @@ export function LawyerWork({ matterId, jurisdictionConfirmed, confirmedFacts, do
 }) {
   const [matches, setMatches] = useState<LawyerMatch[] | null>(null);
   const [screenings, setScreenings] = useState<ClientScreeningView[]>([]);
-  const [chosen, setChosen] = useState("");
+  const [chosen, setChosen] = useState(focus?.agentId ?? "");
+  useEffect(() => { if (focus?.agentId) setChosen(focus.agentId); }, [focus?.agentId, focus?.n]);
   const [error, setError] = useState("");
   const live = useRef(true);
 
@@ -82,6 +86,9 @@ export function LawyerWork({ matterId, jurisdictionConfirmed, confirmedFacts, do
   if (matches === null) return <Skeleton label="Loading lawyers for this matter" variant="lines" />;
 
   const options = lawyerOptions(matches, screenings);
+  if (focus?.agentId && !options.some((o) => o.agent_id === focus.agentId)) {
+    options.unshift({ agent_id: focus.agentId, display_name: focus.name ?? "Lawyer's agent" });
+  }
   const recipient = options.find((o) => o.agent_id === chosen) ?? null;
   const screening = recipient ? latestScreening(screenings, recipient.agent_id) : null;
 
@@ -103,7 +110,7 @@ export function LawyerWork({ matterId, jurisdictionConfirmed, confirmedFacts, do
             {options.map((o) => {
               const s = latestScreening(screenings, o.agent_id);
               return <option key={o.agent_id} value={o.agent_id}>
-                {o.display_name}{s ? ` · conflict check ${s.state.replaceAll("_", " ")}` : ""}
+                {o.display_name}{s ? ` · conflict check: ${screeningStatusText(s.status, "the firm").toLowerCase()}` : ""}
               </option>;
             })}
           </select>
@@ -118,8 +125,8 @@ export function LawyerWork({ matterId, jurisdictionConfirmed, confirmedFacts, do
         </div>
       )}
       {recipient && <div key={recipient.agent_id} className="lawyer-work-steps">
-        <details className="lawyer-work-step" open={!screening || screening.state !== "cleared"}>
-          <summary>1 · Conflict check{screening ? ` · ${screening.state.replaceAll("_", " ")}` : ""}</summary>
+        <details className="lawyer-work-step" open={!screening || screening.status !== "cleared" || focus?.step === "check"}>
+          <summary>1 · Conflict check{screening ? ` · ${screeningStatusText(screening.status, recipient.display_name)}` : ""}</summary>
           <ScreeningStep
             matterId={matterId}
             recipientAgentId={recipient.agent_id}
@@ -133,18 +140,23 @@ export function LawyerWork({ matterId, jurisdictionConfirmed, confirmedFacts, do
           <SharedFilesPanel
             matterId={matterId}
             recipient={recipient}
-            cleared={screening?.state === "cleared"}
+            cleared={screening?.status === "cleared"}
+            purpose={screening?.permitted_purpose}
+            filesAllowed={screening?.files_allowed}
             documents={documents}
             documentName={(id) => documentName(id) ?? "Document"}
           />
         </details>
-        <details className="lawyer-work-step">
+        <details className="lawyer-work-step" open={focus?.step === "chat" && focus.agentId === recipient.agent_id && screening?.status === "cleared"}>
           <summary>3 · Direct chat</summary>
-          <DirectChatPanel matterId={matterId} recipient={recipient} confirmedFacts={confirmedFacts} documents={documents} />
+          <DirectChatPanel matterId={matterId} recipient={recipient} confirmedFacts={confirmedFacts} documents={documents}
+            cleared={screening?.status === "cleared"} purpose={screening?.permitted_purpose}
+            filesAllowed={screening?.files_allowed} />
         </details>
         <details className="lawyer-work-step">
           <summary>4 · Request a consultation</summary>
-          <ConsultationPanel matterId={matterId} recipient={recipient} confirmedFacts={confirmedFacts} />
+          <ConsultationPanel matterId={matterId} recipient={recipient} confirmedFacts={confirmedFacts}
+            purpose={screening?.permitted_purpose} />
         </details>
       </div>}
     </div>

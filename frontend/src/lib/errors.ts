@@ -50,8 +50,17 @@ const CODE_TO_KEY: Record<string, MessageKey> = {
 interface ErrorShape {
   status?: unknown;
   code?: unknown;
+  reason?: unknown;
   params?: unknown;
 }
+
+// Why a reply a firm tried to send was refused, keyed by the server's check.
+const REPLY_CHECK_KEYS: Record<string, MessageKey> = {
+  output_unconfirmed_fee: "errors.code.reply_check_fee",
+  output_forbidden_promise: "errors.code.reply_check_promise",
+  output_unresolved_citation: "errors.code.reply_check_citation",
+  output_empty: "errors.code.reply_check_empty",
+};
 
 export function friendlyError(error: unknown): string {
   const shape = (typeof error === "object" && error !== null ? error : null) as ErrorShape | null;
@@ -77,6 +86,10 @@ export function friendlyError(error: unknown): string {
     return params && "language" in params
       ? t("errors.code.language_not_chat_ready", params)
       : t("errors.code.language_not_chat_ready_generic");
+  }
+  if (code === "reply_checks_failed") {
+    const reason = typeof shape?.reason === "string" ? shape.reason : "";
+    return t(REPLY_CHECK_KEYS[reason] ?? "errors.code.reply_check_other");
   }
   if (code && code in CODE_TO_KEY) {
     return t(CODE_TO_KEY[code], params);

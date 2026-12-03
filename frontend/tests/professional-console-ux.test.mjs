@@ -222,11 +222,12 @@ test("selecting private drafts, conversations, and mobile back navigation update
   }
 });
 
-test("drafts are titled by the answering agent, step with previous and next, and move on after a decision", async () => {
+test("drafts are titled by the enquirer's question, step with previous and next, and move on after a decision", async () => {
   const profiles = [{ id: "p1", agent_id: "ag-1", display_name: "Housing Desk", agent_type: "firm",
     jurisdictions: [], practice_areas: [], languages: [], publication_state: "published", verified: true }];
   const review = (id, text) => ({ review_id: id, reviewer_agent_id: "ag-1", recipient_agent_id: "client-agent",
-    content_available: true, draft_content: text, content_hash: "a".repeat(64), hold_reason: null, state: "pending" });
+    content_available: true, draft_content: text, content_hash: "a".repeat(64), hold_reason: null, state: "pending",
+    subject: `Question ${id}` });
   const { view, sent } = await mountConsole({
     profiles,
     reviews: [review("rev-1", "First reply. More detail."), review("rev-2", "Second reply."), review("rev-3", "Third reply.")],
@@ -234,8 +235,9 @@ test("drafts are titled by the answering agent, step with previous and next, and
   const button = (label) => view.root.findAllByType("button").find((b) => b.props["aria-label"] === label);
   const shown = () => textContent(view.root.findByProps({ className: "review-draft" }));
   try {
-    const first = inboxItem(view, "First reply.");
-    assert.match(textContent(first), /^Housing Desk/);
+    const first = inboxItem(view, "Question rev-1");
+    assert.match(textContent(first), /^“Question rev-1”/);
+    assert.match(textContent(first), /To Housing Desk/);
     assert.doesNotMatch(textContent(first), /More detail/);
     assert.equal(shown(), "First reply. More detail.");
     assert.equal(button("Previous item").props.disabled, true);
@@ -261,6 +263,89 @@ test("drafts are titled by the answering agent, step with previous and next, and
     assert.equal(shown(), "First reply. More detail.");
     assert.match(textContent(view.toJSON()), /1 of 1/);
   } finally {
+    await TestRenderer.act(async () => view.unmount());
+  }
+});
+
+test("a taken-over conversation is listed once, named by what the enquirer asked (K6)", async () => {
+  const asked = "Do you review tenancy agreements?";
+  const { view } = await mountConsole({
+    humanConversations: [
+      { thread_id: "t1", review_id: "r1", subject: asked, agent_display_name: "Adeyemi Assistant" },
+    ],
+    conversations: [
+      { thread_id: "t1", subject: asked, agent_display_name: "Adeyemi Assistant" },
+      { thread_id: "t2", subject: null, agent_display_name: "Adeyemi Assistant" },
+    ],
+  });
+  try {
+    const tab = view.root.findByProps({ id: "tab-conversations" });
+    assert.equal(textContent(tab), "Conversations2");
+    await TestRenderer.act(async () => tab.props.onClick());
+    const panel = textContent(view.root.findByProps({ id: "panel-conversations" }));
+    assert.equal(panel.split(asked).length - 1, 1);
+    assert.match(panel, /Under Your Control/);
+    assert.match(panel, /Other Conversations/);
+    assert.match(panel, /Enquiry/);
+    assert.match(panel, /To Adeyemi Assistant/);
+  } finally {
+    await TestRenderer.act(async () => view.unmount());
+  }
+});
+
+test("a draft that fails a check shows why, can't be approved, and offers Edit (K2/K3)", async () => {
+  const reason = "This reply states a fee that isn't one of the fees in your published services.";
+  const { view, sent } = await mountConsole({
+    reviews: [{ review_id: "rev-fee", reviewer_agent_id: "ag-1", content_available: true,
+      draft_content: "A first consultation costs 25,000 naira.", content_hash: "a".repeat(64),
+      hold_reason: reason, state: "pending" }],
+  });
+  try {
+    const text = textContent(view.toJSON());
+    assert.match(text, /Needs editing/);
+    assert.match(text, /25,000 naira/);
+    assert.match(text, /published services/);
+    // No private-drafts view while there are none.
+    assert.equal(viewButton(view, "Private Drafts"), undefined);
+    await TestRenderer.act(async () => view.root.findByProps({ id: "scope-rev-fee" })
+      .props.onChange({ target: { value: "scheduling" } }));
+    const buttons = view.root.findAllByType("button");
+    const approve = buttons.find((b) => textContent(b) === "Approve & send");
+    assert.equal(approve.props.disabled, true);
+    const edit = buttons.find((b) => textContent(b) === "Edit");
+    await TestRenderer.act(async () => edit.props.onClick());
+    assert.deepEqual(sent, []);
+    const conversation = view.root.findByProps({ "data-testid": "human-conversation" });
+    assert.equal(conversation.props["data-review"], "rev-fee");
+  } finally {
+    await TestRenderer.act(async () => view.unmount());
+  }
+});
+
+test("a practice section opened for the first time shows a loading state at once (N1)", async () => {
+  const { view } = await mountConsole();
+  const frames = [];
+  const hadWindow = "window" in globalThis;
+  globalThis.window = {
+    requestAnimationFrame: (cb) => { frames.push(cb); return frames.length; },
+    cancelAnimationFrame: () => {},
+    setTimeout: (cb) => setTimeout(cb, 0),
+    clearTimeout: (id) => clearTimeout(id),
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  };
+  try {
+    await TestRenderer.act(async () => view.root.findByProps({ id: "tab-connections" }).props.onClick());
+    const panel = () => view.root.findByProps({ id: "panel-connections" });
+    assert.match(textContent(panel()), /Loading/);
+    assert.equal(view.root.findAllByProps({ "data-testid": "connections-panel" }).length, 0);
+    await TestRenderer.act(async () => {
+      frames.splice(0).forEach((cb) => cb());
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    });
+    assert.equal(view.root.findAllByProps({ "data-testid": "connections-panel" }).length, 1);
+  } finally {
+    if (!hadWindow) delete globalThis.window;
     await TestRenderer.act(async () => view.unmount());
   }
 });

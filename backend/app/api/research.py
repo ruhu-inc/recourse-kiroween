@@ -109,6 +109,25 @@ async def start_research(
     return view
 
 
+@router.get("/{matter_id}/research")
+async def list_research(
+    matter_id: str, principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    """The matter's latest research runs, newest first, whatever their outcome.
+
+    A blocked, waiting or stopped run has no assessment, so without this list it
+    would vanish from the page once it ended (manual test 2 December 2026, D5)."""
+    from app.models.research import ResearchPlan
+
+    await _matter(session, matter_id, principal)
+    plans = (await session.execute(select(ResearchPlan).where(
+        ResearchPlan.matter_id == matter_id, ResearchPlan.owner_user_id == principal.user_id,
+    ).order_by(ResearchPlan.created_at.desc(), ResearchPlan.id.desc()).limit(10)
+    )).scalars().all()
+    return {"plans": [await research.plan_view(session, p) for p in plans]}
+
+
 @router.get("/{matter_id}/research/{plan_id}")
 async def get_research(
     matter_id: str, plan_id: str, principal: Principal = Depends(get_principal),

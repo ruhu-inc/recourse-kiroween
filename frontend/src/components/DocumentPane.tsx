@@ -160,7 +160,7 @@ export function DocumentPane({ matterId, target, width, onResize, onClose, clien
             <div className="document-pane-page" dir="auto" lang={tr.target}>{tr.text}</div>
           ) : (
             <div className="document-pane-page" dir="auto">
-              {segmentText(text.text, text.anchors).map((s, i) => s.anchorId
+              {segmentText(text.text, text.anchors.filter((a) => a.anchor_id === target.anchorId)).map((s, i) => s.anchorId
                 ? <mark key={i} data-anchor={s.anchorId} className={s.anchorId === active ? "active" : undefined}
                   onClick={() => setActive(s.anchorId)}>{s.text}</mark>
                 : <span key={i}>{s.text}</span>)}

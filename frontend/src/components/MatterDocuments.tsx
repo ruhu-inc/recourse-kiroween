@@ -2,6 +2,10 @@
 // checks, in plain words. A document is only read by the agent once it has
 // passed the safety scan and been extracted; until then it says so. Points the
 // agent found in a document are suggestions the person confirms or rejects.
+//
+// Adding a file is the choice to rely on it: a clean file is read as uploaded
+// with nothing more to do. Only a file with tracked changes or comments asks
+// how to read it, once. Version numbers people see count files from 1.
 import { useCallback, useEffect, useMemo, useState, type ChangeEvent, type DragEvent } from "react";
 import { FileText, FileUp, Image as ImageIcon, Loader2, PanelRight, Trash2, Upload } from "lucide-react";
 import {
@@ -13,9 +17,11 @@ import {
 import {
   documentName,
   documentTypeLabel,
-  readingLabel,
+  fileVersionLabel,
   readingViewLabel,
+  readingViewPhrase,
   rememberDocumentName,
+  unsupportedFeatureText,
 } from "../lib/documentNames";
 import {
   documentsExtendedApi,
@@ -38,7 +44,7 @@ const STATE: Record<DocumentState, { label: string; tone: "neutral" | "busy" | "
     detail: "Every file is scanned before anything reads it. Your agent can't use it yet." },
   scanning: { label: "Safety scan", tone: "busy", detail: "Checking the file before it is read." },
   extracting: { label: "Reading", tone: "busy", detail: "Extracting the text and clauses." },
-  needs_confirmation: { label: "Needs your check", tone: "warn", detail: "Confirm what was read before your agent relies on it." },
+  needs_confirmation: { label: "Needs your choice", tone: "warn", detail: "Choose how your agent reads this file first." },
   ready: { label: "Ready", tone: "ok", detail: "Your agent can use this document." },
   partial: { label: "Partly read", tone: "warn", detail: "Some pages could not be read. Your agent uses the rest." },
   rejected: { label: "Not accepted", tone: "bad", detail: "The file was not accepted." },
@@ -46,6 +52,10 @@ const STATE: Record<DocumentState, { label: string; tone: "neutral" | "busy" | "
 };
 
 const READING_ELIGIBLE_STATES = new Set<DocumentState>(["ready", "partial", "needs_confirmation"]);
+// Plain names for the parts of a grouped contract.
+const ROLE_LABELS: Record<ContractSetMemberRole, string> = {
+  main: "Main contract", schedule: "Schedule", amendment: "Amendment", side_letter: "Side letter",
+};
 
 const CONTRACT_ROLES: ContractSetMemberRole[] = ["main", "schedule", "amendment", "side_letter"];
 
@@ -181,22 +191,6 @@ export function MatterDocuments({
     return out;
   }, [documents, readingsByDoc]);
 
-  const availableReadingIds = useMemo(
-    () => confirmedReadings.map((item) => item.reading.id),
-    [confirmedReadings],
-  );
-
-  const readingLabels = useMemo(
-    () =>
-      Object.fromEntries(
-        confirmedReadings.map(({ docLabel, reading }) => [
-          reading.id,
-          readingLabel(docLabel, reading.view, reading.revision),
-        ]),
-      ),
-    [confirmedReadings],
-  );
-
   const availableContractSetId = useMemo(() => {
     const confirmed = contractSets.filter((cs) => cs.state === "confirmed");
     return confirmed.length > 0 ? confirmed[confirmed.length - 1].id : null;
@@ -232,12 +226,12 @@ export function MatterDocuments({
       });
 
     if (selectedMembers.length === 0) {
-      setContractSetError("Select at least one confirmed reading for the contract set.");
+      setContractSetError("Choose at least one document for the group.");
       return;
     }
     const mainCount = selectedMembers.filter((m) => m.role === "main").length;
     if (mainCount !== 1) {
-      setContractSetError("A contract set must designate exactly one reading as main.");
+      setContractSetError("Mark exactly one document as the main contract.");
       return;
     }
 
@@ -333,6 +327,7 @@ export function MatterDocuments({
       ))}
     </ul>
 
+    {(confirmedReadings.length >= 2 || contractSets.length > 0) && (
     <section className="contract-sets-panel" aria-label="Group related documents">
       <div className="panel-subtitle">{titleCase("Group related documents")}</div>
       <p className="muted small doc-step-note">
@@ -340,26 +335,17 @@ export function MatterDocuments({
       </p>
       {contractSetError && <p className="error small" role="alert">{contractSetError}</p>}
 
-      {contractSets.length === 0 ? (
-        <p className="muted small">
-          {confirmedReadings.length > 0
-            ? "Group the versions you chose into one contract before asking about it."
-            : "Choose the version to rely on for a document first."}
-        </p>
-      ) : (
+      {contractSets.length === 0 ? null : (
         <ul className="doc-list">
           {contractSets.map((cs, index) => (
             <li key={cs.id} className="doc-item" data-testid={`contract-set-${cs.id}`}>
               <span className="doc-text">
-                <span className="doc-name" title={`Contract set ${cs.id}, revision ${cs.revision}`}>
-                  Group {index + 1}
-                  {cs.revision > 1 && <span className="muted small"> · version {cs.revision}</span>}
-                </span>
+                <span className="doc-name">Group {index + 1}</span>
                 <span className={`doc-state doc-state-${cs.state === "confirmed" ? "ok" : "warn"}`}>
                   {cs.state === "confirmed" ? "Confirmed" : cs.state === "unconfirmed" ? "Needs your confirmation" : cs.state.charAt(0).toUpperCase() + cs.state.slice(1).replaceAll("_", " ")}
                 </span>
                 <span className="muted small">
-                  {cs.members.map((m) => `${m.role}${m.label ? ` (${m.label})` : ""}`).join(", ")}
+                  {cs.members.map((m) => `${ROLE_LABELS[m.role as ContractSetMemberRole] ?? m.role}${m.label ? ` (${m.label})` : ""}`).join(", ")}
                 </span>
                 {cs.gaps.length > 0 && (
                   <span className="muted small">
@@ -401,7 +387,7 @@ export function MatterDocuments({
       {showContractSetForm && (
         <div className="contract-set-form" data-testid="contract-set-form">
           <p className="muted small">
-            Mark one version as the main contract, and any schedules, amendments or side letters.
+            Mark one document as the main contract, and any schedules, amendments or side letters.
           </p>
           {confirmedReadings.map(({ docLabel, reading }) => {
             const draft = memberDrafts[reading.id] ?? {
@@ -443,7 +429,7 @@ export function MatterDocuments({
                     >
                       {CONTRACT_ROLES.map((role) => (
                         <option key={role} value={role}>
-                          {role.replaceAll("_", " ")}
+                          {ROLE_LABELS[role]}
                         </option>
                       ))}
                     </select>
@@ -485,12 +471,11 @@ export function MatterDocuments({
         </div>
       )}
     </section>
+    )}
 
     <ReviewScopePicker
       matterId={matterId}
       documents={documents}
-      availableReadingIds={availableReadingIds}
-      readingLabels={readingLabels}
       availableContractSetId={availableContractSetId}
     />
   </>;
@@ -521,25 +506,14 @@ function DocumentRow({
   const version = current(doc);
   const state = version ? STATE[version.state] ?? STATE.failed : STATE.uploading;
   const openDocument = useOpenDocument();
-  const [readingsOpen, setReadingsOpen] = useState(false);
-  const [localReadings, setLocalReadings] = useState<DocumentReadingsCandidates | null>(
-    readingsCandidates,
-  );
   const [selectedView, setSelectedView] = useState<string>("");
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (readingsCandidates) {
-      setLocalReadings(readingsCandidates);
-    }
-  }, [readingsCandidates]);
-
-  const effectiveReadings = localReadings ?? readingsCandidates;
   const availableViews = useMemo(
-    () => (effectiveReadings?.views ?? []).filter((v) => v.available),
-    [effectiveReadings],
+    () => (readingsCandidates?.views ?? []).filter((v) => v.available),
+    [readingsCandidates],
   );
 
   useEffect(() => {
@@ -553,25 +527,12 @@ function DocumentRow({
     documentTypeLabel(version?.detected_type),
     version?.page_count ? `${version.page_count} ${version.page_count === 1 ? "page" : "pages"}` : null,
     version ? sizeLabel(version.size_bytes) : null,
+    fileVersionLabel(doc.versions.map((v) => v.id), version?.id ?? null),
   ].filter(Boolean).join(" · ");
 
-  async function toggleReadings() {
-    const next = !readingsOpen;
-    setReadingsOpen(next);
-    if (next) {
-      setBusy("readings-load");
-      setError(null);
-      try {
-        const data = await extendedClient.listReadings(matterId, doc.id);
-        setLocalReadings(data);
-        onReadingsUpdated(data);
-      } catch (e) {
-        setError(errorText(e));
-      } finally {
-        setBusy(null);
-      }
-    }
-  }
+  // Only a file with tracked changes or comments asks how to read it.
+  const needsChoice = version?.state === "needs_confirmation";
+  const chosen = (readingsCandidates?.readings ?? []).find((r) => r.state === "confirmed");
 
   async function handleDelete() {
     setBusy("delete");
@@ -604,31 +565,31 @@ function DocumentRow({
     }
   }
 
-  async function handleCreateReading() {
-    if (!effectiveReadings || !effectiveReadings.extraction_hash || !effectiveReadings.revision_map_hash) {
-      setError("Document extraction is not ready for reading selection yet.");
+  // One step: record the chosen way of reading it and confirm it.
+  async function handleChoose() {
+    const candidates = readingsCandidates;
+    if (!candidates || !candidates.extraction_hash || !candidates.revision_map_hash) {
+      setError("This document isn't ready yet. Try again in a moment.");
       return;
     }
-    const chosen = availableViews.find((v) => v.view === selectedView);
-    if (!chosen) {
-      setError("Choose an available reading view first.");
-      return;
-    }
-    setBusy("create-reading");
+    const chosenView = availableViews.find((v) => v.view === selectedView) ?? availableViews[0];
+    if (!chosenView) return;
+    setBusy("choose");
     setError(null);
     try {
-      await extendedClient.createReading(matterId, doc.id, {
+      const reading = await extendedClient.createReading(matterId, doc.id, {
         client_request_id: makeRequestId("rd"),
-        view: chosen.view,
-        expected_extraction_hash: effectiveReadings.extraction_hash,
-        expected_revision_map_hash: effectiveReadings.revision_map_hash,
-        selected_revision_ids: chosen.requires_revision_selection
-          ? chosen.selectable_revision_ids
+        view: chosenView.view,
+        expected_extraction_hash: candidates.extraction_hash,
+        expected_revision_map_hash: candidates.revision_map_hash,
+        selected_revision_ids: chosenView.requires_revision_selection
+          ? chosenView.selectable_revision_ids
           : [],
       });
-      const refreshed = await extendedClient.listReadings(matterId, doc.id);
-      setLocalReadings(refreshed);
-      onReadingsUpdated(refreshed);
+      if (reading.state !== "confirmed") {
+        await extendedClient.confirmReading(matterId, doc.id, reading.id, reading.revision);
+      }
+      onReadingsUpdated(await extendedClient.listReadings(matterId, doc.id));
       onChanged();
     } catch (e) {
       setError(errorText(e));
@@ -636,24 +597,6 @@ function DocumentRow({
       setBusy(null);
     }
   }
-
-  async function handleConfirmReading(reading: DocumentReadingView) {
-    setBusy(`confirm-reading:${reading.id}`);
-    setError(null);
-    try {
-      await extendedClient.confirmReading(matterId, doc.id, reading.id, reading.revision);
-      const refreshed = await extendedClient.listReadings(matterId, doc.id);
-      setLocalReadings(refreshed);
-      onReadingsUpdated(refreshed);
-      onChanged();
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  const canInspectReadings = Boolean(version && READING_ELIGIBLE_STATES.has(version.state));
 
   return (
     <li className="doc-item" data-testid={`document-row-${doc.id}`}>
@@ -665,8 +608,59 @@ function DocumentRow({
           {state.tone === "busy" && <Loader2 size={12} className="spin" aria-hidden="true" />}
           {state.label}
         </span>
-        {state.tone !== "ok" && <span className="muted small">{version?.state_reason && state.tone === "bad"
+        {state.tone !== "ok" && !needsChoice && <span className="muted small">{version?.state_reason && state.tone === "bad"
           ? `${state.detail} (${version.state_reason.replaceAll("_", " ")})` : state.detail}</span>}
+        {chosen && chosen.view !== "as_authored" && (
+          <span className="muted small">Read {readingViewPhrase(chosen.view)}.</span>
+        )}
+
+        {needsChoice && (
+          <div className="fact candidate" data-testid={`doc-reading-choice-${doc.id}`}>
+            <span className="small">
+              This file has tracked changes or comments, so choose how your agent reads it.
+            </span>
+            {readingsCandidates === null && <span className="muted small">Loading…</span>}
+            {readingsCandidates && readingsCandidates.unsupported_features.length > 0 && (
+              <span className="small" role="status">
+                Your agent can't read this file reliably:{" "}
+                {readingsCandidates.unsupported_features.map(unsupportedFeatureText).join("; ")}.
+                Accept or reject the changes in Word, then replace the file.
+              </span>
+            )}
+            {readingsCandidates && readingsCandidates.unsupported_features.length === 0
+              && availableViews.length === 0 && (
+              <span className="small" role="status">
+                Your agent can't read this file as it is. Accept or reject the changes in Word, then replace the file.
+              </span>
+            )}
+            {readingsCandidates && readingsCandidates.unsupported_features.length === 0
+              && availableViews.length > 0 && (
+              <div className="fact-actions">
+                {availableViews.length === 1 ? (
+                  <span className="small">Your agent can read it {readingViewPhrase(availableViews[0].view)}.</span>
+                ) : (
+                  <select
+                    aria-label={`How to read ${name}`}
+                    value={selectedView}
+                    onChange={(e) => setSelectedView(e.target.value)}
+                  >
+                    {availableViews.map((v) => (
+                      <option key={v.view} value={v.view}>{readingViewLabel(v.view)}</option>
+                    ))}
+                  </select>
+                )}
+                <button
+                  type="button"
+                  className="primary"
+                  disabled={busy !== null}
+                  onClick={() => void handleChoose()}
+                >
+                  {busy === "choose" ? "Saving…" : titleCase("Read it this way")}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="fact-actions">
           {version?.model_eligible && (
@@ -677,16 +671,6 @@ function DocumentRow({
           {version?.model_eligible && openDocument && (
             <button type="button" className="link-btn" onClick={() => openDocument({ documentId: doc.id })}>
               <PanelRight size={12} aria-hidden="true" /> Open beside chat
-            </button>
-          )}
-          {canInspectReadings && (
-            <button
-              type="button"
-              className="link-btn"
-              aria-expanded={readingsOpen}
-              onClick={() => void toggleReadings()}
-            >
-              {readingsOpen ? "Hide versions" : "Choose version to rely on"}
             </button>
           )}
           <label className="link-btn">
@@ -738,81 +722,6 @@ function DocumentRow({
         )}
 
         {error && <p className="error small" role="alert">{error}</p>}
-
-        {readingsOpen && (
-          <div className="doc-facts" data-testid={`doc-readings-${doc.id}`}>
-            {busy === "readings-load" && !effectiveReadings && (
-              <p className="muted small">Loading readings…</p>
-            )}
-            {effectiveReadings && (
-              <>
-                {effectiveReadings.unsupported_features.length > 0 && (
-                  <p className="error small" role="status">
-                    Unsupported features block confirmation:{" "}
-                    {effectiveReadings.unsupported_features.join(", ")}
-                  </p>
-                )}
-                {effectiveReadings.omitted_features.length > 0 && (
-                  <p className="muted small">
-                    Omitted features: {effectiveReadings.omitted_features.join(", ")}
-                  </p>
-                )}
-
-                {effectiveReadings.readings.length === 0 ? (
-                  <p className="muted small">No version chosen for this document yet.</p>
-                ) : (
-                  effectiveReadings.readings.map((r) => (
-                    <div key={r.id} className="fact">
-                      <span className="fact-value">
-                        {readingViewLabel(r.view)}
-                        {r.revision > 1 && <span className="muted small"> · version {r.revision}</span>}
-                      </span>
-                      <span className={r.confirmed ? "badge verified" : "badge"}>
-                        {r.confirmed ? "Confirmed" : r.state === "unconfirmed" ? "Needs your confirmation" : r.state.replaceAll("_", " ")}
-                      </span>
-                      {r.state === "unconfirmed" && r.unsupported_features.length === 0 && (
-                        <button
-                          type="button"
-                          className="primary"
-                          disabled={busy === `confirm-reading:${r.id}`}
-                          onClick={() => void handleConfirmReading(r)}
-                        >
-                          {busy === `confirm-reading:${r.id}` ? "Confirming…" : "Confirm version"}
-                        </button>
-                      )}
-                    </div>
-                  ))
-                )}
-
-                {effectiveReadings.ready_for_selection && availableViews.length > 0 && (
-                  <div className="fact-actions">
-                    <select
-                      aria-label={`Reading view for ${name}`}
-                      value={selectedView}
-                      onChange={(e) => setSelectedView(e.target.value)}
-                    >
-                      {effectiveReadings.views.map((v) => (
-                        <option key={v.view} value={v.view} disabled={!v.available}>
-                          {readingViewLabel(v.view)}
-                          {!v.available && v.reason ? ` (${v.reason.replaceAll("_", " ")})` : ""}
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      type="button"
-                      className="secondary"
-                      disabled={busy === "create-reading" || !selectedView}
-                      onClick={() => void handleCreateReading()}
-                    >
-                      {busy === "create-reading" ? "Saving…" : "Use this version"}
-                    </button>
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-        )}
-
       </span>
     </li>
   );
@@ -838,7 +747,7 @@ function DocumentDropZone({ onFiles }: { onFiles: (files: File[]) => void }) {
       <FileUp size={22} strokeWidth={1.75} aria-hidden="true" />
       <span className="doc-drop-title">Drop a contract, letter or notice here</span>
       <span className="doc-drop-hint">or choose a file · {ACCEPTED_DOCUMENT_HINT}</span>
-      <span className="doc-drop-hint">Your agent reads it with you. Nothing in it is used until you confirm it.</span>
+      <span className="doc-drop-hint">Each file is checked for safety, then your agent reads it as you uploaded it. You confirm each point it finds.</span>
       <input
         type="file"
         multiple

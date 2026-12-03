@@ -16,7 +16,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.auth import Principal, get_principal
 from app.core.problem import Problem, not_found
 from app.db.session import get_session
-from app.documents import contract_sets, readings, service
+from app.documents import contract_sets, readings, service, work
+from app.models.documents import PrivateDocumentVersion
+from app.workers import dispatch as dispatch_svc
 
 router = APIRouter(prefix="/v1/matters", tags=["readings"])
 
@@ -178,6 +180,7 @@ async def confirm_reading(
     matter_id: str, document_id: str, reading_id: str, request: Request,
     principal: Principal = Depends(get_principal),
     session: AsyncSession = Depends(get_session),
+    dispatcher: dispatch_svc.WorkerDispatcher | None = Depends(dispatch_svc.get_dispatcher),
 ) -> dict[str, Any]:
     body = await _parse(request, ConfirmBody)
     try:
@@ -191,7 +194,12 @@ async def confirm_reading(
     except service.DocumentRejected as exc:
         await session.rollback()
         raise _problem(exc) from None
+    # Now that the person chose how to read it, its key facts can be read out.
+    version = await session.get(PrivateDocumentVersion, reading.document_version_id)
+    job = await work.enqueue_key_facts(session, version) if version is not None else None
     await session.commit()
+    if job is not None:
+        await dispatch_svc.dispatch_job(session, dispatcher, job.id)
     return readings.reading_json(reading)
 
 

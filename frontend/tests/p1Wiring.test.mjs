@@ -332,7 +332,7 @@ test("ProfessionalConsole exposes Legal Agents, Referrals, and Billing tabs alon
 // AppSidebar professional navigation tests
 // ============================================================================
 
-test("AppSidebar renders Legal Agents, Referrals, and Billing nav items in professional mode", () => {
+test("AppSidebar renders Legal Work, Referrals, and Billing nav items in professional mode", () => {
   const { AppSidebar } = loadSource("../src/components/AppSidebar.tsx");
   const openedTabs = [];
   let view;
@@ -366,8 +366,8 @@ test("AppSidebar renders Legal Agents, Referrals, and Billing nav items in profe
     );
     assert.deepEqual(labels, [
       "Inbox",
-      "Agents",
-      "Legal agents",
+      "Client Agents",
+      "Legal Work",
       "Conversations",
       "Connections",
       "Referrals",

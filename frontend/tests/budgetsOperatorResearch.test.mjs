@@ -968,9 +968,10 @@ test("SourcedResearchPanel distinguishes official corpus, launches research, ins
   });
 
   const initialText = renderText(renderer);
-  assert.ok(initialText.includes("Official-source research"));
-  assert.ok(initialText.includes("Official sourced corpus"));
-  assert.ok(initialText.includes("non-binding public-API"));
+  assert.ok(initialText.includes("Check the law"));
+  assert.ok(initialText.includes("Official law"));
+  assert.ok(initialText.includes("answers only from official law"));
+  assert.ok(!/corpus|public-API|grounding/i.test(initialText), initialText.match(/.{40}(corpus|public-API|grounding).{40}/i)?.[0]);
   assert.ok(initialText.includes("UK-EW"));
 
   // Launch sourced research
@@ -1012,11 +1013,11 @@ test("SourcedResearchPanel distinguishes official corpus, launches research, ins
   });
   const rev1Text = renderText(renderer);
   assert.ok(rev1Text.includes("ukpga-1982-29"));
-  assert.ok(rev1Text.includes("Verified corpus citation"));
+  assert.ok(rev1Text.includes("Quoted from official law"));
   assert.ok(rev1Text.includes("Applies only to commercial services contracts in England & Wales."));
 
   // Trigger assessment currentness recheck -> outcome downgrades to evidence_gap
-  const assessRecheckBtn = findButton(renderer, "Recheck assessment");
+  const assessRecheckBtn = findButton(renderer, "Check the law is still current");
   assert.ok(assessRecheckBtn);
   await act(async () => {
     assessRecheckBtn.props.onClick();
@@ -1128,6 +1129,8 @@ test("UsageBudgetsPanel handles 409 revision conflict with an explicit reload ac
 test("OperatorConsole requires confirmation before suspending a profile and displays zero raw PII", async () => {
   const calls = [];
   const reqStub = async (method, path, body) => {
+    // The Verifications tab lists pending checks on open (manual test O1).
+    if (method === "GET" && path === "/v1/verifications/pending") return [];
     calls.push({ method, path, body });
     if (method === "POST" && path === "/v1/operator/profiles/prof-42/suspend") {
       return {
@@ -1220,4 +1223,45 @@ test("people see costs in whole cents, rounded, never as nanodollars", async () 
   assert.equal(formatUsdCents(0), "$0.00");
   assert.equal(formatUsdCents(3_000_000), "under $0.01");
   assert.equal(formatUsdCents(5_000_000), "$0.01");
+});
+
+
+test("OperatorConsole lists pending verifications with Approve and Reject, and leaves the operator's own firm alone", async () => {
+  const calls = [];
+  let pending = [
+    { id: "ver-1", profile_id: "p1", display_name: "Adeyemi Tenancy Chambers", organisation_name: "Adeyemi Tenancy Chambers",
+      check_type: "bar_membership", evidence_reference: "NBA/2020/123", jurisdictions: ["Lagos"],
+      submitted_at: "2026-12-02T10:00:00+00:00", own: false },
+    { id: "ver-2", profile_id: "p2", display_name: "My Own Practice", organisation_name: null,
+      check_type: "bar_membership", evidence_reference: "x", jurisdictions: [], submitted_at: null, own: true },
+  ];
+  const reqStub = async (method, path, body) => {
+    calls.push({ method, path, body });
+    if (method === "GET" && path === "/v1/verifications/pending") return pending;
+    if (method === "POST" && path === "/v1/verifications/ver-1/decide") {
+      pending = pending.filter((row) => row.id !== "ver-1");
+      return { id: "ver-1", profile_id: "p1", check_type: "bar_membership", state: "verified", reviewer: "op", expires_at: "2027-12-02" };
+    }
+    return {};
+  };
+  const { OperatorConsole } = loadOperatorConsole(reqStub);
+  let renderer;
+  await act(async () => {
+    renderer = TestRenderer.create(React.createElement(OperatorConsole, { initialTab: "verifications" }));
+    await flushMicrotasks();
+  });
+  let text = renderText(renderer);
+  assert.ok(text.includes("Adeyemi Tenancy Chambers"));
+  assert.ok(text.includes("NBA/2020/123"));
+  assert.ok(text.includes("Another operator decides this one"));
+  const approves = renderer.root.findAllByType("button").filter((b) => b.children.join("") === "Approve");
+  assert.equal(approves.length, 1, "the operator's own firm has no Approve button");
+  await act(async () => {
+    approves[0].props.onClick();
+    await flushMicrotasks();
+  });
+  assert.ok(calls.some((c) => c.method === "POST" && c.path === "/v1/verifications/ver-1/decide" && c.body.approve === true));
+  text = renderText(renderer);
+  assert.ok(text.includes("is verified"));
+  await act(async () => { renderer.unmount(); });
 });

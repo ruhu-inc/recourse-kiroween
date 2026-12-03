@@ -111,7 +111,7 @@ export function Composer({
           </>}
           {tools && <div className="composer-tools">{tools}</div>}
           <button type="button" className="primary composer-send" aria-label={t("composer.send")}
-            title={t("composer.sendWithKey")} disabled={!canSend} onClick={onSend}>
+            title={t("composer.sendWithKey")} disabled={!canSend} onClick={() => onSend()}>
             <ArrowUp size={18} strokeWidth={2.25} aria-hidden="true" />
           </button>
         </div>

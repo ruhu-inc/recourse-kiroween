@@ -22,6 +22,7 @@ from app.models.durable import (
     ModelCallBudgetPolicy,
 )
 from app.models.identity import User
+from app.services import allowance_estimate
 from app.services.authority import (
     PERM_MANAGE_BUDGET,
     active_org_membership,
@@ -290,6 +291,73 @@ def _clean(session: AsyncSession) -> None:
         raise BudgetPolicyConflict("budget operation cannot include unrelated application edits")
 
 
+async def _today(
+    session: AsyncSession, key: str, guard: EffectiveLimit,
+    record: ModelBudgetPolicyVersion | None, row: ModelAllowance | None, now: datetime,
+) -> dict[str, Any]:
+    """Today's limits, use and what is left for one owner scope."""
+    tokens = min(
+        guard.max_tokens,
+        row.max_tokens if row else guard.max_tokens,
+        record.max_tokens if record else guard.max_tokens,
+    )
+    cost = min(
+        guard.max_cost_usd_nanos,
+        row.max_cost_usd_nanos if row else guard.max_cost_usd_nanos,
+        record.max_cost_usd_nanos if record else guard.max_cost_usd_nanos,
+    )
+    assert guard.max_model_calls is not None
+    calls = min(
+        guard.max_model_calls,
+        row.max_model_calls
+        if row and row.max_model_calls is not None
+        else guard.max_model_calls,
+        record.max_model_calls
+        if record and record.max_model_calls is not None
+        else guard.max_model_calls,
+    )
+    from app.services.model_call_limits import daily_counts
+
+    admitted = (await daily_counts(session, [row.id])).get(row.id, 0) if row else 0
+    used, reserved = (row.tokens_used, row.tokens_reserved) if row else (0, 0)
+    accounted, held = (
+        (row.cost_accounted_usd_nanos, row.cost_reserved_usd_nanos) if row else (0, 0)
+    )
+    return {
+        "period_start": now.date().isoformat(),
+        "resets_at": datetime.combine(
+            now.date() + timedelta(days=1), time.min, tzinfo=UTC
+        ).isoformat(),
+        "max_tokens": tokens,
+        "max_cost_usd_nanos": cost,
+        "max_model_calls": calls,
+        "model_calls_admitted": admitted,
+        "model_calls_available": max(0, calls - admitted),
+        "tokens_used": used,
+        "tokens_reserved": reserved,
+        "cost_accounted_usd_nanos": accounted,
+        "cost_reserved_usd_nanos": held,
+        "tokens_available": max(0, tokens - used - reserved),
+        "cost_available_usd_nanos": max(0, cost - accounted - held),
+    }
+
+
+async def remaining_today(session: AsyncSession, user_id: str) -> dict[str, Any]:
+    """A person's own allowance left today, read without locks.
+
+    For estimates only (manual test D7: whether to read key facts on upload).
+    Admission still decides every model call under its own locks."""
+    key = "user:" + user_id
+    now = (await database_time(session)).astimezone(UTC)
+    row = await session.scalar(
+        select(ModelAllowance).where(
+            ModelAllowance.scope_key == key,
+            ModelAllowance.period_start == now.date(),
+        )
+    )
+    return await _today(session, key, platform_limit(key), await current(session, key), row, now)
+
+
 async def inspect(
     session: AsyncSession,
     principal: Principal,
@@ -313,33 +381,10 @@ async def inspect(
                 .with_for_update(read=True)
                 .execution_options(populate_existing=True)
             )
-            tokens = min(
-                guard.max_tokens,
-                row.max_tokens if row else guard.max_tokens,
-                record.max_tokens if record else guard.max_tokens,
-            )
-            cost = min(
-                guard.max_cost_usd_nanos,
-                row.max_cost_usd_nanos if row else guard.max_cost_usd_nanos,
-                record.max_cost_usd_nanos if record else guard.max_cost_usd_nanos,
-            )
-            assert guard.max_model_calls is not None
-            calls = min(
-                guard.max_model_calls,
-                row.max_model_calls
-                if row and row.max_model_calls is not None
-                else guard.max_model_calls,
-                record.max_model_calls
-                if record and record.max_model_calls is not None
-                else guard.max_model_calls,
-            )
-            from app.services.model_call_limits import daily_counts
-
-            admitted = (await daily_counts(session, [row.id])).get(row.id, 0) if row else 0
-            used, reserved = (row.tokens_used, row.tokens_reserved) if row else (0, 0)
-            accounted, held = (
-                (row.cost_accounted_usd_nanos, row.cost_reserved_usd_nanos) if row else (0, 0)
-            )
+            today = await _today(session, key, guard, record, row, now)
+            # About how many chat replies are left (manual test A5): today's
+            # remaining allowance over the most one reply may reserve, floored.
+            today["replies_available"] = allowance_estimate.replies_left(today)
             result = {
                 "scope_key": key,
                 "revision": record.revision if record else 0,
@@ -349,25 +394,10 @@ async def inspect(
                     "max_cost_usd_nanos": guard.max_cost_usd_nanos,
                     "max_model_calls": guard.max_model_calls,
                 },
-                "today": {
-                    "period_start": now.date().isoformat(),
-                    "resets_at": datetime.combine(
-                        now.date() + timedelta(days=1), time.min, tzinfo=UTC
-                    ).isoformat(),
-                    "max_tokens": tokens,
-                    "max_cost_usd_nanos": cost,
-                    "max_model_calls": calls,
-                    "model_calls_admitted": admitted,
-                    "model_calls_available": max(0, calls - admitted),
-                    "tokens_used": used,
-                    "tokens_reserved": reserved,
-                    "cost_accounted_usd_nanos": accounted,
-                    "cost_reserved_usd_nanos": held,
-                    "tokens_available": max(0, tokens - used - reserved),
-                    "cost_available_usd_nanos": max(0, cost - accounted - held),
-                },
+                "today": today,
                 "cost_basis": "approved upper rates; not an invoice",
                 "model_call_basis": "admission attempts, including uncertain/no-execution calls",
+                "reply_basis": "remaining allowance over the most one chat reply may reserve",
                 "grants_execution": False,
             }
         await session.rollback()

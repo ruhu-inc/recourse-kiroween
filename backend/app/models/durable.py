@@ -467,28 +467,35 @@ class ProcessingJob(Base, IdMixin, TimestampMixin):
             "(kind = 'inbound_request' AND message_id IS NOT NULL "
             "AND conversation_request_id IS NULL AND builder_generation_id IS NULL "
             "AND delegation_followup_id IS NULL AND document_version_id IS NULL "
-            "AND translation_id IS NULL) OR "
+            "AND translation_id IS NULL AND document_work_id IS NULL) OR "
             "(kind = 'personal_conversation' AND message_id IS NULL "
             "AND conversation_request_id IS NOT NULL AND builder_generation_id IS NULL "
             "AND delegation_followup_id IS NULL AND document_version_id IS NULL "
-            "AND translation_id IS NULL) OR "
+            "AND translation_id IS NULL AND document_work_id IS NULL) OR "
             "(kind = 'professional_builder' AND message_id IS NULL "
             "AND conversation_request_id IS NULL AND builder_generation_id IS NOT NULL "
             "AND delegation_followup_id IS NULL AND document_version_id IS NULL "
-            "AND translation_id IS NULL) OR "
+            "AND translation_id IS NULL AND document_work_id IS NULL) OR "
             "(kind = 'delegation_followup' AND message_id IS NULL "
             "AND conversation_request_id IS NULL AND builder_generation_id IS NULL "
             "AND delegation_followup_id IS NOT NULL AND document_version_id IS NULL "
-            "AND translation_id IS NULL) OR "
+            "AND translation_id IS NULL AND document_work_id IS NULL) OR "
             "(kind = 'document_version' AND message_id IS NULL "
             "AND conversation_request_id IS NULL AND builder_generation_id IS NULL "
             "AND delegation_followup_id IS NULL AND document_version_id IS NOT NULL "
-            "AND translation_id IS NULL) OR "
+            "AND translation_id IS NULL AND document_work_id IS NULL) OR "
             # A translation is a cache deleted with its matter; its finished job
             # stays for accounting with the link cleared (ON DELETE SET NULL).
             "(kind = 'translation' AND message_id IS NULL "
             "AND conversation_request_id IS NULL AND builder_generation_id IS NULL "
-            "AND delegation_followup_id IS NULL AND document_version_id IS NULL)",
+            "AND delegation_followup_id IS NULL AND document_version_id IS NULL "
+            "AND document_work_id IS NULL) OR "
+            # Document work is deleted with its matter or document; its finished
+            # job stays for accounting with the link cleared (ON DELETE SET NULL).
+            "(kind = 'document_work' AND message_id IS NULL "
+            "AND conversation_request_id IS NULL AND builder_generation_id IS NULL "
+            "AND delegation_followup_id IS NULL AND document_version_id IS NULL "
+            "AND translation_id IS NULL)",
             name="ck_job_origin",
         ),
         Index(
@@ -500,6 +507,11 @@ class ProcessingJob(Base, IdMixin, TimestampMixin):
             "uq_job_translation_active", "translation_id", unique=True,
             postgresql_where=text(
                 "kind = 'translation' AND state IN ('queued', 'running', 'paused')"),
+        ),
+        Index(
+            "uq_job_document_work_active", "document_work_id", unique=True,
+            postgresql_where=text(
+                "kind = 'document_work' AND state IN ('queued', 'running', 'paused')"),
         ),
         CheckConstraint(
             "(task_fencing_token IS NULL AND task_state_revision IS NULL) OR "
@@ -525,6 +537,12 @@ class ProcessingJob(Base, IdMixin, TimestampMixin):
     # A failed translation may be retried with a new job, so this is not unique.
     translation_id: Mapped[str | None] = mapped_column(
         ForeignKey("translations.id", use_alter=True, name="fk_job_translation",
+                   ondelete="SET NULL"),
+        nullable=True, index=True,
+    )
+    # Document work may also be retried with a new job, so this is not unique.
+    document_work_id: Mapped[str | None] = mapped_column(
+        ForeignKey("document_work.id", use_alter=True, name="fk_job_document_work",
                    ondelete="SET NULL"),
         nullable=True, index=True,
     )

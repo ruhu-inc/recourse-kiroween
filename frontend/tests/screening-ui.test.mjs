@@ -48,10 +48,12 @@ test("ScreeningStep: client preview, approve with client_request_id, neutral una
     async previewConflictScreening(matterId, body) {
       previewCalls.push({ matterId, body });
       return {
-        recipient_agent_id: body.recipient_agent_id,
-        purpose: "conflict_screening_only",
-        package: { jurisdiction: "England & Wales", topic: "housing", parties: body.parties },
+        recipient: { agent_id: body.recipient_agent_id, display_name: "Test Chambers",
+                     accountable_principal: "Test Chambers", agent_type: "professional" },
+        shared: { purpose: "housing", consent_scope: "conflict_screening_only", parties: body.parties },
         package_hash: "a".repeat(64),
+        excluded: ["narrative", "documents", "facts", "contract text"],
+        note: "Shared only so the recipient can check for conflicts.",
       };
     },
     async createConflictScreening(matterId, body) {
@@ -59,7 +61,7 @@ test("ScreeningStep: client preview, approve with client_request_id, neutral una
       return {
         id: "scr_100",
         recipient_agent_id: body.recipient_agent_id,
-        state: "requested",
+        status: "requested",
         revision: 1,
         expires_at: "2026-12-01T00:00:00Z",
         package_hash: body.package_hash,
@@ -70,7 +72,7 @@ test("ScreeningStep: client preview, approve with client_request_id, neutral una
       return {
         id: screeningId,
         recipient_agent_id: "ag_1",
-        state: "withdrawn",
+        status: "withdrawn",
         revision: 2,
         expires_at: null,
         package_hash: "a".repeat(64),
@@ -101,8 +103,8 @@ test("ScreeningStep: client preview, approve with client_request_id, neutral una
     });
 
     const initialText = textOf(renderer.toJSON());
-    assert.match(initialText, /not a legal engagement/i);
-    assert.match(initialText, /Access needs fresh screening or consent/i);
+    assert.match(initialText, /doesn't make them your lawyer/i);
+    assert.doesNotMatch(initialText, /Access needs fresh screening or consent/i);
 
     const inputs = renderer.root.findAllByType("input");
     await act(async () => {
@@ -134,7 +136,7 @@ test("ScreeningStep: client preview, approve with client_request_id, neutral una
     assert.equal(createCalls[0].body.package_hash, "a".repeat(64));
 
     await act(async () => {
-      await buttonByLabel(renderer.root, "Withdraw screening").props.onClick();
+      await buttonByLabel(renderer.root, "Withdraw Check").props.onClick();
     });
     assert.equal(withdrawCalls.length, 1);
     assert.equal(withdrawCalls[0].screeningId, "scr_100");
@@ -150,7 +152,7 @@ test("ScreeningStep: client preview, approve with client_request_id, neutral una
           initialScreening: {
             id: "scr_101",
             recipient_agent_id: "ag_1",
-            state: "unavailable",
+            status: "unavailable",
             revision: 2,
             expires_at: null,
             package_hash: "b".repeat(64),
@@ -189,9 +191,8 @@ test("ScreeningInbox: inbox hides party names and decision sends expected_revisi
         effective_state: "requested",
         revision: 3,
         package: {
-          jurisdiction: "England & Wales",
-          topic: "housing",
-          parties: [{ name: "Confidential Party Name", role: "counterparty" }],
+          purpose: "housing",
+          parties: [["counterparty", "Confidential Party Name"]],
         },
         package_hash: "c".repeat(64),
         expires_at: "2026-12-01T00:00:00Z",
@@ -248,8 +249,9 @@ test("ScreeningInbox: inbox hides party names and decision sends expected_revisi
   assert.equal(decisionCalls[0].screeningId, "scr_200");
   assert.equal(decisionCalls[0].body.expected_revision, 3);
   assert.ok(decisionCalls[0].body.operation_id.startsWith("dec-"));
-  assert.equal(decisionCalls[0].body.decision, "clear");
-  assert.equal(decisionCalls[0].body.reason_code, "no_conflict_found");
+  // A new request can only be taken into review first (K16).
+  assert.equal(decisionCalls[0].body.decision, "start_review");
+  assert.equal(decisionCalls[0].body.reason_code, null);
 });
 
 test("Task 3.4: stale conflict screening gating text is removed from api.ts and fixtures.ts", () => {

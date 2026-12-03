@@ -30,7 +30,8 @@ test("the confirmation includes model limits and keeps zero distinct from missin
   try {
     const content = JSON.stringify(renderer.toJSON());
     assert.match(content, /Model budget:/);
-    assert.match(content, /not a payment or a quote for legal services/);
+    // The AI usage cap is a limit for us, not something the person needs to weigh (K10).
+    assert.doesNotMatch(content, /capped at/);
     assert.equal(renderer.root.findByProps({ className: "primary" }).props.disabled, false);
     assert.equal(renderer.root.findAllByProps({ role: "alert" }).length, 0);
   } finally {

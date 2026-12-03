@@ -766,3 +766,21 @@ async def test_require_for_checks_both_halves_directly(session):
     with pytest.raises(reply_scope.ReplyScopeRequired):
         await reply_scope.require_for(session, "  ", matter_id=w.matter.id,
                                       recipient_agent_id=w.firm.id)
+
+
+async def test_a_members_own_request_stays_out_of_their_inbox(session):
+    # decide() refuses a member screening their own request, so the inbox leaves it out.
+    w = await world(session)
+    own = Inquiry(owner_user_id=w.screener, topic="t", jurisdiction="j")
+    session.add(own)
+    await session.commit()
+    pkg = await screening.preview(session, user_id=w.screener, matter_id=own.id,
+                                  recipient_agent_id=w.firm.id, parties=parties())
+    mine, _ = await screening.request_screening(
+        session, user_id=w.screener, matter_id=own.id, recipient_agent_id=w.firm.id,
+        client_request_id=uuid.uuid4().hex, package_hash=pkg["package_hash"], parties=parties())
+    await session.commit()
+    theirs, _ = await request(session, w)
+    assert [i["id"] for i in await screening.inbox(session, user_id=w.screener)] == [theirs.id]
+    with pytest.raises(screening.ScreeningAccessError):
+        await decide(session, w, mine, "start_review")

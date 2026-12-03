@@ -8,6 +8,7 @@ import { answerSources } from "../lib/sources";
 import { MessageContent } from "./MessageContent";
 import { TranslateMenu } from "./TranslateMenu";
 import { getLanguage, useT } from "../i18n/i18n";
+import { titleCase } from "../lib/titleCase";
 import { languageName, useMessageTranslation, useTranslationScope } from "../lib/translation";
 
 if (typeof document !== "undefined") {
@@ -16,7 +17,7 @@ if (typeof document !== "undefined") {
 
 export type { TimelineActor, TimelineItem, TimelineTrustCard } from "../lib/timeline";
 import type { TimelineActor, TimelineItem, TimelineTrustCard } from "../lib/timeline";
-import { SUBSTANTIVE_SCOPES, dayLabel, messageTime, provenanceLabel, replyScopeLabel, validDate } from "../lib/timeline";
+import { SUBSTANTIVE_SCOPES, dayLabel, humanReplyLabel, messageTime, provenanceLabel, replyScopeLabel, validDate } from "../lib/timeline";
 export { SCOPE_LABELS, dayLabel, messageTime, replyScopeLabel } from "../lib/timeline";
 
 function provenanceClass(provenance: string | null): string {
@@ -112,8 +113,22 @@ export function MatterTimeline({
   items,
   agentName = "Your agent",
   working = null,
+  onReply,
+  onResearch,
+  researchBusy = false,
+  onRetryReply,
+  retryBusy = false,
 }: {
   items: TimelineItem[];
+  // Runs the failed reply to the message marked `noReply` again (not resent).
+  onRetryReply?: () => void;
+  retryBusy?: boolean;
+  // Starts a research check on the person's latest question; offered under
+  // your agent's latest reply.
+  onResearch?: (question: string) => void;
+  researchBusy?: boolean;
+  // Opens a way to write back to the firm whose agent or lawyer sent a message.
+  onReply?: (agentId: string, name: string) => void;
   // Your personal agent's display name, shown beside its messages.
   agentName?: string;
   // Set while your agent is preparing a response: the label screen readers hear.
@@ -158,6 +173,18 @@ export function MatterTimeline({
     }
   }, [items.length, working]);
 
+  // The research button sits under your agent's latest ordinary reply, and
+  // asks about the question that reply answered.
+  let latestReply = -1;
+  items.forEach((item, i) => { if (item.kind === "agent") latestReply = i; });
+  const latest = latestReply >= 0 ? items[latestReply] : null;
+  const asked = latestReply >= 0
+    ? [...items.slice(0, latestReply)].reverse().find((item) => item.kind === "user" && !item.research)
+    : undefined;
+  const research = onResearch && latest?.kind === "agent" && !latest.research && asked?.kind === "user"
+    ? { index: latestReply, start: () => onResearch(asked.text), busy: researchBusy }
+    : null;
+
   let lastDay: string | null = null;
   const history: ReactNode[] = [];
   const fresh: ReactNode[] = [];
@@ -173,7 +200,12 @@ export function MatterTimeline({
       );
     }
     if (day) lastDay = day;
-    into.push(renderItem(item, i, agentName, { agentLanguage: scope.agentLanguage, autoPeers }));
+    into.push(renderItem(item, i, agentName, {
+      agentLanguage: scope.agentLanguage, autoPeers, onReply,
+      research: research?.index === i ? research : null,
+      retry: onRetryReply ? { start: onRetryReply, busy: retryBusy } : null,
+      t,
+    }));
   });
   return (
     <div className="timeline" ref={scroller}>
@@ -188,12 +220,31 @@ export function MatterTimeline({
           <Avatar kind="own-agent" name={agentName} size="sm" presence="working" />
           <div className="msg msg-agent typing" role="status" aria-live="polite">
             <span className="typing-dots" aria-hidden="true"><i /><i /><i /></span>
+            <WorkingStage />
             <span className="sr-only">{working}</span>
           </div>
         </div>
       )}
     </div>
   );
+}
+
+// What your agent is doing while you wait, in plain words. Replies take a
+// while, so the words move on as time passes instead of three dots alone.
+export const WORKING_STAGES = [
+  { after: 0, key: "chat.statusReading" },
+  { after: 4000, key: "chat.statusChecking" },
+  { after: 12000, key: "chat.statusWriting" },
+] as const;
+
+function WorkingStage() {
+  const t = useT();
+  const [stage, setStage] = useState(0);
+  useEffect(() => {
+    const timers = WORKING_STAGES.slice(1).map((s, i) => setTimeout(() => setStage(i + 1), s.after));
+    return () => timers.forEach(clearTimeout);
+  }, []);
+  return <span className="typing-stage" aria-hidden="true">{t(WORKING_STAGES[stage].key)}</span>;
 }
 
 function AnswerTime({ at }: { at?: string | null }) {
@@ -337,14 +388,37 @@ function AnswerActions({ text, sources, open, onToggle, cited, translate }: {
 }
 
 function renderItem(item: TimelineItem, i: number, agentName: string,
-  { agentLanguage, autoPeers }: { agentLanguage: string | null; autoPeers: boolean }) {
+  { agentLanguage, autoPeers, onReply, research, retry, t }: {
+    agentLanguage: string | null; autoPeers: boolean;
+    onReply?: (agentId: string, name: string) => void;
+    research: { start: () => void; busy: boolean } | null;
+    retry: { start: () => void; busy: boolean } | null;
+    t: ReturnType<typeof useT>;
+  }) {
   switch (item.kind) {
     case "user":
+      // A research check asked for from the Inspector or the chat's button is
+      // marked as such: the person didn't type it as a message.
       return (
-        <div key={i} className="msg-row msg-row-end">
+        <div key={i} className={item.sending ? "msg-row msg-row-end is-sending" : "msg-row msg-row-end"}>
           <div className="msg-stack msg-stack-end">
-            <div className="msg msg-user">{item.text}</div>
-            <Meta name="You" at={item.at} />
+            {item.research && <span className="msg-label">{t("chat.researchRequest")}</span>}
+            <div className={item.research ? "msg msg-user msg-research" : "msg msg-user"}>{item.text}</div>
+            {item.sending
+              ? <div className="msg-meta" role="status"><span>{t("chat.sending")}</span></div>
+              : <Meta name="You" at={item.at} />}
+            {item.noReply && !item.sending && (
+              // Its reply failed (also after a reload): say so, with a way to run it again.
+              <div className="msg-meta msg-no-reply" role="status">
+                <span>{t("chat.noReply")}</span>
+                {retry && <>
+                  <span aria-hidden="true">·</span>
+                  <button type="button" className="link-btn" disabled={retry.busy} onClick={retry.start}>
+                    {titleCase(t("chat.tryAgain"))}
+                  </button>
+                </>}
+              </div>
+            )}
           </div>
         </div>
       );
@@ -359,12 +433,25 @@ function renderItem(item: TimelineItem, i: number, agentName: string,
             <AnswerTime at={item.at} />
           </div>
           <CitedAnswer text={item.text} bodyClass="msg msg-agent answer-body" shownIn={agentLanguage} />
+          {item.cutShort && <p className="translate-note answer-cut-short" role="note">{t("chat.cutShort")}</p>}
+          {research && (
+            <div className="answer-actions answer-research">
+              <button type="button" className="secondary small" disabled={research.busy}
+                title={t("chat.researchHint")} onClick={research.start}>
+                {research.busy ? t("chat.startingResearch") : titleCase(t("chat.startResearch"))}
+              </button>
+            </div>
+          )}
         </div>
       );
     case "peer": {
-      const label = provenanceLabel(item.provenance);
       const human = item.provenance === "human_authored";
-      const scopeText = replyScopeLabel(item.replyScope);
+      // A firm member's own reply carries one plain label in its header; the
+      // firm's internal reply type is not shown unless it is substantive.
+      const label = human ? null : provenanceLabel(item.provenance);
+      const scopeText = human && !(item.replyScope && SUBSTANTIVE_SCOPES.has(item.replyScope))
+        ? null
+        : replyScopeLabel(item.replyScope);
       const scopeClass =
         item.replyScope && SUBSTANTIVE_SCOPES.has(item.replyScope)
           ? "provenance-tag provenance-scope provenance-scope-substantive"
@@ -379,11 +466,13 @@ function renderItem(item: TimelineItem, i: number, agentName: string,
               ? <Avatar kind="person" name={item.authorDisplayName ?? item.ownerDisplayName}
                   seed={item.authorDisplayName ?? item.ownerDisplayName} size="sm" />
               : <Avatar kind="agent" name={item.sender} seed={item.senderId ?? item.sender} size="sm" />}
-            <span className="msg-peer-name">{item.sender}</span>
-            {item.senderHandle && <span className="agent-handle">@{item.senderHandle}</span>}
-            <span className="msg-peer-ai">{human
-              ? `${item.authorDisplayName ?? "Professional"} for ${item.ownerDisplayName}`
-              : `AI agent for ${item.ownerDisplayName}`}</span>
+            {human
+              ? <span className="msg-peer-name">{humanReplyLabel(item.ownerDisplayName || item.sender)}</span>
+              : <>
+                <span className="msg-peer-name">{item.sender}</span>
+                {item.senderHandle && <span className="agent-handle">@{item.senderHandle}</span>}
+                <span className="msg-peer-ai">{`AI agent for ${item.ownerDisplayName}`}</span>
+              </>}
             <AnswerTime at={item.at} />
           </div>
           <CitedAnswer text={item.text} bodyClass="msg msg-peer answer-body" plain={human} auto={autoPeers}
@@ -395,6 +484,14 @@ function renderItem(item: TimelineItem, i: number, agentName: string,
                 </span>
               )}
             </div>} />
+          {onReply && item.senderId && (
+            <div className="answer-actions">
+              <button type="button" className="secondary small"
+                onClick={() => onReply(item.senderId!, item.ownerDisplayName || item.sender)}>
+                Reply to {item.ownerDisplayName || item.sender}
+              </button>
+            </div>
+          )}
         </div>
       );
     }

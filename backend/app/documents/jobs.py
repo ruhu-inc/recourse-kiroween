@@ -7,7 +7,8 @@ enqueued in the same transaction, so a crash never loses or double-runs a stage.
 
 Outcomes:
 - advanced + more work -> job done, next stage job staged (dispatch after commit)
-- advanced + terminal  -> job done
+- advanced + terminal  -> job done; a clean, readable version gets its default
+  (as uploaded) reading and a key-facts job (dispatch after commit)
 - stale                -> job done quietly (tombstoned/superseded/invalidated)
 - noop / rejected / failed -> job done; nothing further to do
 - blocked              -> job returns to `queued` with the attempt refunded. It is
@@ -27,7 +28,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
-from app.documents import pipeline, states
+from app.documents import pipeline, service, states
 from app.documents.interfaces import (
     MalwareScanner,
     ObjectStorage,
@@ -134,6 +135,24 @@ async def process(session: AsyncSession, claim: Claim) -> dict[str, str | None]:
     summary: dict[str, str | None] = {
         "outcome": outcome, "reason": reason, "state": version.state if version else None}
     await processor.stage_completion(session, claim, state="done", outcome=summary, error=None)
+    if (outcome == "advanced" and version is not None
+            and version.state in states.MODEL_ELIGIBLE):
+        # Scanned and read: a clean upload is relied on as uploaded, and its
+        # key facts are read out as suggestions for the person to confirm.
+        from app.documents import readings, work
+        from app.services import task_service
+
+        await readings.ensure_default_reading(session, version)
+        try:
+            # Best effort: a document is usable without its key facts, and the
+            # person can ask for them again from the review screen.
+            async with session.begin_nested():
+                key_facts = await work.enqueue_key_facts(session, version)
+        except (task_service.TaskOwnershipError, task_service.TaskStateError,
+                service.DocumentNotFound):
+            key_facts = None
+        if key_facts is not None:
+            summary["work_job_id"] = key_facts.id
     if outcome == "advanced" and version is not None and version.state in _NEEDS_JOB:
         nxt = await enqueue_version_job(session, version.id)
         if nxt is not None:

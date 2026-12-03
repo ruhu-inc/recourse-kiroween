@@ -58,7 +58,9 @@ test("formatting assistant and peer replies preserves attribution and literal hu
   assert.match(html, /<strong>Office hours<\/strong>/);
   assert.match(html, /AI agent for Example Practice/);
   assert.match(html, /reviewed by a lawyer before sending/);
-  assert.match(html, /Reviewer for Example Practice/);
+  // One label for a firm member's own reply: whose it is and that a person wrote it.
+  assert.match(html, /Reply from Example Practice \(a person\)/);
+  assert.doesNotMatch(html, /written by a lawyer/);
   assert.match(html, /### User&#x27;s literal wording\n\*\*unchanged\*\*/);
   assert.match(html, /\*\*A human&#x27;s literal reply\*\*/);
   assert.match(html, /\*\*A literal system event\*\*/);

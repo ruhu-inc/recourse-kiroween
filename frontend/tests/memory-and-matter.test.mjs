@@ -64,7 +64,7 @@ test("memory page: groups items, shows quotes and history, toggles cross-session
   let r;
   await act(async () => { r = TestRenderer.create(React.createElement(MemoryPage, { client })); });
   const text = textOf(r.toJSON());
-  for (const part of ["What your agent remembers", "About you", "From your chats", "mornings", "Mr Ade",
+  for (const part of ["What Your Agent Remembers", "About you", "From your chats", "mornings", "Mr Ade",
     "my landlord Mr Ade", "History (1)", "Taken from your messages or documents"]) {
     assert.ok(text.includes(part), `missing ${part}`);
   }
@@ -80,14 +80,14 @@ test("memory page: correct sends the item's revision; a stale revision reloads a
   const client = memoryClient([item({})], calls);
   let r;
   await act(async () => { r = TestRenderer.create(React.createElement(MemoryPage, { client })); });
-  await act(async () => { button(r.root, "Correct").props.onClick(); });
+  await act(async () => { button(r.root, "Change").props.onClick(); });
   const input = r.root.findAll((n) => n.type === "input" && n.props.value === "mornings")[0];
   await act(async () => { input.props.onChange({ target: { value: "evenings" } }); });
   await act(async () => { r.root.findByProps({ className: "memory-edit" }).props.onSubmit({ preventDefault() {} }); });
   assert.deepEqual(calls.find((c) => c[0] === "correct"), ["correct", "m1", 3, "evenings"]);
 
   client.correctMemory = async () => { const e = new Error("stale"); e.status = 412; throw e; };
-  await act(async () => { button(r.root, "Correct").props.onClick(); });
+  await act(async () => { button(r.root, "Change").props.onClick(); });
   const again = r.root.findAll((n) => n.type === "input" && n.props.value === "mornings")[0];
   await act(async () => { again.props.onChange({ target: { value: "noon" } }); });
   await act(async () => { r.root.findByProps({ className: "memory-edit" }).props.onSubmit({ preventDefault() {} }); });
@@ -136,7 +136,8 @@ test("matter manage: makes a copy, downloads its JSON, and explains a stale expo
   let r;
   await act(async () => {
     r = TestRenderer.create(React.createElement(MatterManage, {
-      matterId: "inq1", onDeleted: () => {}, client, saveFile: (name, contents) => saved.push([name, contents]),
+      matterId: "inq1", matterTitle: "Deposit dispute", onDeleted: () => {}, client,
+      saveFile: (name, contents) => saved.push([name, contents]),
     }));
   });
   await act(async () => { button(r.root, "Make a copy").props.onClick(); });
@@ -145,7 +146,9 @@ test("matter manage: makes a copy, downloads its JSON, and explains a stale expo
   // The older row has no inline package, so it is fetched first.
   await act(async () => { buttons(r.root, "Download")[1].props.onClick(); });
   assert.deepEqual(calls.find((c) => c[0] === "get"), ["get", "inq1", "e1"]);
-  assert.equal(saved[0][0], "recourse-matter-inq1-2026-11-19.json");
+  // Named by the chat and the day, not by an id or hash (manual test A11).
+  assert.equal(saved[0][0], "Recourse - Deposit dispute - 2026-11-19.json");
+  assert.ok(!textOf(r.toJSON()).includes("aaaaaaaaaaaa"), "no package hash in the list");
   assert.deepEqual(JSON.parse(saved[0][1]), { matter: { id: "inq1" } });
 
   client.exportMatter = async () => { const e = new Error("stale"); e.status = 409; throw e; };
@@ -153,7 +156,7 @@ test("matter manage: makes a copy, downloads its JSON, and explains a stale expo
   assert.ok(textOf(r.toJSON()).includes("changed while the copy was being made"));
 });
 
-test("matter manage: memory choice shows the server notice; delete needs DELETE typed", async () => {
+test("matter manage: memory choice says which is in force; delete asks once more, in place", async () => {
   const calls = [];
   const deleted = [];
   const status = { id: "d1", matter_id: "inq1", deletion_generation: 1, state: "pending", committed_at: "x",
@@ -180,13 +183,17 @@ test("matter manage: memory choice shows the server notice; delete needs DELETE 
   assert.deepEqual(calls[0], ["memory", "inq1", true]);
   assert.ok(textOf(r.toJSON()).includes("won't use facts from this chat in other chats"));
 
+  assert.equal(button(r.root, "Keep this chat out").props["aria-checked"], true);
+
+  // No typing DELETE (manual test A9): a normal confirm, and Keep it backs out.
+  assert.equal(r.root.findAll((n) => n.type === "input").length, 0);
+  assert.equal(r.root.findAllByProps({ className: "secondary danger" }).length, 0);
+  await act(async () => { button(r.root, "Delete this chat").props.onClick(); });
+  assert.ok(textOf(r.toJSON()).includes("can't be undone"));
+  await act(async () => { button(r.root, "Keep it").props.onClick(); });
+  assert.equal(calls.some((c) => c[0] === "delete"), false, "nothing deleted before confirming");
+  await act(async () => { button(r.root, "Delete this chat").props.onClick(); });
   const del = () => r.root.findByProps({ className: "secondary danger" });
-  assert.equal(del().props.disabled, true);
-  const input = r.root.findAll((n) => n.type === "input" && n.props.autoComplete === "off")[0];
-  await act(async () => { input.props.onChange({ target: { value: "delete" } }); });
-  assert.equal(del().props.disabled, true, "must be typed exactly");
-  await act(async () => { input.props.onChange({ target: { value: "DELETE" } }); });
-  assert.equal(del().props.disabled, false);
   await act(async () => { del().props.onClick(); });
   assert.deepEqual(calls.at(-1), ["delete", "inq1"]);
   assert.deepEqual(deleted, [status]);
@@ -214,8 +221,9 @@ test("chat settings show which memory choice is in force when they open", async 
   await act(async () => {
     r = TestRenderer.create(React.createElement(MatterManage, { matterId: "inq1", onDeleted: () => {}, client }));
   });
-  assert.equal(button(r.root, "Keep this chat out").props["aria-pressed"], true);
-  assert.equal(button(r.root, "Allow remembering").props["aria-pressed"], false);
+  assert.equal(button(r.root, "Keep this chat out").props["aria-checked"], true);
+  assert.equal(button(r.root, "Allow remembering").props["aria-checked"], false);
+  assert.ok(textOf(r.toJSON()).includes("won't use facts from this chat in other chats"));
   r.unmount();
 });
 

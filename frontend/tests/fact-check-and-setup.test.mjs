@@ -14,13 +14,14 @@ const fact = (id, key, value, quote = null) => ({
   source_turn_id: null, source_quote: quote, controlled_key: true,
 });
 
-function renderCard(facts, calls) {
+function renderCard(facts, calls, extra = {}) {
   let view;
   const props = (list) => ({
-    facts: list, agentName: "Ada",
+    facts: list, agentName: "Ada", startOpen: true,
     onConfirm: async (f) => { calls.push(["confirm", f.id]); },
     onReject: async (f) => { calls.push(["reject", f.id]); },
     onReview: () => { calls.push(["review"]); },
+    ...extra,
   });
   TestRenderer.act(() => { view = TestRenderer.create(React.createElement(FactCheckCard, props(facts))); });
   return { view, update: (list) => TestRenderer.act(() => view.update(React.createElement(FactCheckCard, props(list)))) };
@@ -49,7 +50,7 @@ test("number keys choose, Ctrl/⌘+Enter saves through the matter's own actions,
   const calls = [];
   const facts = [fact("f1", "landlord_type", "Letting agency"), fact("f2", "deposit_amount", "£1,450")];
   const { view, update } = renderCard(facts, calls);
-  const section = view.root.findByType("section");
+  const section = view.root.findAllByType("section")[0];
   TestRenderer.act(() => section.props.onKeyDown({ key: "2", preventDefault() {}, target: {} }));
   assert.equal(radios(view)[1].props["aria-checked"], true);
   assert.match(textOf(view.toJSON()), /It won't be used or shared/);
@@ -147,5 +148,78 @@ test("the setup checklist ticks steps from real progress and hides once all are 
   const allDone = steps(true).map((s) => ({ ...s, done: true }));
   TestRenderer.act(() => view.update(React.createElement(SetupChecklist, { title: "Get started", steps: allDone })));
   assert.equal(view.toJSON(), null);
+  view.unmount();
+});
+
+
+test("the card waits as one line under the reply until opened", () => {
+  const calls = [];
+  const { view } = renderCard([fact("f1", "counterparty", "landlord"), fact("f2", "contract_type", "flat rental")],
+    calls, { startOpen: false });
+  let text = textOf(view.toJSON());
+  assert.match(text, /Ada noted 2 details from what you wrote/);
+  assert.equal(radios(view).length, 0, "no questions cover the reply until opened");
+  TestRenderer.act(() => buttonNamed(view, "Check Them").props.onClick());
+  text = textOf(view.toJSON());
+  assert.match(text, /The Other Side/, "plain label, in Title Case");
+  assert.match(text, /Landlord/, "the value in sentence case");
+  TestRenderer.act(() => buttonNamed(view, "Check these later").props.onClick());
+  assert.match(textOf(view.toJSON()), /Ada noted 2 details/, "closing folds it back to one line");
+  view.unmount();
+});
+
+test("'No, that's wrong' takes the right detail in the card", async () => {
+  const calls = [];
+  const onCorrect = async (f, value) => { calls.push(["correct", f.id, value]); };
+  const { view } = renderCard([fact("f1", "amount", "50,000")], calls, { onCorrect });
+  TestRenderer.act(() => radios(view)[1].props.onClick());
+  assert.match(textOf(view.toJSON()), /Type the right detail below/);
+  const input = view.root.findByType("input");
+  TestRenderer.act(() => input.props.onChange({ target: { value: "500,000" } }));
+  const save = view.root.findAll((n) => n.type === "button" && /^Save/.test(textOf(n)))[0];
+  await TestRenderer.act(async () => save.props.onClick());
+  assert.deepEqual(calls, [["correct", "f1", "500,000"]]);
+  view.unmount();
+});
+
+test("a Nigerian state named in the message is offered as the place", async () => {
+  const calls = [];
+  const onCorrect = async (f, value) => { calls.push(["correct", f.id, value]); };
+  const { view } = renderCard([fact("j1", "jurisdiction", "Nigeria", "I rent a flat in Lagos")], calls, { onCorrect });
+  const labels = radios(view).map((r) => textOf(r).replace(/^\d/, ""));
+  assert.equal(labels[1], "Yes, Lagos State, Nigeria");
+  TestRenderer.act(() => radios(view)[1].props.onClick());
+  await TestRenderer.act(async () => continueBtn(view).props.onClick());
+  assert.deepEqual(calls, [["correct", "j1", "Lagos State, Nigeria"]]);
+  view.unmount();
+});
+
+test("a detail set aside as 'Not sure yet' isn't asked again after a reload", async () => {
+  const store = new Map();
+  globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+  try {
+    const calls = [];
+    const facts = [fact("f1", "contract_type", "flat rental")];
+    const first = renderCard(facts, calls, { matterId: "m1" });
+    await answer(first.view, 3);
+    assert.equal(first.view.toJSON(), null);
+    first.view.unmount();
+    const again = renderCard(facts, calls, { matterId: "m1" });
+    assert.equal(again.view.toJSON(), null, "still set aside; it stays under Facts");
+    again.view.unmount();
+    assert.deepEqual(calls, []);
+  } finally {
+    delete globalThis.localStorage;
+  }
+});
+
+test("the same detail noted twice is asked once and the answer covers both", async () => {
+  const calls = [];
+  const { view } = renderCard([
+    fact("f1", "contract_type", "tenancy agreement"), fact("f2", "contract_type", "Tenancy Agreement."),
+  ], calls);
+  assert.match(textOf(view.toJSON()), /1\/1/);
+  await answer(view, 1);
+  assert.deepEqual(calls, [["confirm", "f1"], ["confirm", "f2"]]);
   view.unmount();
 });

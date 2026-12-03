@@ -1,15 +1,20 @@
 import { friendlyError } from "../lib/errors";
 import { useEffect, useRef, useState } from "react";
+import { FileText } from "lucide-react";
 import { MessageContent } from "./MessageContent";
 import { Avatar } from "./Avatar";
 import { Skeleton } from "./Skeleton";
+import { SharedDocReader } from "./SharedDocReader";
+import { titleCase } from "../lib/titleCase";
 import {
   api, ApiError, REPLY_SCOPES, SUBSTANTIVE_UNAVAILABLE,
   type HumanConversation as Conversation, type HumanControlRequest,
 } from "../lib/api";
 
-export function HumanConversation({ reviewId, threadId, onChanged }: {
+export function HumanConversation({ reviewId, threadId, onChanged, editDraft = false }: {
   reviewId?: string; threadId?: string; onChanged: () => Promise<void>;
+  // Opened from a review's Edit: taking over starts the reply from the draft.
+  editDraft?: boolean;
 }) {
   const [conversation, setConversation] = useState<Conversation | null>(null);
   const [reply, setReply] = useState("");
@@ -19,6 +24,10 @@ export function HumanConversation({ reviewId, threadId, onChanged }: {
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<HumanControlRequest | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [showSharedDocs, setShowSharedDocs] = useState(false);
+  // The prepared draft the reply box last started from, so it is offered once.
+  const [startedFrom, setStartedFrom] = useState<string | null>(null);
+  const startedRef = useRef<string | null>(null);
   const currentRequest = useRef<HumanControlRequest | null>(null);
   const inFlight = useRef(false);
   const mounted = useRef(true);
@@ -34,6 +43,16 @@ export function HumanConversation({ reviewId, threadId, onChanged }: {
     if (mounted.current) {
       setConversation(context);
       setApproved(false);
+      // Once you control the conversation, your reply starts from the agent's
+      // prepared draft. You edit it and send it as your own reply.
+      const draft = context.prepared_draft ?? null;
+      if (draft && context.mode === "human" && context.controlled_by_you) {
+        if (startedRef.current !== draft) {
+          startedRef.current = draft;
+          setStartedFrom(draft);
+          setReply((current) => (current.trim() ? current : draft));
+        }
+      }
     }
   }
 
@@ -109,8 +128,11 @@ export function HumanConversation({ reviewId, threadId, onChanged }: {
     : <section className="console-step"><Skeleton label="Loading conversation" variant="messages" count={3} /></section>;
   const locked = busy || pending !== null;
   const controlling = conversation.mode === "human" && conversation.controlled_by_you;
+  const sharedDocuments = conversation.shared_documents ?? [];
+  const firstShared = sharedDocuments[0];
   return <section className="console-step" aria-label="Professional conversation">
     <h2>Conversation</h2>
+    {conversation.subject && <p className="muted">{conversation.subject}</p>}
     <p role="status">{conversation.mode === "human"
       ? `Human control · ${conversation.controller_display_name ?? "professional"}`
       : "Agent operation"}</p>
@@ -140,10 +162,18 @@ export function HumanConversation({ reviewId, threadId, onChanged }: {
     </div>
     {pending && <button className="primary" disabled={busy}
       onClick={() => act(pending.action)}>Retry pending action</button>}
-    {conversation.mode === "agent" && <button className="primary" disabled={locked}
-      onClick={() => act("takeover")}>Take over conversation</button>}
+    {conversation.mode === "agent" && <>
+      {editDraft && conversation.prepared_draft && <p className="muted small">
+        Take over to edit the agent's draft. Your reply starts from it and is sent only when you send it.
+      </p>}
+      <button className="primary" disabled={locked}
+        onClick={() => act("takeover")}>{editDraft ? "Take over and edit" : "Take over conversation"}</button>
+    </>}
     {controlling && <>
       <label className="field-label" htmlFor="human-response">Your reply</label>
+      {startedFrom && reply === startedFrom && <p className="muted small" role="status">
+        Started from your agent's prepared draft. Edit it before you send it.
+      </p>}
       <textarea id="human-response" value={reply} maxLength={12000} rows={5} disabled={locked}
         onChange={(e) => setReply(e.target.value)} />
       <label className="field-label" htmlFor="reply-scope">This reply is</label>
@@ -167,6 +197,23 @@ export function HumanConversation({ reviewId, threadId, onChanged }: {
         disabled={locked || !conversation.can_reply || !summary.trim() || !approved}
         onClick={() => act("resume")}>Return to assistant</button>
     </>}
+    {firstShared && conversation.recipient_agent_id && <div className="ux-detail-shared-docs">
+      <button type="button" className="secondary" aria-expanded={showSharedDocs}
+        data-testid="toggle-conversation-shared-docs"
+        onClick={() => setShowSharedDocs((open) => !open)}>
+        <FileText size={14} aria-hidden="true" />{" "}
+        {titleCase(showSharedDocs ? "Hide shared document" : "Inspect shared client document")}
+      </button>
+      {showSharedDocs && <SharedDocReader
+        key={`${firstShared.package_hash}:${firstShared.package_revision}`}
+        recipientAgentId={conversation.recipient_agent_id}
+        initialMatterId={firstShared.matter_id}
+        initialPurpose={firstShared.purpose}
+        initialPackageHash={firstShared.package_hash}
+        initialPackageRevision={firstShared.package_revision}
+        initialVersionId={firstShared.file_ids[0] ?? ""}
+        initialAnchorId={firstShared.file_ids.length ? "" : firstShared.excerpt_ids[0] ?? ""} />}
+    </div>}
     <button className="link-btn" disabled={locked}
       onClick={() => refresh().catch((e) => setError(friendlyError(e)))}>Refresh conversation</button>
   </section>;

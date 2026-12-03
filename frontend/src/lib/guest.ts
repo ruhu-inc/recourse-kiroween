@@ -94,6 +94,44 @@ export async function startGuest(): Promise<GuestSession> {
   return starting;
 }
 
+/**
+ * Whether a visitor can chat without an account. Asked before they type, so a
+ * guest isn't told only after writing a whole message (manual test G1). Null
+ * when it can't be told; the send itself still asks them to sign in then.
+ */
+export async function guestChatAvailable(): Promise<boolean | null> {
+  try {
+    const res = await fetch(apiUrl("/v1/guest/availability"), { cache: "no-store" });
+    if (!res.ok) return null;
+    const body = (await res.json()) as { available?: unknown };
+    return typeof body.available === "boolean" ? body.available : null;
+  } catch {
+    return null;
+  }
+}
+
+// What a visitor typed on the home page, kept for this tab so it survives
+// signing in (the app starts afresh for the account) and a reload (G3).
+const DRAFT_KEY = "recourse.guestDraft";
+
+export function rememberGuestDraft(text: string): void {
+  try {
+    if (text.trim()) window.sessionStorage.setItem(DRAFT_KEY, text);
+    else window.sessionStorage.removeItem(DRAFT_KEY);
+  } catch {
+    // Storage refused: the box still holds it while the page is open.
+  }
+}
+
+/** The visitor's saved words, if any. */
+export function savedGuestDraft(): string {
+  try {
+    return window.sessionStorage.getItem(DRAFT_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
 /** Token provider for signed-out visitors: starts the session on first use. */
 export async function guestToken(): Promise<string> {
   return (await startGuest()).token;

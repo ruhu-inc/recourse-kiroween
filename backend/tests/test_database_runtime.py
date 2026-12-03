@@ -119,10 +119,12 @@ async def test_service_lifespan_releases_database_resources(component):
     from app.main import create_app
     from app.workers.service import create_worker_app
 
-    with patch("app.db.lifecycle.database.close", new_callable=AsyncMock) as close:
+    with patch("app.db.lifecycle.database.close", new_callable=AsyncMock) as close, \
+            patch("app.db.lifecycle.check_schema_at_startup", new_callable=AsyncMock) as check:
         app = create_app() if component == "api" else create_worker_app()
         async with LifespanManager(app):
             close.assert_not_awaited()
+            check.assert_awaited_once()
         close.assert_awaited_once()
 
 

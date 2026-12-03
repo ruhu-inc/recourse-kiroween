@@ -240,12 +240,20 @@ def test_settings_load_env_local_in_non_production_and_ignore_in_production(
 # --- Alembic chain & migration round-trip -----------------------------------
 
 
-def test_alembic_single_head_is_e5b9a3c4d812_on_b7d3e5f1a204() -> None:
+def test_alembic_single_head_is_e8b1d4f2c703_on_b7d3e5f1a204() -> None:
     backend_dir = Path(__file__).resolve().parent.parent
     cfg = Config(str(backend_dir / "alembic.ini"))
     cfg.set_main_option("script_location", str(backend_dir / "app/db/migrations"))
     script = ScriptDirectory.from_config(cfg)
-    assert script.get_heads() == ["e5b9a3c4d812"]
+    assert script.get_heads() == ["e8b1d4f2c703"]
+    history = script.get_revision("e8b1d4f2c703")
+    assert history is not None and history.down_revision == "c3f8a1d6e472"
+    decisions = script.get_revision("c3f8a1d6e472")
+    assert decisions is not None and decisions.down_revision == "a6c4e2f8b915"
+    titles = script.get_revision("a6c4e2f8b915")
+    assert titles is not None and titles.down_revision == "d4e2a7c9b513"
+    document_work = script.get_revision("d4e2a7c9b513")
+    assert document_work is not None and document_work.down_revision == "e5b9a3c4d812"
     person_handles = script.get_revision("e5b9a3c4d812")
     assert person_handles is not None
     assert person_handles.down_revision == "b7d3e5f1a204"

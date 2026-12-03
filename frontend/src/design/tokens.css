@@ -302,8 +302,8 @@
   --bubble-user-bg: light-dark(var(--ink-50), var(--ink-800));
   --bubble-user-text: var(--color-text);
   --bubble-radius: var(--radius-xl);
-  --answer-font: var(--font-serif);
-  --answer-size: 1.0625rem; /* 17 — long-form reading */
+  --answer-font: var(--font-sans);
+  --answer-size: var(--text-base); /* 15 — same as your own messages */
   /* Source chips after a sentence. */
   --source-chip-bg: light-dark(var(--ink-50), var(--ink-800));
   --source-chip-hover: light-dark(var(--ink-100), var(--ink-750));

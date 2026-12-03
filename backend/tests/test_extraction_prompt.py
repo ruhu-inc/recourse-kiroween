@@ -17,3 +17,8 @@ def test_the_place_of_the_matter_is_proposed_as_a_country():
 def test_residence_or_language_alone_still_never_identifies_the_jurisdiction():
     assert "Residence or language alone does not identify governing law" in _SYSTEM
     assert "candidate until the user confirms it" in _SYSTEM
+
+
+def test_a_nigerian_state_is_named_because_tenancy_is_state_law():
+    assert '"Lagos State, Nigeria"' in _SYSTEM
+    assert "Federal Capital Territory, Nigeria" in _SYSTEM

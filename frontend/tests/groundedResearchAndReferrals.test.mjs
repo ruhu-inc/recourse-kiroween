@@ -437,7 +437,7 @@ test("GroundedResearchPanel shows server grounding status, renders redactions, a
 
   try {
     const jsonBefore = JSON.stringify(view.toJSON());
-    assert.match(jsonBefore, /Disabled on server/);
+    assert.match(jsonBefore, /Not available/);
     const checkbox = view.root.findByProps({ type: "checkbox" });
     assert.equal(checkbox.props.disabled, true);
 
@@ -868,6 +868,30 @@ test("ProfessionalReferralsPanel picks a matter and shared facts instead of type
   try {
     assert.match(textOf(view.toJSON()), /No matters to refer yet/);
     assert.equal(view.root.findAllByType("input").some((el) => el.props.maxLength === 32), false);
+  } finally {
+    await TestRenderer.act(async () => view.unmount());
+  }
+});
+
+test("Referrals never stays on 'Loading the matters' when the practice refuses this account (manual test R1)", async () => {
+  const referralsApiStub = loadReferralsApi(async () => {
+    throw new FakeApiError(404, "Not found");
+  });
+  const apiStub = { connections: async () => { throw new FakeApiError(404, "Not found"); } };
+  const { ProfessionalReferralsPanel } = loadSource("../src/components/ReferralsPanel.tsx", (id) => {
+    if (id === "../lib/referralsApi") return referralsApiStub;
+    if (id === "../lib/api") return { api: apiStub, ApiError: FakeApiError };
+    return require(id);
+  });
+  let view;
+  await TestRenderer.act(async () => {
+    view = TestRenderer.create(React.createElement(ProfessionalReferralsPanel, { profileId: PROFILE_A }));
+  });
+  try {
+    const text = JSON.stringify(view.toJSON());
+    assert.doesNotMatch(text, /Loading the matters you can refer/);
+    assert.match(text, /Manage agent connections/);
+    assert.doesNotMatch(text, /California/);
   } finally {
     await TestRenderer.act(async () => view.unmount());
   }

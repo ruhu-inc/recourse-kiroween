@@ -42,7 +42,9 @@ export function HandlePage({ account, loading, onChanged }: {
 
   return <>
     <PageHeader title="Your Handle" icon={<AtSign size={20} />}>
-      Your own name on Recourse. Only you can see it: nobody can search for it or find you by it.
+      Your account's own name on Recourse, so there is one way to refer to you. Only you can see it:
+      nobody can search for it or find you by it, and it isn't shared with lawyers you contact.
+      You'll find it again under Settings.
     </PageHeader>
     <section className="console-step handle-page" aria-label="Your handle">
       {!handle && (loading

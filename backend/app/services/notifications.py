@@ -45,14 +45,16 @@ from app.models.notification import (
     OBJ_SCREENING,
     OBJ_TASK,
     OBJ_THREAD,
+    OBJ_VERIFICATION,
     OBJECT_TYPES,
     REQUEST_HELD,
     REVIEW_NEEDED,
     SCREENING_REQUESTED,
     SCREENING_UPDATED,
+    VERIFICATION_DECIDED,
     InAppNotification,
 )
-from app.models.professional import LawyerProfile
+from app.models.professional import LawyerProfile, Verification
 from app.models.referrals import REF_DRAFT, MatterReferral
 from app.models.screening import (
     EXPIRED,
@@ -64,6 +66,7 @@ from app.models.screening import (
 from app.services.authority import (
     PERM_CONNECT,
     PERM_EDIT,
+    PERM_MANAGE_TEAM,
     PERM_PUBLISH,
     PERM_REVIEW,
     PERM_SCREEN,
@@ -118,6 +121,8 @@ SAFE_STATUS_LABELS: dict[str, str] = {
     "invoice_disputed": "Billing dispute opened",
     "task_waiting": "Task waiting for your decision",
     "task_updated": "Task state updated",
+    "verification_approved": "Your practice is verified",
+    "verification_rejected": "Verification not approved: send new evidence",
 }
 
 SAFE_STATUS_CODES: frozenset[str] = frozenset(SAFE_STATUS_LABELS.keys())
@@ -129,6 +134,7 @@ SAFE_TYPE_LABELS: dict[str, str] = {
     REQUEST_HELD: "Held request",
     REVIEW_NEEDED: "Human review",
     CONSULTATION_UPDATE: "Consultation update",
+    VERIFICATION_DECIDED: "Practice verification",
 }
 
 
@@ -464,6 +470,18 @@ async def authorize_notification_object(
                     session, user_id, recv_agent, PERM_REVIEW, lock=False
                 ):
                     return AuthorisedObject()
+        return None
+
+    if object_type == OBJ_VERIFICATION:
+        # Whoever can still publish the practice's agent or manage its team.
+        record = await session.get(Verification, object_id)
+        profile = await session.get(LawyerProfile, record.profile_id) if record else None
+        agent = await session.get(AgentIdentity, profile.agent_id) if profile else None
+        if agent is None:
+            return None
+        for perm in (PERM_PUBLISH, PERM_MANAGE_TEAM):
+            if await can_act_for_agent(session, user_id, agent, perm, lock=False):
+                return AuthorisedObject()
         return None
 
     if object_type == OBJ_BILLING:

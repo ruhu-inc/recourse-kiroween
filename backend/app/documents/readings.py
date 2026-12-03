@@ -1,8 +1,10 @@
 """DocumentReadingVersion: the owner's selected view of one extraction (docs/11 s4).
 
 Rules enforced here:
-- A view is always an explicit choice; there is no default and pending edits are
-  never silently accepted or rejected.
+- A file with pending edits (tracked changes or comments) is read only the way
+  the person explicitly chose; pending edits are never silently accepted or
+  rejected. A clean file can only be read as uploaded, so its upload is the
+  choice: `ensure_default_reading` records that reading, confirmed.
 - Only views the parser can render mechanically are available. The extracted text
   of a revision-bearing DOCX contains proposed insertions and omits proposed
   deletions, so only `proposed_changes_applied` is renderable for it. Anything the
@@ -17,10 +19,12 @@ Services flush(); callers commit. Errors carry codes only, never content.
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.documents import invalidation, service, states
@@ -29,7 +33,9 @@ from app.models.documents import (
     LIVE_STATES,
     DocumentReadingVersion,
     ExtractionVersion,
+    PrivateDocument,
     PrivateDocumentAnchor,
+    PrivateDocumentVersion,
 )
 
 SCHEMA = "document-reading-1"
@@ -349,6 +355,144 @@ async def create_reading(
     session.add(reading)
     await session.flush()
     return reading, True
+
+
+DEFAULT_VIEW = "as_authored"
+# The default reading's request id: one per version, so a retried job or a
+# concurrent request finds the same row instead of making a second one.
+DEFAULT_REQUEST_PREFIX = "default:"
+
+
+def is_clean(ext: ExtractionVersion) -> bool:
+    """A file with no tracked changes or comments can only be read one way: as
+    uploaded. The upload itself is the person's choice to rely on it."""
+    return not ext.has_tracked_changes and not ext.has_comments
+
+
+async def ensure_default_reading(
+    session: AsyncSession, version: PrivateDocumentVersion,
+) -> DocumentReadingVersion | None:
+    """Record and confirm the as-uploaded reading of a clean version (flush only).
+
+    Only for a retained, current version that passed its safety scan and was
+    read (`ready` or `partial`), whose extraction has no tracked changes, no
+    comments and nothing the parser could not cover. A document with pending
+    edits still needs the person's explicit choice. Returns the live reading
+    (existing or new), or None when no default applies. Idempotent.
+    """
+    if (version.superseded or version.retention_state != "retained"
+            or version.state not in states.MODEL_ELIGIBLE):
+        return None
+    ext = await _active_extraction(session, version.id)
+    if ext is None or not is_clean(ext):
+        return None
+    live = (await session.execute(
+        select(DocumentReadingVersion).where(
+            DocumentReadingVersion.document_version_id == version.id,
+            DocumentReadingVersion.state.in_(LIVE_STATES),
+        ))).scalar_one_or_none()
+    if live is not None:
+        return live
+    detected, omitted, unsupported = derive_features(ext)
+    if unsupported:
+        return None
+    rev_hash = revision_map_hash(ext)
+    request_hash = sha256_hex({
+        "document_id": version.document_id, "view": DEFAULT_VIEW,
+        "extraction_hash": ext.extraction_hash, "revision_map_hash": rev_hash,
+        "selected": [], "alternative_anchor_ids": [],
+    })
+    rhash = sha256_hex(reading_hash_payload(
+        document_sha256=ext.document_sha256, extraction_hash=ext.extraction_hash,
+        rev_map_hash=rev_hash, view=DEFAULT_VIEW, selected_revision_ids=[],
+        detected=detected, omitted=omitted, unsupported=unsupported, alternatives=[]))
+    reading = DocumentReadingVersion(
+        owner_user_id=version.owner_user_id, matter_id=version.matter_id,
+        document_id=version.document_id, document_version_id=version.id,
+        extraction_version_id=ext.id,
+        client_request_id=DEFAULT_REQUEST_PREFIX + version.id, request_hash=request_hash,
+        document_sha256=ext.document_sha256, extraction_hash=ext.extraction_hash,
+        revision_map_hash=rev_hash, view=DEFAULT_VIEW, selected_revision_ids=[],
+        detected_features=detected, omitted_features=omitted, unsupported_features=[],
+        revision_metadata=[], alternative_anchor_ids=[], reading_hash=rhash,
+        state="confirmed", state_reason="as_uploaded",
+        confirmed_by_user_id=version.owner_user_id, confirmed_at=datetime.now(UTC))
+    try:
+        async with session.begin_nested():
+            session.add(reading)
+            await session.flush()
+    except IntegrityError:
+        # A concurrent request recorded it first.
+        return (await session.execute(
+            select(DocumentReadingVersion).where(
+                DocumentReadingVersion.document_version_id == version.id,
+                DocumentReadingVersion.state.in_(LIVE_STATES),
+            ).execution_options(populate_existing=True))).scalar_one_or_none()
+    return reading
+
+
+@dataclass(frozen=True)
+class UsableDocument:
+    """A document the person's agent may read: current, kept, scanned and read."""
+
+    document_id: str
+    version: PrivateDocumentVersion
+    extraction: ExtractionVersion
+    # The confirmed reading, or None for a clean upload whose default reading
+    # has not been recorded yet (it is read as uploaded either way).
+    reading: DocumentReadingVersion | None
+
+    @property
+    def text(self) -> str:
+        return self.extraction.text_content or ""
+
+
+async def usable_documents(
+    session: AsyncSession, *, owner_user_id: str, matter_id: str,
+    version_ids: list[str] | None = None,
+) -> list[UsableDocument]:
+    """The documents on a matter the agent may read, oldest first (read only).
+
+    This is what "confirmed" means for a document: the current version of an
+    active document, retained, past its safety scan (`scan_verdict` clean) and
+    extraction (`ready` or `partial`), with text, and either a confirmed
+    reading or a clean file read as uploaded. A version with tracked changes or
+    comments is only usable once the person chose and confirmed how to read it.
+    `version_ids` narrows the result to those versions.
+    """
+    stmt = (
+        select(PrivateDocumentVersion)
+        .join(PrivateDocument, PrivateDocument.id == PrivateDocumentVersion.document_id)
+        .where(
+            PrivateDocument.owner_user_id == owner_user_id,
+            PrivateDocument.matter_id == matter_id,
+            PrivateDocument.state == "active",
+            PrivateDocumentVersion.owner_user_id == owner_user_id,
+            PrivateDocumentVersion.matter_id == matter_id,
+            PrivateDocumentVersion.superseded.is_(False),
+            PrivateDocumentVersion.retention_state == "retained",
+            PrivateDocumentVersion.state.in_(sorted(states.MODEL_ELIGIBLE)),
+            PrivateDocumentVersion.scan_verdict == "clean",
+        )
+        .order_by(PrivateDocument.created_at, PrivateDocument.id)
+    )
+    if version_ids is not None:
+        stmt = stmt.where(PrivateDocumentVersion.id.in_(version_ids))
+    out: list[UsableDocument] = []
+    for version in (await session.execute(stmt)).scalars().all():
+        ext = await _active_extraction(session, version.id)
+        if ext is None or not ext.text_content:
+            continue
+        reading = (await session.execute(
+            select(DocumentReadingVersion).where(
+                DocumentReadingVersion.document_version_id == version.id,
+                DocumentReadingVersion.extraction_version_id == ext.id,
+                DocumentReadingVersion.state == "confirmed",
+            ))).scalar_one_or_none()
+        if reading is None and not is_clean(ext):
+            continue
+        out.append(UsableDocument(version.document_id, version, ext, reading))
+    return out
 
 
 async def confirm_reading(

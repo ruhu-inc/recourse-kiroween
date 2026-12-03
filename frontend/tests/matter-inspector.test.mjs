@@ -186,7 +186,7 @@ test("MatterInspector renders nothing when closed and five tabs with needs-you b
   const open = renderInspector({ open: true, activeTab: "facts" });
   try {
     const aside = open.root.findByProps({ id: "matter-inspector" });
-    assert.equal(aside.props["aria-label"], "Matter inspector");
+    assert.equal(aside.props["aria-label"], "Details");
     const tabs = open.root.findAllByProps({ role: "tab" });
     assert.deepEqual(
       tabs.map((t) => t.props.id),

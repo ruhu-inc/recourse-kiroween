@@ -6,7 +6,7 @@ import { useState, type ReactNode } from "react";
 import { Linking, Pressable, View } from "react-native";
 import { answerSources } from "@recourse/core/sources";
 import {
-  dayLabel, messageTime, provenanceLabel, replyScopeLabel, SUBSTANTIVE_SCOPES, validDate,
+  dayLabel, humanReplyLabel, messageTime, provenanceLabel, replyScopeLabel, SUBSTANTIVE_SCOPES, validDate,
   type TimelineItem, type TimelineTrustCard,
 } from "@recourse/core/timeline";
 import { Markdown } from "./Markdown";
@@ -57,18 +57,20 @@ function Item({ item, agentName }: { item: TimelineItem; agentName: string }) {
       );
     case "peer": {
       const human = item.provenance === "human_authored";
-      const label = provenanceLabel(item.provenance);
-      const scope = replyScopeLabel(item.replyScope);
       const substantive = !!item.replyScope && SUBSTANTIVE_SCOPES.has(item.replyScope);
+      // A firm member's own reply carries one plain label; its internal reply
+      // type is shown only when substantive.
+      const label = human ? null : provenanceLabel(item.provenance);
+      const scope = human && !substantive ? null : replyScopeLabel(item.replyScope);
       return (
         <View style={{ gap: space[2], borderLeftWidth: 2, borderLeftColor: c.peerBorder, paddingLeft: space[3] }}>
           <View style={{ gap: 2 }}>
             <Txt weight="semibold">
-              {item.sender}{item.senderHandle ? <Txt tone="subtle"> @{item.senderHandle}</Txt> : null}
+              {human ? humanReplyLabel(item.ownerDisplayName || item.sender) : item.sender}
+              {!human && item.senderHandle ? <Txt tone="subtle"> @{item.senderHandle}</Txt> : null}
             </Txt>
             <Txt size="sm" style={{ color: c.peerText }}>
-              {human ? `${item.authorDisplayName ?? "Professional"} for ${item.ownerDisplayName}`
-                : `AI agent for ${item.ownerDisplayName}`}
+              {human ? "" : `AI agent for ${item.ownerDisplayName}`}
               {messageTime(item.at) ? <Txt tone="subtle" size="sm">{`  ${messageTime(item.at)}`}</Txt> : null}
             </Txt>
           </View>

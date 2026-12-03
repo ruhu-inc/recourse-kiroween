@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import { AuthGate } from "./AuthGate";
 import { App } from "./App";
 import { ToastProvider } from "./components/Toast";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import "@fontsource-variable/inter";
 import "@fontsource-variable/source-serif-4/opsz.css";
 import "@fontsource-variable/jetbrains-mono";
@@ -39,14 +40,16 @@ if (!firebaseConfig) {
   // starts in English and switches (.kiro/drafts/multilingual, Requirement 2).
   void initLanguage().finally(() => root.render(
     <React.StrictMode>
-      <FirebaseAuthProvider config={firebaseConfig}>
-        <ToastProvider>
-          <PreviewBanner />
-          <AuthGate>
-            <App />
-          </AuthGate>
-        </ToastProvider>
-      </FirebaseAuthProvider>
+      <ErrorBoundary>
+        <FirebaseAuthProvider config={firebaseConfig}>
+          <ToastProvider>
+            <PreviewBanner />
+            <AuthGate>
+              <App />
+            </AuthGate>
+          </ToastProvider>
+        </FirebaseAuthProvider>
+      </ErrorBoundary>
     </React.StrictMode>
   ));
 }

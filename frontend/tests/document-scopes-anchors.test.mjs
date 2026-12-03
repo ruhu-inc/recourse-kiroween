@@ -139,97 +139,84 @@ test("AnchorViewer shows neutral error when anchor is unavailable (404)", async 
   }
 });
 
-test("ReviewScopePicker creates scope, reuses client_request_id on retry, and starts research", async () => {
+test("Ask About These Documents answers from the documents, keeps failed questions with their reason, and never starts legal research", async () => {
+  const askCalls = [];
   const scopeCalls = [];
-  const researchCalls = [];
   let attempt = 0;
-
-  const { ReviewScopePicker } = loadReviewScopePicker({
-    createReviewScope: async (matterId, body) => {
+  let listed = [
+    { id: "q_old", purpose: "question", state: "failed", error_code: "usage_limit_reached",
+      question: "When does it end?", document_version_ids: ["v1"], result: null },
+  ];
+  const client = {
+    listDocumentQuestions: async () => ({ questions: listed }),
+    askDocuments: async (matterId, body) => {
       attempt++;
-      scopeCalls.push([matterId, body]);
+      askCalls.push([matterId, body]);
       if (attempt === 1) throw new Error("temporary failure");
-      return {
-        review_scope: {
-          id: "scope_99",
-          matter_id: matterId,
-          state: "active",
-          revision: 1,
-          document_version_ids: body.document_version_ids,
-          reading_version_ids: body.reading_version_ids,
-          contract_set_version_id: body.contract_set_version_id,
-          objective: body.objective,
-          missing_schedules: ["Schedule C"],
-          created_at: "2026-11-19T00:00:00Z",
+      const row = {
+        id: "q_new", purpose: "question", state: "done", error_code: null,
+        question: body.question, document_version_ids: body.document_version_ids,
+        result: {
+          answer: "The deposit is 500,000 naira.", found_in_documents: true,
+          quotes: [{ document_id: "d1", version_id: "v1", quote: "a deposit of 500,000 naira", start: 3, end: 29 }],
+          limits: ["quotes_not_found"], cut_short_document_ids: [],
         },
       };
+      listed = [row, ...listed];
+      return { question: row };
     },
-    startResearch: async (matterId, body) => {
-      researchCalls.push([matterId, body]);
-      return { plan_id: "plan_1", job_id: "job_1", state: "queued" };
-    },
+  };
+  const { ReviewScopePicker } = loadReviewScopePicker({
+    createReviewScope: async (matterId, body) => { scopeCalls.push([matterId, body]); return { review_scope: { id: "s1" } }; },
+    startResearch: async () => { throw new Error("must not start research"); },
   });
 
-  const btnText = (b) => b.children.filter((c) => typeof c === "string").join("");
+  const btnText = (b) => JSON.stringify(b.children);
   let renderer;
   await TestRenderer.act(async () => {
     renderer = TestRenderer.create(
       React.createElement(ReviewScopePicker, {
         matterId: "m1",
         documents: [makeDoc("d1", "v1"), makeDoc("d2", "v2", { model_eligible: false, state: "quarantined" })],
-        availableReadingIds: ["rd_1"],
-        readingLabels: { rd_1: "Lease.pdf · As authored" },
         availableContractSetId: "cs_1",
+        client,
+        pollIntervalMs: 0,
       }),
     );
   });
   try {
-    // Readings are named by document and view, never by a truncated ID.
-    const initialTree = JSON.stringify(renderer.toJSON());
-    assert.match(initialTree, /Lease\.pdf · As authored/);
-    assert.doesNotMatch(initialTree, /Reading rd_1/);
+    let tree = JSON.stringify(renderer.toJSON());
+    assert.match(tree, /Ask About These Documents/);
+    // A failed question stays listed, with why, and can be asked again.
+    assert.match(tree, /When does it end\?/);
+    assert.match(tree, /usage limit/);
+    assert.ok(renderer.root.findAllByType("button").find((b) => btnText(b).includes("Ask Again")));
 
-    const createBtn = renderer.root
-      .findAllByType("button")
-      .find((b) => btnText(b).includes("Create review scope"));
-    assert.ok(createBtn);
-
-    // First click fails; second click retries with the exact same client_request_id.
+    const input = renderer.root.findAllByType("input").find((i) => i.props.type === "text");
     await TestRenderer.act(async () => {
-      await createBtn.props.onClick();
+      input.props.onChange({ target: { value: "How much is the deposit?" } });
     });
+    const form = renderer.root.findByType("form");
+    // First try fails; the retry reuses the same client_request_id.
+    await TestRenderer.act(async () => { await form.props.onSubmit({ preventDefault() {} }); });
     assert.match(JSON.stringify(renderer.toJSON()), /temporary failure/);
+    await TestRenderer.act(async () => { await form.props.onSubmit({ preventDefault() {} }); });
+    assert.equal(askCalls.length, 2);
+    assert.equal(askCalls[0][1].client_request_id, askCalls[1][1].client_request_id);
+    assert.deepEqual(askCalls[1][1].document_version_ids, ["v1"]);
+    assert.equal(askCalls[1][1].question, "How much is the deposit?");
 
-    await TestRenderer.act(async () => {
-      await createBtn.props.onClick();
-    });
-    assert.equal(scopeCalls.length, 2);
-    assert.equal(scopeCalls[0][1].client_request_id, scopeCalls[1][1].client_request_id);
-    assert.deepEqual(scopeCalls[1][1].document_version_ids, ["v1"]);
-    assert.deepEqual(scopeCalls[1][1].reading_version_ids, ["rd_1"]);
-    assert.equal(scopeCalls[1][1].contract_set_version_id, "cs_1");
+    tree = JSON.stringify(renderer.toJSON());
+    assert.match(tree, /The deposit is 500,000 naira\./);
+    assert.match(tree, /a deposit of 500,000 naira/);
+    assert.match(tree, /wasn't found in the document/);
+    assert.match(tree, /not what the law says/);
 
-    const tree = JSON.stringify(renderer.toJSON());
-    assert.match(tree, /Review scope ready/);
-    assert.match(tree, /Schedule C/);
-
-    // Enter question and start research with the created scope id.
-    const inputs = renderer.root.findAllByType("input");
-    const questionInput = inputs[inputs.length - 1];
-    await TestRenderer.act(async () => {
-      questionInput.props.onChange({ target: { value: "Is the termination clause valid?" } });
-    });
-    const researchBtn = renderer.root
-      .findAllByType("button")
-      .find((b) => btnText(b).includes("Start research on these documents"));
-    assert.ok(researchBtn);
-    await TestRenderer.act(async () => {
-      await researchBtn.props.onClick();
-    });
-    assert.equal(researchCalls.length, 1);
-    assert.equal(researchCalls[0][0], "m1");
-    assert.equal(researchCalls[0][1].review_scope_id, "scope_99");
-    assert.equal(researchCalls[0][1].question, "Is the termination clause valid?");
+    // Saving the documents for a law check is separate and optional.
+    const save = renderer.root.findAllByType("button").find((b) => btnText(b).includes("law check"));
+    await TestRenderer.act(async () => { await save.props.onClick(); });
+    assert.deepEqual(scopeCalls[0][1].document_version_ids, ["v1"]);
+    assert.equal(scopeCalls[0][1].contract_set_version_id, "cs_1");
   } finally {
     await TestRenderer.act(async () => renderer.unmount());
   }

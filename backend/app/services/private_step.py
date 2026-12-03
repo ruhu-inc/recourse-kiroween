@@ -27,8 +27,16 @@ async def authorize(
     ).order_by(ModelCall.created_at, ModelCall.id))).scalars())
     # A call the provider rejected before executing was released and holds nothing.
     receipts = [r for r in receipts if r.state != "no_execution"]
+
+    def finished(r: ModelCall) -> bool:
+        # The reply itself may have stopped at its output cap: what it wrote is
+        # kept and marked as cut short. Every other call must finish normally.
+        return r.finish_reason == "stop" or (
+            r.finish_reason == "length" and r.model == reply_model
+            and r.result_hash == reply_hash)
+
     if not receipts or any(
-        r.state != "settled" or r.finish_reason != "stop" or r.result_hash is None
+        r.state != "settled" or not finished(r) or r.result_hash is None
         or r.allowance_status != "bound" for r in receipts
     ):
         raise task_service.TaskPermissionError(

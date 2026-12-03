@@ -74,8 +74,18 @@ export function ShareFacts({ preview, sharedKeys, onToggleFact, candidateFacts =
   candidateFacts?: PrivateCandidateFact[];
 }) {
   const t = useT();
-  const selectedCount = preview.shared_facts.filter((f) => sharedKeys.has(f.key)).length;
-  const unselectedFacts = preview.shared_facts.filter((f) => !sharedKeys.has(f.key));
+  // The place is always shared with the question, so it isn't offered as a fact
+  // to tick; a fact asked about several times is listed once.
+  const ALWAYS_SHARED = new Set(["jurisdiction"]);
+  const tickable = preview.shared_facts.filter((f) => !ALWAYS_SHARED.has(f.key));
+  const shownKeys = new Set(tickable.map((f) => f.key));
+  candidateFacts = candidateFacts.filter((f) => {
+    if (ALWAYS_SHARED.has(f.key) || shownKeys.has(f.key)) return false;
+    shownKeys.add(f.key);
+    return true;
+  });
+  const selectedCount = tickable.filter((f) => sharedKeys.has(f.key)).length;
+  const unselectedFacts = tickable.filter((f) => !sharedKeys.has(f.key));
   return (
     <section className="disclosure-block" aria-label={t("consent.disclosureAria")}>
       <div className="disclosure-label">{t("consent.confirmedFactsToShare")}</div>
@@ -88,12 +98,12 @@ export function ShareFacts({ preview, sharedKeys, onToggleFact, candidateFacts =
             <span className="disclosure-diff-title">{t("consent.sharedWithFirm")}</span>
             <span className="ux-badge ux-badge-shared">{t("consent.selectedCount", { count: selectedCount })}</span>
           </div>
-          {preview.shared_facts.length === 0 ? (
+          {tickable.length === 0 ? (
             <p className="muted">
               {t("consent.noConfirmedFacts")}
             </p>
           ) : (
-            preview.shared_facts.map((f) => (
+            tickable.map((f) => (
               <label key={f.key} className="disclosure-fact">
                 <input type="checkbox" checked={sharedKeys.has(f.key)} onChange={() => onToggleFact(f.key)} />
                 <span className="fact-key">{titleCase(factLabel(f.key))}</span>
@@ -106,7 +116,7 @@ export function ShareFacts({ preview, sharedKeys, onToggleFact, candidateFacts =
         <div className="disclosure-diff-col disclosure-diff-col-private" data-column="private">
           <div className="disclosure-diff-head">
             <span className="disclosure-diff-title">{t("consent.keptPrivate")}</span>
-            <span className="ux-badge ux-badge-redacted">{t("consent.redacted")}</span>
+            <span className="ux-badge">{t("consent.redacted")}</span>
           </div>
           {unselectedFacts.length === 0 && candidateFacts.length === 0 ? (
             <p className="muted">
@@ -117,7 +127,7 @@ export function ShareFacts({ preview, sharedKeys, onToggleFact, candidateFacts =
               className="disclosure-private-list"
               // Reserve room for every row, so ticking a fact never shrinks the
               // panel and moves what is under the pointer.
-              style={{ "--rows": preview.shared_facts.length + candidateFacts.length } as React.CSSProperties}
+              style={{ "--rows": tickable.length + candidateFacts.length } as React.CSSProperties}
             >
               {unselectedFacts.map((f) => (
                 <div key={`priv-${f.key}`} className="disclosure-private-row">
@@ -203,11 +213,6 @@ export function WhatHappens({ preview }: { preview: MandatePreview }) {
             : t("consent.agentAsksMany", { count: preview.recipients.length, messages })}
         </li>
         <li>{t("consent.theySee", { jurisdiction: preview.jurisdiction })}</li>
-        {budgets && (
-          <li>
-            {t("consent.aiWorkCap", { cap: costCap(preview.max_cost_usd_nanos, 2) })}
-          </li>
-        )}
       </ul>
       {!budgets && (
         <p role="alert">{t("consent.budgetsUnavailable")}</p>

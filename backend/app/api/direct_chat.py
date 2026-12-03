@@ -21,7 +21,7 @@ from app.core.auth import Principal, get_principal
 from app.core.problem import Problem, not_found
 from app.db.session import get_session
 from app.models.direct_chat import DirectChatGrant, DirectChatPreview
-from app.services import direct_chat
+from app.services import direct_chat, message_budget, task_service
 from app.services.direct_chat import (
     DirectChatAuthorityError,
     DirectChatConflictError,
@@ -69,6 +69,15 @@ class CreateDirectChatRequest(BaseModel):
     max_messages: int = Field(default=20, ge=1, le=200)
 
 
+class HeldDirectMessage(BaseModel):
+    held_message_id: str
+    client_message_id: str
+    message_type: str
+    text: str
+    fact_keys: list[str]
+    created_at: datetime
+
+
 class DirectChatGrantResponse(BaseModel):
     grant_id: str
     matter_id: str
@@ -88,6 +97,8 @@ class DirectChatGrantResponse(BaseModel):
     revoked_at: datetime | None = None
     max_messages: int
     messages_used: int
+    # The owner's messages still held by the Gate; sending one again re-checks it.
+    held_messages: list[HeldDirectMessage] = Field(default_factory=list)
 
 
 class SendDirectMessageRequest(BaseModel):
@@ -218,7 +229,17 @@ async def get_direct_chat_route(
         )
     except DirectChatOwnershipError as exc:
         raise not_found() from exc
-    return _grant_view(grant)
+    view = _grant_view(grant)
+    for held in await direct_chat.held_messages(
+        session, grant_id=grant.id, owner_user_id=principal.user_id,
+    ):
+        body = json.loads(held.payload_json)
+        view.held_messages.append(HeldDirectMessage(
+            held_message_id=held.id, client_message_id=held.client_message_id,
+            message_type=held.message_type, text=str(body.get("question", "")),
+            fact_keys=sorted((body.get("facts") or {}).keys()), created_at=held.created_at,
+        ))
+    return view
 
 
 @router.post(
@@ -252,6 +273,13 @@ async def send_direct_message_route(
         raise Problem(403, "direct_chat_violation", str(exc)) from exc
     except DirectChatConflictError as exc:
         raise Problem(409, "duplicate_conflict", str(exc)) from exc
+    except message_budget.MessageBudgetUnavailable as exc:
+        await message_budget.latch_failure(session, exc)
+        raise Problem(429, "message_budget", "Today's message allowance is used up or being "
+                      "checked. Nothing was sent.", retryable=True) from exc
+    except task_service.TaskStateError as exc:
+        await session.rollback()
+        raise Problem(409, "task_state", str(exc)) from exc
 
     dispatch_state: Literal["dispatched", "pending_retry", "not_configured", "held"] = "held"
     if outcome.state == "accepted":

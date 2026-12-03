@@ -33,6 +33,8 @@ const PAGES: Record<string, AppRoute> = {
   notifications: { name: "notifications" },
   memory: { name: "memory" },
   usage: { name: "usage" },
+  // The person's private handle. /account is its older address.
+  handle: { name: "account" },
   account: { name: "account" },
   operator: { name: "operator" },
 };
@@ -61,6 +63,7 @@ export function routePath(route: AppRoute): string {
     case "matter": return `/m/${encodeURIComponent(route.matterId)}`;
     case "invite": return `/invite/${encodeURIComponent(route.inviteId)}`;
     case "practice": return route.tab === "inbox" ? "/practice" : `/practice/${slug(route.tab)}`;
+    case "account": return "/handle";
     default: return `/${route.name}`;
   }
 }

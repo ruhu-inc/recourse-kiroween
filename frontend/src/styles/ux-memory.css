@@ -38,3 +38,23 @@
   padding: var(--space-3); border: 1px solid var(--color-danger-border); border-radius: var(--radius-md);
 }
 .matter-manage-danger p { margin: 0 0 var(--space-2); }
+
+/* Long-term memory for one chat: two choices, the one in force ticked. */
+.memory-choice { display: grid; gap: var(--space-1-5); margin: var(--space-2) 0; }
+.memory-choice-option {
+  display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: var(--control-md);
+  padding: 0 var(--space-3); text-align: start; cursor: pointer;
+  border: var(--border-width) solid var(--color-border); border-radius: var(--radius-md);
+  background: var(--color-surface-raised); color: var(--color-text); font: inherit; font-size: var(--text-sm);
+}
+.memory-choice-option:hover:not(:disabled) { background: var(--color-surface-hover); }
+.memory-choice-option[aria-checked="true"] {
+  border-color: var(--color-selected); box-shadow: inset 0 0 0 1px var(--color-selected);
+  background: var(--color-surface-selected); font-weight: var(--weight-semibold);
+}
+.memory-choice-mark {
+  display: inline-grid; place-items: center; flex: none; width: 1.25rem; height: 1.25rem; border-radius: 50%;
+  border: var(--border-width) solid var(--color-border-strong); color: var(--color-on-action);
+}
+.memory-choice-option[aria-checked="true"] .memory-choice-mark { background: var(--color-action); border-color: var(--color-action); }
+.matter-delete-confirm { display: grid; gap: var(--space-2); }

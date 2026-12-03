@@ -2,7 +2,8 @@ import { titleCase } from "../lib/titleCase";
 import { friendlyError } from "../lib/errors";
 import { useEffect, useRef, useState } from "react";
 import { api, type BuilderView } from "../lib/api";
-import { Composer } from "./Composer";
+import { Composer, ComposerChip } from "./Composer";
+import { DISPOSITION_WORDS, describeCase } from "../lib/builderWords";
 
 interface Rule {
   id: string; action: string; mode: string; request_types: string[]; allowed_tools: string[];
@@ -25,7 +26,8 @@ interface Proposal {message: string; clarification?: string; config: Record<stri
   policy: Policy; workflow?: Workflow; requirements: Array<{meaning: string; source_quote: string; target: string;
     unsupported_reason?: string}>}
 
-const modeLabels: Record<string,string> = {automatic:"Automatic within policy", prepare_only:"Private preparation only",
+// "prepare_only" is only ever a saved value now: it reads as review.
+const modeLabels: Record<string,string> = {automatic:"Automatic within policy", prepare_only:"Exact human review required",
   human_required:"Exact human review required", prohibited:"Prohibited"};
 const actionLabels: Record<string,string> = {send_service_information:"Answer approved service enquiries",
   ask_intake:"Prepare intake questions", prepare_consultation:"Prepare consultation information",
@@ -79,17 +81,23 @@ export function WorkflowSummary({value}: {value: AdvancedWorkflow}) {
   </div>;
 }
 
-export function FreeformBuilder({profileId,draft,parentBusy=false,onDraft,onError,onBusy,onGuidedChange,confirm,discard,withdraw}: {
+export function FreeformBuilder({profileId,draft,parentBusy=false,onDraft,onError,onBusy,onGuidedChange,confirm,discard,withdraw,keep}: {
   profileId:string; draft:BuilderView; parentBusy?:boolean; onDraft:(value:BuilderView)=>void; onError:(message:string)=>void;
   onBusy:(busy:boolean)=>void; onGuidedChange:(value:boolean)=>void; confirm:()=>void; discard:()=>void; withdraw:(id:string)=>void;
+  keep?:(id:string)=>void;
 }) {
   const [text,setText] = useState("");
-  const [approved,setApproved] = useState(false);
+  // The default limit is small and within the platform's caps, so it starts
+  // approved and Enter sends as in the main chat (manual test B5). Changing a
+  // limit asks again.
+  const [approved,setApproved] = useState(true);
   const [cost,setCost] = useState("0.05");
   const [tokens,setTokens] = useState("30000");
   const [calls,setCalls] = useState("3");
   const [busy,setBusy] = useState(false);
   const [pending,setPending] = useState(false);
+  // What the person just sent, shown at once until the builder's reply arrives (C1).
+  const [sent,setSent] = useState("");
   const [guided,setGuided] = useState(false);
   const [limitsOpen,setLimitsOpen] = useState(false);
   const request = useRef<Parameters<typeof api.generateBuilder>[1] | null>(null);
@@ -133,7 +141,7 @@ export function FreeformBuilder({profileId,draft,parentBusy=false,onDraft,onErro
     const command=request.current ?? {expected_revision:draft.revision,operation_id:crypto.randomUUID(),
       message:text,max_tokens:Number(tokens),max_model_calls:Number(calls),
       max_cost_usd_nanos:Math.round(Number(cost)*1e9)};
-    request.current=command;setPending(true);setBusy(true);onBusy(true);onError("");
+    request.current=command;setPending(true);setBusy(true);onBusy(true);onError("");setSent(command.message);
     try {
       const queued=await api.generateBuilder(profileId,command);
       if(!live.current) return;
@@ -142,14 +150,15 @@ export function FreeformBuilder({profileId,draft,parentBusy=false,onDraft,onErro
     } catch(e) {
       if(!live.current) return;
       onError(friendlyError(e));
-      if(typeof e==="object" && e && "status" in e) {request.current=null;setPending(false);}
+      if(typeof e==="object" && e && "status" in e) {request.current=null;setPending(false);setSent("");}
     } finally {if(live.current){setBusy(false);onBusy(false);}}
   }
   const locked=busy || parentBusy || !!generationId || hasCandidate || draft.state==="published" || !draft.can_edit;
   const validBudget=Number.isFinite(Number(cost)) && Number(cost)>0;
   return <div className="freeform-builder">
     {proposal && <div className="builder-proposal" aria-label="AI workflow proposal">
-      <h3>Proposed changes · not applied</h3><p>{proposal.message}</p>
+      {/* The builder's message is already in the conversation above; it isn't repeated here. */}
+      <h3>{titleCase("Proposed changes")} · not applied yet</h3>
       {Object.entries(proposal.config).filter(([,value])=>value!==null).length > 0 && <dl className="before-after">
         {Object.entries(proposal.config).filter(([,value])=>value!==null).map(([key,value])=><div key={key}>
           <dt>{titleCase(fieldLabels[key]??key)}</dt><dd><span className="muted">Now: {draft.values[key]??"Not set"}</span><br />Proposed: {modeLabels[value!]??value}</dd>
@@ -162,6 +171,10 @@ export function FreeformBuilder({profileId,draft,parentBusy=false,onDraft,onErro
       {proposal.clarification && <p><strong>Still to clarify:</strong> {proposal.clarification}</p>}
       {draft.can_edit && <div className="builder-actions"><button className="primary" disabled={busy || parentBusy} onClick={confirm}>Confirm proposed workflow</button>
         <button className="secondary" disabled={busy || parentBusy} onClick={discard}>Discard proposed workflow</button></div>}
+    </div>}
+    {sent && (busy || generationId) && <div className="msg-row msg-row-end builder-sent">
+      <div className="msg msg-user">{sent}</div>
+      <span className="muted small">Sent · waiting for the builder</span>
     </div>}
     {generationId && <div className="builder-generating" role="status">
       <span className="typing-dots" aria-hidden="true"><i /><i /><i /></span>
@@ -186,16 +199,17 @@ export function FreeformBuilder({profileId,draft,parentBusy=false,onDraft,onErro
         maxLength={8000}
         label="Describe or revise your workflow"
         placeholder={hasCandidate ? "Confirm or discard the proposal above first" : "e.g. Answer questions about our fees and services. Anything about a specific case comes to me first. Never book appointments."}
-        hint={approved ? "Each message becomes a proposal you confirm. It cannot contact anyone or publish your agent." : "Approve the spending limit to send."}
-        footer={<div className="budget-consent">
-          <label className="budget-check"><input type="checkbox" checked={approved} disabled={locked || pending}
-            onChange={e=>setApproved(e.target.checked)} />
-            Allow up to {dollars(Math.round(Number(cost)*1e9) || 0)} per message</label>
-          <button type="button" className="link-btn" aria-expanded={limitsOpen} onClick={()=>setLimitsOpen(!limitsOpen)}>
-            {limitsOpen ? "Hide limits" : "Limits"}</button>
-        </div>}
+        hint={approved ? "Each message becomes a proposal you confirm. It cannot contact anyone or publish your agent." : "Approve the new limit to send."}
+        tools={<ComposerChip tone={approved ? undefined : "warning"}
+          title={approved ? "The most one message to the builder can cost. Change it in Limits." : "Approve the new limit to send"}
+          onClick={()=>setLimitsOpen(!limitsOpen)}>
+          {approved ? `Up to ${dollars(Math.round(Number(cost)*1e9) || 0)} a message` : "Approve the limit"}
+        </ComposerChip>}
       />
       {limitsOpen && <fieldset className="budget-limits" disabled={locked || pending}><legend>Limits for each message</legend>
+        <label className="budget-check"><input type="checkbox" checked={approved}
+          onChange={e=>setApproved(e.target.checked)} />
+          Allow up to {dollars(Math.round(Number(cost)*1e9) || 0)} per message</label>
         <div className="builder-budget-inputs">
           <label>Maximum cost (USD)<input type="number" min="0.001" max="1" step="0.001" value={cost} onChange={e=>{setCost(e.target.value);setApproved(false);}} /></label>
           <label>Token allowance<input type="number" min="1000" max="100000" step="1000" value={tokens} onChange={e=>{setTokens(e.target.value);setApproved(false);}} /></label>
@@ -209,14 +223,31 @@ export function FreeformBuilder({profileId,draft,parentBusy=false,onDraft,onErro
     {!!draft.requirements?.length && <details className="builder-requirements" aria-label="Owner requirements and coverage">
       <summary>What you asked for, and test coverage ({draft.requirements.length})</summary>
       {draft.requirements.map(row=><div className="workflow-requirement" key={row.id}>
-        <strong>{row.meaning}</strong><p className="small">{row.disposition.replaceAll("_"," ")}</p><blockquote>{row.source_quote}</blockquote>
-        {draft.coverage.filter(test=>test.requirement_id===row.id).map((test,i)=><p className="small" key={i}>{test.ok?"Pass":"Fail"}: {test.name} · expected {test.expected}, observed {test.observed}</p>)}
+        <strong>{row.meaning}</strong><p className="small">{DISPOSITION_WORDS[row.disposition] ?? row.disposition.replaceAll("_"," ")}</p><blockquote>{row.source_quote}</blockquote>
+        {draft.coverage.filter(test=>test.requirement_id===row.id).map((test,i)=>{
+          const line=describeCase(test);
+          return <p className="small" key={i}>{test.ok?"Pass":"Fail"}: {line.title}{line.detail ? ` ${line.detail}` : ""}</p>;
+        })}
         {draft.can_edit && row.confirmed_revision && !["withdrawn","discarded"].includes(row.disposition) && !hasCandidate &&
           <button className="link-btn" disabled={busy || parentBusy || !!generationId || draft.state==="published"} onClick={()=>withdraw(row.id)}>Withdraw this requirement</button>}
       </div>)}
     </details>}
-    {!!draft.blockers?.length && <div className="error" role="status">Resolve these before simulation or publication:
-      <ul>{draft.blockers.map(item=><li key={item}>{item}</li>)}</ul></div>}
+    {!!(draft.blocking?.length || draft.blockers?.length) && <section className="builder-blocking" role="status" aria-label="Before you can simulate">
+      <h4>{titleCase("Before you can simulate")}</h4>
+      {draft.blocking?.length ? <ul>{draft.blocking.map(item=><li key={item.id}>
+        <p>{item.text}</p>
+        {draft.can_edit && item.reason !== "awaiting" && draft.state!=="published" && <div className="builder-blocking-actions">
+          {item.can_keep && keep && <button type="button" className="secondary" disabled={busy || parentBusy || !!generationId || hasCandidate}
+            onClick={()=>keep(item.id)}>{titleCase(item.reason==="changed" ? "Keep the new wording" : "Keep as a description")}</button>}
+          {item.reason !== "unavailable" && <button type="button" className="secondary" disabled={busy || parentBusy || !!generationId || hasCandidate}
+            title="Set this aside and say what you want instead"
+            onClick={()=>{withdraw(item.id); setText(`Instead of “${item.meaning}”: `);}}>{titleCase("Revise")}</button>}
+          <button type="button" className="link-btn" disabled={busy || parentBusy || !!generationId || hasCandidate}
+            onClick={()=>withdraw(item.id)}>{titleCase("Withdraw")}</button>
+        </div>}
+      </li>)}</ul>
+      : <ul>{draft.blockers!.map(item=><li key={item}>{item}</li>)}</ul>}
+    </section>}
     {draft.can_edit && draft.state!=="published" && <button className="link-btn" onClick={()=>{setGuided(!guided);onGuidedChange(!guided);}}>
       {guided?"Hide field-by-field editing":"Edit one field at a time instead"}</button>}
   </div>;

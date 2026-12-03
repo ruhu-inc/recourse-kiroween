@@ -35,6 +35,10 @@ test("the page says the handle is private and states the 30-day rule", () => {
   assert.match(page, /Only you can see it/);
   assert.match(page, /30 days/);
   assert.match(page, /<HandleField[^>]*\baccount\b/);
-  const sidebar = read("../src/components/AppSidebar.tsx");
-  assert.match(sidebar, /Your handle/);
+  // It lives in Settings rather than taking a sidebar spot (manual test A1).
+  const settings = read("../src/components/SettingsDialog.tsx");
+  assert.match(settings, /settings\.handleNote/);
+  assert.match(settings, /onOpenHandle/);
+  const app = read("../src/App.tsx");
+  assert.doesNotMatch(app, /onOpenHandle=\{!account/);
 });

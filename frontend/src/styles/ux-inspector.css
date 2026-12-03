@@ -515,3 +515,58 @@
   border-color: var(--color-warning-border);
   color: var(--color-warning-text);
 }
+
+/* Between a phone and a wide screen the details panel slides over the chat
+   instead of squeezing it into a narrow column (manual test I1). */
+@media (min-width: 861px) and (max-width: 1100px) {
+  .app.inspector-open,
+  .app.sidebar-collapsed.inspector-open {
+    grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  }
+  .app.inspector-open .inspector-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: calc(var(--z-sheet) - 1);
+    background: var(--color-backdrop);
+  }
+  .app.inspector-open .matter-inspector {
+    position: fixed;
+    inset: 0 0 0 auto;
+    width: min(26rem, 90vw);
+    z-index: var(--z-sheet);
+    box-shadow: var(--shadow-lg);
+    animation: rise var(--duration-slow) var(--ease-emphasized);
+  }
+}
+
+/* The panel's contents wrap to its width instead of scrolling sideways, so
+   text and the lawyer picker are never cut off on the right (manual test I5).
+   :where() keeps these at zero specificity: any component rule still wins. */
+.inspector-body { overflow-x: hidden; }
+.inspector-body :where(div, section, article, form, fieldset, details, summary, ul, ol, li, dl, dt, dd, label, p, header, footer, nav) {
+  min-width: 0;
+  max-width: 100%;
+}
+.inspector-body :where(select, input, textarea, img, video, table, pre, iframe) { max-width: 100%; }
+.inspector-body :where(select) { min-width: 0; text-overflow: ellipsis; }
+.inspector-body :where(p, li, dd, dt, summary, label, h3, h4, h5, a, code, strong, em) { overflow-wrap: anywhere; }
+.inspector-body :where(pre) { white-space: pre-wrap; }
+.inspector-body :where(.lawyer-work, .lawyer-work-steps, .lawyer-work-ask) { grid-template-columns: minmax(0, 1fr); }
+
+/* Buttons wrap inside the panel too, so a long label such as "Ask {firm} a
+   question" stays within the panel at about 900px instead of running past
+   its right edge (manual test I5). Buttons elsewhere keep one line. */
+.inspector-body :is(.primary, .secondary, button:not([class])) {
+  max-width: 100%;
+  min-width: 0;
+  height: auto;
+  padding-block: var(--space-1-5);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+  line-height: var(--leading-tight);
+}
+.inspector-body .link-btn { max-width: 100%; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+/* Flex rows of actions wrap rather than push their last button off the side. */
+.inspector-body :where(.dc-confirm, .answer-actions) { flex-wrap: wrap; }

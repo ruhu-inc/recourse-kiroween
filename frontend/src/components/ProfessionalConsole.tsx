@@ -10,10 +10,10 @@ import { ConnectionsPanel } from "./ConnectionsPanel";
 import { LegalAgentsPanel } from "./LegalAgentsPanel";
 import { BillingConsolePanel } from "./BillingConsolePanel";
 import { ProfessionalReferralsPanel } from "./ReferralsPanel";
-import { SharedDocReader } from "./SharedDocReader";
 import { UsageBudgetsPanel } from "./UsageBudgetsPanel";
 import { Avatar } from "./Avatar";
 import { EmptyState } from "./EmptyState";
+import { Skeleton } from "./Skeleton";
 import { MessageContent } from "./MessageContent";
 import { Tabs } from "./Tabs";
 import { useToast } from "./Toast";
@@ -25,7 +25,6 @@ import {
   ChevronRight,
   Clock,
   FileCheck2,
-  FileText,
   Handshake,
   Inbox,
   Lock,
@@ -383,7 +382,7 @@ function HeldAssessmentsSection({
                 <div className="ux-draft-frame">
                   <div className="ux-draft-frame-label">
                     <span>Exact reply</span>
-                    <span className="ux-draft-lock-note">Read-only · sent exactly as shown</span>
+                    <span className="ux-draft-lock-note">Sent exactly as shown unless you edit it</span>
                   </div>
                   <div className="review-draft">
                     <MessageContent text={detail.exact_reply_text} />
@@ -630,7 +629,7 @@ const SPLIT_VIEWS: ReadonlySet<InboxView> = new Set(["review", "private", "conve
 const SPLIT_VIEW_LEDE: Partial<Record<InboxView, string>> = {
   review: "Replies your agents prepared, waiting for your approval.",
   private:
-    "Prepared under your prepare-only policy. These are never sent to the person who asked and cannot be approved.",
+    "Drafts kept privately before prepared replies went to review. They were never sent and can't be approved.",
   conversations: "Conversations with your agents. Open one to read it, take over, or hand it back.",
 };
 
@@ -653,31 +652,35 @@ function isTypingTarget(target: EventTarget | null): boolean {
   return ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
 }
 
-// Which agent received it and when it last changed: enough to tell
-// conversations apart without listing client or matter details.
-function ConversationButton({ item, index, onOpen, selected = false, humanControlled = false }: {
+// What the enquirer asked (their own words, while you may still read them),
+// which of your agents received it, and when it last changed.
+function conversationTitle(item: ConversationListItem): string {
+  return item.subject?.trim() || "Enquiry";
+}
+
+function ConversationButton({ item, onOpen, selected = false, humanControlled = false }: {
   item: ConversationListItem;
-  index: number;
   onOpen: () => void;
   selected?: boolean;
   humanControlled?: boolean;
 }) {
   const when = formatActivityTime(item.updated_at);
-  const name = item.agent_display_name ?? `Conversation ${index + 1}`;
+  const name = conversationTitle(item);
   return (
     <button type="button" className="secondary conversation-row" aria-current={selected || undefined} onClick={onOpen}>
-      <Avatar kind="agent" name={name} seed={item.agent_display_name ?? item.thread_id} size="md" />
+      <Avatar kind="person" name="Enquirer" seed={`client:${item.thread_id}`} size="md" />
       <span className="conversation-text">
         <span className="ux-conversation-row-meta">
-          <span className="conversation-name">
-            {name}
-            {item.agent_handle && <span className="agent-handle">@{item.agent_handle}</span>}
-          </span>
+          <span className="conversation-name">{name}</span>
           {humanControlled && (
             <span className="ux-status-badge ux-status-badge--human">Human control</span>
           )}
         </span>
-        {when && <span className="conversation-time">Last activity {when}</span>}
+        <span className="conversation-time">
+          {item.agent_display_name && <>To {item.agent_display_name}</>}
+          {item.agent_display_name && when && " · "}
+          {when && <>Last activity {when}</>}
+        </span>
       </span>
     </button>
   );
@@ -705,12 +708,12 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
   const [privateDrafts, setPrivateDrafts] = useState<PrivateDraftItem[]>([]);
   const [humanConversations, setHumanConversations] = useState<Array<ConversationListItem & { review_id: string | null }>>([]);
   const [selectedConversation, setSelectedConversation] = useState<string | null>(null);
+  // Opened from a draft's Edit: taking over starts the reply from that draft.
+  const [editingDraft, setEditingDraft] = useState(false);
   const [conversations, setConversations] = useState<ConversationListItem[]>([]);
   const [selectedThread, setSelectedThread] = useState<string | null>(null);
   const [selection, setSelection] = useState<InboxSelection | null>(null);
   const [mobileView, setMobileView] = useState<"list" | "detail">("list");
-  const [showInboxSharedDocs, setShowInboxSharedDocs] = useState(false);
-  const [showConvSharedDocs, setShowConvSharedDocs] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [scopes, setScopes] = useState<Record<string, string>>({});
   // The view someone chose, or settled once every count is known. Until then
@@ -779,7 +782,7 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
     const next = reviews[index + 1] ?? (index > 0 ? reviews[index - 1] : undefined);
     try {
       if (approve) {
-        if (!review.content_available || review.draft_content === null) {
+        if (!review.content_available || review.draft_content === null || review.hold_reason) {
           setError(review.hold_reason ?? "This response is not available for approval.");
           return;
         }
@@ -803,6 +806,26 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
 
   const [ownTab, setOwnTab] = useState(startTab);
   const tab = shownTab ?? ownTab;
+  // A section opened for the first time paints a loading state at once and is
+  // mounted a frame later, so the old page never sits there while it builds.
+  const [readyTabs, setReadyTabs] = useState<ReadonlySet<string>>(() => new Set([tab]));
+  const tabReady = readyTabs.has(tab);
+  useEffect(() => {
+    if (tabReady) return;
+    const ready = () => setReadyTabs((shown) => (shown.has(tab) ? shown : new Set(shown).add(tab)));
+    if (typeof window === "undefined" || typeof window.requestAnimationFrame !== "function") {
+      ready();
+      return;
+    }
+    let timer: number | undefined;
+    const frame = window.requestAnimationFrame(() => { timer = window.setTimeout(ready, 0); });
+    return () => {
+      window.cancelAnimationFrame(frame);
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
+  }, [tab, tabReady]);
+  const section = (id: string, panel: ReactNode): ReactNode =>
+    readyTabs.has(id) ? panel : <Skeleton label="Loading" variant="page" />;
   const setTab = (next: string) => {
     setOwnTab(next);
     onTabChange?.(next);
@@ -816,11 +839,13 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
     setMobileView("detail");
   };
 
-  const conversationCount = humanConversations.length + conversations.length;
+  const heldThreads = new Set(humanConversations.map((c) => c.thread_id));
+  const otherConversations = conversations.filter((c) => !heldThreads.has(c.thread_id));
   const selectedDetail = selectedThread ? (
     <HumanConversation key={selectedThread} threadId={selectedThread} onChanged={refreshInbox} />
   ) : selectedConversation ? (
-    <HumanConversation key={selectedConversation} reviewId={selectedConversation} onChanged={refreshInbox} />
+    <HumanConversation key={selectedConversation} reviewId={selectedConversation} onChanged={refreshInbox}
+      editDraft={editingDraft} />
   ) : null;
 
   // The agent that answered, by its own name. Client and matter details stay
@@ -843,6 +868,8 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
       inboxConversations.push({ item, human: false });
     }
   }
+
+  const conversationCount = inboxConversations.length;
 
   const viewCounts: Record<InboxView, number | undefined> = {
     review: inboxLoaded ? reviews.length : undefined,
@@ -936,17 +963,19 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
             This is exactly what the person who asked will receive if you approve it.
           </p>
         </div>
-        {selectedReview.content_available ? (
-          <span className="pill pill--warning">Ready to review</span>
-        ) : (
+        {!selectedReview.content_available ? (
           <span className="pill pill--danger">Access held</span>
+        ) : selectedReview.hold_reason ? (
+          <span className="pill pill--danger">Needs editing</span>
+        ) : (
+          <span className="pill pill--warning">Ready to review</span>
         )}
       </div>
 
       <div className="ux-draft-frame">
         <div className="ux-draft-frame-label">
           <span>Prepared Response</span>
-          <span className="ux-draft-lock-note">Read-only · sent exactly as shown</span>
+          <span className="ux-draft-lock-note">Sent exactly as shown unless you edit it</span>
         </div>
         {selectedReview.content_available && selectedReview.draft_content !== null ? (
           <div className="review-draft">
@@ -958,6 +987,9 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
           </p>
         )}
       </div>
+      {selectedReview.content_available && selectedReview.hold_reason && (
+        <p className="error" role="status">{selectedReview.hold_reason} Choose Edit to change it.</p>
+      )}
 
       <div className="ux-approval-panel">
         <label className="field-label" htmlFor={`scope-${selectedReview.review_id}`}>
@@ -987,10 +1019,25 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
           <button
             type="button"
             className="primary"
-            disabled={!selectedReview.content_available || !scopes[selectedReview.review_id]}
+            disabled={!selectedReview.content_available || Boolean(selectedReview.hold_reason)
+              || !scopes[selectedReview.review_id]}
             onClick={() => decide(selectedReview, true)}
           >
             Approve &amp; send
+          </button>
+          <button
+            type="button"
+            className="secondary"
+            disabled={!selectedReview.content_available}
+            onClick={() =>
+              openConversation(() => {
+                setSelectedThread(null);
+                setEditingDraft(true);
+                setSelectedConversation(selectedReview.review_id);
+              })
+            }
+          >
+            Edit
           </button>
           <button
             type="button"
@@ -1005,6 +1052,7 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
             onClick={() =>
               openConversation(() => {
                 setSelectedThread(null);
+                setEditingDraft(false);
                 setSelectedConversation(selectedReview.review_id);
               })
             }
@@ -1020,8 +1068,8 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
         <div className="ux-detail-heading">
           <h3>Private Draft</h3>
           <p className="ux-detail-subtitle">
-            {`Prepared by ${agentName(selectedPrivateDraft.reviewer_agent_id)} under your prepare-only policy. `}
-            It is never sent to the person who asked and cannot be approved.
+            {`Prepared by ${agentName(selectedPrivateDraft.reviewer_agent_id)} before prepared replies went to review. `}
+            It was never sent and can't be approved. New prepared replies appear in Needs Review.
           </p>
         </div>
         <span className="pill">Private draft</span>
@@ -1040,7 +1088,7 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
     <HumanConversation key={selectedInboxThread} threadId={selectedInboxThread} onChanged={refreshInbox} />
   ) : view === "private" ? (
     <EmptyState icon={<Lock size={22} />} title="No private drafts">
-      Drafts your agents prepare under a prepare-only policy appear here. They are never sent.
+      Prepared replies now appear in Needs Review, where you can approve, edit or reject them.
     </EmptyState>
   ) : view === "conversations" ? (
     <EmptyState icon={<MessagesSquare size={22} />} title="No conversations yet">
@@ -1059,25 +1107,6 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
   const canEditOrgBudget = activeFirm
     ? activeFirm.permissions.includes("manage_budget")
     : true;
-  const recipientAgentId = activeProfile?.agent_id ?? "";
-
-  const sharedDocs = recipientAgentId ? (
-    <div className="ux-detail-shared-docs">
-      <button
-        type="button"
-        className="link-btn"
-        aria-expanded={showInboxSharedDocs}
-        data-testid="toggle-inbox-shared-docs"
-        onClick={() => setShowInboxSharedDocs((open) => !open)}
-      >
-        <FileText size={14} aria-hidden="true" />{" "}
-        {showInboxSharedDocs ? "Hide shared document reader" : "Inspect shared client document"}
-      </button>
-      {showInboxSharedDocs && (
-        <SharedDocReader key={recipientAgentId} recipientAgentId={recipientAgentId} />
-      )}
-    </div>
-  ) : null;
 
   const viewMeta = INBOX_VIEWS.find((v) => v.id === view) ?? INBOX_VIEWS[0];
 
@@ -1101,7 +1130,7 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
             </button>
           </div>
           <ul className="ux-inbox-view-list">
-            {INBOX_VIEWS.map((v) => {
+            {INBOX_VIEWS.filter((v) => v.id !== "private" || view === "private" || (viewCounts.private ?? 0) > 0).map((v) => {
               const count = viewCounts[v.id] ?? 0;
               return (
                 <li key={v.id}>
@@ -1147,17 +1176,18 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
                     onClick={() => selectItem({ kind: "review", id: r.review_id })}
                   >
                     <span className="ux-inbox-item-top">
-                      <span className="ux-inbox-item-title">{agentName(r.reviewer_agent_id)}</span>
-                      {r.content_available ? (
-                        <span className="pill pill--warning">Ready to review</span>
-                      ) : (
+                      <span className="ux-inbox-item-title">{r.subject ? `“${r.subject}”` : "Enquiry"}</span>
+                      {!r.content_available ? (
                         <span className="pill pill--danger">Access held</span>
+                      ) : r.hold_reason ? (
+                        <span className="pill pill--danger">Needs editing</span>
+                      ) : (
+                        <span className="pill pill--warning">Ready to review</span>
                       )}
                     </span>
                     <span className="ux-inbox-item-preview">
-                      {r.content_available && r.draft_content !== null
-                        ? firstSentence(r.draft_content)
-                        : r.hold_reason ?? "Response access is held."}
+                      To {agentName(r.reviewer_agent_id)}
+                      {r.hold_reason ? ` · ${r.hold_reason}` : !r.content_available ? " · Response access is held." : ""}
                     </span>
                   </button>
                 ))}
@@ -1182,8 +1212,8 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
               </div>
             ) : (
               <div className="ux-inbox-list">
-                {inboxConversations.map(({ item: c, human }, index) => {
-                  const name = c.agent_display_name ?? `Conversation ${index + 1}`;
+                {inboxConversations.map(({ item: c, human }) => {
+                  const name = conversationTitle(c);
                   const when = formatActivityTime(c.updated_at);
                   return (
                     <button
@@ -1197,7 +1227,11 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
                         <span className="ux-inbox-item-title">{name}</span>
                         {human && <span className="pill pill--info">Human control</span>}
                       </span>
-                      {when && <span className="ux-inbox-item-preview">Last activity {when}</span>}
+                      <span className="ux-inbox-item-preview">
+                        {c.agent_display_name && <>To {c.agent_display_name}</>}
+                        {c.agent_display_name && when && " · "}
+                        {when && <>Last activity {when}</>}
+                      </span>
                     </button>
                   );
                 })}
@@ -1247,7 +1281,6 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
               )}
             </div>
             {inboxDetail}
-            {sharedDocs}
           </section>
         )}
 
@@ -1259,7 +1292,6 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
             onCount={reportHeld}
             onChanged={() => void refreshInbox()}
           />
-          {sharedDocs && view === "held" && <div className="ux-queue-shared-docs">{sharedDocs}</div>}
         </div>
         <div className="ux-inbox-queue" hidden={view !== "screening"}>
           <ScreeningInbox version={inboxVersion} embedded onCount={reportScreening} />
@@ -1281,13 +1313,12 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
       <section className="console-step conversations-list-panel">
         {humanConversations.length > 0 && (
           <>
-            <h2>Under your control</h2>
+            <h2>{titleCase("Under your control")}</h2>
             <div className="conversation-list">
-              {humanConversations.map((c, index) => (
+              {inboxConversations.filter(({ human }) => human).map(({ item: c }) => (
                 <ConversationButton
                   key={c.thread_id}
                   item={c}
-                  index={index}
                   humanControlled
                   selected={selectedThread === c.thread_id}
                   onOpen={() => {
@@ -1299,18 +1330,19 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
             </div>
           </>
         )}
-        <h2>All conversations</h2>
-        {conversations.length === 0 ? (
+        {(humanConversations.length === 0 || otherConversations.length > 0) && (
+          <h2>{titleCase(humanConversations.length > 0 ? "Other conversations" : "All conversations")}</h2>
+        )}
+        {conversationCount === 0 ? (
           <EmptyState icon={<MessagesSquare size={22} />} title="No conversations yet">
             Conversations start when someone contacts one of your published agents.
           </EmptyState>
-        ) : (
+        ) : otherConversations.length === 0 ? null : (
           <div className="conversation-list">
-            {conversations.map((c, index) => (
+            {otherConversations.map((c) => (
               <ConversationButton
                 key={c.thread_id}
                 item={c}
-                index={index}
                 selected={selectedThread === c.thread_id}
                 onOpen={() => {
                   setSelectedConversation(null);
@@ -1326,23 +1358,6 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
           <EmptyState icon={<MessageSquareText size={22} />} title="Choose a conversation">
             Open a conversation to read it, take over from your agent, or hand it back.
           </EmptyState>
-        )}
-        {selectedDetail && recipientAgentId && (
-          <div className="ux-detail-shared-docs">
-            <button
-              type="button"
-              className="secondary"
-              aria-expanded={showConvSharedDocs}
-              data-testid="toggle-conversation-shared-docs"
-              onClick={() => setShowConvSharedDocs((open) => !open)}
-            >
-              <FileText size={14} aria-hidden="true" />{" "}
-              {showConvSharedDocs ? "Hide shared document reader" : "Inspect shared client document"}
-            </button>
-            {showConvSharedDocs && (
-              <SharedDocReader key={`conv-${recipientAgentId}`} recipientAgentId={recipientAgentId} />
-            )}
-          </div>
         )}
       </div>
     </div>
@@ -1390,25 +1405,25 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
             icon: <Inbox size={16} aria-hidden="true" />,
             count: reviews.length,
             countLabel: `${reviews.length} awaiting review`,
-            panel: inbox,
+            panel: section("inbox", inbox),
           },
           {
             id: "agent",
-            label: "Agents",
+            label: "Client Agents",
             icon: <Bot size={16} aria-hidden="true" />,
-            panel: <ProfessionalBuilder show="agent" />,
+            panel: section("agent", <ProfessionalBuilder show="agent" />),
           },
           {
             id: "legal_agents",
-            label: "Legal agents",
+            label: "Legal Work",
             icon: <Scale size={16} aria-hidden="true" />,
-            panel: (
+            panel: section("legal_agents", (
               <LegalAgentsPanel
                 firmId={activeFirmId}
                 profileId={activeProfile?.id}
                 onChanged={refreshInbox}
               />
-            ),
+            )),
           },
           {
             id: "conversations",
@@ -1416,36 +1431,36 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
             icon: <MessagesSquare size={16} aria-hidden="true" />,
             count: conversationCount,
             countLabel: `${conversationCount} conversations`,
-            panel: conversationsPanel,
+            panel: section("conversations", conversationsPanel),
           },
           {
             id: "connections",
             label: "Connections",
             icon: <Handshake size={16} aria-hidden="true" />,
-            panel: <ConnectionsPanel />,
+            panel: section("connections", <ConnectionsPanel />),
           },
           {
             id: "referrals",
             label: "Referrals",
             icon: <Send size={16} aria-hidden="true" />,
-            panel: referralsPanel,
+            panel: section("referrals", referralsPanel),
           },
           {
             id: "billing",
             label: "Billing",
             icon: <Receipt size={16} aria-hidden="true" />,
-            panel: (
+            panel: section("billing", (
               <BillingConsolePanel
                 profiles={profiles.length > 0 ? profiles : undefined}
                 onChanged={refreshInbox}
               />
-            ),
+            )),
           },
           {
             id: "team",
             label: "Team",
             icon: <Users size={16} aria-hidden="true" />,
-            panel: (
+            panel: section("team", (
               <div className="ux-console">
                 <ProfessionalBuilder show="team" />
                 {resolvedOrgId && (
@@ -1479,7 +1494,7 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
                   </section>
                 )}
               </div>
-            ),
+            )),
           },
         ]}
       />

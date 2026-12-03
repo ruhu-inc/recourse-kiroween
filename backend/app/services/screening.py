@@ -492,7 +492,10 @@ async def client_view(session: AsyncSession, *, user_id: str, screening_id: str)
             "status": client_status(s, now), "revision": s.revision,
             "expires_at": s.expires_at.isoformat() if s.expires_at else None,
             "needs": s.reason_code if s.state == NEEDS_INFORMATION else None,
-            "package_hash": s.package_hash}
+            "package_hash": s.package_hash,
+            # What the firm's clearance allows, so the person's later steps can match it.
+            "permitted_purpose": s.permitted_purpose if s.state == CLEARED else None,
+            "files_allowed": s.files_allowed if s.state == CLEARED else None}
 
 
 async def screener_view(
@@ -525,13 +528,17 @@ async def screener_view(
 async def inbox(
     session: AsyncSession, *, user_id: str, limit: int = 50,
 ) -> list[dict[str, Any]]:
-    """Open screenings addressed to agents this user may screen for. No party data."""
+    """Open screenings addressed to agents this user may screen for. No party data.
+
+    A member's own requests are left out: decide() refuses them, so a colleague
+    must screen those."""
     agent_ids = await agents_user_can_act_for(session, user_id, PERM_SCREEN)
     if not agent_ids:
         return []
     now = await task_service.database_time(session)
     rows = (await session.execute(select(ConflictScreening).where(
         ConflictScreening.recipient_agent_id.in_(agent_ids),
+        ConflictScreening.owner_user_id != user_id,
         ConflictScreening.state.in_((REQUESTED, IN_REVIEW, NEEDS_INFORMATION)),
         ConflictScreening.expires_at > now,
     ).order_by(ConflictScreening.created_at, ConflictScreening.id).limit(limit))).scalars()

@@ -13,8 +13,10 @@ import { languageInfo, type LanguageCode } from "../i18n/languages";
 import { initials, useIdentity } from "../lib/identity";
 import { languageName } from "../lib/translation";
 import type { AccountRole } from "../lib/accountRole";
+import { chosenAgentName } from "../lib/agentName";
+import { HelpFaq } from "./HelpFaq";
 
-type Panel = "main" | "language" | "help";
+type Panel = "main" | "language" | "help" | "practice";
 
 export interface AccountMenuProps {
   /** "account": the signed-in row; "language": a signed-out visitor's Language row. */
@@ -106,12 +108,14 @@ export function AccountMenu({
     {multilingual && item(<Globe size={16} />, t("account.language"), () => setPanel("language"),
       <>{languageInfo(language).name}<ChevronRight size={15} aria-hidden="true" className="flip-rtl" /></>)}
     {onOpenBudgets && item(<Gauge size={16} />, t("account.usage"), run(onOpenBudgets))}
-    {onOpenMemory && item(<Brain size={16} />, t("account.remembers", { agent: agentName ?? t("chat.yourAgent") }),
+    {onOpenMemory && item(<Brain size={16} />,
+      // An unnamed agent's default name reads like a placeholder ("What Personal agent Remembers").
+      chosenAgentName(agentName) ? t("account.remembers", { agent: chosenAgentName(agentName)! }) : t("account.yourAgentRemembers"),
       run(onOpenMemory))}
     {isOperator && onOpenOperator && item(<Shield size={16} />, t("account.operator"), run(onOpenOperator))}
     <div className="account-menu-sep" role="separator" />
     {role === "personal" && onSwitchRole
-      && item(<Briefcase size={16} />, t("account.setUpPractice"), run(() => onSwitchRole("professional")))}
+      && item(<Briefcase size={16} />, t("account.setUpPractice"), () => setPanel("practice"))}
     {role === "professional" && !hasPracticeAgents && onSwitchRole
       && item(<Briefcase size={16} />, t("account.ownMattersOnly"), run(() => onSwitchRole("personal")))}
     {item(<LifeBuoy size={16} />, t("account.help"), () => setPanel("help"),
@@ -141,6 +145,8 @@ export function AccountMenu({
 
   const help = <>
     {back}
+    <div className="account-menu-text"><HelpFaq /></div>
+    <div className="account-menu-sep" role="separator" />
     <p className="account-menu-heading">{t("account.coverage")}</p>
     <p className="account-menu-text">
       {coverage?.jurisdictions.length ? coverage.jurisdictions.join(", ") : t("nav.noCoverage")}
@@ -153,13 +159,23 @@ export function AccountMenu({
       <span className="account-menu-label">{t("home.terms")}</span></a>
   </>;
 
+  // Setting up a practice changes the sidebar, so it is asked first (manual test B4).
+  const practice = <>
+    {back}
+    <p className="account-menu-heading">{t("account.practiceConfirmTitle")}</p>
+    <p className="account-menu-text">{t("account.practiceConfirmBody")}</p>
+    <div className="account-menu-sep" role="separator" />
+    {item(<Briefcase size={16} />, t("account.practiceConfirmYes"), run(() => onSwitchRole?.("professional")))}
+    {item(<ChevronLeft size={16} className="flip-rtl" />, t("account.practiceConfirmNo"), () => setPanel("main"))}
+  </>;
+
   const name = identity.name || identity.email || t("account.you");
   if (mode === "language" && !multilingual) return null;
   return (
     <div className="account" ref={root} onKeyDown={open ? onKeyDown : undefined}>
       {open && <div id={menuId} className="account-menu" role="menu"
         aria-label={mode === "language" ? t("account.language") : t("account.open")}>
-        {panel === "main" ? main : panel === "language" ? languages : help}
+        {panel === "main" ? main : panel === "language" ? languages : panel === "practice" ? practice : help}
       </div>}
       {mode === "account" ? (
         <button ref={trigger} type="button" className="account-row" aria-haspopup="menu" aria-expanded={open}

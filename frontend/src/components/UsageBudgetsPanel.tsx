@@ -33,6 +33,74 @@ export interface UsageBudgetsPanelProps {
   scope: BudgetScope;
   organisationId?: string | null;
   canEdit?: boolean;
+  // Tokens, model calls and dollars. A person sees a simple allowance instead
+  // (manual test A5); firms and operators keep the detail.
+  showDetails?: boolean;
+}
+
+// How much of today's allowance is left, as a share of the tightest limit.
+export function allowanceLeftPct(today: ModelBudgetView["today"]): number {
+  const shares = [
+    today.max_tokens > 0 ? today.tokens_available / today.max_tokens : 0,
+    today.max_cost_usd_nanos > 0 ? today.cost_available_usd_nanos / today.max_cost_usd_nanos : 0,
+    today.max_model_calls > 0 ? today.model_calls_available / today.max_model_calls : 1,
+  ];
+  return Math.max(0, Math.min(100, Math.floor(Math.min(...shares) * 100)));
+}
+
+export function allowanceSentence(pct: number): string {
+  if (pct >= 100) return "All of today's replies are left.";
+  if (pct >= 50) return "More than half of today's replies are left.";
+  if (pct > 10) return "Fewer than half of today's replies are left.";
+  if (pct > 0) return "Only a few replies are left today.";
+  return "No replies are left today.";
+}
+
+// "About 12 replies left today", from the server's cautious count (A5).
+export function repliesLeftSentence(count: number): string {
+  if (count <= 0) return "No replies left today.";
+  if (count === 1) return "About 1 reply left today.";
+  return `About ${count} replies left today.`;
+}
+
+function resetTime(iso: string): string {
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return "midnight UTC";
+  return at.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+}
+
+// Replies left today, in plain words, for a person's own account.
+function AllowanceCard({ today }: { today: ModelBudgetView["today"] }) {
+  const pct = allowanceLeftPct(today);
+  const replies = today.replies_available;
+  const tone = replies === 0 || pct === 0 ? "danger"
+    : (replies !== undefined && replies <= 3) || pct <= 10 ? "warning" : "normal";
+  return (
+    <article className="console-step ub-card ub-allowance" aria-label="Replies left today">
+      <div className="console-step-head ub-card-head">
+        <div className="ub-card-heading">
+          <h2>Replies Left Today</h2>
+          <p className="muted">How much your agent can still do for you today.</p>
+        </div>
+      </div>
+      <div className={`ub-meter ub-meter--${tone}`}>
+        <div className="ub-meter-head">
+          <span className="ub-meter-label">
+            {replies === undefined ? allowanceSentence(pct) : repliesLeftSentence(replies)}
+          </span>
+          {replies === undefined && <span className="ub-meter-value num">{pct}% left</span>}
+        </div>
+        <div className="ub-bar-track" role="progressbar" aria-label="Replies left today"
+          aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-valuetext={replies === undefined ? `${pct}% of today's replies left` : repliesLeftSentence(replies)}>
+          <div className="ub-bar-fill" style={{ width: `${pct}%` }} />
+        </div>
+        <p className="ub-meter-hint">
+          {replies === undefined ? "" : "A cautious count: most replies use less. "}
+          Your allowance starts again at {resetTime(today.resets_at)}.
+        </p>
+      </div>
+    </article>
+  );
 }
 
 function makeOperationId(prefix: string): string {
@@ -177,6 +245,7 @@ export function UsageBudgetsPanel({
   scope,
   organisationId = null,
   canEdit = true,
+  showDetails = true,
 }: UsageBudgetsPanelProps) {
   const tokensInputId = useId();
   const costInputId = useId();
@@ -568,8 +637,9 @@ export function UsageBudgetsPanel({
 
       {!loading && !loadError && !missingOrgId && modelBudget && messageBudget && (
         <div className="ub-stack">
+          {!showDetails && scope === "personal" && <AllowanceCard today={modelBudget.today} />}
           {/* ---------------- AI model usage ---------------- */}
-          <BudgetCard
+          {(showDetails || scope !== "personal") && <BudgetCard
             nested={nested}
             label="Model usage budget"
             title="AI usage"
@@ -830,7 +900,7 @@ export function UsageBudgetsPanel({
                 </button>
               )}
             </details>
-          </BudgetCard>
+          </BudgetCard>}
 
           {/* ---------------- Outgoing messages ---------------- */}
           <BudgetCard

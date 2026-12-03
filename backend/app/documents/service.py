@@ -245,6 +245,10 @@ async def _invalidate_dependents(
     version_ids = list((await session.execute(vq)).scalars())
     await invalidation.invalidate_readings(
         session, document_version_ids=version_ids, reason="document_changed")
+    # Answers and key-fact runs quote the text that is going away.
+    from app.documents import work  # local: work imports this module
+
+    await work.erase_for_versions(session, version_ids)
     # Assessments that cited a clause of these versions no longer describe the
     # document the user now has (or no longer has).
     from app.legal.assessment import DependencyEvent
@@ -575,8 +579,9 @@ REVIEW_TEXT_MAX_CHARS = 200_000
 async def document_text(
     session: AsyncSession, *, owner_user_id: str, matter_id: str, document_id: str,
 ) -> dict[str, Any]:
-    """The current version's extracted text and where its found points sit, for
-    the owner's review screen.
+    """The current version's extracted text, its blocks (`anchors`, for opening a
+    cited passage) and where its found points sit (`points`), for the owner's
+    review screen.
 
     Same checks as anchor inspection: owner, matter, active document, retained
     and model-eligible current version, a non-invalidated extraction, and each
@@ -635,8 +640,44 @@ async def document_text(
         "document_id": document_id, "version_id": version.id,
         "page_count": version.page_count, "text": text,
         "truncated": full_chars > len(text), "anchors": located,
+        "points": await _fact_points(session, anchors, raw, located, len(text)),
         "ocr_unverified": "ocr_text_unverified" in (ext.warnings or []),
     }
+
+
+async def _fact_points(
+    session: AsyncSession, anchors: list[PrivateDocumentAnchor], raw: bytes,
+    located: list[dict[str, Any]], shown_chars: int,
+) -> list[dict[str, Any]]:
+    """Where each live found point sits: its exact quote when it has one, else
+    its whole block. Only these are highlighted on the review screen."""
+    by_anchor = {a["anchor_id"]: a for a in located}
+    facts = (await session.execute(select(DocumentFact).where(
+        DocumentFact.anchor_id.in_([a.id for a in anchors]),
+        DocumentFact.state.in_(("candidate", "confirmed")),
+    ).order_by(DocumentFact.created_at, DocumentFact.id))).scalars().all()
+    blocks = {a.id: a for a in anchors}
+    points: list[dict[str, Any]] = []
+    for f in facts:
+        where = by_anchor.get(f.anchor_id)
+        if where is None:
+            continue
+        start, end = where["start"], where["end"]
+        block = blocks[f.anchor_id]
+        if (f.quote_start is not None and f.quote_end is not None
+                and block.byte_start <= f.quote_start < f.quote_end <= block.byte_end
+                and f.quote_end <= len(raw)):
+            try:
+                start = len(raw[:f.quote_start].decode("utf-8"))
+                end = start + len(raw[f.quote_start:f.quote_end].decode("utf-8"))
+            except UnicodeDecodeError:
+                pass
+        points.append({
+            "fact_id": f.id, "anchor_id": f.anchor_id, "start": start, "end": end,
+            "page": where["page"], "printed_page_label": where["printed_page_label"],
+            "in_text": end <= shown_chars,
+        })
+    return points
 
 
 async def decide_fact(
@@ -663,10 +704,80 @@ async def decide_fact(
     fact.state = decision
     fact.revision += 1
     await session.flush()
+    if decision == "confirmed":
+        await _confirm_matter_fact(session, fact, owner_user_id=owner_user_id)
     return fact
 
 
+async def _confirm_matter_fact(
+    session: AsyncSession, fact: DocumentFact, *, owner_user_id: str,
+) -> None:
+    """A confirmed key fact from a document is also a confirmed matter fact, so
+    the chat and research use it like any fact the person confirmed (flush only).
+
+    It is linked, not duplicated, when the matter already has that fact with the
+    same value, and left alone when the matter has a different confirmed value
+    for the key: the person settles that in the chat, not here."""
+    if not fact.fact_key or not fact.fact_value or fact.matter_fact_id:
+        return
+    from app.models.inquiry import Fact
+    from app.services import inquiry_service
+
+    current = (await session.execute(select(Fact).where(
+        Fact.inquiry_id == fact.matter_id, Fact.key == fact.fact_key,
+        Fact.confirmation_state == inquiry_service.CONFIRMED,
+        Fact.retention_state == "normal",
+    ).order_by(Fact.created_at.desc(), Fact.id.desc()))).scalars().first()
+    if current is not None:
+        if " ".join(current.value.split()).casefold() == " ".join(
+                fact.fact_value.split()).casefold():
+            fact.matter_fact_id = current.id
+            await session.flush()
+        return
+    from app.services.extraction import is_controlled
+
+    anchor = await session.get(PrivateDocumentAnchor, fact.anchor_id)
+    ext = await session.get(ExtractionVersion, anchor.extraction_version_id) if anchor else None
+    version = (await session.get(PrivateDocumentVersion, ext.document_version_id)
+               if ext else None)
+    quote = None
+    if (ext is not None and ext.text_content and fact.quote_start is not None
+            and fact.quote_end is not None):
+        raw = ext.text_content.encode("utf-8")
+        if 0 <= fact.quote_start <= fact.quote_end <= len(raw):
+            quote = raw[fact.quote_start:fact.quote_end].decode("utf-8", errors="ignore") or None
+    row = await inquiry_service.add_fact(
+        session, inquiry_id=fact.matter_id, owner_user_id=owner_user_id,
+        fact=inquiry_service.FactInput(
+            key=fact.fact_key, value=fact.fact_value, origin=inquiry_service.EXTRACTED,
+            confirmed=True, source_quote=quote, controlled_key=is_controlled(fact.fact_key)),
+        commit=False)
+    if version is not None:
+        row.source_pointer = f"document:{version.document_id}"
+    fact.matter_fact_id = row.id
+    await session.flush()
+
+
 # --- Review scope -----------------------------------------------------------
+# A Word file has no fixed pages. For the per-review page limit it counts as one
+# page for every this many characters of its text.
+DOCX_CHARS_PER_PAGE = 3000
+
+
+async def _pages_for_limit(session: AsyncSession, v: PrivateDocumentVersion) -> int | None:
+    if v.page_count is not None:
+        return v.page_count
+    if v.detected_type != "docx":
+        return None
+    ext = (await session.execute(select(ExtractionVersion).where(
+        ExtractionVersion.document_version_id == v.id,
+        ExtractionVersion.status != "invalidated",
+    ).order_by(ExtractionVersion.created_at.desc()))).scalars().first()
+    if ext is None or ext.text_content is None:
+        return None
+    return max(1, -(-len(ext.text_content) // DOCX_CHARS_PER_PAGE))
+
+
 async def create_review_scope(
     session: AsyncSession, *, owner_user_id: str, matter_id: str,
     document_version_ids: list[str], settings: DocumentSettings,
@@ -688,12 +799,24 @@ async def create_review_scope(
         raise DocumentNotFound("document version not accessible")
     if any(v.state not in states.MODEL_ELIGIBLE for v in rows):
         raise DocumentRejected("version_not_ready")
-    if any(v.page_count is None for v in rows):
+    pages = [await _pages_for_limit(session, v) for v in rows]
+    if any(p is None for p in pages):
         raise DocumentRejected("page_count_unknown")
-    if sum(v.page_count or 0 for v in rows) > settings.max_pages_per_review:
+    if sum(p or 0 for p in pages) > settings.max_pages_per_review:
         raise DocumentRejected("review_page_limit")
     reading_ids = set(reading_version_ids or [])
     missing_schedules: list[str] = []
+    if not reading_ids and not contract_set_version_id:
+        # Nothing chosen by hand: each document is read the way the person
+        # relies on it, which for a clean upload is as uploaded.
+        from app.documents import readings  # local: readings imports this module
+        from app.models.documents import DocumentReadingVersion as _Reading
+
+        for v in rows:
+            await readings.ensure_default_reading(session, v)
+            reading_ids.update((await session.execute(select(_Reading.id).where(
+                _Reading.document_version_id == v.id, _Reading.state == "confirmed",
+            ))).scalars())
     if reading_ids or contract_set_version_id:
         from app.documents import contract_sets  # local: contract_sets imports this module
 

@@ -14,8 +14,10 @@ import {
   type AgentAppearance,
 } from "../lib/agentAppearance";
 
-export function AgentLookDialog({ name, current, onSave, onClose }: {
+export function AgentLookDialog({ name, inSentence, current, onSave, onClose }: {
   name: string;
+  // How to refer to the agent mid-sentence ("your agent" until it is named).
+  inSentence?: string;
   current: AgentAppearance;
   onSave: (next: AgentAppearance) => Promise<void>;
   onClose: () => void;
@@ -61,13 +63,13 @@ export function AgentLookDialog({ name, current, onSave, onClose }: {
     <div className="look-dialog" role="dialog" aria-modal="true" aria-labelledby="look-title"
       ref={panel} onKeyDown={onKeyDown}>
       <header className="look-head">
-        <h2 id="look-title">Choose how {name} looks</h2>
+        <h2 id="look-title">Choose how {inSentence ?? name} looks</h2>
         <button type="button" className="icon-btn" aria-label="Close" onClick={onClose}>
           <X size={18} aria-hidden="true" />
         </button>
       </header>
       <p className="look-lede">
-        Only you see this. It doesn&apos;t change what {name} can do or who {name} talks to.
+        Only you see this. It doesn&apos;t change what {inSentence ?? name} can do or who {inSentence ?? name} talks to.
       </p>
 
       <div className="look-preview">

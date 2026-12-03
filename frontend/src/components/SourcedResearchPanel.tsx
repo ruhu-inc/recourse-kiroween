@@ -30,6 +30,7 @@ import {
   isPlanActive,
   isValidIsoDateInput,
   listMatterAssessments,
+  listResearchPlans,
   recheckMatterAssessment,
   recheckResearchPlan,
   startSourcedResearch,
@@ -166,7 +167,7 @@ function FindingCard({ finding, matterId }: { finding: SourcedFindingView; matte
       )}
 
       {finding.legal_citations.length > 0 && (
-        <ul className="gr-cite-list" aria-label="Verified official-corpus citations">
+        <ul className="gr-cite-list" aria-label="Quoted law">
           {finding.legal_citations.map((cit, index) => (
             <li key={`${finding.id}-${cit.anchor_id}`} className="gr-cite" id={citeId(index + 1)} tabIndex={-1}>
               <TranslatablePassage text={cit.quote} kind="law" className="gr-quote" quoted />
@@ -176,7 +177,7 @@ function FindingCard({ finding, matterId }: { finding: SourcedFindingView; matte
                 <span>Version <bdi dir="ltr">{cit.version_id}</bdi></span>
               </div>
               <div className="gr-badge-row">
-                <span className="gr-pill gr-pill-official">Verified corpus citation</span>
+                <span className="gr-pill gr-pill-official">Quoted from official law</span>
                 <span className={`gr-pill ${isCurrent(cit.currentness) ? "gr-pill-ok" : "gr-pill-warn"}`}>
                   {isCurrent(cit.currentness) ? "Current law" : humanize(cit.currentness)}
                 </span>
@@ -334,6 +335,15 @@ export function SourcedResearchPanel({
     setRecheckNotice(null);
     const controller = new AbortController();
     void loadAssessments(controller.signal);
+    // Bring back the latest run when it ended without an assessment (blocked,
+    // waiting, stopped) or is still going, so its reason stays on the page.
+    void listResearchPlans(matterId, controller.signal)
+      .then((res) => {
+        const latest = res.plans?.[0];
+        if (!mountedRef.current || controller.signal.aborted || !latest) return;
+        if (!latest.assessment_id || isPlanActive(latest)) setPlan((cur) => cur ?? latest);
+      })
+      .catch(() => undefined);
     return () => {
       mountedRef.current = false;
       controller.abort();
@@ -383,7 +393,7 @@ export function SourcedResearchPanel({
 
     const trimmedQuestion = question.trim();
     if (!trimmedQuestion) {
-      setStartError("Enter a legal question to research against the official corpus.");
+      setStartError("Type your question first.");
       return;
     }
     if (temporalMode === "as_of" && !isValidIsoDateInput(asOfDate)) {
@@ -494,17 +504,17 @@ export function SourcedResearchPanel({
   const violationCodes = selectedAssessment?.validation?.violation_codes ?? [];
 
   return (
-    <section className="gr-panel" aria-label="Official-source legal research">
+    <section className="gr-panel" aria-label="Answers from official law">
       <div className="gr-header">
         <div className="gr-title-wrap">
           <h3 className="gr-title">
             <Scale size={16} aria-hidden="true" />
-            <span>Official-source research</span>
+            <span>Check the law</span>
           </h3>
           <p className="gr-subtitle">
-            Separate from the non-binding public-API and web pointers. Every finding here is tied
-            to an exact passage of verified official law and checked to be current. If the sources
-            don’t support an answer, it says so or holds it for a lawyer instead of guessing.
+            Your agent answers only from official law: each point quotes the exact passage it
+            relies on, checked to be in force. If the law doesn’t settle it, your agent says so or
+            keeps it for a lawyer instead of guessing.
           </p>
         </div>
         <div className="gr-badge-row">
@@ -514,11 +524,11 @@ export function SourcedResearchPanel({
           </span>
           {defaultJurisdiction && (
             <span className="gr-pill gr-pill-neutral">
-              Matter jurisdiction: {defaultJurisdiction}
+              Place: {defaultJurisdiction}
             </span>
           )}
           {defaultTopic && (
-            <span className="gr-pill gr-pill-neutral">Matter topic: {defaultTopic}</span>
+            <span className="gr-pill gr-pill-neutral">Topic: {defaultTopic}</span>
           )}
         </div>
       </div>
@@ -622,7 +632,7 @@ export function SourcedResearchPanel({
 
         <div className="gr-form-actions">
           <button type="submit" className="primary" disabled={starting}>
-            {starting ? "Starting research…" : "Start sourced research"}
+            {starting ? "Starting…" : "Ask"}
           </button>
         </div>
       </form>
@@ -762,10 +772,10 @@ export function SourcedResearchPanel({
       )}
 
       {/* Matter Legal Assessments List */}
-      <div className="gr-card" aria-label="Matter legal assessments">
+      <div className="gr-card" aria-label="Answers">
         <div className="gr-section-head">
           <h4 className="gr-section-title">
-            <BookOpenCheck size={14} aria-hidden="true" /> Assessments{" "}
+            <BookOpenCheck size={14} aria-hidden="true" /> Answers{" "}
             <span className="gr-count num">{assessments.length}</span>
           </h4>
           <button
@@ -787,11 +797,11 @@ export function SourcedResearchPanel({
 
         {assessmentsLoading ? (
           <p className="gr-subtitle" role="status">
-            Loading assessments…
+            Loading answers…
           </p>
         ) : assessments.length === 0 ? (
           <p className="gr-empty">
-            No assessments yet. Ask a question above to start one.
+            No answers yet. Ask a question above.
           </p>
         ) : (
           <ul className="gr-hit-list">
@@ -833,7 +843,7 @@ export function SourcedResearchPanel({
       )}
 
       {!detailLoading && selectedAssessment && selectedOutcomeInfo && (
-        <article className="gr-card gr-card--detail" aria-label="Legal assessment revision detail">
+        <article className="gr-card gr-card--detail" aria-label="Answer">
           <div className="gr-section-head">
             <h4 className="gr-detail-title">Assessment, version {selectedAssessment.revision}</h4>
           </div>
@@ -842,9 +852,9 @@ export function SourcedResearchPanel({
               {selectedOutcomeInfo.label}
             </span>
             {selectedAssessment.reply?.is_legal_authority ? (
-              <span className="gr-pill gr-pill-official">Released official-corpus findings</span>
+              <span className="gr-pill gr-pill-official">Checked answer</span>
             ) : (
-              <span className="gr-pill gr-pill-warn">Findings not released</span>
+              <span className="gr-pill gr-pill-warn">No checked answer</span>
             )}
           </div>
 
@@ -979,7 +989,7 @@ export function SourcedResearchPanel({
             >
               <RefreshCw size={13} aria-hidden="true" />
               <span>
-                {recheckingAssessment ? "Rechecking currentness…" : "Recheck assessment"}
+                {recheckingAssessment ? "Checking the law is still current…" : "Check the law is still current"}
               </span>
             </button>
             <span className="gr-field-hint">

@@ -258,18 +258,39 @@ async def test_firm_requires_separate_reviewer_before_publication(client):
     draft = await complete(client, headers, profile, draft)
     draft = (await act(client, headers, profile, draft, "simulate")).json()
     await verify(client, headers, profile)
+    # The practice's creator starts as an administrator and reviewer (manual
+    # test P1); once review is handed away, publication needs another reviewer.
+    founder = (await client.get("/v1/professional/firms", headers=headers)).json()["user_id"]
+    members = (
+        await client.get(
+            f"/v1/professional/firms/{profile['organisation_id']}/members", headers=headers
+        )
+    ).json()["members"]
+    creator = next(m for m in members if m["user_id"] == founder)
+    assert set(creator["permissions"]) == {
+        "edit", "publish", "manage_team", "review", "conflict_screen", "connect", "manage_budget"
+    }
+    response = await client.put(
+        f"/v1/professional/firms/{profile['organisation_id']}/members/{founder}",
+        headers=headers,
+        json={
+            "permissions": ["edit", "publish", "manage_team"],
+            "active": True,
+            "expected_revision": creator["revision"],
+        },
+    )
+    assert response.status_code == 200
     response = await act(
         client, headers, profile, draft, "publish", expected_hash=draft["values_hash"]
     )
     assert response.status_code == 409 and "reviewer" in response.text
-    founder = (await client.get("/v1/professional/firms", headers=headers)).json()["user_id"]
     response = await client.put(
         f"/v1/professional/firms/{profile['organisation_id']}/members/{founder}",
         headers=headers,
         json={
             "permissions": ["edit", "publish", "manage_team", "review"],
             "active": True,
-            "expected_revision": 1,
+            "expected_revision": creator["revision"] + 1,
         },
     )
     assert response.status_code == 200
@@ -376,15 +397,27 @@ async def test_confirmed_intake_catalogue_reaches_professional_model_context():
         allowed_jurisdictions="Lagos",
         availability_message="Ask us",
     )
-    exact_prompt = (
-        "Firm configuration:\nApproved services: Approved consultation\n"
-        "Approved FAQs (JSON): []\nApproved intake questions (JSON): "
-        '["Which service do you need?"]\nAllowed jurisdictions: Lagos\nAvailability: Ask us'
-        "\n\nIncoming question:\nHello"
-    )
-    provider = MockProvider(scripted={exact_prompt: approved_question})
+    # The peer's words are quoted in the user message; the confirmed catalogue is
+    # the authoritative firm configuration in the system message.
+    provider = MockProvider(scripted={
+        "<untrusted_peer_message>\nHello\n</untrusted_peer_message>": approved_question,
+    })
+    seen: list[str] = []
+    real_complete = provider.complete
+
+    async def capture(messages, **kwargs):
+        seen.extend(m.content for m in messages if m.role == "system")
+        return await real_complete(messages, **kwargs)
+
+    provider.complete = capture  # type: ignore[method-assign]
     result = await _generate_scoped_reply(provider, config, "Hello")
     assert result.text == approved_question
+    catalogue = (
+        "Firm configuration (authoritative):\nApproved services: Approved consultation\n"
+        "Approved FAQs (JSON): []\nApproved intake questions (JSON): "
+        '["Which service do you need?"]\nAllowed jurisdictions: Lagos\nAvailability: Ask us'
+    )
+    assert any(catalogue in text for text in seen)
 
 
 async def test_two_editors_cannot_apply_different_choices_at_one_revision(client):

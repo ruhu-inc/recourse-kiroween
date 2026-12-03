@@ -247,3 +247,22 @@ async def test_reconcile_failure_is_isolated(env, monkeypatch):
     report = await research_reconcile(env["session"], get_settings(), limit=5)
     assert report["error"] == "RuntimeError"  # the sweep returned instead of raising
     assert json.dumps(report)
+
+
+async def test_a_blocked_run_stays_listed_with_its_reason(env, monkeypatch):
+    """Manual test 2 December 2026, D5: a run that the research service blocks has
+    no assessment, but the matter still lists it with why it stopped."""
+    c, sub = env["c"], "user-a"
+    m = await matter(c, sub)
+    monkeypatch.setattr(adapter, "get_handle",
+                        lambda: adapter.AdapterHandle("not_configured", client=None))
+    plan = (await c.post(f"/v1/matters/{m}/research", headers=_auth(sub),
+                         json=body())).json()
+    await work(env)
+    listed = await c.get(f"/v1/matters/{m}/research", headers=_auth(sub))
+    assert listed.status_code == 200 and SECRET_QUESTION not in listed.text
+    plans = listed.json()["plans"]
+    assert [p["id"] for p in plans] == [plan["id"]]
+    assert plans[0]["state"] == "blocked" and plans[0]["outcome"] == "blocked"
+    assert plans[0]["outcome_reason"] == "not_configured"
+    assert (await c.get(f"/v1/matters/{m}/research", headers=_auth("user-b"))).status_code == 404

@@ -95,7 +95,10 @@ def test_change_event_classification_is_conservative():
 def test_guard_replaces_unsourced_legal_statements(text):
     shown, guarded = legal_guard.guard(text)
     assert guarded and shown == legal_guard.GUARDED_TEXT
-    assert "sourced research check" in shown
+    assert "research check" in shown and "button" in shown
+    # Leads with help, without internal words.
+    assert shown.startswith("Here is what we can do now")
+    assert "corpus" not in shown and "sourced legal evidence" not in shown
 
 
 @pytest.mark.parametrize("text", [

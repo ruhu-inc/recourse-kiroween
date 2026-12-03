@@ -10,6 +10,10 @@ import {
   type ConsultationPackagePreviewResponse,
   type ConsultationPackageSummary,
   type FactView,
+  type SubstantiveConsentCreateRequest,
+  type SubstantiveConsentPreviewRequest,
+  type SubstantiveConsentPreviewResponse,
+  type SubstantiveConsentRecord,
 } from "../lib/api";
 import { factLabel } from "../lib/factLabels";
 import { useToast } from "./Toast";
@@ -30,12 +34,16 @@ export interface ConsultationPanelApi {
     packageId: string, body: { operation_id: string; reason_code?: string },
   ) => Promise<{ id: string; state: string; revision: number }>;
   listMatterConsultations: (matterId: string) => Promise<{ consultations: ConsultationPackageSummary[] }>;
+  previewSubstantiveConsent: (matterId: string, body: SubstantiveConsentPreviewRequest) => Promise<SubstantiveConsentPreviewResponse>;
+  createSubstantiveConsent: (matterId: string, body: SubstantiveConsentCreateRequest) => Promise<SubstantiveConsentRecord>;
 }
 
 export interface ConsultationPanelProps {
   matterId: string;
   recipient: { agent_id: string; display_name: string };
   confirmedFacts: FactView[];
+  // The purpose the firm cleared; the request must use the same one.
+  purpose?: string | null;
   client?: ConsultationPanelApi;
 }
 
@@ -74,7 +82,9 @@ const GATE_REASON_LABELS: Record<string, string> = {
   clearance_purpose_mismatch: "The conflict check cleared a different purpose.",
   clearance_field_class_exceeded: "This shares more than the conflict check cleared.",
   clearance_files_disallowed: "The conflict check does not allow files.",
+  substantive_consent_missing_or_narrower: "You haven't allowed these facts to go to them yet.",
 };
+const CONSENT_ONLY = "substantive_consent_missing_or_narrower";
 
 const TERMINAL = new Set(["accepted_request", "declined_request", "info_requested", "withdrawn", "invalidated", "expired"]);
 const MAX_QUESTIONS = 20;
@@ -119,7 +129,7 @@ const isTerminal = (c: ConsultationPackageSummary) => c.is_terminal ?? TERMINAL.
 // Asking a lawyer's agent whether they can offer a consultation, on one matter.
 // The client picks exactly which confirmed facts go, sees the exact package,
 // saves it, then approves it before anything is sent.
-export function ConsultationPanel({ matterId, recipient, confirmedFacts, client = api }: ConsultationPanelProps) {
+export function ConsultationPanel({ matterId, recipient, confirmedFacts, purpose = null, client = api }: ConsultationPanelProps) {
   const notify = useToast();
   const [items, setItems] = useState<ConsultationPackageSummary[] | null>(null);
   const [error, setError] = useState("");
@@ -146,7 +156,7 @@ export function ConsultationPanel({ matterId, recipient, confirmedFacts, client 
   const questionList = questions.split("\n").map((q) => q.trim()).filter(Boolean);
   const body = (): ConsultationPackagePreviewRequest => ({
     recipient_agent_id: recipient.agent_id,
-    purpose: "consultation_request",
+    purpose: purpose || "consultation_request",
     fields: ["facts"],
     fact_keys: Array.from(keys),
     open_questions: questionList,
@@ -169,6 +179,23 @@ export function ConsultationPanel({ matterId, recipient, confirmedFacts, client 
   const doPreview = () => run(async () => {
     const pv = await client.previewConsultationPackage(matterId, body());
     if (live.current) setPreview(pv);
+  });
+
+  // The person's permission for exactly these facts, given where they chose them.
+  const allow = () => run(async () => {
+    if (!preview) return;
+    const b = body();
+    const consent: SubstantiveConsentPreviewRequest = {
+      recipient_agent_id: recipient.agent_id, purpose: b.purpose ?? "consultation_request", permitted_fields: b.fields ?? ["facts"],
+      fact_keys: preview.included_fact_keys, file_ids: preview.included_file_ids, excerpt_ids: [], valid_days: 30,
+    };
+    const pv = await client.previewSubstantiveConsent(matterId, consent);
+    await client.createSubstantiveConsent(matterId, {
+      ...consent, screening_id: pv.screening_id, screening_revision: pv.screening_revision,
+      package_hash: pv.package_hash, package_revision: pv.package_revision,
+    });
+    const again = await client.previewConsultationPackage(matterId, b);
+    if (live.current) setPreview(again);
   });
 
   const save = () => run(async () => {
@@ -289,11 +316,18 @@ export function ConsultationPanel({ matterId, recipient, confirmedFacts, client 
           <ul className="cx-questions">{preview.payload.open_questions.map((q, i) => <li key={i}>{q}</li>)}</ul>
         </>}
         {preview.payload.summary && <p className="small"><b>Summary:</b> {preview.payload.summary}</p>}
-        {!preview.gate_allowed && <div className="cx-gate" role="alert">
-          <p>This can't be sent yet. {recipient.display_name} needs a cleared conflict check and your
-            permission to share these facts first.</p>
+        {!preview.gate_allowed && (preview.gate_reasons.length === 1 && preview.gate_reasons[0] === CONSENT_ONLY ? (
+          <div className="cx-gate" role="region" aria-label="Allow sharing">
+            <p>{recipient.display_name} has cleared your conflict check. Allow them to receive the facts above for
+              this request? Nothing else is shared, and you can still withdraw.</p>
+            <button type="button" className="primary" disabled={busy} onClick={() => void allow()}>
+              Allow These Facts</button>
+          </div>
+        ) : <div className="cx-gate" role="alert">
+          <p>This can't be sent yet.</p>
           {preview.gate_reasons.length > 0 && <ul>{preview.gate_reasons.map((r) => <li key={r}>{gateReasonLabel(r)}</li>)}</ul>}
-        </div>}
+          <p className="muted small">The conflict check is step 1 above.</p>
+        </div>)}
         <div className="builder-actions">
           <button type="button" className="primary" disabled={busy || !preview.gate_allowed} onClick={() => void save()}>
             Save request</button>

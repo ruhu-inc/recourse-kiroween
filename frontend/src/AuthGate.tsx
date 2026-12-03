@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
-import { FirebaseAuthModal, useFirebaseAuth } from "./lib/firebaseAuth";
+import { FirebaseAuthModal, useFirebaseAuth, wasSignedIn } from "./lib/firebaseAuth";
 import { IdentityContext, type Identity } from "./lib/identity";
 import { setTokenProvider } from "./lib/api";
 import { Skeleton } from "./components/Skeleton";
@@ -23,6 +23,19 @@ function arrivalReason(search: string): SignInReason | null {
   if (entry === "practice") return "practice";
   if (entry === "directory") return "directory";
   return null;
+}
+
+// The arrival prompt opens by itself once per tab for the same address, not on
+// every reload of it (manual test S1: a fresh load kept opening sign-in).
+const ARRIVAL_KEY = "recourse.arrivalPrompted";
+function firstArrival(search: string): boolean {
+  try {
+    if (window.sessionStorage.getItem(ARRIVAL_KEY) === search) return false;
+    window.sessionStorage.setItem(ARRIVAL_KEY, search);
+  } catch {
+    // Storage refused: ask, as before.
+  }
+  return true;
 }
 
 const NO_HANDOFF: Handoff = { openMatterId: null, draft: null };
@@ -95,7 +108,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!isLoaded || isSignedIn) return;
     const reason = typeof window === "undefined" ? null : arrivalReason(window.location.search);
-    if (reason) setPrompt(reason);
+    if (reason && firstArrival(window.location.search)) setPrompt(reason);
     if (started) refreshAllowance();
   }, [isLoaded, isSignedIn]);
 
@@ -115,9 +128,18 @@ export function AuthGate({ children }: { children: ReactNode }) {
   }), [started, repliesLeft, refreshAllowance, openAuth]);
 
   if (!isLoaded || (isSignedIn && handoff === null)) {
+    // Someone who was signed in sees the app's own layout while their account
+    // is re-checked; placeholders fade in only if it takes longer than 200ms.
+    if ((isSignedIn || (!isLoaded && wasSignedIn())) && !currentGuest()) {
+      return (
+        <div className="app-shell-loading skeleton-delayed">
+          <Skeleton label="Loading your chats" variant="shell" />
+        </div>
+      );
+    }
     return (
       <div className="app app-single">
-        <div className="empty-state">
+        <div className="empty-state skeleton-delayed">
           <Skeleton label={isSignedIn && currentGuest() ? "Saving your chat to your account" : "Loading"} variant="page" />
         </div>
       </div>

@@ -29,6 +29,10 @@ RESEND_AFTER = timedelta(seconds=60)
 ROLES = {
     "review": "Reviewer",
     "edit": "Builder",
+    "conflict_screen,connect,edit,manage_budget,manage_team,publish,review": "Admin",
+    # Bundles saved earlier keep their role name: Reviewer briefly included
+    # "Clear conflict checks", and Admin once lacked it.
+    "conflict_screen,review": "Reviewer",
     "connect,edit,manage_budget,manage_team,publish,review": "Admin",
 }
 

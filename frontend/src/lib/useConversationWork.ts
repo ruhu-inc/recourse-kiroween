@@ -78,6 +78,23 @@ export function useConversationWork(
     }
   }
 
+  // Try again on a failed reply: the same message runs again, it is not sent twice.
+  async function rerun(request: ConversationRequest, forMatter: string | null = matterId) {
+    if (!forMatter) throw new Error("Open a matter before trying again.");
+    const id = forMatter;
+    try {
+      const updated = await api.rerunReply(id, request.request_id, request.task_id);
+      if (selected.current === id) {
+        setSnapshot((s) => ({ matterId: id, requests: [updated,
+          ...(s.matterId === id ? s.requests.filter((r) => r.request_id !== updated.request_id) : []),
+        ] }));
+      }
+      return updated;
+    } finally {
+      if (selected.current === id) refresh();
+    }
+  }
+
   const requests = snapshot.matterId === matterId ? snapshot.requests : [];
   const pending = requests.find((r) => ACTIVE.has(r.state)) ?? null;
   async function control(action: "pause" | "resume" | "cancel") {
@@ -85,5 +102,5 @@ export function useConversationWork(
     await api.controlTask(pending.task_id, action);
     if (selected.current === matterId) refresh();
   }
-  return { requests, pending, error, submit, control, refresh };
+  return { requests, pending, error, submit, rerun, control, refresh };
 }

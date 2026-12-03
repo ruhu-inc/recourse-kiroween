@@ -391,6 +391,7 @@ async def test_pre_checkpoint_worker_receipts_remain_reusable_without_second_spe
         task_id=task_id,
         job_id=job_id,
         lease_token=claim.lease_token,
+        private_conversation=True,  # as the chat worker builds it
     )
     # This is the old worker's crash boundary: both receipts, no application step.
     await extract_facts(execution, message=narrative)

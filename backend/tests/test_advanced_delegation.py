@@ -226,7 +226,9 @@ async def test_unsupported_requirement_stays_visible_and_blocks_simulation(clien
         await client.get(f"/v1/professional/profiles/{profile['id']}/builder", headers=headers)
     ).json()
     draft = (await act(client, headers, profile, draft, "confirm")).json()
-    assert any("unsupported" in item for item in draft["blockers"])
+    assert any("isn't something your agent can do" in item for item in draft["blockers"])
+    assert [b["reason"] for b in draft["blocking"]] == ["unavailable"]
+    assert draft["blocking"][0]["can_keep"] is False
     assert (await act(client, headers, profile, draft, "simulate")).status_code == 409
     row = next(r for r in draft["requirements"] if r["disposition"] == "unsupported")
     response = await act(
@@ -594,3 +596,54 @@ async def test_inspection_reports_enforcement_only_for_the_bound_published_polic
     view = await delegation_service.inspect(session, config_id=draft["config"]["id"], user_id=owner)
     assert view["status"] == "published" and view["runtime_enforced"]
     assert "runtime_authority" not in view["pending"]
+
+
+async def test_blocking_requirements_can_be_kept_and_the_draft_never_claims_complete(
+    client, session
+):
+    """Manual test B1: a descriptive purpose and a changed requirement block simulation;
+    the builder says so instead of "Draft complete", and the owner can keep each one
+    (a description, or the new wording) without withdrawing it."""
+    headers, profile, draft = await setup(client)
+    user_id = (await client.get("/v1/professional/firms", headers=headers)).json()["user_id"]
+    queued = await generate(client, headers, profile, draft)
+    claim = await processor.claim_job(session, queued["job_id"])
+    content = full_proposal(user_id)
+    content["requirements"] += [
+        {"meaning": "Help people with tenancy enquiries", "source_quote": "service enquiries",
+         "target": "purpose", "rule_ids": []},
+        {"meaning": "Offer an initial consultation", "source_quote": "service enquiries",
+         "target": "services", "rule_ids": []},
+    ]
+    await processor.process(session, ProposalProvider(content), claim)
+    draft = (
+        await client.get(f"/v1/professional/profiles/{profile['id']}/builder", headers=headers)
+    ).json()
+    draft = (await act(client, headers, profile, draft, "confirm")).json()
+    purpose = next(b for b in draft["blocking"] if b["reason"] == "described")
+    assert purpose["can_keep"] and "description" in purpose["text"]
+    assert "Draft complete" not in draft["conversation"][-1]["text"]
+    assert draft["conversation"][-2]["role"] == "event"
+    assert (await act(client, headers, profile, draft, "simulate")).status_code == 409
+
+    draft = (
+        await act(client, headers, profile, draft, "keep_requirement", requirement_id=purpose["id"])
+    ).json()
+    assert draft["blocking"] == []
+    assert draft["conversation"][-1]["role"] == "event"
+
+    # Change the confirmed services wording: the services requirement now blocks.
+    draft = (
+        await act(client, headers, profile, draft, "say", field="services",
+                  text="We offer a first consultation for a fixed fee.")
+    ).json()
+    draft = (await act(client, headers, profile, draft, "confirm")).json()
+    changed = next(b for b in draft["blocking"] if b["reason"] == "changed")
+    assert changed["can_keep"]
+    draft = (
+        await act(client, headers, profile, draft, "keep_requirement", requirement_id=changed["id"])
+    ).json()
+    assert draft["blocking"] == [] and draft["blockers"] == []
+    simulated = await act(client, headers, profile, draft, "simulate")
+    assert simulated.status_code == 200, simulated.text
+    assert simulated.json()["state"] == "ready_for_approval", simulated.json()["coverage"]

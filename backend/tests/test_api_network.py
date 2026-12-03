@@ -109,6 +109,63 @@ async def test_agent_appearance_is_chosen_per_person_and_validated(client):
     assert (await client.get("/v1/my-agent", headers=_auth(other))).json()["appearance"] is None
 
 
+async def test_people_can_name_their_agent(client):
+    owner = "u_" + uuid.uuid4().hex
+    other = "u_" + uuid.uuid4().hex
+    first = (await client.get("/v1/my-agent", headers=_auth(owner))).json()
+    assert first["display_name"] == "Personal agent"  # the apps say "your agent"
+
+    named = await client.put("/v1/my-agent/name", json={"display_name": "  Ada\u202e \n Lovelace "},
+                             headers=_auth(owner))
+    assert named.status_code == 200
+    assert named.json()["display_name"] == "Ada Lovelace"  # one tidy line
+    mine = (await client.get("/v1/my-agent", headers=_auth(owner))).json()
+    theirs = (await client.get("/v1/my-agent", headers=_auth(other))).json()
+    assert mine["display_name"] == "Ada Lovelace"
+    assert theirs["display_name"] == "Personal agent"
+
+    too_long = await client.put("/v1/my-agent/name", json={"display_name": "x" * 41},
+                                headers=_auth(owner))
+    assert too_long.status_code == 422
+    # An empty name goes back to the default.
+    reset = await client.put("/v1/my-agent/name", json={"display_name": "   "},
+                             headers=_auth(owner))
+    assert reset.json()["display_name"] == "Personal agent"
+
+
+async def test_renaming_a_chat_is_owner_only_and_leaves_the_topic_alone(client):
+    owner = "u_" + uuid.uuid4().hex
+    inq = (await client.post("/v1/inquiries", headers=_auth(owner), json={
+        "topic": "contract", "jurisdiction": "lagos"})).json()
+    assert inq["title"] is None
+
+    title_url = f"/v1/inquiries/{inq['id']}/title"
+    renamed = await client.put(title_url, json={"title": " Deposit  dispute "},
+                               headers=_auth(owner))
+    assert renamed.status_code == 200
+    body = renamed.json()
+    assert body["title"] == "Deposit dispute"
+    # The topic travels with requests to lawyers, so a rename never changes it,
+    # nor the revision that previews and consent are bound to.
+    assert body["topic"] == "contract" and body["revision"] == inq["revision"]
+    listed = (await client.get("/v1/inquiries", headers=_auth(owner))).json()["matters"]
+    assert [m["title"] for m in listed if m["id"] == inq["id"]] == ["Deposit dispute"]
+
+    stranger = "u_" + uuid.uuid4().hex
+    r = await client.put(title_url, json={"title": "Mine"}, headers=_auth(stranger))
+    assert r.status_code == 404
+    too_long = await client.put(title_url, json={"title": "x" * 121}, headers=_auth(owner))
+    assert too_long.status_code == 422
+    cleared = await client.put(title_url, json={"title": ""}, headers=_auth(owner))
+    assert cleared.json()["title"] is None
+
+
+async def test_guest_availability_needs_no_token(client):
+    r = await client.get("/v1/guest/availability")
+    assert r.status_code == 200
+    assert r.json() == {"available": False}  # guest chat is off unless configured
+
+
 async def test_concurrent_first_login_provisions_one_personal_agent(client):
     sub = "u_" + uuid.uuid4().hex
     responses = await asyncio.gather(*(

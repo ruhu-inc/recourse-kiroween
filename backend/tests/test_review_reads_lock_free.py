@@ -181,10 +181,11 @@ async def test_private_drafts_go_to_the_assigned_reviewer_only(world):
         assert await reviews_api._private_drafts(s, colleague.id, owned) == []
 
 
-async def test_policy_private_draft_hidden_from_an_unassigned_review_holder(
+async def test_policy_prepared_review_hidden_from_an_unassigned_review_holder(
     client, session, enable_autonomous_release,
 ):
-    from app.api import reviews as reviews_api
+    """A prepare-only draft under a delegation policy now opens a pending review,
+    still visible only to the assigned reviewer."""
     from app.workers import processor
     from tests.test_advanced_delegation import built, request_job
     headers, profile, _ = await built(client, session, mode="prepare_only", firm=True)
@@ -199,9 +200,12 @@ async def test_policy_private_draft_hidden_from_an_unassigned_review_holder(
     session.add(Membership(user_id=outsider.id, organisation_id=agent.owner_org_id,
                            role="staff", permissions="review", status="active"))
     await session.commit()
+    assert (await session.execute(select(HumanReview).where(
+        HumanReview.state == review_service.PREPARED_PRIVATE))).scalar_one_or_none() is None
     review = (await session.execute(select(HumanReview).where(
-        HumanReview.state == review_service.PREPARED_PRIVATE))).scalar_one_or_none()
+        HumanReview.reviewer_agent_id == agent.id,
+        HumanReview.state == review_service.PENDING))).scalar_one_or_none()
     assert review is not None, result
-    assert [d.review_id for d in await reviews_api._private_drafts(
-        session, assigned, [agent.id])] == [review.id]
-    assert await reviews_api._private_drafts(session, outsider.id, [agent.id]) == []
+    seen = await review_service.inbox_view(session, review.id, assigned)
+    assert seen is not None and seen.review_id == review.id
+    assert await review_service.inbox_view(session, review.id, outsider.id) is None

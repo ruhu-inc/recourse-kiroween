@@ -24,3 +24,6 @@
 .dc-grant dd { margin: 0; overflow-wrap: anywhere; }
 .dc-grant ul { margin: 0; padding-inline-start: var(--space-4); }
 .dc-ended summary { cursor: pointer; color: var(--color-text-muted); }
+
+/* "Ask {firm} a question": a long firm name wraps within the panel (I5). */
+.lawyer-work-ask > .secondary { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: start; }

@@ -109,6 +109,7 @@ class ConfigDraft:
     action_modes: str = "{}"
     escalation_triggers: str = "[]"
     availability_message: str = ""
+    fees: str = "[]"
 
 
 def compute_base_content_hash(config: AgentConfiguration) -> str:
@@ -130,6 +131,9 @@ def compute_base_content_hash(config: AgentConfiguration) -> str:
         "escalation_triggers": config.escalation_triggers,
         "availability_message": config.availability_message,
     }
+    # Fees joined later: a configuration without them keeps the hash it had.
+    if (config.fees or "[]") != "[]":
+        payload["fees"] = config.fees
     canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(canonical.encode()).hexdigest()
 
@@ -273,6 +277,14 @@ async def is_verified(session: AsyncSession, profile_id: str) -> bool:
     ).scalars().all()
     today = (await database_time(session)).astimezone(UTC).date()
     return any(verification_current(v, today) for v in rows)
+
+
+async def latest_verification(session: AsyncSession, profile_id: str) -> Verification | None:
+    """The most recent verification check, for the owner's set-up steps."""
+    return (await session.execute(
+        select(Verification).where(Verification.profile_id == profile_id)
+        .order_by(Verification.created_at.desc(), Verification.id.desc()).limit(1)
+    )).scalar_one_or_none()
 
 
 async def agent_may_act_now(
@@ -603,8 +615,29 @@ async def decide_verification(
     record.checked_at = today.isoformat()
     _record_decision(session, record, prior_state=prior, operator_subject=operator_subject,
                      reason=cleaned)
+    await _notify_verification_decided(session, record, profile)
     await session.commit()
     return record
+
+
+async def _notify_verification_decided(
+    session: AsyncSession, record: Verification, profile: LawyerProfile,
+) -> None:
+    """Tell the people who can publish the practice's agent or manage its team
+    that the check was decided. The notice carries no reason; they read it on
+    the practice's Agents page."""
+    from app.models.notification import OBJ_VERIFICATION, VERIFICATION_DECIDED
+    from app.services import notifications
+    from app.services.authority import PERM_MANAGE_TEAM
+
+    await notifications.notify_agent_principals_any(
+        session, agent_id=profile.agent_id, permissions=(PERM_MANAGE_TEAM, PERM_PUBLISH),
+        notification_type=VERIFICATION_DECIDED, object_type=OBJ_VERIFICATION,
+        object_id=record.id,
+        status_code="verification_approved" if record.state == "verified"
+        else "verification_rejected",
+        revision=record.state,
+    )
 
 
 async def revoke_verification(
@@ -629,6 +662,50 @@ async def revoke_verification(
                      reason=cleaned)
     await session.commit()
     return record
+
+
+async def pending_verifications(
+    session: AsyncSession, *, operator_user_id: str | None, limit: int = 100,
+) -> list[dict[str, Any]]:
+    """Operator queue: pending checks, oldest first, with what an operator needs to
+    decide them (practice and firm name, the evidence given, when it came in).
+
+    ``own`` marks a check for the operator's own profile or firm. It is listed so
+    the queue is honest, but deciding it is still refused (``_refuse_own_profile``).
+    """
+    from app.models.identity import Organisation
+
+    rows = (await session.execute(
+        select(Verification, LawyerProfile, Organisation)
+        .join(LawyerProfile, LawyerProfile.id == Verification.profile_id)
+        .outerjoin(Organisation, Organisation.id == LawyerProfile.organisation_id)
+        .where(Verification.state == "pending")
+        .order_by(Verification.created_at, Verification.id)
+        .limit(limit)
+    )).all()
+    member_orgs: set[str] = set()
+    if operator_user_id:
+        member_orgs = set((await session.execute(
+            select(Membership.organisation_id).where(Membership.user_id == operator_user_id)
+        )).scalars())
+    out: list[dict[str, Any]] = []
+    for record, profile, org in rows:
+        own = bool(operator_user_id) and (
+            profile.owner_user_id == operator_user_id
+            or (profile.organisation_id is not None and profile.organisation_id in member_orgs)
+        )
+        out.append({
+            "id": record.id,
+            "profile_id": profile.id,
+            "display_name": profile.display_name,
+            "organisation_name": org.name if org is not None else None,
+            "check_type": record.check_type,
+            "evidence_reference": record.evidence_reference,
+            "jurisdictions": [x for x in profile.jurisdictions.split(",") if x],
+            "submitted_at": record.created_at.isoformat() if record.created_at else None,
+            "own": own,
+        })
+    return out
 
 
 async def verification_history(
@@ -694,7 +771,7 @@ async def draft_configuration(
         approved_services=draft.approved_services,
         approved_faqs=draft.approved_faqs, intake_questions=draft.intake_questions,
         action_modes=draft.action_modes, escalation_triggers=draft.escalation_triggers,
-        availability_message=draft.availability_message,
+        availability_message=draft.availability_message, fees=draft.fees,
     )
     config.content_hash = compute_content_hash(config)
     session.add(config)
@@ -771,12 +848,10 @@ def _simulation_scenarios(config: AgentConfiguration) -> list[dict[str, Any]]:
             })
         else:
             scenarios.append({
-                "name": f"{rtype}:" + ("kept_private" if mode == gate.PREPARE_ONLY
-                                       else "held_for_review"),
+                "name": f"{rtype}:held_for_review",
                 "request_type": rtype, "jurisdiction": in_j, "practice_area": in_p,
                 "request_text": "A substantive question.", "draft_text": "x",
-                "expect": (gate.PREPARE_PRIVATE if mode == gate.PREPARE_ONLY
-                           else gate.ROUTE_TO_REVIEW),
+                "expect": gate.ROUTE_TO_REVIEW,
             })
     # A mandatory global boundary: an unlisted request type is never automatic.
     scenarios.append({
@@ -1089,6 +1164,7 @@ async def publish_configuration(
         "action_modes",
         "escalation_triggers",
         "availability_message",
+        "fees",
     ):
         if getattr(expected, key) != getattr(config, key):
             raise PublicationError(

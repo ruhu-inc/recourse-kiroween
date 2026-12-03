@@ -17,11 +17,41 @@ async function mount(api, extra={}) {
   confirm:()=>events.confirmed++,discard:()=>{},withdraw:id=>events.withdrawn.push(id),...extra}));});
  return {view,events};
 }
+// The small default allowance starts approved and is shown beside Send, so
+// Enter sends as in the main chat (manual test B5).
 async function describe(view){
  await TestRenderer.act(async()=>view.root.findByType("textarea").props.onChange({target:{value:"Prepare intake"}}));
- assert.equal(send(view).props.disabled,true);
- await TestRenderer.act(async()=>view.root.findByProps({type:"checkbox"}).props.onChange({target:{checked:true}}));
+ assert.equal(send(view).props.disabled,false);
+ assert.match(JSON.stringify(view.toJSON()),/Up to \$0\.05 a message/);
 }
+test("changing a limit withdraws consent until it is approved again",async()=>{
+ const {view}=await mount({});
+ try{
+  await TestRenderer.act(async()=>view.root.findByType("textarea").props.onChange({target:{value:"Prepare intake"}}));
+  await TestRenderer.act(async()=>view.root.findAllByType("button").find(n=>JSON.stringify(n.children).includes("a message")).props.onClick());
+  const cost=view.root.findAllByType("input").find(n=>n.props.type==="number");
+  await TestRenderer.act(async()=>cost.props.onChange({target:{value:"0.2"}}));
+  assert.equal(send(view).props.disabled,true);
+  assert.match(JSON.stringify(view.toJSON()),/Approve the limit/);
+  await TestRenderer.act(async()=>view.root.findByProps({type:"checkbox"}).props.onChange({target:{checked:true}}));
+  assert.equal(send(view).props.disabled,false);
+ } finally{await TestRenderer.act(async()=>view.unmount());}
+});
+test("blocking requirements offer Keep and Revise, not only Withdraw",async()=>{
+ const kept=[];
+ const blocking=[{id:"r1",meaning:"Help with tenancy",reason:"described",can_keep:true,text:"“Help with tenancy” is a description."},
+  {id:"r2",meaning:"Fee wording",reason:"changed",can_keep:true,text:"“Fee wording” was worded differently."}];
+ const {view,events}=await mount({}, {draft:{...draft,blocking,blockers:blocking.map(b=>b.text)}, keep:id=>kept.push(id)});
+ try{
+  assert.match(JSON.stringify(view.toJSON()),/Before You Can Simulate/);
+  await TestRenderer.act(async()=>button(view,"Keep the New Wording").props.onClick());
+  await TestRenderer.act(async()=>button(view,"Keep as a Description").props.onClick());
+  assert.deepEqual(kept,["r2","r1"]);
+  await TestRenderer.act(async()=>view.root.findAllByType("button").filter(n=>n.children.join("")==="Revise")[0].props.onClick());
+  assert.deepEqual(events.withdrawn,["r1"]);
+  assert.match(view.root.findByType("textarea").props.value,/Instead of “Help with tenancy”/);
+ } finally{await TestRenderer.act(async()=>view.unmount());}
+});
 test("generation needs explicit budget consent and never confirms itself",async()=>{
  const calls=[];const {view,events}=await mount({generateBuilder:async(...args)=>{calls.push(args);return {generation_id:"g",job_id:"j",state:"queued"};}});
  try{await describe(view);await TestRenderer.act(async()=>view.root.findByType("form").props.onSubmit({preventDefault(){}}));

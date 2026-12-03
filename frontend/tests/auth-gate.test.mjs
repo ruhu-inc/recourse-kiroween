@@ -16,7 +16,7 @@ test("initial child requests have the Firebase token, including strict mode", as
     guestWords: async () => "",
   };
   const { AuthGate } = loadSource("../src/AuthGate.tsx", (id) => {
-    if (id === "./lib/firebaseAuth") return { useFirebaseAuth: () => auth, FirebaseAuthModal: () => null };
+    if (id === "./lib/firebaseAuth") return { useFirebaseAuth: () => auth, FirebaseAuthModal: () => null, wasSignedIn: () => false };
     if (id === "./lib/api") return api;
     if (id === "./lib/guest") return guestStub;
     return require(id);
@@ -67,7 +67,7 @@ function gateWith({ auth, guest }) {
   const api = loadSource("../src/lib/api.ts");
   const ctx = loadSource("../src/lib/guestContext.ts");
   const { AuthGate } = loadSource("../src/AuthGate.tsx", (id) => {
-    if (id === "./lib/firebaseAuth") return { useFirebaseAuth: () => ({ user: null, signOut: async () => {}, ...auth }), FirebaseAuthModal: () => null };
+    if (id === "./lib/firebaseAuth") return { useFirebaseAuth: () => ({ user: null, signOut: async () => {}, ...auth }), FirebaseAuthModal: () => null, wasSignedIn: () => false };
     if (id === "./lib/api") return api;
     if (id === "./lib/guest") return guest;
     if (id === "./lib/guestContext") return ctx;
@@ -146,4 +146,36 @@ test("a signed-out visitor arriving from an invitation or for a practice is aske
     globalThis.window = original;
     globalThis.document = originalDoc;
   }
+});
+
+test("someone who was signed in sees the app's layout while their account is re-checked", async () => {
+  const guestStub = {
+    currentGuest: () => null, forgetGuest() {}, guestStatus: async () => ({}),
+    guestToken: async () => "guest-token", claimGuest: async () => ({ outcome: "expired" }),
+    guestWords: async () => "",
+  };
+  const render = async (was) => {
+    const { AuthGate } = loadSource("../src/AuthGate.tsx", (id) => {
+      if (id === "./lib/firebaseAuth") {
+        return {
+          useFirebaseAuth: () => ({ isLoaded: false, isSignedIn: false, user: null,
+            getToken: async () => null, signOut: async () => {} }),
+          FirebaseAuthModal: () => null, wasSignedIn: () => was,
+        };
+      }
+      if (id === "./lib/guest") return guestStub;
+      return require(id);
+    });
+    let renderer;
+    await TestRenderer.act(async () => {
+      renderer = TestRenderer.create(React.createElement(AuthGate, null, React.createElement("p")));
+    });
+    return renderer;
+  };
+  const returning = await render(true);
+  assert.equal(returning.root.findAllByProps({ className: "app-shell-loading skeleton-delayed" }).length, 1);
+  assert.equal(returning.root.findAllByProps({ className: "skeleton skeleton-shell" }).length, 1);
+  const fresh = await render(false);
+  assert.equal(fresh.root.findAllByProps({ className: "app-shell-loading skeleton-delayed" }).length, 0);
+  assert.equal(fresh.root.findAllByProps({ className: "empty-state skeleton-delayed" }).length, 1);
 });

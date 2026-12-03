@@ -1,5 +1,7 @@
 """Guest chat endpoints (.kiro/drafts/guest-chat.md).
 
+- GET /v1/guest/availability: anyone, no token. Whether a visitor can chat
+  without an account, so the app can say so before they type.
 - POST /v1/guest/sessions: anyone, no token. Starts a guest session within the
   per-network and overall daily caps; 404 while guest chat is off.
 - GET /v1/guest/status: a guest's allowance and expiry.
@@ -8,6 +10,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Request
+from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.schemas import (
@@ -25,6 +28,18 @@ from app.db.session import get_session
 from app.services import guest_chat
 
 router = APIRouter(prefix="/v1/guest", tags=["guest"])
+
+
+class GuestAvailabilityResponse(BaseModel):
+    available: bool
+
+
+@router.get("/availability", response_model=GuestAvailabilityResponse)
+async def guest_availability(
+    settings: Settings = Depends(get_settings),
+) -> GuestAvailabilityResponse:
+    # Says only whether guest chat is switched on; caps are checked on start.
+    return GuestAvailabilityResponse(available=guest.guest_chat_active(settings))
 
 
 @router.post("/sessions", response_model=GuestSessionResponse, status_code=201)

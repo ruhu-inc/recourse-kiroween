@@ -84,27 +84,32 @@ export function LawyerDirectory({ matters, currentMatterId, onAsk, initialQuery 
         )
       )}
       <ul className="directory-list">
-        {result?.matches.map((a) => (
+        {result?.matches.map((a) => {
+          // Lead with the lawyer or firm, not their agent's name (manual test K11).
+          const name = a.owner_display_name?.trim() || a.display_name;
+          const areas = notInReasons(a.practice_areas.map((p) => p.replaceAll("_", " ")), a.reasons);
+          const places = notInReasons(a.jurisdictions, a.reasons);
+          return (
           <li key={a.agent_id} className="directory-card">
-            <Avatar kind="agent" name={a.display_name} seed={a.agent_id} size="lg" />
+            <Avatar kind="agent" name={name} seed={a.agent_id} size="lg" />
             <div className="directory-card-body">
               <p className="directory-name">
-                {a.display_name}
+                {name}
                 {a.handle && <bdi dir="ltr" className="agent-handle">@{a.handle}</bdi>}
                 {a.verified && <span className="badge verified">{tr("directory.verified")}</span>}
               </p>
               <p className="muted small">
-                {tr("directory.aiAgentFor", { owner: a.owner_display_name })}
-                {a.agent_type ? ` · ${a.agent_type === "firm" ? tr("directory.lawFirm") : tr("directory.lawyer")}` : ""}
+                {a.agent_type ? `${a.agent_type === "firm" ? tr("directory.lawFirm") : tr("directory.lawyer")} · ` : ""}
+                {tr("directory.agentRepliesFirst")}
                 <AgentDomains firmHandle={a.firm_handle} domains={a.domains} />
               </p>
               {a.reasons.length > 0 && <ul className="match-reasons" aria-label={tr("directory.whySuggested")}>
                 {a.reasons.map((r) => <li key={r}><Check size={14} aria-hidden="true" />{r}</li>)}
               </ul>}
-              <div className="tag-row" aria-label={tr("directory.areasOfLaw")}>
-                {a.practice_areas.map((p) => <span key={p} className="tag">{p.replaceAll("_", " ")}</span>)}
-                {a.jurisdictions.map((j) => <span key={j} className="tag tag-place">{j}</span>)}
-              </div>
+              {areas.length + places.length > 0 && <div className="tag-row" aria-label={tr("directory.areasOfLaw")}>
+                {areas.map((p) => <span key={p} className="tag">{p}</span>)}
+                {places.map((j) => <span key={j} className="tag tag-place">{j}</span>)}
+              </div>}
             </div>
             <div className="directory-actions">
               <button className="primary" onClick={() => onAsk(a, basis)}>
@@ -112,10 +117,17 @@ export function LawyerDirectory({ matters, currentMatterId, onAsk, initialQuery 
               </button>
             </div>
           </li>
-        ))}
+          );
+        })}
       </ul>
     </div>
   );
+}
+
+// Tags the reasons already name ("Handles tenancy" then a "tenancy" tag) are left out.
+export function notInReasons(tags: string[], reasons: string[]): string[] {
+  const said = reasons.join(" ").toLowerCase();
+  return tags.filter((tag) => !said.includes(tag.toLowerCase()));
 }
 
 // True when the request had something to match on, so an empty list means

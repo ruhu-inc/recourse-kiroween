@@ -34,14 +34,23 @@ class TaskModelProvider:
         next_call_sequence: int = 0,
         private_builder: bool = False,
         private_translation: bool = False,
+        private_conversation: bool = False,
+        private_document: bool = False,
     ) -> None:
         self._provider = provider
+        # A private chat reply has its own, larger output cap and may be kept
+        # when the model stops at that cap (finish_reason "length"). Structured
+        # calls on the same provider still need a normal finish.
+        self._private_conversation = private_conversation
         self._sessions = sessions
         self._task_id = task_id
         self._job_id = job_id
         self._lease_token = lease_token
         self._private_builder = private_builder
         self._private_translation = private_translation
+        # Reading the owner's own documents (app/documents/work.py): an answer
+        # with its quotes needs the chat reply's output cap, with a normal finish.
+        self._private_document = private_document
         if type(next_call_sequence) is not int or next_call_sequence < 0:
             raise ValueError("invalid model continuation sequence")
         self._sequence = next_call_sequence
@@ -67,12 +76,28 @@ class TaskModelProvider:
         temperature: float = 0.2,
         max_tokens: int | None = None,
     ) -> ModelResult:
+        return await self._complete(
+            messages, role=role, temperature=temperature, max_tokens=max_tokens,
+            reply=self._private_conversation,
+        )
+
+    async def _complete(
+        self,
+        messages: list[ChatMessage],
+        *,
+        role: ModelRole,
+        temperature: float,
+        max_tokens: int | None,
+        reply: bool,
+    ) -> ModelResult:
         settings = get_settings()
         output_cap = (
             settings.builder_max_output_tokens
             if self._private_builder
             else settings.translation_max_output_tokens
             if self._private_translation
+            else settings.chat_reply_max_output_tokens
+            if reply or self._private_document
             else settings.task_max_output_tokens
         )
         if max_tokens is not None:
@@ -97,13 +122,18 @@ class TaskModelProvider:
                 if job is None or job.kind != "translation" or job.translation_id is None:
                     raise ModelBudgetUnavailable(
                         "translation response limit needs its translation job")
+            if self._private_document:
+                job = await session.get(ProcessingJob, self._job_id)
+                if job is None or job.kind != "document_work" or job.document_work_id is None:
+                    raise ModelBudgetUnavailable(
+                        "document response limit needs its document work job")
             cached = await model_budget.cached_result(
                 session, task_id=self._task_id, job_id=self._job_id, lease_token=self._lease_token,
                 call_key=call_key, input_hash=input_hash,
             )
             await session.commit()
         if cached is not None:
-            return self._complete_result(cached)
+            return self._complete_result(cached, keep_cut_short=reply)
         try:
             plan = await self.plan_completion(messages, role=role, max_tokens=output_cap)
         except (ModelBudgetUnavailable, ModelBudgetBusy, ModelPrivacyUnavailable):
@@ -145,14 +175,16 @@ class TaskModelProvider:
             # plain "reserved" receipt that the next attempt cannot classify.
             await asyncio.shield(self._uncertain(reservation.id))
             raise
-        return self._complete_result(result)
+        return self._complete_result(result, keep_cut_short=reply)
 
     async def _settle(self, receipt_id: str, result: ModelResult) -> None:
         async with self._sessions() as session:
             await model_budget.settle(session, receipt_id, result)
 
     @staticmethod
-    def _complete_result(result: ModelResult) -> ModelResult:
+    def _complete_result(result: ModelResult, *, keep_cut_short: bool = False) -> ModelResult:
+        if keep_cut_short and result.finish_reason == "length" and result.text.strip():
+            return result
         if result.finish_reason != "stop":
             raise ModelBudgetUnavailable("model did not finish normally; usage and draft retained")
         return result
@@ -182,7 +214,9 @@ class TaskModelProvider:
             + json.dumps(schema.model_json_schema(), sort_keys=True)
         )), *messages]
         for attempt in range(3):
-            result = await self.complete(current, role=role, temperature=temperature)
+            result = await self._complete(
+                current, role=role, temperature=temperature, max_tokens=None, reply=False,
+            )
             try:
                 return schema.model_validate_json(result.text)
             except ValidationError as exc:

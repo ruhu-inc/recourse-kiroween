@@ -59,7 +59,10 @@ async def _profile_response(session: AsyncSession, p: LawyerProfile) -> ProfileR
     if handle is not None and handle.state == "active" and p.handle_renamed_at is not None:
         cooldown = timedelta(days=handle_service.RENAME_COOLDOWN_DAYS)
         rename_after = (p.handle_renamed_at + cooldown).isoformat()
+    latest = await svc.latest_verification(session, p.id)
     return ProfileResponse(
+        verification_status=latest.state if latest else "none",
+        verification_submitted_at=latest.created_at.isoformat() if latest else None,
         handle=handle.handle if handle else None,
         handle_state=handle.state if handle else None,
         handle_expires_at=handle.expires_at.isoformat() if handle and handle.expires_at else None,
@@ -228,6 +231,31 @@ def _verification_response(record: Verification) -> VerificationRecordResponse:
         id=record.id, profile_id=record.profile_id, check_type=record.check_type,
         state=record.state, reviewer=record.reviewer, expires_at=record.expires_at,
     )
+
+
+class PendingVerificationResponse(BaseModel):
+    id: str
+    profile_id: str
+    display_name: str
+    organisation_name: str | None
+    check_type: str
+    evidence_reference: str | None
+    jurisdictions: list[str]
+    submitted_at: str | None
+    # The operator's own profile or firm: listed, but they may not decide it.
+    own: bool
+
+
+@router.get("/verifications/pending", response_model=list[PendingVerificationResponse])
+async def list_pending_verifications(
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> list[PendingVerificationResponse]:
+    """OPERATOR-ONLY: pending checks to decide, oldest first (404 for everyone else)."""
+    if not principal.is_operator:
+        raise not_found()
+    rows = await svc.pending_verifications(session, operator_user_id=principal.user_id)
+    return [PendingVerificationResponse(**row) for row in rows]
 
 
 @router.post("/verifications/{verification_id}/decide",

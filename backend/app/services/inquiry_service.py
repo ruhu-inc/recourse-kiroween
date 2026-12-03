@@ -560,6 +560,23 @@ async def current_facts(
     return list(result.scalars().all())
 
 
+async def rename_inquiry(
+    session: AsyncSession, *, inquiry_id: str, owner_user_id: str, title: str,
+) -> Inquiry:
+    """Set the owner's own name for a chat; an empty name clears it.
+
+    Deliberately leaves the revision alone: previews and consents are bound to
+    the revision, and a name only the owner sees changes nothing they rely on.
+    """
+    from app.services.display_names import CHAT_TITLE_MAX, clean_name
+
+    cleaned = clean_name(title, max_length=CHAT_TITLE_MAX)
+    inquiry = await _load_owned(session, inquiry_id, owner_user_id, lock=True)
+    inquiry.title = cleaned
+    await session.commit()
+    return inquiry
+
+
 async def update_inquiry(
     session: AsyncSession, *, inquiry_id: str, owner_user_id: str,
     jurisdiction: str | None = None, topic: str | None = None,

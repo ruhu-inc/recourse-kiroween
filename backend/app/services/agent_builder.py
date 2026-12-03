@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.builder import (
     AgentBuilderDraft,
     BuilderCommand,
+    BuilderGeneration,
     BuilderRequirement,
 )
 from app.models.identity import AgentIdentity, Membership
@@ -29,11 +30,14 @@ from app.models.professional import (
     DelegationPolicyVersion,
     LawyerProfile,
 )
+from app.services import firm_fees
 from app.services import professional_service as profiles
 from app.services.authority import PERM_EDIT, PERM_PUBLISH, PERM_REVIEW, can_act_for_agent
 
 POLICY_EXPIRY_WARNING_DAYS = 14
-_MODE_RANK = {"automatic": 0, "human_required": 1, "prepare_only": 2, "prohibited": 3}
+# "prepare_only" is a stored value from before it merged into review: it reads
+# exactly like human_required (drafted, then a lawyer reviews it before sending).
+_MODE_RANK = {"automatic": 0, "human_required": 1, "prepare_only": 1, "prohibited": 3}
 _KNOWN_REQUEST_TYPES = frozenset(
     {
         "capability_query",
@@ -50,12 +54,26 @@ FIELDS = {
     "services": "Describe your approved services. Leave unknown fees out.",
     "intake": "Which intake questions should it prepare? Write one per line, or say none.",
     "availability": "What should it tell people about your availability? Unknown is fine.",
-    "service_mode": "For service enquiries: automatic, prepare only, human review or prohibited?",
-    "review_mode": "For case-specific requests, choose prepare only, human review or prohibited.",
+    "service_mode": "For service enquiries: automatic, human review or prohibited?",
+    "review_mode": "For case-specific requests, choose human review or prohibited.",
     "escalation": "Which words must trigger review? Separate with commas, or say none.",
 }
+# The owner's names for the draft's parts, for events in the history.
+FIELD_LABELS = {
+    "purpose": "Purpose",
+    "services": "Approved services",
+    "intake": "Intake questions",
+    "availability": "Availability",
+    "service_mode": "Service enquiries",
+    "review_mode": "Case-specific requests",
+    "escalation": "Review keywords",
+    "fees": "Fees",
+}
+# Optional parts of the draft: set and confirmed like the others, never asked for.
+OPTIONAL_FIELDS = ("fees",)
 FieldName = Literal[
-    "purpose", "services", "intake", "availability", "service_mode", "review_mode", "escalation"
+    "purpose", "services", "intake", "availability", "service_mode", "review_mode", "escalation",
+    "fees",
 ]
 
 
@@ -81,6 +99,7 @@ class BuilderAction(BaseModel):
         "publish",
         "revise",
         "withdraw_requirement",
+        "keep_requirement",
         "restrict",
         "pause",
         "resume",
@@ -92,6 +111,8 @@ class BuilderAction(BaseModel):
     expected_hash: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
     restrictions: RestrictionPatch | None = None
     target_config_id: str | None = Field(default=None, min_length=1, max_length=64)
+    # With action "say" and field "fees": the whole list of fees (empty clears it).
+    fees: list[firm_fees.Fee] | None = Field(default=None, max_length=firm_fees.MAX_FEES)
 
 
 def canonical(value: object) -> str:
@@ -209,6 +230,7 @@ async def _diff_from_live(
             ("intake_questions", live.intake_questions, candidate.intake_questions),
             ("availability_message", live.availability_message, candidate.availability_message),
             ("escalation_triggers", live.escalation_triggers, candidate.escalation_triggers),
+            ("fees", live.fees, candidate.fees),
         )
         for field_name, before_val, after_val in comparisons:
             if before_val != after_val:
@@ -373,6 +395,14 @@ async def view(session: AsyncSession, draft: AgentBuilderDraft, user_id: str) ->
 
     requirement_rows = await builder_policy.requirements(session, draft)
     pending_job = await builder_work.active_job(session, draft.id)
+    # A Test-tab reply shares the builder's job; it isn't a pending proposal.
+    pending_test = None
+    if pending_job is not None and pending_job.builder_generation_id:
+        from app.services import builder_test_reply
+
+        pending_generation = await session.get(BuilderGeneration, pending_job.builder_generation_id)
+        if pending_generation is not None and builder_test_reply.is_test(pending_generation):
+            pending_test, pending_job = pending_job, None
     values = json.loads(draft.values)
     advanced = json.loads(draft.advanced)
     config = await session.get(AgentConfiguration, draft.config_id) if draft.config_id else None
@@ -407,6 +437,7 @@ async def view(session: AsyncSession, draft: AgentBuilderDraft, user_id: str) ->
         "values_hash": await builder_policy.state_hash(session, draft),
         "advanced": advanced,
         "blockers": await builder_policy.blockers(session, draft),
+        "blocking": await builder_policy.blocking(session, draft),
         "requirements": [
             {
                 "id": row.id,
@@ -425,11 +456,19 @@ async def view(session: AsyncSession, draft: AgentBuilderDraft, user_id: str) ->
         }
         if pending_job
         else None,
+        "test_reply": {
+            "job_id": pending_test.id,
+            "generation_id": pending_test.builder_generation_id,
+            "state": pending_test.state,
+        }
+        if pending_test
+        else None,
         "missing": [key for key in FIELDS if key not in values],
         "questions": FIELDS,
         "can_edit": await can_act_for_agent(session, user_id, agent, PERM_EDIT),
         "can_publish": await can_act_for_agent(session, user_id, agent, PERM_PUBLISH),
         "verified": await profiles.is_verified(session, profile.id),
+        "reviewer_ready": await has_reviewer(session, profile),
         "scope": {
             "jurisdictions": profile.jurisdictions.split(","),
             "topics": profile.practice_areas.split(","),
@@ -468,6 +507,11 @@ async def view(session: AsyncSession, draft: AgentBuilderDraft, user_id: str) ->
     }
 
 
+def normalise_mode(mode: str) -> str:
+    """New choices store human_required where people once picked prepare_only."""
+    return "human_required" if mode == "prepare_only" else mode
+
+
 def interpret(field: str, text: str) -> str:
     value = text.strip()
     if not value:
@@ -476,8 +520,9 @@ def interpret(field: str, text: str) -> str:
         aliases = {
             "automatic": "automatic",
             "automatically": "automatic",
-            "prepare only": "prepare_only",
-            "prepare_only": "prepare_only",
+            # Earlier wording: drafting for review is now simply human review.
+            "prepare only": "human_required",
+            "prepare_only": "human_required",
             "human review": "human_required",
             "human_required": "human_required",
             "ask for my approval": "human_required",
@@ -487,7 +532,7 @@ def interpret(field: str, text: str) -> str:
         mode = aliases.get(value.lower())
         if mode is None or (field == "review_mode" and mode == "automatic"):
             raise profiles.PublicationError(
-                "choose prepare only, human review or prohibited"
+                "choose human review or prohibited"
                 + (", or automatic for service enquiries" if field == "service_mode" else "")
             )
         return mode
@@ -516,6 +561,7 @@ def config_draft(profile: LawyerProfile, values: dict[str, str]) -> profiles.Con
         approved_services=values["services"],
         intake_questions=canonical(questions),
         availability_message=values["availability"],
+        fees=values.get("fees") or "[]",
         action_modes=canonical(
             {
                 "service_query": values["service_mode"],
@@ -528,6 +574,15 @@ def config_draft(profile: LawyerProfile, values: dict[str, str]) -> profiles.Con
         ),
         escalation_triggers=canonical([{"type": "keyword", "value": word} for word in keywords]),
     )
+
+
+async def has_reviewer(session: AsyncSession, profile: LawyerProfile) -> bool:
+    """A firm agent needs an active reviewer before publication; a lawyer reviews their own."""
+    try:
+        await require_reviewer(session, profile)
+    except profiles.PublicationError:
+        return False
+    return True
 
 
 async def require_reviewer(session: AsyncSession, profile: LawyerProfile) -> None:
@@ -593,7 +648,8 @@ async def _apply_restrict(
             if mode == "automatic":
                 new_modes[rtype] = "human_required"
 
-    for rtype, target_mode in restrictions.action_modes.items():
+    for rtype, requested_mode in restrictions.action_modes.items():
+        target_mode = normalise_mode(requested_mode)
         if rtype not in _KNOWN_REQUEST_TYPES or target_mode not in _MODE_RANK:
             raise profiles.PublicationError("unsupported request type or action mode")
         current_mode = new_modes.get(rtype, "prohibited")
@@ -874,6 +930,8 @@ async def _apply_rollback(
         "review_mode": modes.get("review_request", "human_required"),
         "escalation": ", ".join(kw_list) if kw_list else "none",
     }
+    if (target.fees or "[]") != "[]":
+        values["fees"] = target.fees
 
     target_j = [j.strip() for j in target.allowed_jurisdictions.split(",") if j.strip()]
     target_p = [p.strip() for p in target.practice_areas.split(",") if p.strip()]
@@ -917,8 +975,11 @@ async def apply(
     from app.services.builder_work import active_job
 
     if await active_job(session, draft.id):
-        raise profiles.PublicationError("wait for or cancel the pending AI proposal first")
-    request_hash = digest({"actor": user_id, "command": command.model_dump()})
+        raise profiles.PublicationError(
+            "wait for or cancel the pending AI proposal or test reply first")
+    # Fees are left out when unset so other commands hash as they always did.
+    request_hash = digest({"actor": user_id, "command": command.model_dump(
+        mode="json", exclude={"fees"} if command.fees is None else None)})
     replay = (
         await session.execute(
             select(BuilderCommand).where(
@@ -951,12 +1012,19 @@ async def apply(
             raise profiles.PublicationError("choose the part of the draft you want to change")
         if json.loads(draft.candidate):
             raise profiles.PublicationError("confirm or discard the proposed change first")
-        value = interpret(command.field, command.text)
+        if command.field == "fees":
+            if command.fees is None:
+                raise profiles.PublicationError("give the fees to confirm")
+            value = firm_fees.canonical(command.fees)
+            said = firm_fees.describe(command.fees) or "No fees"
+        else:
+            value = interpret(command.field, command.text)
+            said = command.text
         conversation.append(
             {
                 "role": "owner",
                 "actor_id": user_id,
-                "text": command.text,
+                "text": said,
                 "field": command.field,
                 "revision": draft.revision,
             }
@@ -996,23 +1064,37 @@ async def apply(
         draft.candidate = "{}"
         draft.state = "draft"
         missing = [key for key in FIELDS if key not in values]
+        # A decision is recorded as an event in the history, not as words the
+        # owner typed (manual test B6).
+        part = FIELD_LABELS.get(candidate.get("field", ""), "workflow").lower()
         conversation.append(
             {
-                "role": "owner",
+                "role": "event",
                 "actor_id": user_id,
                 "text": (
-                    f"{command.action.title()} proposed "
-                    f"{candidate.get('field', 'workflow').replace('_', ' ')} change."
+                    f"You confirmed the {part} change."
+                    if command.action == "confirm"
+                    else f"You discarded the {part} change."
                 ),
                 "requirement": candidate if command.action == "confirm" else None,
             }
         )
+        from app.services import builder_policy
+
+        await session.flush()
+        open_items = await builder_policy.blocking(session, draft)
         conversation.append(
             {
                 "role": "builder",
                 "text": FIELDS[missing[0]]
                 if missing
-                else "Draft complete. Simulate, then review the exact version before publishing.",
+                else (
+                    "Almost ready. Before you can simulate, settle the items under "
+                    "“Before you can simulate”: keep, revise or withdraw each one."
+                    if open_items
+                    else "Draft complete. Simulate, then review the exact version before "
+                    "publishing."
+                ),
             }
         )
     elif command.action == "withdraw_requirement":
@@ -1034,9 +1116,29 @@ async def apply(
         draft.tested_values_hash, draft.config_id, draft.state = None, None, "draft"
         conversation.append(
             {
-                "role": "owner",
+                "role": "event",
                 "actor_id": user_id,
-                "text": "Withdraw requirement: " + row.meaning,
+                "text": "You withdrew: " + row.meaning,
+                "requirement_id": row.id,
+            }
+        )
+    elif command.action == "keep_requirement":
+        from app.services import builder_policy
+
+        row = (
+            await session.get(BuilderRequirement, command.requirement_id)
+            if command.requirement_id
+            else None
+        )
+        if row is None or row.draft_id != draft.id or json.loads(draft.candidate):
+            raise profiles.PublicationError("select a confirmed requirement in this draft")
+        kept = await builder_policy.keep_requirement(session, draft, row)
+        draft.tested_values_hash, draft.config_id, draft.state = None, None, "draft"
+        conversation.append(
+            {
+                "role": "event",
+                "actor_id": user_id,
+                "text": kept,
                 "requirement_id": row.id,
             }
         )

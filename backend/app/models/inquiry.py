@@ -18,6 +18,9 @@ class Inquiry(Base, IdMixin, TimestampMixin, RevisionMixin):
     owner_user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True, nullable=False)
     jurisdiction: Mapped[str | None] = mapped_column(String(64), nullable=True)
     topic: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    # The owner's own name for the chat. Shown only to the owner and never sent
+    # with a request, so renaming touches no consent, preview or screening.
+    title: Mapped[str | None] = mapped_column(String(120), nullable=True)
     conversation_language: Mapped[str] = mapped_column(String(16), default="en", nullable=False)
     desired_outcome: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(String(32), default="draft", nullable=False)

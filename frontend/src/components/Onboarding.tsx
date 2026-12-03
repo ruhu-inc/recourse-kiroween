@@ -2,7 +2,7 @@
 // the app shows first. It can be changed later, and lawyers keep their own
 // chats as well as their practice.
 import { useState } from "react";
-import { Briefcase, MessageSquare } from "lucide-react";
+import { Briefcase, Check, MessageSquare } from "lucide-react";
 import { BrandMark } from "./BrandMark";
 import type { AccountRole } from "../lib/accountRole";
 import { useT, type MessageKey } from "../i18n/i18n";
@@ -34,6 +34,8 @@ export function Onboarding({ onChoose }: { onChoose: (role: AccountRole) => void
         {OPTIONS.map(({ role: value, title, icon: Icon, points }) => (
           <button key={value} type="button" role="radio" aria-checked={role === value}
             className="role-option" onClick={() => setRole(value)}>
+            {/* The chosen card is filled and ticked, not just outlined (manual test F1). */}
+            <span className="role-check" aria-hidden="true">{role === value && <Check size={14} />}</span>
             <span className="role-icon" aria-hidden="true"><Icon size={22} /></span>
             <span className="role-title">{t(title)}</span>
             <ul>{points.map((p) => <li key={p}>{t(p)}</li>)}</ul>

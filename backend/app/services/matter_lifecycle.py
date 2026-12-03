@@ -590,6 +590,7 @@ async def delete_matter(
         inquiry.revision += 1
         inquiry.status = "deleted"
         inquiry.deleted_at = now
+        inquiry.title = None
         generation = inquiry.deletion_generation
 
         # 2. Mark all Facts deleted and exclude them from current views/retrieval.
@@ -654,6 +655,10 @@ async def delete_matter(
         # 6b. Delete the Matter's translations: a cache deleted with its original
         # (multilingual Requirement 11.8), after their jobs were cancelled above.
         await translation_work.erase_for_matter(session, inquiry.id)
+        # The same for answers and key facts read from the Matter's documents.
+        from app.documents import work as document_work
+
+        await document_work.erase_for_matter(session, inquiry.id)
 
         # 7. Tombstone Matter documents under Document-first lock order (no storage I/O here).
         if _inject_failure is not None:

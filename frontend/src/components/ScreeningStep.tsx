@@ -7,25 +7,14 @@ import {
   type ScreeningPartyRole,
   type ScreeningPreviewRequest,
   type ScreeningPreviewResponse,
-  type SubstantiveConsentCreateRequest,
-  type SubstantiveConsentPreviewRequest,
-  type SubstantiveConsentPreviewResponse,
-  type SubstantiveConsentRecord,
 } from "../lib/api";
+import { dayLabel, purposeLabel } from "../lib/purposes";
+import { titleCase } from "../lib/titleCase";
 
 export interface ScreeningStepApi {
   previewConflictScreening: (matterId: string, body: ScreeningPreviewRequest) => Promise<ScreeningPreviewResponse>;
   createConflictScreening: (matterId: string, body: ScreeningCreateRequest) => Promise<ClientScreeningView>;
   withdrawScreening: (screeningId: string, operationId: string) => Promise<ClientScreeningView>;
-  previewSubstantiveConsent: (
-    matterId: string,
-    body: SubstantiveConsentPreviewRequest,
-  ) => Promise<SubstantiveConsentPreviewResponse>;
-  createSubstantiveConsent: (
-    matterId: string,
-    body: SubstantiveConsentCreateRequest,
-  ) => Promise<SubstantiveConsentRecord>;
-  revokeSubstantiveConsent: (consentId: string) => Promise<{ id: string; revoked_at: string }>;
 }
 
 export interface ScreeningStepProps {
@@ -33,9 +22,8 @@ export interface ScreeningStepProps {
   recipientAgentId: string;
   recipientDisplayName: string;
   initialScreening?: ClientScreeningView | null;
-  initialConsent?: SubstantiveConsentRecord | null;
   client?: ScreeningStepApi;
-  onUpdated?: (screening: ClientScreeningView | null, consent: SubstantiveConsentRecord | null) => void;
+  onUpdated?: (screening: ClientScreeningView | null) => void;
 }
 
 function makeId(prefix: string): string {
@@ -43,12 +31,28 @@ function makeId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${rand}`;
 }
 
+// The person's view of a check, in plain words.
+export function screeningStatusText(status: string, firm: string): string {
+  switch (status) {
+    case "requested": return `Waiting for ${firm}`;
+    case "in_review": return `${firm} is checking`;
+    case "needs_information": return `${firm} needs more information`;
+    case "cleared": return "Cleared";
+    case "unavailable": return "Unavailable";
+    case "expired": return "Expired";
+    case "withdrawn": return "Withdrawn";
+    default: return titleCase(status.replaceAll("_", " "));
+  }
+}
+
+// The conflict check with one lawyer: only party names and roles are shared.
+// Once it clears, each later step (files, a direct chat, a consultation) asks
+// for permission for exactly what it shares, where the person chooses it.
 export function ScreeningStep({
   matterId,
   recipientAgentId,
   recipientDisplayName,
   initialScreening = null,
-  initialConsent = null,
   client = api,
   onUpdated,
 }: ScreeningStepProps) {
@@ -59,19 +63,14 @@ export function ScreeningStep({
   const [preview, setPreview] = useState<ScreeningPreviewResponse | null>(null);
   const [screening, setScreening] = useState<ClientScreeningView | null>(initialScreening);
   const [clientRequestId, setClientRequestId] = useState<string>(() => makeId("scr"));
-  const [consentPurpose, setConsentPurpose] = useState<string>("consultation_request");
-  const [consentFields, setConsentFields] = useState<string>("facts,summary");
-  const [consentPreview, setConsentPreview] = useState<SubstantiveConsentPreviewResponse | null>(null);
-  const [consent, setConsent] = useState<SubstantiveConsentRecord | null>(initialConsent);
   const [busy, setBusy] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
-  const isCleared = screening?.state === "cleared";
-  const isUnavailable = screening?.state === "unavailable" || screening?.state === "conflict";
+  const isCleared = screening?.status === "cleared";
+  const isUnavailable = screening?.status === "unavailable";
   const isActiveScreening =
     screening !== null &&
-    ["requested", "in_review", "needs_information", "cleared"].includes(screening.state);
-  const gateOpen = isCleared && consent !== null && consent.revoked_at === null;
+    ["requested", "in_review", "needs_information", "cleared"].includes(screening.status);
 
   function updateParty(index: number, patch: Partial<ScreeningParty>) {
     setParties((prev) => prev.map((p, i) => (i === index ? { ...p, ...patch } : p)));
@@ -110,13 +109,13 @@ export function ScreeningStep({
     try {
       const res = await client.createConflictScreening(matterId, {
         recipient_agent_id: recipientAgentId,
-        parties: preview.package.parties,
+        parties: preview.shared.parties,
         client_request_id: clientRequestId,
         package_hash: preview.package_hash,
       });
       setScreening(res);
       setPreview(null);
-      onUpdated?.(res, consent);
+      onUpdated?.(res);
     } catch {
       setError("Could not submit screening request. Preview again and retry.");
     } finally {
@@ -131,9 +130,7 @@ export function ScreeningStep({
     try {
       const res = await client.withdrawScreening(screening.id, makeId("wd"));
       setScreening(res);
-      setConsent(null);
-      setConsentPreview(null);
-      onUpdated?.(res, null);
+      onUpdated?.(res);
     } catch {
       setError("Could not withdraw screening request.");
     } finally {
@@ -141,86 +138,14 @@ export function ScreeningStep({
     }
   }
 
-  async function handlePreviewConsent() {
-    if (!isCleared) return;
-    setError(null);
-    setBusy(true);
-    try {
-      const fieldsList = consentFields
-        .split(",")
-        .map((f) => f.trim())
-        .filter((f) => f.length > 0);
-      const res = await client.previewSubstantiveConsent(matterId, {
-        recipient_agent_id: recipientAgentId,
-        purpose: consentPurpose.trim(),
-        permitted_fields: fieldsList,
-      });
-      setConsentPreview(res);
-    } catch {
-      setError("Access needs fresh screening or consent.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleApproveConsent() {
-    if (!consentPreview) return;
-    setError(null);
-    setBusy(true);
-    try {
-      const res = await client.createSubstantiveConsent(matterId, {
-        recipient_agent_id: recipientAgentId,
-        screening_id: consentPreview.screening_id,
-        screening_revision: consentPreview.screening_revision,
-        purpose: consentPreview.purpose,
-        permitted_fields: consentPreview.permitted_fields,
-        fact_keys: consentPreview.fact_keys,
-        file_ids: consentPreview.file_ids,
-        excerpt_ids: consentPreview.excerpt_ids,
-        package_revision: consentPreview.package_revision,
-        package_hash: consentPreview.package_hash,
-        reply_scope: consentPreview.reply_scope,
-        valid_days: consentPreview.valid_days,
-      });
-      setConsent(res);
-      setConsentPreview(null);
-      onUpdated?.(screening, res);
-    } catch {
-      setError("Access needs fresh screening or consent.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleRevokeConsent() {
-    if (!consent) return;
-    setError(null);
-    setBusy(true);
-    try {
-      const res = await client.revokeSubstantiveConsent(consent.id);
-      const updated: SubstantiveConsentRecord = { ...consent, revoked_at: res.revoked_at };
-      setConsent(updated);
-      onUpdated?.(screening, updated);
-    } catch {
-      setError("Could not revoke substantive consent.");
-    } finally {
-      setBusy(false);
-    }
-  }
 
   return (
-    <section className="card" aria-label="Conflict screening and disclosure consent">
-      <h3>Conflict screening for {recipientDisplayName}</h3>
+    <section className="card" aria-label="Conflict check">
+      <h3>Conflict check with {recipientDisplayName}</h3>
       <p className="muted">
-        Conflict screening shares only party names and roles for conflict checking. It is not a
-        legal engagement, retainer, or consultation booking.
+        Only the names and roles below go to {recipientDisplayName}, so they can check they don't already act
+        for the other side. It isn't a booking and doesn't make them your lawyer.
       </p>
-
-      {!gateOpen && error !== "Access needs fresh screening or consent." && (
-        <p className="muted" role="status">
-          Access needs fresh screening or consent.
-        </p>
-      )}
 
       {error && (
         <p className="error" role="alert">
@@ -229,23 +154,29 @@ export function ScreeningStep({
       )}
 
       {screening && (
-        <div className="screening-status" data-state={screening.state}>
-          <strong>
-            Screening status:{" "}
-            {isUnavailable ? "Unavailable" : screening.state.replaceAll("_", " ")}
-          </strong>
+        <div className="screening-status" data-state={screening.status}>
+          <strong>{screeningStatusText(screening.status, recipientDisplayName)}</strong>
           {isUnavailable && (
             <p className="muted">
               This professional is unavailable for this matter. No further details are disclosed.
             </p>
           )}
           {screening.expires_at && !isUnavailable && (
-            <span className="muted"> · Expires {screening.expires_at}</span>
+            <span className="muted">
+              {" "}· {isCleared ? "Valid until" : "They have until"} {dayLabel(screening.expires_at)}
+            </span>
+          )}
+          {isCleared && (
+            <p className="muted small">
+              Cleared for: {purposeLabel(screening.permitted_purpose)}
+              {screening.files_allowed === false ? " · files not allowed" : ""}. Next, share files, open a direct
+              chat or ask about a consultation below. Each one shows exactly what goes before you allow it.
+            </p>
           )}
           {isActiveScreening && (
             <div>
               <button type="button" disabled={busy} onClick={handleWithdrawScreening}>
-                Withdraw screening
+                Withdraw Check
               </button>
             </div>
           )}
@@ -254,14 +185,14 @@ export function ScreeningStep({
 
       {(!screening || !isActiveScreening) && (
         <div className="screening-form">
-          <h4>Party names for conflict screening</h4>
+          <h4>Who Is Involved</h4>
           {parties.map((party, idx) => (
             <div key={idx} className="party-row">
               <input
                 type="text"
                 aria-label={`Party ${idx + 1} name`}
                 value={party.name}
-                placeholder="Party name"
+                placeholder="Full name"
                 onChange={(e) => updateParty(idx, { name: e.target.value })}
               />
               <select
@@ -271,15 +202,15 @@ export function ScreeningStep({
                   updateParty(idx, { role: e.target.value as ScreeningPartyRole })
                 }
               >
-                <option value="client">Client</option>
-                <option value="counterparty">Counterparty</option>
-                <option value="related_entity">Related entity</option>
+                <option value="client">You</option>
+                <option value="counterparty">The other side</option>
+                <option value="related_entity">Someone else involved</option>
               </select>
             </div>
           ))}
           <div className="actions">
             <button type="button" disabled={busy} onClick={addParty}>
-              Add party
+              Add Someone
             </button>
             <button type="button" disabled={busy} onClick={handlePreviewScreening}>
               Preview screening package
@@ -289,16 +220,16 @@ export function ScreeningStep({
           {preview && (
             <div className="screening-preview">
               <p>
-                <strong>Exact screening package</strong> (purpose: {preview.purpose})
+                <strong>Exactly what {recipientDisplayName} receives</strong>
               </p>
               <p className="muted">
                 This exact package is what the firm receives. Nothing else is shared for the
                 conflict check.
               </p>
               <ul>
-                {preview.package.parties.map((p, i) => (
+                {preview.shared.parties.map((p, i) => (
                   <li key={i}>
-                    {p.role}: {p.name}
+                    {ROLE_WORDS[p.role] ?? titleCase(p.role.replace(/_/g, " "))}: {p.name}
                   </li>
                 ))}
               </ul>
@@ -316,74 +247,10 @@ export function ScreeningStep({
           )}
         </div>
       )}
-
-      {isCleared && (
-        <div className="substantive-consent-step">
-          <h4>Post-clearance substantive disclosure consent</h4>
-          <p className="muted">
-            Clearance alone does not share matter facts. Approve an exact disclosure consent for
-            this recipient when you are ready.
-          </p>
-
-          {consent && consent.revoked_at === null ? (
-            <div className="consent-active">
-              <p>
-                Active consent for <strong>{consent.purpose}</strong> (expires {consent.expires_at})
-              </p>
-              <button type="button" disabled={busy} onClick={handleRevokeConsent}>
-                Revoke substantive consent
-              </button>
-            </div>
-          ) : (
-            <div className="consent-form">
-              <label>
-                Purpose
-                <input
-                  type="text"
-                  value={consentPurpose}
-                  onChange={(e) => {
-                    setConsentPurpose(e.target.value);
-                    setConsentPreview(null);
-                  }}
-                />
-              </label>
-              <label>
-                Permitted fields (comma-separated)
-                <input
-                  type="text"
-                  value={consentFields}
-                  onChange={(e) => {
-                    setConsentFields(e.target.value);
-                    setConsentPreview(null);
-                  }}
-                />
-              </label>
-              <button type="button" disabled={busy} onClick={handlePreviewConsent}>
-                Preview substantive consent
-              </button>
-
-              {consentPreview && (
-                <div className="consent-preview">
-                  <p className="muted">
-                    This exact consent is what the firm receives. Approving it shares only the
-                    fields you listed, for this purpose.
-                  </p>
-                  <details className="tech-details">
-                    <summary>Technical details</summary>
-                    <dl>
-                      <dt>Consent hash</dt>
-                      <dd>{consentPreview.package_hash}</dd>
-                    </dl>
-                  </details>
-                  <button type="button" disabled={busy} onClick={handleApproveConsent}>
-                    Approve substantive consent
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-      )}
     </section>
   );
 }
+
+const ROLE_WORDS: Record<string, string> = {
+  client: "You", counterparty: "The other side", related_entity: "Someone else involved",
+};

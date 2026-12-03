@@ -260,6 +260,9 @@ export interface ModelBudgetToday {
   cost_reserved_usd_nanos: number;
   tokens_available: number;
   cost_available_usd_nanos: number;
+  // About how many chat replies are left: today's remaining allowance over the
+  // most one reply may reserve, floored. Absent from older servers.
+  replies_available?: number;
 }
 
 export interface ModelBudgetView {

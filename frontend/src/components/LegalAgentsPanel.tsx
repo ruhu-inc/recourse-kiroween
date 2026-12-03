@@ -827,9 +827,9 @@ export function LegalAgentsPanel({
     <div className="ux-legal-panel" data-testid="legal-agents-panel" data-firm-id={firmId ?? ""}>
       <div className="ux-legal-intro">
         <p className="ux-legal-lede">
-          Legal agents are firm-private specialists that prepare research, reviews and drafts for
-          your lawyers. They have no client-facing channel and never release work to clients
-          directly.
+          Legal work is done by agents that work only for your firm: they prepare research, reviews
+          and drafts for your lawyers. Clients never talk to them, and their work never goes to a
+          client directly. The agents that answer clients are under Client Agents.
         </p>
         <div
           className="ux-legal-segmented"
@@ -884,7 +884,7 @@ export function LegalAgentsPanel({
           {/* Section 1 — Firm legal agents */}
           <section className="console-step ux-legal-section" aria-labelledby="legal-agents-heading">
             <div className="console-step-head">
-              <h2 id="legal-agents-heading">Your legal agents</h2>
+              <h2 id="legal-agents-heading">Your Legal Work Agents</h2>
               <div className="ux-legal-head-actions">
                 <button
                   type="button"

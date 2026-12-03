@@ -342,6 +342,7 @@ async def create_substantive_consent(
         "revision": record.revision,
         "consent_hash": record.consent_hash,
         "expires_at": record.expires_at.isoformat(),
+        "revoked_at": record.revoked_at.isoformat() if record.revoked_at else None,
     }
 
 

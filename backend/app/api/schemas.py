@@ -64,6 +64,8 @@ class InquiryResponse(BaseModel):
     desired_outcome: str | None
     status: str
     revision: int
+    # The owner's own name for the chat, when they gave one (owner-only).
+    title: str | None = None
 
 
 class InquirySummaryResponse(BaseModel):
@@ -97,6 +99,8 @@ class MatterSummaryItem(BaseModel):
     # The start of the owner's first message, so chats without a topic are
     # told apart in the list. Owner-only, like the rest of this response.
     preview: str | None = None
+    # The owner's own name for the chat, when they gave one.
+    title: str | None = None
 
 
 class MatterListResponse(BaseModel):
@@ -111,6 +115,16 @@ class AddFactRequest(BaseModel):
 
 class CorrectFactRequest(BaseModel):
     new_value: str
+
+
+class RenameInquiryRequest(BaseModel):
+    # Empty clears the name, and the chat is named from its topic or first message again.
+    title: str = Field(max_length=200)
+
+
+class RenameAgentRequest(BaseModel):
+    # Empty goes back to the default name.
+    display_name: str = Field(max_length=200)
 
 
 class UpdateInquiryRequest(BaseModel):
@@ -336,6 +350,8 @@ class MessageView(BaseModel):
     message_type: str
     purpose: str | None
     provenance: str | None
+    # The sender's own words, returned only to the person who sent them.
+    own_text: str | None = None
 
 
 class ThreadView(BaseModel):
@@ -390,6 +406,12 @@ class TranslationView(BaseModel):
     # The text was already in the target language and is shown unchanged.
     same_language: bool
     error_code: str | None
+
+
+class RerunReplyRequest(BaseModel):
+    # The failed attempt's task, as the client last saw it. A repeat after the
+    # reply was already run again returns the current request unchanged.
+    expected_task_id: str = Field(min_length=1, max_length=64)
 
 
 class AskAgentRequest(BaseModel):
@@ -474,6 +496,10 @@ class ProfileResponse(BaseModel):
     languages: list[str]
     publication_state: str
     verified: bool
+    # The latest verification check for the owner's set-up view: none | pending |
+    # verified | rejected | revoked, and when its evidence was sent.
+    verification_status: str = "none"
+    verification_submitted_at: str | None = None
     # The agent's handle (docs/14): active once published, pending for a draft.
     handle: str | None = None
     handle_state: str | None = None
@@ -535,7 +561,7 @@ class HandleResolution(BaseModel):
 class SubmitVerificationEvidenceRequest(BaseModel):
     # Owners submit evidence only. They cannot set the outcome, reviewer or expiry.
     check_type: str = Field(min_length=1, max_length=64)
-    evidence_reference: str | None = Field(default=None, max_length=2048)
+    evidence_reference: str | None = Field(default=None, max_length=255)
 
 
 class VerificationRecordResponse(BaseModel):
@@ -609,6 +635,8 @@ class ReviewItem(BaseModel):
     content_available: bool
     hold_reason: str | None
     state: str
+    # The enquirer's question, when still readable (see thread_control.subject).
+    subject: str | None = None
 
 
 class PrivateDraftItem(BaseModel):

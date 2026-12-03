@@ -204,6 +204,21 @@ async def _resolve_translation_task_id(
     return translation.task_id
 
 
+async def _resolve_document_work_task_id(
+    session: AsyncSession, job: ProcessingJob,
+) -> str | None:
+    from app.models.documents import DocumentWork
+
+    # A retried run gets a new task: always read the current binding.
+    work = (await session.get(DocumentWork, job.document_work_id, populate_existing=True)
+            if job.document_work_id else None)
+    if work is None or work.task_id is None:
+        raise MissingJobTargetError(
+            f"document work {job.document_work_id!r} missing or unbound to a task"
+        )
+    return work.task_id
+
+
 # ---------------------------------------------------------------------------
 # Built-in job handlers
 # ---------------------------------------------------------------------------
@@ -221,10 +236,24 @@ async def _handle_document_version(
 
     outcome = await document_jobs.process(session, claim)
     next_job_id = outcome.pop("next_job_id", None)
-    if next_job_id:
-        # The next stage is committed; wake it after commit (never in the transaction).
-        await dispatch.dispatch_job(session, dispatch.get_dispatcher(), next_job_id)
+    work_job_id = outcome.pop("work_job_id", None)
+    for queued in (next_job_id, work_job_id):
+        if queued:
+            # The next job is committed; wake it after commit (never in the transaction).
+            await dispatch.dispatch_job(session, dispatch.get_dispatcher(), queued)
     return outcome
+
+
+async def _handle_document_work(
+    session: AsyncSession,
+    provider: ModelProvider,
+    claim: Claim,
+    job: ProcessingJob,
+) -> dict[str, str | None]:
+    del job
+    from app.documents import work
+
+    return await work.process(session, provider, claim)
 
 
 async def _handle_delegation_followup(
@@ -444,5 +473,19 @@ register_job_kind(
         task_id_sql_expr="tr.task_id",
         private=True,
         description="Task-bound document or message translation job.",
+    )
+)
+
+register_job_kind(
+    JobKindSpec(
+        kind="document_work",
+        fk_column="document_work_id",
+        handler=_handle_document_work,
+        resolve_task_id=_resolve_document_work_task_id,
+        task_bound=True,
+        task_join_sql=("LEFT JOIN document_work dw ON j.document_work_id = dw.id",),
+        task_id_sql_expr="dw.task_id",
+        private=True,
+        description="Task-bound reading of the owner's own documents (key facts, questions).",
     )
 )

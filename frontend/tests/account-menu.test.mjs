@@ -61,10 +61,26 @@ test("the account row shows who is signed in, and its menu holds settings, usage
   click("Settings");
   assert.equal(root.root.findAll((n) => n.props.role === "menu").length, 0, "the menu closes");
   act(() => row.props.onClick());
+  // Setting up a practice asks first (manual test B4): Not Now changes nothing.
   click("Set Up Your Practice");
+  assert.match(textOf(root.root.findByProps({ role: "menu" }).children), /Set Up a Practice\?/);
+  click("Not Now");
+  assert.deepEqual(calls, ["settings"]);
+  click("Set Up Your Practice");
+  click("Set Up Practice");
   act(() => row.props.onClick());
   click("Sign Out");
   assert.deepEqual(calls, ["settings", "role:professional", "signOut"]);
+});
+
+test("an unnamed agent reads as Your Agent in the menu", () => {
+  for (const agentName of [undefined, "Personal agent"]) {
+    const root = render({ role: "personal", agentName, onOpenMemory: () => {} },
+      { name: "A", email: null, imageUrl: null, signOut: null });
+    act(() => root.root.findByProps({ className: "account-row" }).props.onClick());
+    const labels = root.root.findAll((n) => n.props.role === "menuitem").map((n) => textOf(n.children));
+    assert.ok(labels.includes("What Your Agent Remembers"), labels.join(" | "));
+  }
 });
 
 test("Help and Coverage opens a panel with the coverage and the policies, and Back returns", () => {

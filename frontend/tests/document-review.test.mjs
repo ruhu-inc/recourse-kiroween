@@ -8,8 +8,12 @@ import { loadSource } from "./load-source.mjs";
 const require = createRequire(import.meta.url);
 
 // The review screen renders into document.body; the test renders it in place.
-const { DocumentReview, segmentText, pageLabel } = loadSource("../src/components/DocumentReview.tsx", (id) =>
-  id === "react-dom" ? { createPortal: (node) => node } : (id === "../lib/api" ? { api: {} } : require(id)));
+const docsApi = loadSource("../src/lib/documentsExtendedApi.ts", (id) =>
+  id === "./api" ? { req: async () => ({}), ApiError: Error, apiUrl: (p) => p, sessionToken: async () => "t" } : require(id));
+const { DocumentReview, segmentText, pageLabel, pointMarks } = loadSource("../src/components/DocumentReview.tsx", (id) =>
+  id === "react-dom" ? { createPortal: (node) => node }
+    : id === "../lib/api" ? { api: {} }
+      : id === "../lib/documentsExtendedApi" ? docsApi : require(id));
 
 function textOf(node) {
   if (node == null || typeof node === "boolean") return "";
@@ -93,8 +97,72 @@ test("one screen shows the text with points marked, confirms all at once and mov
   text = textOf(r.toJSON());
   assert.match(text, /Letter\.pdf/);
   assert.match(text, /Document 2 of 2/);
-  assert.match(text, /Nothing to confirm from this document/);
+  // A document nobody has read the key facts of says so and offers to.
+  assert.match(text, /hasn't read the key facts of this document yet/);
+  assert.ok(button(r, "Find Key Facts"));
   assert.equal(button(r, "Next Document"), undefined);
+  r.unmount();
+});
+
+test("only found points are highlighted, at their exact quote, with a line saying what that means", () => {
+  const text = { document_id: "d1", version_id: "v", page_count: 1, text: TEXT, truncated: false, ocr_unverified: false,
+    anchors: [at("a", "4.1 Rent is £1,250."), at("b", "4.2 Deposit is £1,450."), at("c", "4.5 Protect it within 30 days.")],
+    points: [{ ...at("b", "£1,450"), fact_id: "f9" }] };
+  const marks = pointMarks(text, []);
+  assert.deepEqual(marks.map((m) => [m.anchor_id, TEXT.slice(m.start, m.end)]), [["f9", "£1,450"]]);
+  // An older server without points: only blocks holding a live point are marked.
+  const old = { ...text, points: undefined };
+  const facts = [{ id: "f1", anchor_id: "b", state: "candidate" }, { id: "f2", anchor_id: "c", state: "rejected" }];
+  assert.deepEqual(pointMarks(old, facts).map((m) => m.anchor_id), ["f1"]);
+});
+
+test("while key facts are read it says so, and a failed read says why and can be tried again", async () => {
+  const calls = [];
+  let status = { id: "w1", purpose: "key_facts", state: "failed", error_code: "usage_limit_reached" };
+  const keyFacts = {
+    keyFactsStatus: async () => ({ key_facts: status }),
+    readKeyFacts: async (_m, id) => { calls.push(["read", id]); status = { ...status, state: "queued", error_code: null }; return { key_facts: status }; },
+  };
+  const c = { ...client(calls), documentFacts: async () => ({ facts: [] }) };
+  let r;
+  await act(async () => {
+    r = TestRenderer.create(React.createElement(DocumentReview, {
+      matterId: "m-1", startId: "d1", onClose() {}, client: c, keyFacts, pollIntervalMs: 0,
+      documents: [{ id: "d1", name: "Lease.pdf", details: "PDF" }],
+    }));
+  });
+  let text = textOf(r.toJSON());
+  assert.match(text, /couldn't read the key facts/);
+  assert.match(text, /usage limit/);
+  await act(async () => { await button(r, "Try Again").props.onClick(); });
+  assert.deepEqual(calls.at(-1), ["read", "d1"]);
+  text = textOf(r.toJSON());
+  assert.match(text, /is reading the key facts of this document/);
+  assert.equal(r.root.findAllByType("mark").length, 0);
+  r.unmount();
+});
+
+test("key facts skipped on upload to save the allowance say so and can be found on request", async () => {
+  const calls = [];
+  let status = { id: "w1", purpose: "key_facts", state: "failed", error_code: "saved_allowance" };
+  const keyFacts = {
+    keyFactsStatus: async () => ({ key_facts: status }),
+    readKeyFacts: async (_m, id) => { calls.push(["read", id]); status = { ...status, state: "queued", error_code: null }; return { key_facts: status }; },
+  };
+  const c = { ...client(calls), documentFacts: async () => ({ facts: [] }) };
+  let r;
+  await act(async () => {
+    r = TestRenderer.create(React.createElement(DocumentReview, {
+      matterId: "m-1", startId: "d1", onClose() {}, client: c, keyFacts, pollIntervalMs: 0,
+      documents: [{ id: "d1", name: "Lease.pdf", details: "PDF" }],
+    }));
+  });
+  const text = textOf(r.toJSON());
+  assert.match(text, /didn't read the key facts automatically, to save your allowance for today/);
+  assert.doesNotMatch(text, /couldn't read/);
+  await act(async () => { await button(r, "Find Key Facts").props.onClick(); });
+  assert.deepEqual(calls.at(-1), ["read", "d1"]);
+  assert.match(textOf(r.toJSON()), /is reading the key facts of this document/);
   r.unmount();
 });
 

@@ -4,7 +4,8 @@ import { Brain } from "lucide-react";
 import { useT } from "../i18n/i18n";
 import { api, type MatterItem, type MemoryClass, type MemoryItem, type MemoryList, type MemoryTombstone } from "../lib/api";
 import { friendlyError } from "../lib/errors";
-import { factLabel } from "../lib/factLabels";
+import { factLabel, factValue } from "../lib/factLabels";
+import { factIdentity } from "../lib/factGroups";
 import { matterTitle } from "../lib/matters";
 import { EmptyState } from "./EmptyState";
 import { Skeleton } from "./Skeleton";
@@ -22,6 +23,21 @@ export interface MemoryPageApi {
 }
 
 const CLASS_ORDER: MemoryClass[] = ["profile", "matter", "task", "professional_knowledge", "source"];
+
+// The same detail noted more than once in a chat ("Contract type: tenancy
+// agreement" twice) is listed once; forgetting, disputing or keeping it
+// covers every copy. New repeats are no longer saved; this merges old ones.
+function mergeMemoryRepeats(items: MemoryItem[]): { item: MemoryItem; repeats: MemoryItem[] }[] {
+  const merged = new Map<string, { item: MemoryItem; repeats: MemoryItem[] }>();
+  for (const item of items) {
+    const id = item.key && item.value !== null
+      ? `${item.memory_class}|${item.inquiry_id ?? ""}|${item.state}|${factIdentity({ key: item.key, value: item.value })}`
+      : item.id;
+    const seen = merged.get(id);
+    if (seen) seen.repeats.push(item); else merged.set(id, { item, repeats: [] });
+  }
+  return Array.from(merged.values());
+}
 
 function statusOf(e: unknown): number | null {
   return typeof e === "object" && e !== null && "status" in e && typeof (e as { status: unknown }).status === "number"
@@ -144,17 +160,20 @@ export function MemoryPage({ client = api as MemoryPageApi, matters = [] }: {
     } finally { if (live.current) setBusy(false); }
   }
 
+  // Copies of a merged item (see mergeMemoryRepeats), answered with it.
+  const repeatsOf = new Map<string, MemoryItem[]>();
   const dispute = (item: MemoryItem) => run(async () => {
-    await client.disputeMemory(item.id);
+    for (const x of [item, ...(repeatsOf.get(item.id) ?? [])]) await client.disputeMemory(x.id);
     notify({ tone: "info", message: t("memory.disputedToast", { field: label(item.key) }) });
     await load();
   });
   const keep = (item: MemoryItem) => run(async () => {
-    await client.keepMemory(item.id);
+    for (const x of [item, ...(repeatsOf.get(item.id) ?? [])]) await client.keepMemory(x.id);
     notify({ tone: "success", message: t("memory.keptToast", { field: label(item.key) }) });
     await load();
   });
   const forget = (item: MemoryItem) => run(async () => {
+    for (const x of repeatsOf.get(item.id) ?? []) await client.forgetMemory(x.id);
     const tombstone = await client.forgetMemory(item.id);
     if (live.current) setConfirmForget(null);
     notify({ tone: "success", title: t("memory.forgottenTitle", { field: label(item.key) }),
@@ -191,7 +210,7 @@ export function MemoryPage({ client = api as MemoryPageApi, matters = [] }: {
               <button type="button" className="secondary" onClick={() => setEditing(null)}>{t("memory.cancel")}</button>
             </div>
           </form>
-        ) : <p className="memory-item-value" dir="auto">{deleted ? <span className="muted">{t("memory.forgotten")}</span> : item.value}</p>}
+        ) : <p className="memory-item-value" dir="auto">{deleted ? <span className="muted">{t("memory.forgotten")}</span> : item.fact_id && item.value ? factValue(item.value) : item.value}</p>}
         <p className="muted small">{originLabels[item.origin] ?? item.origin.replaceAll("_", " ")}
           {usedIn(item.matters_using)}</p>
         {item.source_quote && <blockquote className="memory-quote" dir="auto">“{item.source_quote}”</blockquote>}
@@ -224,7 +243,8 @@ export function MemoryPage({ client = api as MemoryPageApi, matters = [] }: {
     const all = items.filter((i) => i.memory_class === memoryClass);
     return {
       memoryClass,
-      current: all.filter((i) => i.state !== "superseded" && i.state !== "deleted" && i.state !== "expired"),
+      current: mergeMemoryRepeats(all.filter((i) => i.state !== "superseded" && i.state !== "deleted" && i.state !== "expired"))
+        .map(({ item, repeats }) => { repeatsOf.set(item.id, repeats); return item; }),
       history: all.filter((i) => i.state === "superseded" || i.state === "deleted" || i.state === "expired"),
     };
   }).filter((g) => g.current.length + g.history.length > 0);

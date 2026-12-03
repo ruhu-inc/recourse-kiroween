@@ -311,7 +311,9 @@ async def test_human_reply_does_not_override_current_professional_checks(session
         await session.commit()
         text = "A service overview."
     else:
-        text = "I guarantee you will win."
+        # A professional's own words skip the AI promise and fee backstops
+        # (manual test K3), but structural checks still apply to them.
+        text = "See [[src:never_given]] for the details."
     with pytest.raises(thread_control.ControlConflict):
         await command(session, review_id, user_id, "human_reply", text)
     assert await count(session, AgentMessage) == 1

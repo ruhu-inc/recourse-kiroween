@@ -57,6 +57,7 @@ import {
   type ModelUsageResolutionRecord,
   type OperatorCapabilitiesReport,
   type OperatorProfileRecord,
+  type PendingVerification,
   type UsageDisputeDecision,
   type UsageDisputeInspection,
   type UsageDisputeReviewResponse,
@@ -454,6 +455,105 @@ function CapabilitiesTab() {
    Tab 2: Verifications & Profile Suspensions
    ============================================================================ */
 
+// Pending checks to decide, with the practice's name, its evidence and when it
+// came in, so an operator never needs a record ID from the database (manual
+// test O1). An operator's own firm is listed but left to another operator.
+function PendingVerificationsList() {
+  const [rows, setRows] = useState<PendingVerification[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [rejecting, setRejecting] = useState<string | null>(null);
+  const [reason, setReason] = useState("");
+  const [done, setDone] = useState<string | null>(null);
+  const reasonId = useId();
+
+  const load = useCallback(async () => {
+    setError(null);
+    try {
+      const list = await operatorApi.pendingVerifications();
+      setRows(Array.isArray(list) ? list : []);
+    } catch (err) {
+      setRows([]);
+      setError(err instanceof Error ? friendlyError(err) : "Could not load pending verifications.");
+    }
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+
+  async function decide(row: PendingVerification, approve: boolean) {
+    const cleanReason = reason.trim();
+    if (!approve && !cleanReason) { setError("Give a reason for rejecting this verification."); return; }
+    setBusyId(row.id); setError(null); setDone(null);
+    try {
+      const record = await operatorApi.decideVerification(row.id, approve ? { approve: true } : { approve: false, reason: cleanReason });
+      setDone(approve
+        ? `${row.display_name} is verified${record.expires_at ? ` until ${formatDay(record.expires_at)}` : ""}.`
+        : `${row.display_name} was not verified. They can send new evidence.`);
+      setRejecting(null); setReason("");
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? friendlyError(err) : "Could not record the decision.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  return (
+    <section className="console-step" aria-label="Pending verifications">
+      <SectionHead title="Waiting for Verification" actions={
+        <button type="button" className="secondary" disabled={busyId !== null} onClick={() => void load()}>
+          <RefreshCw size={14} aria-hidden="true" /> Refresh
+        </button>} />
+      <p className="muted op-lede">
+        Check the evidence against the regulator's register, then approve or reject. Approval lasts one year.
+      </p>
+      {error && <div className="error" role="alert">{error}</div>}
+      {done && <p className="op-result-title" role="status">{done}</p>}
+      {rows === null ? <Skeleton label="Loading pending verifications" variant="lines" />
+        : rows.length === 0 ? <p className="muted">Nothing is waiting for verification.</p>
+        : <ul className="op-pending-list">
+          {rows.map((row) => (
+            <li key={row.id} className="op-pending">
+              <div className="op-pending-text">
+                <strong>{row.display_name}</strong>
+                {row.organisation_name && row.organisation_name !== row.display_name &&
+                  <span className="muted"> · {row.organisation_name}</span>}
+                <span className="op-pending-meta">
+                  Evidence: {row.evidence_reference ? redactPotentialPii(row.evidence_reference) : "None given"}
+                  {row.jurisdictions.length > 0 && ` · ${row.jurisdictions.join(", ")}`}
+                  {row.submitted_at && ` · Sent ${formatDay(row.submitted_at)}`}
+                </span>
+                {row.own && <span className="op-pending-meta">Your own firm. Another operator decides this one.</span>}
+              </div>
+              {!row.own && rejecting !== row.id && <div className="op-actions">
+                <button type="button" className="primary" disabled={busyId !== null}
+                  onClick={() => void decide(row, true)}>{busyId === row.id ? "Saving…" : "Approve"}</button>
+                <button type="button" className="secondary danger" disabled={busyId !== null}
+                  onClick={() => { setRejecting(row.id); setReason(""); setError(null); }}>Reject…</button>
+              </div>}
+              {!row.own && rejecting === row.id && <div className="op-confirm-box" role="alert">
+                <label htmlFor={reasonId}>Reason for rejection (kept in the verification history)</label>
+                <input id={reasonId} type="text" maxLength={500} value={reason}
+                  onChange={(e) => setReason(e.target.value)} disabled={busyId !== null} />
+                <div className="op-actions">
+                  <button type="button" className="secondary danger" disabled={busyId !== null || !reason.trim()}
+                    onClick={() => void decide(row, false)}>{busyId === row.id ? "Saving…" : "Confirm rejection"}</button>
+                  <button type="button" className="secondary" disabled={busyId !== null}
+                    onClick={() => setRejecting(null)}>Cancel</button>
+                </div>
+              </div>}
+            </li>
+          ))}
+        </ul>}
+    </section>
+  );
+}
+
+function formatDay(iso: string): string {
+  const at = new Date(iso);
+  return Number.isNaN(at.getTime()) ? iso
+    : at.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+}
+
 function VerificationsSuspensionsTab() {
   const verIdInput = useId();
   const verExpiryInput = useId();
@@ -576,17 +676,19 @@ function VerificationsSuspensionsTab() {
       <p className="op-note" role="note">
         <ShieldCheck size={16} aria-hidden="true" />
         <span>
-          These tools work on record IDs only. No client content or personal contact details are
-          shown here.
+          Verification shows a practice's public name and the evidence it sent. No client content
+          is shown here.
         </span>
       </p>
 
-        {/* Verification decision */}
+        <PendingVerificationsList />
+
+        {/* Verification decision by record ID (a fallback; the list above is the usual way) */}
         <section className="console-step" aria-label="Decide a professional verification">
-          <SectionHead title="Decide a professional verification" />
+          <SectionHead title="Decide by Record ID" />
           <p className="muted op-lede">
-            Approve or reject a pending check. Rejecting blocks publication until new evidence is
-            verified.
+            Only needed for a check that isn't listed above. Rejecting blocks publication until new
+            evidence is verified.
           </p>
 
           <form className="op-form" onSubmit={handleVerificationFormSubmit}>

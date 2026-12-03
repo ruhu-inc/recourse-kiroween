@@ -20,6 +20,7 @@ substantive consent:
 """
 from __future__ import annotations
 
+import hashlib
 import json
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -34,6 +35,7 @@ from app.models.direct_chat import (
     DirectChatHeldMessage,
     DirectChatPreview,
 )
+from app.models.durable import DurableTask
 from app.models.identity import AgentIdentity, User
 from app.models.inquiry import Fact
 from app.models.network import AgentInboxReceipt, AgentMessage, NetworkThread
@@ -44,6 +46,13 @@ from app.services.inbox import PERSONAL_REQUEST_TYPES
 from app.workers import processor
 
 PERMITTED_FIELD_CLASSES = frozenset({"free_text", "facts", "files", "excerpts"})
+# Purposes are codes shared with the clearance and consent (the Gate compares
+# them exactly); the chat's goal reads in words.
+PURPOSE_GOALS = {
+    "consultation_request": "Asking about a consultation",
+    "document_review": "Reviewing documents",
+    "representation_request": "Asking them to act for the client",
+}
 _MIN_LEAK_LEN = 3
 DEFAULT_GRANT_LIFETIME_HOURS = 48
 
@@ -366,7 +375,7 @@ async def confirm_direct_chat(
         owner_user_id=owner_user_id,
         agent_id=personal.id,
         matter_id=matter.id,
-        goal=preview.purpose,
+        goal=PURPOSE_GOALS.get(preview.purpose, preview.purpose),
         max_messages=max_messages,
         max_hop_depth=0,
         expires_at=preview.expires_at,
@@ -409,6 +418,9 @@ async def confirm_direct_chat(
             "thread_id": thread.id,
             "workflow_version": grant.workflow_version,
             "grant_hash": grant.grant_hash,
+            "recipient_display_name": (
+                recipient.display_name if (recipient := await session.get(
+                    AgentIdentity, grant.recipient_agent_id)) else None),
         },
         commit=False,
     )
@@ -604,7 +616,11 @@ async def send_direct_message(
         "workflow_version": grant.workflow_version,
     }
     payload_json = json.dumps(payload_dict, sort_keys=True)
-    p_hash = hash_payload({"type": message_type, "purpose": grant.purpose, "payload": payload_dict})
+    # The same hash every peer request carries (inbox, message budget and the
+    # professional agent recompute it from the stored message to detect changes).
+    p_hash = hashlib.sha256(
+        f"{message_type}\n{grant.purpose}\n{payload_json}".encode(),
+    ).hexdigest()
 
     # Idempotency check across both accepted messages and held messages.
     existing_msg = (await session.execute(
@@ -639,19 +655,12 @@ async def send_direct_message(
             DirectChatHeldMessage.client_message_id == client_message_id,
         )
     )).scalar_one_or_none()
-    if existing_held is not None:
-        if existing_held.payload_hash != p_hash:
-            await session.rollback()
-            raise DirectChatConflictError("client_message_id reused with a different payload")
-        await session.commit()
-        return DirectMessageOutcome(
-            state="held",
-            grant_id=grant.id,
-            thread_id=grant.thread_id,
-            client_message_id=client_message_id,
-            held_message_id=existing_held.id,
-            duplicate=True,
-        )
+    if existing_held is not None and existing_held.payload_hash != p_hash:
+        await session.rollback()
+        raise DirectChatConflictError("client_message_id reused with a different payload")
+    if existing_held is not None and existing_held.state == "cancelled":
+        await session.rollback()
+        raise DirectChatAuthorityError("this held message was cancelled")
 
     # Determine whether this message carries protected/confidential content needing the Gate.
     is_protected = (
@@ -680,6 +689,17 @@ async def send_direct_message(
         )
         gate_open = decision.allowed
 
+    if not gate_open and existing_held is not None:
+        # Sending a held message again re-checks the Gate; it stays held while closed.
+        await session.commit()
+        return DirectMessageOutcome(
+            state="held",
+            grant_id=grant.id,
+            thread_id=grant.thread_id,
+            client_message_id=client_message_id,
+            held_message_id=existing_held.id,
+            duplicate=True,
+        )
     if not gate_open:
         # Confidential direct-entry content stays under the client principal until Gate opens.
         held = DirectChatHeldMessage(
@@ -704,7 +724,12 @@ async def send_direct_message(
             held_message_id=held.id,
         )
 
-    # Gate is open: reserve message budget atomically and stage typed message + receipt + job.
+    # Gate is open: the owner's daily message budget admits it like any other
+    # sent message (an unadmitted message would withhold the owner's allowance).
+    from app.services import message_budget
+
+    budget = await message_budget.begin(session, grant.initiator_agent_id, grant.task_id)
+    # Reserve the chat's own message count atomically, then stage message + receipt + job.
     reserved = (await session.execute(
         text(
             "UPDATE direct_chat_grants SET messages_used = messages_used + 1 "
@@ -718,6 +743,11 @@ async def send_direct_message(
         await session.rollback()
         raise DirectChatAuthorityError("direct-chat message budget exhausted or grant inactive")
 
+    if existing_held is not None:
+        # The Gate has opened since this message was held: it is sent now, once.
+        existing_held.state = "released"
+
+    allocation = await message_budget.allocate(session, budget)
     msg = AgentMessage(
         thread_id=grant.thread_id,
         client_message_id=client_message_id,
@@ -728,6 +758,7 @@ async def send_direct_message(
         purpose=grant.purpose,
         payload=payload_json,
         payload_hash=p_hash,
+        created_at=allocation.checked_at,
     )
     session.add(msg)
     await session.flush()
@@ -737,6 +768,8 @@ async def send_direct_message(
         recipient_agent_id=grant.recipient_agent_id,
         status="received",
     ))
+    await session.flush()
+    await message_budget.record(session, msg, allocation)
     category = (matter.topic or "").strip() or None
     job = await processor.enqueue_for_message(
         session, msg, jurisdiction=matter.jurisdiction, category=category,
@@ -764,6 +797,40 @@ async def send_direct_message(
         message_id=msg.id,
         job_id=job.id if job else None,
     )
+
+
+async def require_authority(session: AsyncSession, task: DurableTask) -> DirectChatGrant | None:
+    """None when the task is not a direct chat's; otherwise its grant, still current.
+
+    A direct chat's task has no disclosure mandate: what each message may carry
+    was checked by the Gate when it was sent. Here the chat itself must still be
+    open, unexpired and within the limits the person confirmed.
+    """
+    grant = (await session.execute(select(DirectChatGrant).where(
+        DirectChatGrant.task_id == task.id,
+    ).execution_options(populate_existing=True))).scalar_one_or_none()
+    if grant is None:
+        return None
+    now = await task_service.database_time(session)
+    if (grant.state != "active" or grant.revoked_at is not None or grant.expires_at <= now
+            or task.owner_user_id != grant.owner_user_id or task.matter_id != grant.matter_id
+            or task.mandate_id is not None or task.parent_task_id is not None
+            or task.max_hop_depth != 0 or task.max_messages > grant.max_messages):
+        raise task_service.TaskPermissionError("direct chat is no longer open")
+    return grant
+
+
+async def held_messages(
+    session: AsyncSession, *, grant_id: str, owner_user_id: str,
+) -> list[DirectChatHeldMessage]:
+    """The owner's messages in this chat that are still held, oldest first."""
+    return list((await session.execute(
+        select(DirectChatHeldMessage).where(
+            DirectChatHeldMessage.grant_id == grant_id,
+            DirectChatHeldMessage.owner_user_id == owner_user_id,
+            DirectChatHeldMessage.state == "held",
+        ).order_by(DirectChatHeldMessage.created_at)
+    )).scalars())
 
 
 async def revoke_direct_chat(

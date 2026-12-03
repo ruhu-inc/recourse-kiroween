@@ -11,6 +11,7 @@ from typing import Any
 from sqlalchemy import (
     BigInteger,
     Boolean,
+    CheckConstraint,
     DateTime,
     Float,
     ForeignKey,
@@ -134,6 +135,15 @@ class DocumentFact(Base, IdMixin, TimestampMixin, RevisionMixin):
     supersedes_id: Mapped[str | None] = mapped_column(
         ForeignKey("document_facts.id"), nullable=True)
     uncertainty: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # A key fact read out of the document (DocumentWork `key_facts`): the
+    # matter fact key and value it proposes, and where its exact quote sits as
+    # byte offsets into the extraction text, inside the anchor's block.
+    fact_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    fact_value: Mapped[str | None] = mapped_column(Text, nullable=True)
+    quote_start: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    quote_end: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # The confirmed matter fact made when the person confirmed this point.
+    matter_fact_id: Mapped[str | None] = mapped_column(ForeignKey("facts.id"), nullable=True)
 
 
 class ReviewScope(Base, IdMixin, TimestampMixin, RevisionMixin):
@@ -265,3 +275,36 @@ class ContractSetMember(Base, IdMixin, TimestampMixin):
     # Short user label such as "Schedule A"; used only to match references.
     label: Mapped[str | None] = mapped_column(String(64), nullable=True)
     position: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class DocumentWork(Base, IdMixin, TimestampMixin):
+    """Model work over the person's own documents, never the law corpus.
+
+    `key_facts` reads one version and proposes its key facts as candidate
+    DocumentFacts; `question` answers the person's question from the chosen
+    versions only, quoting them. Each runs as a private task-bound job
+    (`document_work`) under the person's own model allowance. A failed run keeps
+    its row with a stable `error_code`, so it stays visible with its reason.
+    """
+
+    __tablename__ = "document_work"
+    __table_args__ = (
+        UniqueConstraint("owner_user_id", "client_request_id", name="uq_document_work_request"),
+        CheckConstraint("purpose IN ('key_facts', 'question')", name="ck_document_work_purpose"),
+        CheckConstraint("state IN ('queued', 'running', 'done', 'failed')",
+                        name="ck_document_work_state"),
+        CheckConstraint("purpose = 'key_facts' OR question IS NOT NULL OR state = 'failed'",
+                        name="ck_document_work_question"),
+    )
+    owner_user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True, nullable=False)
+    matter_id: Mapped[str] = mapped_column(ForeignKey("inquiries.id"), index=True, nullable=False)
+    purpose: Mapped[str] = mapped_column(String(16), nullable=False)
+    document_version_ids: Mapped[list[str]] = mapped_column(
+        JSONB, default=list, server_default="[]", nullable=False)
+    question: Mapped[str | None] = mapped_column(Text, nullable=True)
+    client_request_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    state: Mapped[str] = mapped_column(String(16), default="queued", nullable=False)
+    error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    result: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    task_id: Mapped[str | None] = mapped_column(
+        ForeignKey("durable_tasks.id"), index=True, nullable=True)

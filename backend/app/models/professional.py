@@ -221,12 +221,16 @@ class AgentConfiguration(Base, IdMixin, TimestampMixin):
     approved_faqs: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
     intake_questions: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
     # Delegation policy: per-capability action mode
-    # (automatic | prepare_only | human_required | prohibited). JSON object.
+    # (automatic | human_required | prohibited). JSON object. Older rows may hold
+    # prepare_only, which now reads exactly like human_required.
     action_modes: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
     # Structured escalation triggers (JSON array of {type, ...}); evaluated in
     # application code, never interpreted free-text by the model.
     escalation_triggers: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
     availability_message: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    # The firm's confirmed fees (JSON array of {amount, currency, label}, at most
+    # five; see services/firm_fees.py). A reply may quote these exactly.
+    fees: Mapped[str] = mapped_column(Text, default="[]", server_default="[]", nullable=False)
     # Content hash over the substantive fields (docs/09 section 3: policy hash).
     # Binds simulation/coverage evidence to the exact configuration content; a
     # config change produces a new hash and invalidates prior coverage.

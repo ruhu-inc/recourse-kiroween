@@ -164,3 +164,74 @@ test("a reply cannot be sent without a non-substantive scope, and carries the ch
     assert.equal(sent[0].reply_scope, "service_information");
   } finally { await TestRenderer.act(async () => view.unmount()); }
 });
+
+async function mountWithReader(api, extraProps = {}) {
+  const { HumanConversation } = loadSource("../src/components/HumanConversation.tsx", (id) =>
+    id === "../lib/api" ? { api, ApiError, ...SCOPES }
+      : id === "./MessageContent" ? { MessageContent }
+      : id === "./SharedDocReader" ? { SharedDocReader: (props) =>
+        React.createElement("div", { "data-testid": "reader-stub", ...props }) }
+      : require(id));
+  let view;
+  await TestRenderer.act(async () => {
+    view = TestRenderer.create(React.createElement(HumanConversation,
+      { reviewId: "review", onChanged: async () => {}, ...extraProps }));
+  });
+  return view;
+}
+
+test("after taking over, the reply starts from the agent's prepared draft (K6)", async () => {
+  const view = await mountWithReader({ humanConversation: async () =>
+    context({ prepared_draft: "A first consultation costs 25,000 naira." }) });
+  try {
+    const box = view.root.findByProps({ id: "human-response" });
+    assert.equal(box.props.value, "A first consultation costs 25,000 naira.");
+    assert.match(JSON.stringify(view.toJSON()), /Started from your agent's prepared draft/);
+  } finally { await TestRenderer.act(async () => view.unmount()); }
+});
+
+test("Edit on a draft offers to take over and edit it", async () => {
+  const view = await mountWithReader({ humanConversation: async () =>
+    context({ mode: "agent", controlled_by_you: false, prepared_draft: "Draft." }) },
+  { editDraft: true });
+  try {
+    assert.ok(button(view, "Take over and edit"));
+    assert.equal(view.root.findAllByProps({ id: "human-response" }).length, 0);
+  } finally { await TestRenderer.act(async () => view.unmount()); }
+});
+
+test("the shared-document reader is offered only when a document was shared (K8)", async () => {
+  const none = await mountWithReader({ humanConversation: async () => context({ shared_documents: [] }) });
+  try {
+    assert.equal(none.root.findAllByProps({ "data-testid": "toggle-conversation-shared-docs" }).length, 0);
+  } finally { await TestRenderer.act(async () => none.unmount()); }
+  const shared = await mountWithReader({ humanConversation: async () => context({
+    recipient_agent_id: "firm-agent",
+    shared_documents: [{ matter_id: "m1", purpose: "document_review", package_hash: "b".repeat(64),
+      package_revision: 2, file_ids: ["v1"], excerpt_ids: [] }] }) });
+  try {
+    const toggle = shared.root.findByProps({ "data-testid": "toggle-conversation-shared-docs" });
+    await TestRenderer.act(async () => toggle.props.onClick());
+    const reader = shared.root.findByProps({ "data-testid": "reader-stub" });
+    assert.equal(reader.props.recipientAgentId, "firm-agent");
+    assert.equal(reader.props.initialMatterId, "m1");
+    assert.equal(reader.props.initialVersionId, "v1");
+    assert.equal(reader.props.initialPackageRevision, 2);
+  } finally { await TestRenderer.act(async () => shared.unmount()); }
+});
+
+test("a refused reply shows the real reason, not a generic error (K3)", async () => {
+  const refused = Object.assign(new ApiError(422), { code: "reply_checks_failed",
+    reason: "output_unresolved_citation" });
+  const view = await mountWithReader({ humanConversation: async () => context(),
+    controlConversation: async () => { throw refused; } });
+  try {
+    await TestRenderer.act(async () => view.root.findByProps({ id: "human-response" })
+      .props.onChange({ target: { value: "See [[src:x]]." } }));
+    await chooseScope(view);
+    await TestRenderer.act(async () => button(view, "Send human reply").props.onClick());
+    const alert = view.root.findAllByProps({ role: "alert" }).map((n) => n.children.join("")).join(" ");
+    assert.match(alert, /refers to a source the agent wasn't given/);
+    assert.doesNotMatch(alert, /isn't available right now/);
+  } finally { await TestRenderer.act(async () => view.unmount()); }
+});

@@ -508,7 +508,9 @@ async def get_cross_session_preference_enabled(
     session: AsyncSession, *, user_id: str,
 ) -> bool:
     pref = await session.get(MemoryPreference, user_id, populate_existing=True)
-    return True if pref is None else bool(pref.cross_session_preferences_enabled)
+    # Off until the person turns it on (manual test A10). Accounts that existed
+    # before this default changed were given a row keeping it on.
+    return False if pref is None else bool(pref.cross_session_preferences_enabled)
 
 
 async def set_cross_session_preference_memory(

@@ -238,6 +238,13 @@ class Settings(BaseSettings):
     task_default_max_model_calls: int = Field(default=100, ge=0, le=1000000)
     task_default_max_cost_usd_nanos: int = Field(default=1000000000, ge=0, le=1000000000000)
     task_max_output_tokens: int = Field(default=1536, ge=1, le=32768)
+    # A private chat reply can be a full answer with a list of next steps, so it
+    # gets more room than other task calls. A reply that still reaches the cap
+    # is kept as far as it got and marked as cut short.
+    chat_reply_max_output_tokens: int = Field(default=4096, ge=1, le=32768)
+    # Characters of the person's own documents a chat reply may read (all
+    # documents together). Longer documents contribute their most relevant parts.
+    chat_document_context_chars: int = Field(default=24000, ge=0, le=200000)
     builder_max_output_tokens: int = Field(default=4096, ge=1, le=32768)
     # A translation is as long as its text (up to 8000 characters, more tokens in
     # some scripts), so it needs a larger output cap than a chat reply.

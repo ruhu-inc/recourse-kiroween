@@ -458,6 +458,8 @@ export function ProfessionalReferralsPanel({
   // Matters this profile may refer. null while loading; "unavailable" when the
   // server cannot list them (the form then falls back to a typed reference).
   const [referable, setReferable] = useState<ReferableMatter[] | null | "unavailable">(null);
+  // True when the server refuses this practice's referrals to this account.
+  const [noAccess, setNoAccess] = useState(false);
   const [checkedFactKeys, setCheckedFactKeys] = useState<string[]>([]);
   const [reasonInput, setReasonInput] = useState("");
   const [summaryInput, setSummaryInput] = useState("");
@@ -480,6 +482,9 @@ export function ProfessionalReferralsPanel({
       setConnections([]);
       setOutgoing([]);
       setIncoming([]);
+      // Nothing to refer from yet: never leave the matter field "loading".
+      setReferable([]);
+      setNoAccess(false);
       setLoading(false);
       return;
     }
@@ -487,12 +492,13 @@ export function ProfessionalReferralsPanel({
     const runId = ++runRef.current;
     setLoading(true);
     setError(null);
+    setNoAccess(false);
     try {
       const [connRes, outRes, inRes, referableRes] = await Promise.all([
         api.connections(profileId),
         listReferrals({ role: "outgoing" }),
         listReferrals({ role: "incoming" }),
-        // Optional: an older server without the picker endpoint keeps the typed field.
+        // Optional: if the picker can't load, the form falls back to a typed reference.
         Promise.resolve()
           .then(() => listReferableMatters(profileId))
           .catch(() => null),
@@ -529,9 +535,17 @@ export function ProfessionalReferralsPanel({
       );
     } catch (err) {
       if (!mountedRef.current || runId !== runRef.current) return;
-      setError(
-        err instanceof Error ? friendlyError(err) : "Could not load referrals.",
-      );
+      // Never leave the matter field saying "Loading…" after a failure.
+      setReferable((prev) => (prev === null ? "unavailable" : prev));
+      if (err instanceof ApiError && err.status === 404) {
+        // The practice exists but this account may not refer for it (no
+        // "Manage agent connections" permission on the team).
+        setNoAccess(true);
+      } else {
+        setError(
+          err instanceof Error ? friendlyError(err) : "Could not load referrals.",
+        );
+      }
     } finally {
       if (mountedRef.current && runId === runRef.current) {
         setLoading(false);
@@ -681,10 +695,19 @@ export function ProfessionalReferralsPanel({
       : missing[0];
 
   return (
-    <section className="rf-panel" aria-label="Professional matter referrals">
+    <section className="rf-panel" aria-label="Professional matter referrals" aria-busy={loading}>
       {error && (
         <p className="error" role="alert">
           {error}
+        </p>
+      )}
+      {loading && referable === null && (
+        <Skeleton label="Loading referrals" variant="cards" count={1} />
+      )}
+      {noAccess && (
+        <p className="rf-field-hint" role="status">
+          You can&apos;t refer matters for this practice yet. Ask a team admin to give you
+          &ldquo;Manage agent connections&rdquo; in Team.
         </p>
       )}
 
@@ -797,7 +820,7 @@ export function ProfessionalReferralsPanel({
               maxLength={256}
               value={reasonInput}
               disabled={busyKey !== null}
-              placeholder="e.g. Needs a California employment litigation specialist"
+              placeholder="e.g. Needs a Lagos commercial property specialist"
               onChange={(e) => setReasonInput(e.target.value)}
             />
           </div>

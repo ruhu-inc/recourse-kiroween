@@ -1,0 +1,89 @@
+/* =============================================================================
+   Sign-in, first visit, settings and help (manual test 2 December 2026:
+   S1–S4, F1, G1, G2, A1, A8, A9). Semantic tokens only; colour is for state.
+   ========================================================================== */
+
+/* -- Sign-in and create account (FirebaseAuthModal) -------------------------- */
+.auth-dialog .look-head { margin-bottom: var(--space-5); }
+.auth-google.secondary { width: 100%; gap: var(--space-2-5, 0.625rem); }
+.auth-google-logo { flex: none; }
+.auth-waiting {
+  display: grid; gap: var(--space-2); justify-items: start; padding: var(--space-3) var(--space-4);
+  border: var(--border-width) solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface-sunken);
+}
+.auth-waiting p { margin: 0; font-size: var(--text-sm); color: var(--color-text-muted); }
+.auth-divider {
+  display: flex; align-items: center; gap: var(--space-3); margin: var(--space-4) 0;
+  color: var(--color-text-subtle); font-size: var(--text-sm);
+}
+.auth-divider::before, .auth-divider::after { content: ""; flex: 1; border-top: var(--border-width) solid var(--color-divider); }
+.auth-form { display: grid; gap: var(--space-3); }
+.auth-field { display: grid; gap: var(--space-1-5); }
+.auth-field label { font-size: var(--text-sm); font-weight: var(--weight-medium); }
+.auth-field input[aria-invalid="true"] { border-color: var(--color-danger-border); }
+.auth-field-error { margin: 0; font-size: var(--text-sm); color: var(--color-danger-text); }
+.auth-hint { margin: 0; font-size: var(--text-xs); color: var(--color-text-muted); }
+.auth-submit.primary { width: 100%; margin-top: var(--space-1); }
+.auth-terms { margin: 0; font-size: var(--text-xs); color: var(--color-text-muted); line-height: var(--leading-relaxed); }
+.auth-switch {
+  display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-2);
+  margin-top: var(--space-4); font-size: var(--text-sm);
+}
+
+/* -- First visit: the chosen way to use Recourse is unmistakable (F1) ------- */
+.role-option { position: relative; }
+.role-check {
+  position: absolute; top: var(--space-4); inset-inline-end: var(--space-4);
+  display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 50%;
+  border: var(--border-width-strong) solid var(--color-border-strong); color: var(--color-on-action);
+}
+.role-option[aria-checked="true"] {
+  background: var(--color-surface-selected);
+  box-shadow: 0 0 0 2px var(--color-selected), var(--shadow-md);
+}
+.role-option[aria-checked="true"] .role-check { background: var(--color-action); border-color: var(--color-action); }
+
+/* -- A guest is told before typing that replies need an account (G1) -------- */
+.guest-needs-account {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap;
+  width: 100%; margin: 0 0 var(--space-3); padding: var(--space-3) var(--space-4);
+  border: var(--border-width) solid var(--color-border); border-radius: var(--radius-lg);
+  background: var(--color-surface-raised); text-align: start;
+}
+.guest-needs-account p { margin: 0; flex: 1 1 16rem; font-size: var(--text-sm); color: var(--color-text-muted); }
+
+/* -- Chat header: renaming in place, and labelled buttons (A9, I1) ---------- */
+.chat-title-row { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
+.chat-title-row .chat-title { min-width: 0; }
+.chat-title-edit.icon-btn { flex: none; color: var(--color-text-subtle); }
+.chat-title-edit.icon-btn:hover { color: var(--color-text); }
+.chat-title-form { min-width: 0; max-width: 32rem; }
+.chat-title-input {
+  font-family: var(--font-serif); font-size: var(--text-lg); font-weight: var(--weight-semibold);
+  min-height: var(--control-sm); padding: 0 var(--space-2);
+}
+.chat-title-error { margin: var(--space-1) 0 0; font-size: var(--text-xs); color: var(--color-danger-text); }
+.chat-settings-toggle.secondary { display: inline-flex; align-items: center; }
+/* In a narrow chat column the settings button keeps its icon; the label stays for screen readers. */
+@container matter (max-width: 44rem) {
+  .chat-settings-toggle .header-btn-label {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+  }
+}
+
+/* -- Settings: naming your agent, your handle (F2, A1) ---------------------- */
+.settings-agent-rename { display: grid; gap: var(--space-1-5); margin-top: var(--space-4); }
+.settings-agent-rename .field-label { margin: 0; }
+.settings-agent-rename-row { display: flex; gap: var(--space-2); }
+.settings-agent-rename-row input { flex: 1; min-width: 0; }
+.settings-agent-rename .settings-note { margin: 0; }
+
+/* -- Help: questions and answers, and a way to reach us (A8) ---------------- */
+.help-faq { display: grid; gap: var(--space-1); }
+.help-faq details { border-bottom: var(--border-width) solid var(--color-divider); padding: var(--space-2) 0; }
+.help-faq summary { cursor: pointer; font-size: var(--text-sm); font-weight: var(--weight-medium); }
+.help-faq details p { margin: var(--space-1-5) 0 0; font-size: var(--text-sm); color: var(--color-text-muted); line-height: var(--leading-relaxed); }
+.help-contact { margin: var(--space-3) 0 0; font-size: var(--text-sm); color: var(--color-text-muted); }
+
+/* -- A guest's Notifications page asks them to sign in (G2) ----------------- */
+.notifications-empty > .primary { display: flex; margin: 0 auto var(--space-6); }

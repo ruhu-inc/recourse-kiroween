@@ -436,6 +436,100 @@ export function saveDelegationPolicy(
   );
 }
 
+// --- Reading the person's own documents (never the law corpus) -------------
+// A question answered from the chosen documents, or a run that read one
+// document's key facts. A failed run keeps its row and a stable reason code.
+export type DocumentWorkState = "queued" | "running" | "done" | "failed";
+
+export interface DocumentQuote {
+  document_id: string;
+  version_id: string;
+  quote: string;
+  start: number;
+  end: number;
+}
+
+export interface DocumentAnswerResult {
+  answer: string;
+  found_in_documents: boolean;
+  quotes: DocumentQuote[];
+  // "cut_short": a long document was read from the start only;
+  // "quotes_not_found": a passage the model gave was not in the document.
+  limits: string[];
+  cut_short_document_ids: string[];
+}
+
+export interface DocumentWorkView {
+  id: string;
+  matter_id: string;
+  purpose: "key_facts" | "question";
+  state: DocumentWorkState;
+  error_code: string | null;
+  question: string | null;
+  document_version_ids: string[];
+  result: (DocumentAnswerResult & Record<string, unknown>) | Record<string, unknown> | null;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export function askDocuments(
+  matterId: string,
+  body: { client_request_id: string; question: string; document_version_ids: string[] },
+): Promise<{ question: DocumentWorkView }> {
+  return req<{ question: DocumentWorkView }>(
+    "POST",
+    `/v1/matters/${encodeURIComponent(matterId)}/document-questions`,
+    body,
+  );
+}
+
+export function listDocumentQuestions(matterId: string): Promise<{ questions: DocumentWorkView[] }> {
+  return req<{ questions: DocumentWorkView[] }>(
+    "GET",
+    `/v1/matters/${encodeURIComponent(matterId)}/document-questions`,
+  );
+}
+
+export function keyFactsStatus(
+  matterId: string,
+  documentId: string,
+): Promise<{ key_facts: DocumentWorkView | null }> {
+  return req<{ key_facts: DocumentWorkView | null }>(
+    "GET",
+    `/v1/matters/${encodeURIComponent(matterId)}/documents/${encodeURIComponent(documentId)}/key-facts`,
+  );
+}
+
+export function readKeyFacts(
+  matterId: string,
+  documentId: string,
+): Promise<{ key_facts: DocumentWorkView }> {
+  return req<{ key_facts: DocumentWorkView }>(
+    "POST",
+    `/v1/matters/${encodeURIComponent(matterId)}/documents/${encodeURIComponent(documentId)}/key-facts`,
+  );
+}
+
+// Why a run didn't finish, in plain words.
+export function documentWorkFailure(code: string | null | undefined): string {
+  switch (code) {
+    case "usage_limit_reached":
+      return "Your agent reached its usage limit for now. Try again later.";
+    case "saved_allowance":
+      return "It wasn't read automatically, to save your allowance for today.";
+    case "model_unavailable":
+      return "Your agent couldn't finish reading just now. Try again.";
+    case "document_changed":
+      return "A document changed or was replaced while it was being read. Ask again.";
+    case "document_deleted":
+      return "A document it needed was deleted.";
+    case "stopped":
+      return "This stopped before it finished. Try again.";
+    default:
+      return "This couldn't be finished. Try again.";
+  }
+}
+
 export interface DocumentsExtendedClient {
   deleteDocument: typeof deleteDocument;
   replaceDocument: typeof replaceDocument;
@@ -452,6 +546,10 @@ export interface DocumentsExtendedClient {
   revokeMandate: typeof revokeMandate;
   getDelegationPolicy: typeof getDelegationPolicy;
   saveDelegationPolicy: typeof saveDelegationPolicy;
+  askDocuments: typeof askDocuments;
+  listDocumentQuestions: typeof listDocumentQuestions;
+  keyFactsStatus: typeof keyFactsStatus;
+  readKeyFacts: typeof readKeyFacts;
 }
 
 export const documentsExtendedApi: DocumentsExtendedClient = {
@@ -470,4 +568,8 @@ export const documentsExtendedApi: DocumentsExtendedClient = {
   revokeMandate,
   getDelegationPolicy,
   saveDelegationPolicy,
+  askDocuments,
+  listDocumentQuestions,
+  keyFactsStatus,
+  readKeyFacts,
 };

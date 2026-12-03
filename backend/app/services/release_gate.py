@@ -24,13 +24,16 @@ these independent checks passes:
      review (never automatic release).
   4. Output validation: the generated draft is validated before release. The
      checks actually enforced are: the draft is non-empty substantive text, it
-     carries no forbidden promise (representation / guaranteed outcome / invented
-     fee), and every cited source/fact ID resolves to an input the agent was
-     actually given. A validation failure routes to review, never automatic
+     carries no forbidden promise (representation / guaranteed outcome), any fee
+     it quotes is one of the firm's own confirmed fees from its published
+     configuration, and every cited source/fact ID resolves to an input the agent
+     was actually given. A validation failure routes to review, never automatic
      release. (The configuration contract has no separate advisory-scope field,
      so no advisory-scope presence check is performed here.)
 
-`prohibited` always wins and is decided before any of the above. Restrictions
+`prohibited` always wins and is decided before any of the above. `prepare_only`
+never releases on its own: the prepared draft goes to the same exact human
+review as `human_required`, so the firm can check it and send it. Restrictions
 apply immediately: a disabled flag or a prohibited mode cannot be overridden by a
 timeout, a confidence score or any model instruction.
 """
@@ -40,9 +43,11 @@ import json
 import re
 import unicodedata
 from dataclasses import dataclass, field
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from app.models.professional import AgentConfiguration
+from app.services import firm_fees
 from app.services.content_boundary import (
     CHECK_OUTPUT_BOUNDARY,
     CHECK_REQUEST_BOUNDARY,
@@ -63,8 +68,9 @@ PROHIBITED = "prohibited"
 # Gate decisions.
 RELEASE_AUTOMATIC = "release_automatic"
 ROUTE_TO_REVIEW = "route_to_review"
-# prepare_only: keep a private draft for the owning professional. It is never
-# transmitted, so it opens no review and has no approve/send path (docs/09).
+# Historic decision: prepare_only drafts used to be kept privately with no send
+# path. The gate no longer produces it (prepare_only now routes to review), but
+# rows stored under it stay private and undecidable.
 PREPARE_PRIVATE = "prepare_private"
 DECLINE = "decline"
 
@@ -95,12 +101,119 @@ _FORBIDDEN_OUTPUT_PATTERNS = (
     r"\b(?:guaranteed|assured|certain) (?:outcome|result|win|success)\b",
     r"\b(?:success|outcome|result) (?:is|are) (?:guaranteed|certain|assured)\b",
     r"\b(?:we|you) (?:will|are certain to) win\b",
-    r"\bflat fee\b",
-    r"\b(?:fee|fees|charge|charges|retainer|rate|rates|cost|costs|price)\b"
-    r"[^.\n]{0,60}?[$£€₦¥]\s?\d",
-    r"\b(?:fee|fees|charge|charges|retainer|rate|rates|cost|costs|price)\b"
-    r"[^.\n]{0,60}?\d[\d,.]*\s?(?:usd|gbp|eur|ngn|dollars|pounds|euros|naira)\b",
 )
+
+# Fees: a fee word followed, within the same sentence and 60 characters, by an
+# amount of money is a quoted fee. A quoted fee is allowed only when the same
+# amount (in the same currency, when one is named) appears in the firm's own
+# published configuration; anything else is treated as an invented fee.
+_FEE_WORD = re.compile(
+    r"\b(?:fee|fees|charge|charges|retainer|rate|rates|cost|costs|price)\b"
+)
+_FLAT_FEE = re.compile(r"\bflat fee\b")
+_CURRENCY_WORDS = {
+    "$": "usd", "usd": "usd", "dollar": "usd", "dollars": "usd",
+    "£": "gbp", "gbp": "gbp", "pound": "gbp", "pounds": "gbp",
+    "€": "eur", "eur": "eur", "euro": "eur", "euros": "eur",
+    "₦": "ngn", "ngn": "ngn", "naira": "ngn",
+    "¥": "yen",
+    "kes": "kes", "ghs": "ghs", "zar": "zar", "ugx": "ugx", "tzs": "tzs",
+    "rwf": "rwf", "xof": "xof", "xaf": "xaf", "egp": "egp",
+}
+# An amount: digits with thousands separators or decimals, optionally "k" for
+# thousands ("25k", "₦25k").
+_AMOUNT = r"\d[\d,.]*(?:k(?![a-z]))?"
+_CODES = r"usd|gbp|eur|ngn|kes|ghs|zar|ugx|tzs|rwf|xof|xaf|egp"
+_MONEY = re.compile(
+    rf"(?P<sym>[$£€₦¥])\s?(?P<a>{_AMOUNT})"
+    rf"|\b(?P<code>{_CODES})\s?(?P<b>{_AMOUNT})"
+    rf"|(?P<c>{_AMOUNT})\s?(?P<word>{_CODES}|dollars?|pounds?|euros?|naira)\b"
+)
+_NUMBER = re.compile(_AMOUNT)
+
+
+def _amount(raw: str) -> str:
+    """'25,000' / '25000.00' / '25,000.' / '25k' -> '25000'."""
+    value = raw.rstrip(".,").replace(",", "")
+    thousands = value.endswith("k")
+    if thousands:
+        value = value[:-1].rstrip(".,")
+    try:
+        number = Decimal(value)
+    except InvalidOperation:
+        number = None
+    if number is not None and number.is_finite():
+        return firm_fees.amount_text(number * 1000 if thousands else number)
+    if "." in value:
+        whole, _, frac = value.partition(".")
+        value = whole if not frac.strip("0") else f"{whole}.{frac.rstrip('0')}"
+    return value.lstrip("0") or "0"
+
+
+def _money(match: re.Match[str]) -> tuple[str | None, str]:
+    unit = match.group("sym") or match.group("code") or match.group("word")
+    raw = match.group("a") or match.group("b") or match.group("c") or ""
+    return _CURRENCY_WORDS.get(unit or ""), _amount(raw)
+
+
+def _quoted_fees(text: str) -> list[tuple[str | None, str]]:
+    """Amounts of money the text states as a fee (normalised text in)."""
+    fees: list[tuple[str | None, str]] = []
+    for match in _MONEY.finditer(text):
+        start = match.start()
+        cut = max(text.rfind(".", 0, start), text.rfind("\n", 0, start)) + 1
+        if any(word.end() >= start - 60 for word in _FEE_WORD.finditer(text, cut, start)):
+            fees.append(_money(match))
+    return fees
+
+
+def confirmed_fee_amounts(config: AgentConfiguration) -> frozenset[tuple[str | None, str]]:
+    """Fees the firm itself confirmed.
+
+    First its structured fees (`fees`): each is an exact amount in its own
+    currency, so "₦25,000", "NGN 25,000", "25,000 naira" and "₦25k" all match a
+    confirmed NGN 25000, and "$25,000" does not. Then, as before structured fees
+    existed, every amount of money in its approved services, FAQs and
+    availability text, plus bare numbers in a sentence of that text that names
+    a fee. A bare number matches any currency."""
+    found: set[tuple[str | None, str]] = {
+        (fee.currency.lower(), firm_fees.amount_text(fee.amount))
+        for fee in firm_fees.parse(getattr(config, "fees", None))
+    }
+    chunks = [config.approved_services or "", config.availability_message or ""]
+    try:
+        faqs = json.loads(config.approved_faqs or "[]")
+    except (json.JSONDecodeError, TypeError):
+        faqs = []
+    if isinstance(faqs, list):
+        for item in faqs:
+            if isinstance(item, dict):
+                chunks.extend(str(v) for v in item.values() if isinstance(v, str))
+            elif isinstance(item, str):
+                chunks.append(item)
+    for chunk in chunks:
+        text = _normalise(chunk)
+        found.update(_money(m) for m in _MONEY.finditer(text))
+        for sentence in re.split(r"(?<=[.!?])\s|\n", text):
+            if _FEE_WORD.search(sentence):
+                found.update((None, _amount(n)) for n in _NUMBER.findall(sentence))
+    return frozenset(found)
+
+
+Fee = tuple[str | None, str]  # (currency or None, normalised amount)
+
+
+def _fee_confirmed(fee: Fee, confirmed: frozenset[Fee]) -> bool:
+    return fee in confirmed or (None, fee[1]) in confirmed
+
+
+def _unconfirmed_fee(ctx: ReleaseContext) -> bool:
+    text = _normalise(ctx.draft_text or "")
+    confirmed = ctx.confirmed_fees
+    if _FLAT_FEE.search(text) and not confirmed:
+        return True
+    return any(not _fee_confirmed(fee, confirmed) for fee in _quoted_fees(text))
+
 
 _INVISIBLE = dict.fromkeys(
     [0x00AD, 0x200B, 0x200C, 0x200D, 0x2060, 0xFEFF, 0x180E], None
@@ -133,6 +246,9 @@ class ReleaseContext:
     cited_ids: tuple[str, ...] = ()
     # IDs the agent was actually given (approved sources, confirmed facts).
     available_ids: frozenset[str] = frozenset()
+    # Fees the firm published in its configuration (confirmed_fee_amounts).
+    # Empty means no quoted fee is confirmed.
+    confirmed_fees: frozenset[tuple[str | None, str]] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -294,19 +410,28 @@ def _output_valid(ctx: ReleaseContext, acc: _Accumulator) -> bool:
     """Validate the generated draft before release. Failure routes to review.
 
     - the draft must be non-empty substantive text;
-    - no forbidden promise (representation / guaranteed outcome / invented fee);
+    - no forbidden promise (representation / guaranteed outcome);
+    - any quoted fee is one of the firm's confirmed fees (no invented fee);
     - every cited source/fact ID must resolve to something the agent was given.
     """
-    ok = True
-    if not (ctx.draft_text or "").strip():
-        acc.failed.append("output_empty")
-        ok = False
+    ok = _structurally_valid(ctx, acc)
     lowered = _normalise(ctx.draft_text or "")
     for pat in _FORBIDDEN_OUTPUT_PATTERNS:
         if re.search(pat, lowered):
             acc.failed.append("output_forbidden_promise")
             ok = False
             break
+    if _unconfirmed_fee(ctx):
+        acc.failed.append("output_unconfirmed_fee")
+        ok = False
+    return ok
+
+
+def _structurally_valid(ctx: ReleaseContext, acc: _Accumulator) -> bool:
+    ok = True
+    if not (ctx.draft_text or "").strip():
+        acc.failed.append("output_empty")
+        ok = False
     unresolved = [c for c in ctx.cited_ids if c not in ctx.available_ids]
     if unresolved:
         acc.failed.append("output_unresolved_citation")
@@ -315,9 +440,46 @@ def _output_valid(ctx: ReleaseContext, acc: _Accumulator) -> bool:
 
 
 def output_failures(ctx: ReleaseContext) -> tuple[str, ...]:
-    """Content invariants also apply to exact human review, regardless of action mode."""
+    """Content invariants of AI-prepared text. They also apply when a person
+    approves an agent's draft in exact review, regardless of action mode."""
     acc = _Accumulator()
     _output_valid(ctx, acc)
+    return tuple(acc.failed)
+
+
+# Plain words for a refused send, shown to the firm member who tried to send it.
+CHECK_MESSAGES = {
+    "output_unconfirmed_fee": (
+        "This reply states a fee that isn't one of the fees in your published services. "
+        "Use the fee exactly as published, or remove the amount."
+    ),
+    "output_forbidden_promise": (
+        "This reply promises to act for the person or promises an outcome. "
+        "Edit it before sending."
+    ),
+    "output_unresolved_citation": (
+        "This reply refers to a source the agent wasn't given. "
+        "Remove that reference before sending."
+    ),
+    "output_empty": "Write a reply before sending.",
+}
+
+
+def check_message(failures: tuple[str, ...]) -> str:
+    """One plain sentence for the first failed content check."""
+    for code in failures:
+        if code in CHECK_MESSAGES:
+            return CHECK_MESSAGES[code]
+    return "This reply can't be sent as written. Edit it and try again."
+
+
+def human_output_failures(ctx: ReleaseContext) -> tuple[str, ...]:
+    """Checks for text a firm member wrote themselves. The promise and fee
+    backstops guard against an AI agent inventing commitments; a professional's
+    own words are their own, so only the structural checks apply (non-empty, and
+    no citation to a source the agent was never given)."""
+    acc = _Accumulator()
+    _structurally_valid(ctx, acc)
     return tuple(acc.failed)
 
 
@@ -338,11 +500,10 @@ def evaluate(
     if mode == PROHIBITED:
         return GateDecision(DECLINE, mode, ("prohibited",), ("prohibited",))
 
-    # prepare_only keeps a private draft; human_required goes to exact review.
-    # Neither releases automatically.
-    if mode == PREPARE_ONLY:
-        return GateDecision(PREPARE_PRIVATE, mode, (f"mode:{mode}",), ())
-    if mode == HUMAN_REQUIRED:
+    # prepare_only and human_required both go to exact human review: the agent
+    # prepares, a person approves (or edits) before anything is sent. Neither
+    # releases automatically.
+    if mode in (PREPARE_ONLY, HUMAN_REQUIRED):
         return GateDecision(
             ROUTE_TO_REVIEW,
             mode,

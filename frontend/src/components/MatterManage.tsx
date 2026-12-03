@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { Download, Trash2 } from "lucide-react";
+import { Check, Download, Trash2 } from "lucide-react";
 import { formatDate, useT } from "../i18n/i18n";
 import { api, type MatterDeletionStatus, type MatterExport, type MatterMemorySettings } from "../lib/api";
 import { friendlyError } from "../lib/errors";
+import { exportFileName } from "../lib/chatTitle";
 import { useToast } from "./Toast";
 import "../styles/ux-memory.css";
 
@@ -57,7 +58,8 @@ export function MatterManage({
   const notify = useToast();
   const [exports, setExports] = useState<MatterExport[] | null>(null);
   const [memory, setMemory] = useState<MatterMemorySettings | null>(null);
-  const [confirmText, setConfirmText] = useState("");
+  // Deleting asks once more, in place, before anything is deleted.
+  const [confirming, setConfirming] = useState(false);
   const [deletion, setDeletion] = useState<MatterDeletionStatus | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -112,8 +114,9 @@ export function MatterManage({
   const download = (item: MatterExport) => run(async () => {
     const full = item.package ? item : await client.matterExport(matterId, item.id);
     if (!full.package) throw new Error(t("matters.exportUnavailable"));
-    const day = (full.exported_at ?? new Date().toISOString()).slice(0, 10);
-    saveFile(`recourse-matter-${matterId}-${day}.json`, JSON.stringify(full.package, null, 2));
+    // Named by the chat and the day, not by an id (manual test A11).
+    saveFile(exportFileName(matterTitle, full.exported_at ?? new Date().toISOString()),
+      JSON.stringify(full.package, null, 2));
   });
 
   const setLongTerm = (exclude: boolean) => run(async () => {
@@ -126,7 +129,7 @@ export function MatterManage({
 
   const remove = () => run(async () => {
     const status = await client.deleteMatter(matterId);
-    if (live.current) { setDeletion(status); setConfirmText(""); }
+    if (live.current) { setDeletion(status); setConfirming(false); }
     notify({ tone: "success", message: status.state === "completed"
       ? t("matters.deleteCompletedToast")
       : t("matters.deletePendingToast") });
@@ -145,9 +148,8 @@ export function MatterManage({
           {exports.map((item) => (
             <li key={item.id} className="matter-export">
               <span className="matter-export-text">
-                <span>{when(item.exported_at)}</span>
+                <span dir="auto">{matterTitle ? `${matterTitle} · ${when(item.exported_at)}` : when(item.exported_at)}</span>
                 <span className="muted small">{exportStates[item.state] ?? item.state}
-                  {item.package_hash && <> · <code dir="ltr">{item.package_hash.slice(0, 12)}</code></>}
                   {item.stale_reason === "matter_revision_changed" && ` · ${t("matters.exportChanged")}`}</span>
               </span>
               {item.state === "ready" && <button className="link-btn" disabled={busy} onClick={() => void download(item)}>
@@ -160,16 +162,22 @@ export function MatterManage({
       <section className="matter-manage-section" aria-labelledby="manage-memory">
         <h3 id="manage-memory">{t("matters.memoryTitle")}</h3>
         <p className="muted small">{t("matters.memoryDesc")}</p>
-        <div className="builder-actions">
-          <button className={memory?.exclude_from_long_term_memory ? "primary" : "secondary"} disabled={busy}
-            aria-pressed={memory ? memory.exclude_from_long_term_memory : undefined}
-            onClick={() => void setLongTerm(true)}>{t("matters.keepOut")}</button>
-          <button className={memory && !memory.exclude_from_long_term_memory ? "primary" : "secondary"} disabled={busy}
-            aria-pressed={memory ? !memory.exclude_from_long_term_memory : undefined}
-            onClick={() => void setLongTerm(false)}>{t("matters.allowRemembering")}</button>
+        {/* One choice is always in force; it is marked with a tick and said in words. */}
+        <div className="memory-choice" role="radiogroup" aria-labelledby="manage-memory">
+          {([false, true] as const).map((exclude) => {
+            const on = memory ? memory.exclude_from_long_term_memory === exclude : false;
+            return (
+              <button key={String(exclude)} type="button" role="radio" aria-checked={on}
+                className="memory-choice-option" disabled={busy}
+                onClick={() => { if (!on) void setLongTerm(exclude); }}>
+                <span className="memory-choice-mark" aria-hidden="true">{on && <Check size={14} />}</span>
+                {exclude ? t("matters.keepOut") : t("matters.allowRemembering")}
+              </button>
+            );
+          })}
         </div>
-        {memory?.exclude_from_long_term_memory && <p className="muted small" role="status">
-          {t("matters.keptOutStatus")}</p>}
+        {memory && <p className="muted small" role="status">
+          {memory.exclude_from_long_term_memory ? t("matters.keptOutStatus") : t("matters.allowedStatus")}</p>}
       </section>
 
       <section className="matter-manage-section matter-manage-danger" aria-labelledby="manage-delete">
@@ -191,11 +199,20 @@ export function MatterManage({
               ? t("matters.deleteWarningNamed", { title: matterTitle })
               : t("matters.deleteWarning")}
           </p>
-          <label className="field-label">{t("matters.typeDelete")}
-            <input value={confirmText} autoComplete="off" dir="ltr" onChange={(e) => setConfirmText(e.target.value)} />
-          </label>
-          <button className="secondary danger" disabled={busy || confirmText.trim() !== "DELETE"} onClick={() => void remove()}>
-            <Trash2 size={14} aria-hidden="true" /> {t("matters.deleteAction")}</button>
+          {confirming ? (
+            <div className="matter-delete-confirm" role="group" aria-labelledby="manage-delete-confirm">
+              <p id="manage-delete-confirm"><strong>{t("matters.deleteAreYouSure")}</strong></p>
+              <div className="builder-actions">
+                <button className="secondary danger" disabled={busy} onClick={() => void remove()}>
+                  <Trash2 size={14} aria-hidden="true" /> {t("matters.deleteYes")}</button>
+                <button className="secondary" disabled={busy} onClick={() => setConfirming(false)}>
+                  {t("matters.deleteKeep")}</button>
+              </div>
+            </div>
+          ) : (
+            <button className="secondary" disabled={busy} onClick={() => setConfirming(true)}>
+              <Trash2 size={14} aria-hidden="true" /> {t("matters.deleteAction")}</button>
+          )}
         </>}
       </section>
     </div>

@@ -71,14 +71,50 @@ test("configure-only members cannot publish, and uncertain commands reuse their 
   } finally {await TestRenderer.act(async () => view.unmount());}
 });
 
-test("an unverified profile can build but cannot publish", async () => {
-  const view=await mount({builder:async()=>value({state:"ready_for_approval",verified:false,missing:[]})}, {...profile,verified:false});
+test("an unverified profile can build but cannot publish, and verifies beside Publish", async () => {
+  const evidence=[];
+  const view=await mount({builder:async()=>value({state:"ready_for_approval",verified:false,missing:[]}),
+    submitVerificationEvidence:async(...args)=>{evidence.push(args);return {id:"v",state:"pending"};}},
+    {...profile,verified:false,handle:"practice"});
   try {
-    // Publish waits beside its reason; building still works.
+    // Publish waits beside the steps left; building still works.
     assert.equal(button(view,"Publish").props.disabled,true);
-    assert.match(JSON.stringify(view.toJSON()),/Waiting for account verification/);
+    let text=JSON.stringify(view.toJSON());
+    assert.match(text,/Steps to Publish · 1 left/);
+    assert.match(text,/Verify your practice/);
     assert.ok(view.root.findAllByType("textarea").length > 0);
+    // Verification is a step right here, confirmed in place (manual test B2).
+    const form=view.root.findByProps({className:"verify-inline"});
+    await TestRenderer.act(async()=>form.findByType("input").props.onChange({target:{value:"NBA/2020/123"}}));
+    await TestRenderer.act(async()=>form.props.onSubmit({preventDefault(){}}));
+    assert.deepEqual(evidence,[["profile","NBA/2020/123"]]);
+    text=JSON.stringify(view.toJSON());
+    assert.match(text,/Evidence sent/);
+    assert.match(text,/Publish unlocks here as soon as it/);
   } finally {await TestRenderer.act(async () => view.unmount());}
+});
+
+test("a refused publish shows its reason beside Publish, and the steps name the missing reviewer", async () => {
+  const current=value({missing:[], state:"ready_for_approval", reviewer_ready:false, config:{id:"c",version:2,hash:"b".repeat(64)}});
+  const refused=Object.assign(new Error("assign an active response reviewer in the firm team first"),{status:409,code:"publication_blocked"});
+  const view=await mount({builder:async()=>current, builderAction:async()=>{throw refused;}},
+    {...profile,handle:"practice",organisation_id:"firm"});
+  try {
+    let text=JSON.stringify(view.toJSON());
+    assert.match(text,/Assign a reviewer/);
+    assert.equal(button(view,"Publish").props.disabled,true);
+  } finally {await TestRenderer.act(async () => view.unmount());}
+  const ready=value({missing:[], state:"ready_for_approval", config:{id:"c",version:2,hash:"b".repeat(64)}});
+  const second=await mount({builder:async()=>ready, builderAction:async()=>{throw refused;}},{...profile,handle:"practice"});
+  try {
+    await TestRenderer.act(async () => button(second,"Publish").props.onClick());
+    second.root.findByProps({className:"publish-confirm"});
+    // No configuration hash on the confirmation (manual test P2).
+    assert.doesNotMatch(JSON.stringify(second.toJSON()), /b{64}/);
+    await TestRenderer.act(async () => button(second,"Publish tested version").props.onClick());
+    const steps=second.root.findByProps({className:"publish-steps"});
+    assert.match(steps.findByProps({role:"alert"}).children.join(""), /reviewer/);
+  } finally {await TestRenderer.act(async () => second.unmount());}
 });
 
 test("team membership alone does not expose grant controls", async () => {
@@ -164,7 +200,66 @@ test("Build and Test switch views; the test check says where a message would go 
     text=JSON.stringify(view.toJSON());
     assert.match(text, /No review words/);
     assert.match(text, /answers it automatically/);
+    // Without the confirmed services to answer from, the outline stands in for the reply (B3).
+    assert.match(text, /would draw on/i);
+    assert.match(text, /Answer the remaining questions in Build/);
     assert.deepEqual(sent, []);
+  } finally {await TestRenderer.act(async () => view.unmount());}
+});
+
+const readyValues={services:"First consultation: 25,000 naira", intake:"What happened?", availability:"Weekdays",
+  service_mode:"automatic", review_mode:"human_review", escalation:"court"};
+async function tryInTest(view, message="How much is a first consultation?") {
+  await TestRenderer.act(async () => button(view,"Test").props.onClick());
+  await TestRenderer.act(async () => view.root.findByType("textarea").props.onChange({target:{value:message}}));
+  await TestRenderer.act(async () => view.root.findAllByType("form")[0].props.onSubmit({preventDefault(){}}));
+}
+
+test("Test writes a real test reply under the approved limit and shows where it would go (B3)", async () => {
+  const started=[];
+  const current=value({missing:[], values:readyValues});
+  const view=await mount({builder:async()=>current, builderAction:async()=>current,
+    startBuilderTest:async (_id, body)=>{started.push(body);return {generation_id:"g1",job_id:"j1",state:"queued"};},
+    builderTest:async()=>({generation_id:"g1",job_id:"j1",state:"done",task_state:"succeeded",question:"How much is a first consultation?",
+      request_type:"service_query",reason:null,result:{reply:"A first consultation costs 30,000 naira.",decision:"review",
+        checks:["The reply states a fee that isn't one of the fees you confirmed."],autonomous_release_enabled:false}})});
+  try {
+    await tryInTest(view);
+    assert.equal(started.length, 1);
+    assert.equal(started[0].question, "How much is a first consultation?");
+    assert.equal(started[0].request_type, "service_query");
+    assert.equal(started[0].max_cost_usd_nanos, 50000000);
+    assert.equal(started[0].expected_revision, 1);
+    const text=JSON.stringify(view.toJSON());
+    assert.match(text, /A first consultation costs 30,000 naira/);
+    assert.match(text, /Would go to a lawyer's review before anything is sent/);
+    assert.match(text, /isn't one of the fees you confirmed/);
+    assert.match(text, /nothing was sent/);
+    assert.doesNotMatch(text, /would draw on/i);
+  } finally {await TestRenderer.act(async () => view.unmount());}
+});
+
+test("a test reply being written can be cancelled; a failed one falls back to the outline", async () => {
+  let state="running"; const cancelled=[];
+  const status=()=>({generation_id:"g1",job_id:"j1",state,task_state:state,question:"Hello",request_type:"service_query",
+    reason:state==="failed" ? "The test reply couldn't be written. Try again in a moment." : null,result:null});
+  const current=value({missing:[], values:readyValues});
+  const view=await mount({builder:async()=>current, builderAction:async()=>current,
+    startBuilderTest:async()=>({generation_id:"g1",job_id:"j1",state:"queued"}),
+    builderTest:async()=>status(), cancelBuilderTest:async(_id,id)=>{cancelled.push(id);state="cancelled";return {state};}});
+  try {
+    await tryInTest(view, "Hello");
+    assert.match(JSON.stringify(view.toJSON()), /Writing a test reply…/);
+    await TestRenderer.act(async () => button(view,"Cancel").props.onClick());
+    assert.deepEqual(cancelled, ["g1"]);
+    let text=JSON.stringify(view.toJSON());
+    assert.match(text, /Test cancelled/);
+    assert.doesNotMatch(text, /Writing a test reply/);
+    state="failed";
+    await TestRenderer.act(async () => view.root.findAllByType("form")[0].props.onSubmit({preventDefault(){}}));
+    text=JSON.stringify(view.toJSON());
+    assert.match(text, /couldn't be written/);
+    assert.match(text, /would draw on/i);
   } finally {await TestRenderer.act(async () => view.unmount());}
 });
 
@@ -176,6 +271,24 @@ test("Publish says why it is waiting", async () => {
   assert.equal(publishBlocker({...ready,state:"draft"},{handle:"h"},false), "Run a simulation first");
   assert.equal(publishBlocker(ready,{handle:null},false), "Choose a handle first");
   assert.equal(publishBlocker({...ready,missing:["purpose"]},{handle:"h"},false), "Still needed: Purpose");
+  assert.equal(publishBlocker({...ready,reviewer_ready:false},{handle:"h"},false), "Give someone the Reviewer or Admin role in Team");
+});
+
+test("simulation results read in plain words", () => {
+  const {describeCase}=loadSource("../src/lib/builderWords.ts");
+  const line=describeCase({name:"service mode: action mode", expected:"human_required", observed:"automatic", ok:false});
+  assert.equal(line.title, "Service enquiries: follows the setting you chose");
+  assert.equal(line.detail, "Expected a lawyer reviews it first; got answered automatically.");
+  assert.doesNotMatch(JSON.stringify(describeCase({name:"review_request:held_for_review", expected:"route_to_review",
+    observed:"route_to_review", ok:true})), /_/);
+});
+
+test("the draft reply outline uses only confirmed services, intake and availability", () => {
+  const {draftReplyOutline, routeTestMessage}=loadSource("../src/components/ProfessionalBuilder.tsx",id=>id==="../lib/api" ? {api:{}}:id==="./FreeformBuilder" ? {FreeformBuilder:()=>null,WorkflowSummary:()=>null}:require(id));
+  const values={services:"First consultation: 25,000 naira", intake:'["Your name","What happened?"]', availability:"Weekdays 9 to 5", escalation:"court"};
+  const outline=draftReplyOutline(values, routeTestMessage(values, "How much is a consultation?"));
+  assert.deepEqual(outline, {held:false, services:["First consultation: 25,000 naira"], intake:["Your name","What happened?"], availability:"Weekdays 9 to 5"});
+  assert.equal(draftReplyOutline(values, routeTestMessage(values, "I have a court date")).held, true);
 });
 
 test("a colleague is invited by email with a role; anything else reads as Custom", async () => {
@@ -189,6 +302,13 @@ test("a colleague is invited by email with a role; anything else reads as Custom
   }}:id==="./FreeformBuilder" ? {FreeformBuilder:()=>null,WorkflowSummary:()=>null}:require(id));
   assert.equal(roleOf(["review"]), "reviewer");
   assert.equal(roleOf(["publish","edit","review","connect","manage_budget","manage_team"]), "admin");
+  // Admin clears conflict checks; Reviewer only reviews. Members saved while
+  // Reviewer briefly included it still read as Reviewer.
+  assert.equal(roleOf(["publish","edit","review","conflict_screen","connect","manage_budget","manage_team"]), "admin");
+  assert.equal(roleOf(["review","conflict_screen"]), "reviewer");
+  const {TEAM_ROLES}=loadSource("../src/components/ProfessionalBuilder.tsx",id=>id==="../lib/api" ? {api:{}}:id==="./FreeformBuilder" ? {FreeformBuilder:()=>null,WorkflowSummary:()=>null}:require(id));
+  assert.deepEqual([...TEAM_ROLES.find(r=>r.id==="reviewer").permissions],["review"]);
+  assert.ok(TEAM_ROLES.find(r=>r.id==="admin").permissions.includes("conflict_screen"));
   assert.equal(roleOf(["edit","publish"]), "custom");
   assert.equal(roleOf([]), "none");
   let view;

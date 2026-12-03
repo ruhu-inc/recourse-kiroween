@@ -203,3 +203,45 @@ async def test_expired_verification_stops_execution(session):
 
 def test_json_import_is_used():
     assert json is not None
+
+
+async def test_the_agent_introduces_itself_only_in_its_first_reply(
+    session, enable_autonomous_release,
+):
+    from app.models.professional import AgentConfiguration
+
+    _, firm, _, _ = await published_professional(
+        session, action_modes={"service_query": "automatic"})
+    me = await personal_agent(session)
+    _, inbound = await inbound_request(session, personal=me, professional=firm, category="p")
+    assert await pa.already_replied(session, inbound) is False
+    reply = await pa.handle_request(session, MockProvider(), inbound=inbound,
+                                    jurisdiction="j", category="p")
+    assert reply.outcome == "answered"
+    # A later request in the same conversation sees the agent's earlier reply.
+    later = AgentMessage(
+        thread_id=inbound.thread_id, client_message_id="later-1",
+        sender_agent_id=inbound.sender_agent_id, recipient_agent_id=inbound.recipient_agent_id,
+        task_id=inbound.task_id, mandate_id=inbound.mandate_id, message_type="service_query",
+        purpose=inbound.purpose, payload=inbound.payload, payload_hash=inbound.payload_hash,
+    )
+    session.add(later)
+    await session.flush()
+    assert await pa.already_replied(session, later) is True
+
+    seen: list[str] = []
+    provider = MockProvider()
+    real_complete = provider.complete
+
+    async def capture(messages, **kwargs):
+        seen.append(next(m.content for m in messages if m.role == "system"))
+        return await real_complete(messages, **kwargs)
+
+    provider.complete = capture  # type: ignore[method-assign]
+    config = AgentConfiguration(approved_services="S", approved_faqs="[]", intake_questions="[]",
+                                allowed_jurisdictions="j", availability_message="a")
+    await pa._generate_scoped_reply(provider, config, "Hi")
+    await pa._generate_scoped_reply(provider, config, "Hi", introduced=True)
+    assert "already introduced yourself" not in seen[0]
+    assert "first reply in a conversation" in seen[0]
+    assert "already introduced yourself" in seen[1]

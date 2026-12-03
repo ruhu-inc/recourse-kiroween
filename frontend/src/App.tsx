@@ -3,6 +3,7 @@ import { normaliseAppearance, setAgentAppearance, useAgentAppearance, type Agent
 import { friendlyError } from "./lib/errors";
 import { documentsSettling } from "./lib/documentPolling";
 import { useGuest, useHandoff, type SignInReason } from "./lib/guestContext";
+import { guestChatAvailable, rememberGuestDraft, savedGuestDraft } from "./lib/guest";
 import { SignInCard } from "./components/SignInPrompt";
 import { isSignInRequired } from "./lib/api";
 import { useEffect, useRef, useState } from "react";
@@ -17,9 +18,10 @@ import { accountRole, saveRole, savedRole, type AccountRole } from "./lib/accoun
 import { Composer, ComposerChip } from "./components/Composer";
 import { type PendingUpload } from "./components/MatterDocuments";
 import { useToast } from "./components/Toast";
-import { factLabel } from "./lib/factLabels";
+import { factLabel, factValue } from "./lib/factLabels";
 import { turnContent } from "./lib/turnContent";
 import { matterTitle } from "./lib/matters";
+import { agentInSentence, chosenAgentName } from "./lib/agentName";
 import { agentFromLink } from "./lib/handles";
 import { entryFromLink } from "./lib/entry";
 import { PRACTICE_TABS, parseRoute, routePath, type AppRoute, type PracticeTab } from "./lib/routes";
@@ -44,6 +46,7 @@ import { FactCheckCard } from "./components/FactCheckCard";
 import { SetupChecklist } from "./components/SetupChecklist";
 import { DropOverlay, useFileDrop } from "./components/FileDrop";
 import { ChatSettingsDialog } from "./components/ChatSettingsDialog";
+import { ChatTitle } from "./components/ChatTitle";
 import { HandlePage } from "./components/HandlePage";
 import { MatterTimeline, type TimelineItem } from "./components/MatterTimeline";
 import { NotificationsPanel } from "./components/NotificationsPanel";
@@ -62,6 +65,7 @@ import { LanguagePicker } from "./i18n/LanguagePicker";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { TranslationContext } from "./lib/translation";
 import { useConversationWork } from "./lib/useConversationWork";
+import { startSourcedResearch } from "./lib/sourcedResearchApi";
 import {
   isPreviewChanged,
   keptSelection,
@@ -100,14 +104,24 @@ const DEFAULT_GOAL =
 // server-resolved names, owner, provenance and the real reply text, so a reload
 // shows exactly what happened with correct attribution.
 function turnToItem(t: TimelineTurn): TimelineItem {
-  return { ...turnContent(t), at: t.created_at ?? null };
+  const item = turnContent(t);
+  // The person's own messages keep their turn, to find a failed reply's message.
+  return item.kind === "user"
+    ? { ...item, turnId: t.id, at: t.created_at ?? null }
+    : { ...item, at: t.created_at ?? null };
+}
+
+// How many saved copies of a message the person sent are in the chat, so the
+// one shown while sending gives way once the saved one is there.
+function sentCopies(items: TimelineItem[], text: string): number {
+  return items.filter((item) => item.kind === "user" && !item.research && item.text.trim() === text).length;
 }
 
 export function applyNotificationNavigation(
   notice: Pick<SafeNotificationView, "objectType" | "objectId" | "matterId" | "taskId">,
   actions: {
     openMatter: (matterId: string, tab?: InspectorTab) => void;
-    openPractice: (tab: "inbox" | "referrals" | "billing") => void;
+    openPractice: (tab: "inbox" | "referrals" | "billing" | "agent") => void;
   },
 ): NotificationNavigationTarget {
   const target = resolveNavigationTarget(notice);
@@ -189,6 +203,14 @@ export function App() {
   const handoff = useHandoff();
   // Why the chat is asking the guest to sign in, shown above the composer.
   const [signInNeeded, setSignInNeeded] = useState<SignInReason | null>(null);
+  // Guest chat switched off: a visitor is told before typing that replies need an account (G1).
+  const [guestChatOff, setGuestChatOff] = useState(false);
+  useEffect(() => {
+    if (!guest.active || guest.started) { setGuestChatOff(false); return; }
+    let live = true;
+    void guestChatAvailable().then((available) => { if (live) setGuestChatOff(available === false); });
+    return () => { live = false; };
+  }, [guest.active, guest.started]);
   const [disclosureVersion, setDisclosureVersion] = useState(0);
   const [agent, setAgent] = useState<MyAgent | null>(null);
   const [coverage, setCoverage] = useState<Coverage | null>(null);
@@ -199,7 +221,17 @@ export function App() {
   const [serverItems, setServerItems] = useState<TimelineItem[]>([]);
   const [localNotes, setLocalNotes] = useState<TimelineItem[]>([]);
   const [presence, setPresence] = useState<Presence>("idle");
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  // A visitor's words on the home page come back after signing in or a reload (G3).
+  const [drafts, setDrafts] = useState<Record<string, string>>(() => {
+    const kept = typeof window === "undefined" ? "" : savedGuestDraft();
+    const initial: Record<string, string> = {};
+    if (kept) initial[""] = kept;
+    return initial;
+  });
+  useEffect(() => {
+    // Signed in, the words are in the box now and no longer kept for the visitor.
+    rememberGuestDraft(guest.active ? drafts[""] ?? "" : "");
+  }, [guest.active, drafts[""]]);
   const [error, setError] = useState<string | null>(null);
   const [factNotice, setFactNotice] = useState<string | null>(null);
   const isNarrowViewport = () =>
@@ -217,6 +249,13 @@ export function App() {
       ? window.matchMedia("(min-width: 1280px)").matches
       : false);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>("facts");
+  // A lawyer to open in the Lawyers tab, and at which step.
+  const [lawyerFocus, setLawyerFocus] = useState<{ agentId: string; name?: string; step: "check" | "chat"; n: number } | null>(null);
+  const openLawyer = (agentId: string, name: string | undefined, step: "check" | "chat") => {
+    setLawyerFocus((f) => ({ agentId, name, step, n: (f?.n ?? 0) + 1 }));
+    setInspectorTab("lawyers");
+    setInspectorOpen(true);
+  };
   const [lookOpen, setLookOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [appSettingsOpen, setAppSettingsOpen] = useState(false);
@@ -278,6 +317,11 @@ export function App() {
   const selectionVersion = useRef(0);
   const refreshVersion = useRef(0);
   const [loadingMatter, setLoadingMatter] = useState(false);
+  // The message just sent, shown in the chat until the server has it.
+  const [sending, setSending] = useState<{ text: string; matter: string | null; before: number } | null>(null);
+  // A research check is being started from the chat.
+  const [researching, setResearching] = useState(false);
+  const [retrying, setRetrying] = useState(false);
   const draftKey = selectedMatter.current ?? "";
   const input = drafts[draftKey] ?? "";
   const setInput = (value: string) => setDrafts(previous => ({ ...previous, [draftKey]: value }));
@@ -450,6 +494,13 @@ export function App() {
     setServerItems(t.turns.map(turnToItem));
   }
 
+  // Renaming a chat changes only the person's own name for it (manual test A9).
+  async function renameChat(id: string, name: string) {
+    const updated = await api.renameMatter(id, name);
+    setSummary((s) => (s && s.inquiry.id === id ? { ...s, inquiry: { ...s.inquiry, title: updated.title ?? null } } : s));
+    setMatters((list) => list?.map((m) => (m.id === id ? { ...m, title: updated.title ?? null } : m)) ?? list);
+  }
+
   function resetContactFlow() {
     sendAttempt.current = null;
     setRegistry(null);
@@ -528,14 +579,21 @@ export function App() {
   }
 
   async function send() {
-    if (loadingMatter || selectedMatter.current !== (summary?.inquiry.id ?? null) || !input.trim() || conversation.pending || presence === "working") return;
     const text = input.trim();
+    if (loadingMatter || selectedMatter.current !== (summary?.inquiry.id ?? null) || !text || conversation.pending || presence === "working") return;
     setInput("");
     setPresence("working");
     setError(null);
     let id = summary?.inquiry.id ?? null;
+    // Shown in the chat at once, marked as sending, until the saved message
+    // comes back with the matter.
+    setSending({ text, matter: id, before: sentCopies(serverItems, text) });
     try {
-      if (!id) id = await createMatter();
+      if (!id) {
+        id = await createMatter();
+        const created = id;
+        setSending((s) => s && s.text === text ? { ...s, matter: created } : s);
+      }
       if (guest.active && !guest.started) { guest.markStarted(); void loadAgent(); }
       await conversation.submit(text, id);
       await refreshMatter(id);
@@ -553,7 +611,55 @@ export function App() {
         } else setError(friendlyError(e));
       }
     } finally {
+      setSending((s) => s && s.text === text ? null : s);
       if (!id || selectedMatter.current === id) setPresence("idle");
+    }
+  }
+
+  // Try again on a failed reply: the same message runs again on the server, so
+  // it is not shown twice. A research request is started again as before.
+  async function retryReply() {
+    const id = summary?.inquiry.id;
+    if (!id || !failedReply || retrying) return;
+    if (lastAsked?.kind === "user" && lastAsked.research) {
+      await startResearch(lastAsked.text);
+      return;
+    }
+    setRetrying(true);
+    setError(null);
+    try {
+      await conversation.rerun(failedReply, id);
+    } catch (e) {
+      if (isSignInRequired(e)) {
+        if (e.reason === "free_replies_used") setSignInNeeded("free_replies_used");
+        else guest.requireSignIn("account_needed");
+      } else if (selectedMatter.current === id) setError(friendlyError(e));
+    } finally {
+      setRetrying(false);
+    }
+  }
+
+  // A research check from the chat (under your agent's latest reply), the
+  // same one the Inspector's Research tab starts. Its question shows in the
+  // chat marked as a research request, and its answer arrives there too.
+  async function startResearch(question: string) {
+    const id = summary?.inquiry.id;
+    if (!id || researching) return;
+    setResearching(true);
+    try {
+      await startSourcedResearch(id, {
+        client_request_id: crypto.randomUUID(),
+        question: question.slice(0, 4000),
+        current_law: true,
+        as_of_omitted: false,
+      });
+      notify({ tone: "info", message: t("chat.researchStarted") });
+      conversation.refresh();
+      await refreshMatter(id);
+    } catch (e) {
+      if (selectedMatter.current === id) setError(friendlyError(e));
+    } finally {
+      setResearching(false);
     }
   }
 
@@ -595,7 +701,7 @@ export function App() {
     const id = summary.inquiry.id;
     try {
       await api.confirmFact(f.id);
-      notify({ tone: "success", message: `${factLabel(f.key)} confirmed.` });
+      notify({ tone: "success", message: `Saved. ${factLabel(f.key)}: ${factValue(f.value)}.` });
       if (selectedMatter.current === id) {
         setFactNotice(null);
         resetContactFlow();
@@ -611,13 +717,34 @@ export function App() {
     const id = summary.inquiry.id;
     try {
       await api.rejectFact(f.id);
-      notify({ tone: "info", message: `Suggestion removed: ${factLabel(f.key).toLowerCase()}. It will not be used or shared.` });
+      notify({ tone: "info", message: `Removed “${factValue(f.value)}”. It won't be used or shared.` });
       if (selectedMatter.current === id) {
         setFactNotice(null);
         await refreshMatter(id);
       }
     } catch (e) {
       if (selectedMatter.current === id) setError(friendlyError(e));
+    }
+  }
+
+  // "No, that's wrong" in the question card, with the right detail typed in
+  // (or the state picked): saved as the person's own, confirmed fact.
+  async function correctSuggestion(f: FactView, value: string) {
+    if (!summary) return;
+    const id = summary.inquiry.id;
+    try {
+      await api.correctFact(f.id, value, f.version);
+      notify({ tone: "success", message: `Saved. ${factLabel(f.key)}: ${factValue(value)}.` });
+      if (selectedMatter.current === id) {
+        setFactNotice(null);
+        resetContactFlow();
+        await refreshMatter(id);
+      }
+    } catch (e) {
+      if (selectedMatter.current === id) {
+        if (e instanceof ApiError && e.status === 412) await refreshMatter(id);
+        setError(friendlyError(e));
+      }
     }
   }
 
@@ -775,8 +902,12 @@ export function App() {
       }, undefined, count => { held = count; });
       setDisclosureVersion(v => v + 1);
       if (selectedMatter.current === matterId) resetContactFlow();
+      if (held && total === 1) openLawyer(shown.recipients[0].agent_id, shown.recipients[0].display_name, "check");
       notify({ tone: held ? "info" : "success", message: held
-        ? `${held} private request(s) await clearance and your approval. ${total - held} sent.` : total === 1
+        ? (total === 1
+          ? `Not sent yet. Because you edited the question or shared facts, ${shown.recipients[0].display_name} first needs a conflict check. It's open in the Lawyers tab.`
+          : `${total - held} sent. ${held} need a conflict check before they can go; see the Lawyers tab.`)
+        : total === 1
         ? `Request sent to ${shown.recipients[0].display_name}.`
         : `Request sent to ${total} professional agents.` });
       await refreshMatter(matterId);
@@ -899,7 +1030,20 @@ export function App() {
   }
 
   const needsJurisdiction = summary != null && !summary.inquiry.jurisdiction;
-  const items = [...serverItems, ...localNotes];
+  // What the person last asked, for "Try again" when its reply failed.
+  const lastAsked = [...serverItems].reverse().find((item) => item.kind === "user");
+  // The latest message's failed reply (D10). Shown under that message, also
+  // after a reload, and run again by Try again rather than sent twice.
+  const latestRequest = conversation.requests[0];
+  const failedReply = latestRequest?.state === "failed" && lastAsked?.kind === "user"
+    && (!lastAsked.turnId || lastAsked.turnId === latestRequest.user_turn_id) ? latestRequest : null;
+  const sendingShown = sending && sending.matter === (summary?.inquiry.id ?? null)
+    && sentCopies(serverItems, sending.text) <= sending.before;
+  const items: TimelineItem[] = [
+    ...serverItems.map((item) => failedReply && item === lastAsked && item.kind === "user"
+      ? { ...item, noReply: true } : item),
+    ...localNotes,
+    ...(sendingShown ? [{ kind: "user" as const, text: sending.text, sending: true }] : [])];
   const busy = loadingMatter || selectedMatter.current !== (summary?.inquiry.id ?? null) || Boolean(conversation.pending) || presence === "working";
   // Files can be dropped wherever the paperclip is shown: home, or a chat
   // that isn't reviewing what to share or choosing who to contact.
@@ -914,12 +1058,14 @@ export function App() {
     if (accepted.length) void attach(accepted);
   }
   const fileDrop = useFileDrop(view === "chat" && !busy && !preview && !registry, addFiles);
-  const agentName = agent?.display_name ?? t("chat.yourAgent");
+  // The agent's chosen name, else "Your agent" (a sentence start) or "your agent" (mid-sentence).
+  const agentName = chosenAgentName(agent?.display_name) ?? t("chat.yourAgent");
+  const agentMid = agentInSentence(agent?.display_name, t("chat.yourAgent"));
   const composerHint = t("composer.hint", { agent: agentName });
   // What applies to the next message: who can see it, and which law the agent uses.
   const privacyChip = (
     <ComposerChip icon={<Lock size={13} aria-hidden="true" />}
-      title={t("composer.privateTitle", { agent: agentName })}>
+      title={t("composer.privateTitle", { agent: agentMid })}>
       {t("composer.private")}
     </ComposerChip>
   );
@@ -927,6 +1073,13 @@ export function App() {
   // to confirm, else a place to pick, else a message started for the person.
   function showJurisdictionStep() {
     const proposed = summary?.open_questions.some((f) => f.key === "jurisdiction");
+    // The question card waits as one line until opened; open it first.
+    const closed = proposed ? document.querySelector<HTMLButtonElement>(".fact-check-open") : null;
+    if (closed) {
+      closed.click();
+      setTimeout(showJurisdictionStep, 0);
+      return;
+    }
     const step = document.querySelector<HTMLElement>(proposed ? ".fact-check" : ".jurisdiction-confirmation");
     step?.scrollIntoView({ block: "nearest", behavior: "smooth" });
     // The first answer, not the card's close button.
@@ -1031,7 +1184,7 @@ export function App() {
       const saved = await api.setAgentAppearance(next);
       setAgent(saved);
       setAgentAppearance(normaliseAppearance(saved.appearance));
-      notify({ tone: "success", message: `${saved.display_name}'s new look is saved.` });
+      notify({ tone: "success", message: `${agentInSentence(saved.display_name, t("chat.yourAgent"), { start: true })}'s new look is saved.` });
     } catch (e) {
       setAgentAppearance(before);
       throw new Error(friendlyError(e));
@@ -1078,12 +1231,7 @@ export function App() {
         if (isNarrowViewport()) setInspectorOpen(false);
         setView("budgets");
       }}
-      onOpenHandle={!account?.handle ? undefined : () => {
-        setNavOpen(false);
-        if (isNarrowViewport()) setInspectorOpen(false);
-        setView("handle");
-      }}
-      handle={account?.handle}
+      // The private handle lives in Settings, not the sidebar (manual test A1).
       onOpenOperator={() => {
         if (!isOperator) return;
         setNavOpen(false);
@@ -1102,17 +1250,25 @@ export function App() {
           <button type="button" className="primary" onClick={() => guest.openAuth("sign_in")}>{t("common.signIn")}</button>
         </section>
       ) : undefined}
-      agentName={agent?.display_name}
+      agentName={chosenAgentName(agent?.display_name) ?? undefined}
       coverage={coverage ? { jurisdictions: coverage.jurisdictions, note: coverage.note } : null}
       onOpenSettings={() => { setNavOpen(false); setAppSettingsOpen(true); }}
     />
     {lookOpen && agent && (
-      <AgentLookDialog name={agent.display_name} current={look} onSave={saveLook}
+      <AgentLookDialog name={agentName} inSentence={agentMid} current={look} onSave={saveLook}
         onClose={() => setLookOpen(false)} />
     )}
     {appSettingsOpen && (
       <SettingsDialog agentName={agent?.display_name ?? null} look={look}
         onChangeLook={agent ? () => { setAppSettingsOpen(false); setLookOpen(true); } : undefined}
+        onRenameAgent={agent && !guest.active ? async (name) => { setAgent(await api.setAgentName(name)); } : undefined}
+        handle={guest.active ? null : account?.handle}
+        onOpenHandle={() => {
+          setAppSettingsOpen(false);
+          setNavOpen(false);
+          if (isNarrowViewport()) setInspectorOpen(false);
+          setView("handle");
+        }}
         onLanguageChosen={guest.active ? undefined : (code) => {
           void api.setAccountLanguage(code).then(setAccount).catch(() => undefined);
         }}
@@ -1200,7 +1356,7 @@ export function App() {
         {mobileBar}
         {sidebar}
         <main className="practice">
-          <UsageBudgetsPanel scope="personal" />
+          <UsageBudgetsPanel scope="personal" showDetails={isOperator} />
         </main>
       </div>
     );
@@ -1242,6 +1398,7 @@ export function App() {
             loading={notifications.loading}
             error={notifications.error}
             onRefresh={() => void notifications.refresh()}
+            onSignIn={guest.active ? () => guest.openAuth("sign_in") : undefined}
             onMarkRead={(id) => void notifications.markRead(id)}
             onOpenNotice={openNotificationTarget}
             matterName={(id) => {
@@ -1275,11 +1432,18 @@ export function App() {
           <div className="chat-home">
             {!guest.active && invitationPrompt}
             <h1>{t("home.title")}</h1>
+            {guest.active && guestChatOff && (
+              <div className="guest-needs-account" role="note">
+                <p>{t("guest.needsAccount")}</p>
+                <button type="button" className="secondary" onClick={() => guest.openAuth("sign_in")}>
+                  {t("common.signIn")}</button>
+              </div>
+            )}
             <Composer
               size="lg"
               value={input}
               onChange={setInput}
-              onSend={send}
+              onSend={() => void send()}
               onAttach={attach}
               accept={ACCEPTED_DOCUMENT_TYPES}
               attachHint={ACCEPTED_DOCUMENT_HINT}
@@ -1306,18 +1470,19 @@ export function App() {
               {t("home.note")}
             </p>
             <nav className="chat-home-links" aria-label={t("home.policies")}>
-              <a href="/privacy-policy/">{t("home.privacy")}</a>
-              <a href="/terms-of-service/">{t("home.terms")}</a>
+              {/* A new tab, so what someone has typed stays in the box (G3). */}
+              <a href="/privacy-policy/" target="_blank" rel="noopener">{t("home.privacy")}</a>
+              <a href="/terms-of-service/" target="_blank" rel="noopener">{t("home.terms")}</a>
             </nav>
             {!guest.active && matters && agent && (() => {
               const unplaced = matters.find((m) => !m.jurisdiction);
               return <SetupChecklist title="Get started" steps={[
-                { id: "describe", label: `Tell ${agentName} what happened`, done: matters.length > 0,
+                { id: "describe", label: `Tell ${agentMid} what happened`, done: matters.length > 0,
                   onStart: () => document.querySelector<HTMLTextAreaElement>(".chat-home .composer-input")?.focus() },
                 { id: "jurisdiction", label: "Confirm where it's happening", done: matters.some((m) => m.jurisdiction),
                   onStart: unplaced ? () => void openMatter(unplaced.id) : undefined,
                   waiting: "After your first message" },
-                { id: "look", label: `Choose how ${agentName} looks`, done: Boolean(agent.appearance),
+                { id: "look", label: `Choose how ${agentMid} looks`, done: Boolean(agent.appearance),
                   onStart: () => setLookOpen(true) },
               ]} />;
             })()}
@@ -1326,7 +1491,8 @@ export function App() {
           <>
             <header className="chat-header">
               <div className="chat-header-text">
-                <h1 className="chat-title">{openTitle}</h1>
+                <ChatTitle key={summary.inquiry.id} title={openTitle} chosen={summary.inquiry.title}
+                  onRename={guest.active ? undefined : (name) => renameChat(summary.inquiry.id, name)} />
                 <p className="chat-meta">
                   {summary.inquiry.jurisdiction ?? "Jurisdiction not confirmed yet"}
                   {documents.length > 0 && <> · <FileText size={13} aria-hidden="true" /> {documents.length} {documents.length === 1 ? "document" : "documents"}</>}
@@ -1347,23 +1513,24 @@ export function App() {
                   onClick={() => openMatter(summary.inquiry.id)}>
                   <RefreshCw size={16} aria-hidden="true" />
                 </button>
-                {!guest.active && <button className="icon-btn" aria-label="Chat settings" title="Chat settings: export, memory, delete"
+                {!guest.active && <button className="secondary chat-settings-toggle" title={t("matters.chatSettingsTitle")}
                   aria-haspopup="dialog" onClick={() => setSettingsOpen(true)}>
                   <Settings2 size={16} aria-hidden="true" />
+                  <span className="header-btn-label">{t("matters.chatSettings")}</span>
                 </button>}
                 {!guest.active && <button
                   type="button"
                   className="secondary inspector-toggle"
                   aria-expanded={inspectorOpen && !reading}
                   aria-controls="matter-inspector"
-                  title="Toggle matter inspector (⌘. or Ctrl+.)"
+                  title="Show or hide details (⌘. or Ctrl+.)"
                   onClick={() => {
                     // With a document open, the inspector comes back in its place.
                     if (reading) { setReading(null); setInspectorOpen(true); }
                     else setInspectorOpen((open) => !open);
                   }}
                 >
-                  <PanelRight size={16} aria-hidden="true" /> Inspector
+                  <PanelRight size={16} aria-hidden="true" /> Details
                   {inspectorBadgeCount > 0 && (
                     <span className="tab-count" aria-label={`${inspectorBadgeCount} items to review`}>
                       {inspectorBadgeCount}
@@ -1385,7 +1552,12 @@ export function App() {
               }}>
                 <MatterTimeline
                   items={items}
-                  agentName={agent?.display_name}
+                  agentName={agentName}
+                  onReply={guest.active ? undefined : (agentId, name) => openLawyer(agentId, name, "chat")}
+                  onResearch={guest.active || busy ? undefined : (question) => void startResearch(question)}
+                  researchBusy={researching}
+                  onRetryReply={busy ? undefined : () => void retryReply()}
+                  retryBusy={retrying}
                   working={presence === "working" || conversation.pending?.state === "running" ||
                     conversation.pending?.state === "queued"
                     ? `${agentName} is preparing a response`
@@ -1408,7 +1580,7 @@ export function App() {
               candidates={[]}
               onConfirm={confirmFact}
               onReject={rejectFact}
-              agentName={agentName}
+              agentName={agentMid}
               covered={coverage?.jurisdictions ?? []}
               onSuggest={setInput}
             />}
@@ -1428,6 +1600,7 @@ export function App() {
                 onGoalChange={setGoalInput}
                 onQuestionChange={setQuestionInput}
                 onConfirm={confirmAndSend}
+                onFindLawyer={() => setView("directory")}
                 onCancel={() => {
                   resetContactFlow();
                   setPresence("idle");
@@ -1443,6 +1616,8 @@ export function App() {
                   agentName={agentName}
                   onConfirm={confirmFact}
                   onReject={rejectFact}
+                  onCorrect={correctSuggestion}
+                  matterId={summary.inquiry.id}
                   onReview={guest.active ? undefined : () => { setInspectorTab("facts"); setInspectorOpen(true); }}
                 />
                 {conversation.pending && <div className="composer-status" role="status" aria-live="polite">
@@ -1457,9 +1632,10 @@ export function App() {
                     {t("chat.cancel")}
                   </button>
                 </div>}
-                {conversation.requests[0]?.state === "failed" && <p className="composer-status" role="status">
-                  {t("chat.failed")}
-                </p>}
+                {/* Try Again sits under the message that had no reply (one button, not two). */}
+                {failedReply && !busy && <div className="composer-status" role="status">
+                  <p>{t("chat.failed")}</p>
+                </div>}
                 {conversation.error && <div className="composer-status" role="alert">
                   <p>{t("chat.statusError")}</p>
                   <button className="link-btn" onClick={conversation.refresh}>{t("common.checkAgain")}</button>
@@ -1475,13 +1651,13 @@ export function App() {
                 <Composer
                   value={input}
                   onChange={setInput}
-                  onSend={send}
+                  onSend={() => void send()}
                   onAttach={attach}
                   accept={ACCEPTED_DOCUMENT_TYPES}
                   attachHint={ACCEPTED_DOCUMENT_HINT}
                   disabled={busy}
                   label={t("composer.label")}
-                  placeholder={t("composer.placeholderChat", { agent: agentName })}
+                  placeholder={t("composer.placeholderChat", { agent: agentMid })}
                   hint={composerHint}
                   tools={chatTools}
                 />
@@ -1559,7 +1735,7 @@ export function App() {
               onOpenNotice: openNotificationTarget,
             }}
             timelineItems={items}
-            lawyers={{ jurisdictionConfirmed: !needsJurisdiction, onContact: contactFromLawyers }}
+            lawyers={{ jurisdictionConfirmed: !needsJurisdiction, onContact: contactFromLawyers, focus: lawyerFocus }}
           />
         </TranslationContext.Provider>
       )}
@@ -1567,7 +1743,7 @@ export function App() {
         <ChatSettingsDialog
           matterId={summary.inquiry.id}
           title={openTitle}
-          agentName={agentName}
+          agentName={agentMid}
           onClose={() => setSettingsOpen(false)}
           onDeleted={() => {
             newChat();

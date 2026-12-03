@@ -466,6 +466,7 @@ async def effective_config(
         approved_faqs=config.approved_faqs,
         intake_questions=config.intake_questions,
         availability_message=config.availability_message,
+        fees=config.fees,
         action_modes=json.dumps({inbound.message_type: mode}),
         escalation_triggers=merged_triggers,
     )
@@ -684,13 +685,16 @@ async def authorize_outbound(
         return
     effective, _ = await effective_config(session, inbound, config)
     mode = gate.resolve_mode(effective, inbound.message_type)
-    if mode in ("prohibited", "prepare_only"):
+    if mode == "prohibited":
         raise DelegationDenied("delegation does not permit transmitting this artifact")
+    # prepare_only, like human_required, may be sent only after an exact
+    # assigned professional approval of the prepared draft.
+    reviewed = mode in ("human_required", "prepare_only")
     body = json.loads(payload)
     content = body.get("text")
     if not isinstance(content, str):
         raise DelegationDenied("professional result needs exact text")
-    if mode == "human_required":
+    if reviewed:
         review = (
             await session.execute(
                 select(HumanReview).where(
@@ -713,7 +717,7 @@ async def authorize_outbound(
     proof = session.info.get("guarded_authority")
     if not isinstance(proof, AuthorityProof) or proof.decision != "allow":
         raise DelegationDenied("delegated delivery needs its guarded application commit")
-    if mode == "human_required":
+    if reviewed:
         if (
             review is None
             or proof.action_type != "human_review_decision"

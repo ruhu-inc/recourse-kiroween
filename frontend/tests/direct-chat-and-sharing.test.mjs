@@ -69,6 +69,17 @@ function chatClient(calls, { turns = [], grants = {}, sendResult } = {}) {
       return sendResult ?? { state: "accepted", grant_id: id, thread_id: "t1", client_message_id: body.client_message_id,
         message_id: "msg1", job_id: "j1", held_message_id: null, duplicate: false, dispatch_state: "dispatched" };
     },
+    async previewSubstantiveConsent(matterId, body) {
+      calls.push(["consentPreview", matterId, body]);
+      return { matter_id: matterId, recipient_agent_id: body.recipient_agent_id, screening_id: "scr_1",
+        screening_revision: 2, purpose: body.purpose, permitted_fields: body.permitted_fields,
+        fact_keys: body.fact_keys, file_ids: body.file_ids, excerpt_ids: [], package_revision: 1,
+        package_hash: "c".repeat(64), reply_scope: null, valid_days: body.valid_days, reasons: [] };
+    },
+    async createSubstantiveConsent(matterId, body) {
+      calls.push(["consentCreate", matterId, body]);
+      return { id: "cons1", ...body, expires_at: "2026-12-01T00:00:00Z", revoked_at: null };
+    },
     async thread(id) {
       calls.push(["thread", id]);
       return { thread_id: id, participants: ["ag_me", recipient.agent_id], messages: [
@@ -88,14 +99,23 @@ async function render(element) {
   return renderer;
 }
 
-test("direct chat: review the exact grant, then open it with the preview hash", async () => {
+test("direct chat: opens only after the conflict check clears", async () => {
   const calls = [];
   const r = await render(React.createElement(DirectChatPanel, {
-    matterId: "m1", recipient, confirmedFacts: facts, documents, client: chatClient(calls),
+    matterId: "m1", recipient, confirmedFacts: facts, documents, cleared: false, client: chatClient(calls),
+  }));
+  assert.ok(textOf(r.toJSON()).includes("once Okafor & Partners has cleared your conflict check"));
+  assert.equal(r.root.findAllByType("form").length, 0);
+});
+
+test("direct chat: uses the cleared purpose, reviews the exact grant, and opening records permission for exactly it", async () => {
+  const calls = [];
+  const r = await render(React.createElement(DirectChatPanel, {
+    matterId: "m1", recipient, confirmedFacts: facts, documents, purpose: "consultation_request",
+    client: chatClient(calls),
   }));
   assert.ok(textOf(r.toJSON()).includes("No open chat with Okafor & Partners"));
-  const purpose = r.root.findByType("textarea");
-  await act(async () => { purpose.props.onChange({ target: { value: "Ask about my deposit" } }); });
+  assert.ok(textOf(r.toJSON()).includes("Asking about a consultation"));
   // Share one confirmed fact; the scanning document is not offered.
   const factsBox = r.root.findAllByType("input").find((i) => i.props.type === "checkbox");
   await act(async () => { factsBox.props.onChange({ target: { checked: true } }); });
@@ -104,12 +124,20 @@ test("direct chat: review the exact grant, then open it with the preview hash", 
   assert.ok(!textOf(r.toJSON()).includes("Document 2"));
   await act(async () => { r.root.findByType("form").props.onSubmit({ preventDefault() {} }); });
   const preview = calls.find((c) => c[0] === "preview")[1];
+  assert.equal(preview.purpose, "consultation_request");
   assert.deepEqual(preview.permitted_fields, ["free_text", "facts"]);
   assert.deepEqual(preview.permitted_fact_keys, ["landlord_name"]);
   const shown = textOf(r.toJSON());
   assert.ok(shown.includes("Acme Lettings") && shown.includes("England & Wales"));
-  await act(async () => { button(r.root, "Open direct chat").props.onClick(); });
+  await act(async () => { button(r.root, "Allow and open chat").props.onClick(); });
+  await act(async () => { await settle(); });
   assert.deepEqual(calls.find((c) => c[0] === "open"), ["open", "pv1", "a".repeat(64), 20]);
+  // The permission matches the grant exactly, bound to the preview's hash.
+  const consent = calls.find((c) => c[0] === "consentCreate")[2];
+  assert.equal(consent.purpose, "Ask about deposit");
+  assert.deepEqual(consent.fact_keys, ["landlord_name"]);
+  assert.equal(consent.package_hash, "c".repeat(64));
+  assert.equal(consent.screening_id, "scr_1");
   assert.ok(textOf(r.toJSON()).includes("Direct chat with Okafor & Partners"));
 });
 
@@ -130,7 +158,7 @@ test("direct chat: an existing grant is found from the timeline, sends within it
   assert.ok(!calls.some((c) => c[0] === "directChat" && c[1] === "g9"), "other recipients' grants are ignored");
   const text = textOf(r.toJSON());
   assert.ok(text.includes("0 of 20 messages used"));
-  assert.ok(text.includes("You") && text.includes("replied"));
+  assert.ok(text.includes("You") && text.includes("Replied"));
 
   const box = r.root.findByType("textarea");
   await act(async () => { box.props.onChange({ target: { value: "Can you help?" } }); });
@@ -140,7 +168,7 @@ test("direct chat: an existing grant is found from the timeline, sends within it
   assert.equal(send[1], "g1");
   assert.match(send[2].client_message_id, /^[0-9a-f-]{36}$/);
   assert.equal(send[2].text, "Can you help?");
-  assert.ok(textOf(r.toJSON()).includes("Held privately until the conflict check clears — not sent."));
+  assert.ok(textOf(r.toJSON()).includes("Held, not sent."));
 
   await act(async () => { button(r.root, "End this chat").props.onClick(); });
   assert.ok(!calls.some((c) => c[0] === "revoke"), "first click only asks");
@@ -251,4 +279,25 @@ test("shared files: a changed conflict check shares nothing and asks to review a
   const text = textOf(r.toJSON());
   assert.ok(text.includes("The conflict check changed; nothing was shared. Review again."));
   assert.ok(!text.includes("Share these files"));
+});
+
+test("direct chat: a held message is listed and Send Now resends it with its own id", async () => {
+  const calls = [];
+  const held = { held_message_id: "h1", client_message_id: "cm-held", message_type: "capability_query",
+    text: "Can you help with my deposit?", fact_keys: ["landlord_name"], created_at: "2026-11-20T00:00:00Z" };
+  const client = chatClient(calls, {
+    turns: [{ id: "tt", role: "event", kind: "direct_chat_granted", text: "", seq: 1,
+      data: { grant_id: "g1", recipient_agent_id: recipient.agent_id } }],
+    grants: { g1: grantFor({ held_messages: [held] }) },
+  });
+  const r = await render(React.createElement(DirectChatPanel, {
+    matterId: "m1", recipient, confirmedFacts: facts, documents, client,
+  }));
+  const text = textOf(r.toJSON());
+  assert.ok(text.includes("Not sent yet") && text.includes("Can you help with my deposit?"));
+  await act(async () => { button(r.root, "Send Now").props.onClick(); });
+  const send = calls.find((c) => c[0] === "send");
+  assert.equal(send[2].client_message_id, "cm-held");
+  assert.equal(send[2].message_type, "capability_query");
+  assert.deepEqual(send[2].disclosed_fact_keys, ["landlord_name"]);
 });

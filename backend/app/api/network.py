@@ -47,6 +47,7 @@ from app.api.schemas import (
     OpenThreadResponse,
     PreviewMandateRequest,
     RegistryAgent,
+    RenameAgentRequest,
     SendAcceptedView,
     SendMessageRequest,
     TaskResponse,
@@ -71,6 +72,7 @@ from app.models.professional import AgentConfiguration, LawyerProfile
 from app.models.screening import DisclosureRequest
 from app.services import (
     disclosures,
+    display_names,
     handle_service,
     handles,
     languages,
@@ -219,7 +221,7 @@ async def my_agent(
         # Provision the personal agent on first access.
         agent = AgentIdentity(
             agent_type="personal", owner_user_id=principal.user_id,
-            display_name="Personal agent",
+            display_name=display_names.DEFAULT_PERSONAL_AGENT_NAME,
         )
         session.add(agent)
         await session.commit()
@@ -268,6 +270,35 @@ async def set_my_agent_appearance(
     if agent is None:
         raise not_found()
     agent.appearance = f"{body.style}:{body.color}:{body.shape}"
+    await session.commit()
+    return _my_agent_view(agent)
+
+
+@router.put("/my-agent/name", response_model=MyAgentResponse)
+async def set_my_agent_name(
+    body: RenameAgentRequest,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+) -> MyAgentResponse:
+    """Name your own agent. Only you see the name; it grants and shares nothing.
+
+    An empty name goes back to the default, which the apps show as "your agent".
+    """
+    try:
+        name = display_names.clean_name(body.display_name, max_length=display_names.AGENT_NAME_MAX)
+    except display_names.NameTooLongError as exc:
+        raise Problem(422, "name_too_long", str(exc)) from exc
+    agent = (
+        await session.execute(
+            select(AgentIdentity).where(
+                AgentIdentity.owner_user_id == principal.user_id,
+                AgentIdentity.agent_type == "personal",
+            ).with_for_update()
+        )
+    ).scalar_one_or_none()
+    if agent is None:
+        raise not_found()
+    agent.display_name = name or display_names.DEFAULT_PERSONAL_AGENT_NAME
     await session.commit()
     return _my_agent_view(agent)
 
@@ -709,6 +740,17 @@ async def view_thread(
                 and await screening_hold(session, message)
             ):
                 hidden_ids.add(message.id)
+    def own_text(message: AgentMessage) -> str | None:
+        # The person sees their own question again; nobody else gets it here.
+        if owned[0] != thread.initiator_agent_id or message.sender_agent_id != owned[0]:
+            return None
+        try:
+            body = json.loads(message.payload or "")
+        except ValueError:
+            return None
+        question = body.get("question") if isinstance(body, dict) else None
+        return question if isinstance(question, str) and question.strip() else None
+
     return ThreadView(
         thread_id=thread.id,
         participants=[thread.initiator_agent_id, thread.recipient_agent_id],
@@ -718,6 +760,7 @@ async def view_thread(
                 sender_agent_id=m.sender_agent_id, recipient_agent_id=m.recipient_agent_id,
                 message_type=m.message_type, provenance=m.provenance,
                 purpose="" if m.id in hidden_ids or m.in_reply_to in hidden_ids else m.purpose,
+                own_text=own_text(m),
             )
             for m in msgs
         ],

@@ -97,13 +97,16 @@ async def guard(
 def origin_id(job: ProcessingJob) -> str | None:
     """The request a job serves, as recorded at admission."""
     return (job.conversation_request_id or job.message_id or job.builder_generation_id
-            or job.translation_id)
+            or job.translation_id or job.document_work_id)
 
 
 def origin_matches(recorded: object, job: ProcessingJob) -> bool:
     # A translation is a cache deleted with its matter (Requirement 11.8). Its job
     # keeps the accounting with the link cleared, so only that link may be gone.
     if job.kind == "translation" and job.translation_id is None:
+        return isinstance(recorded, str) and bool(recorded)
+    # Document work is deleted with its matter or document, the same way.
+    if job.kind == "document_work" and job.document_work_id is None:
         return isinstance(recorded, str) and bool(recorded)
     return recorded == origin_id(job)
 

@@ -16,6 +16,13 @@ export function normalizeHandle(raw: string): string {
 export function handleFormatHint(raw: string): string | null {
   const h = normalizeHandle(raw);
   if (pattern.test(h)) return null;
+  // Name the characters that can't be used before anything else, so "A!"
+  // doesn't just say it is too short (manual test A2).
+  const refused = Array.from(new Set(h.replace(/[a-z0-9-]/g, "").replace(/\s/g, " ").split("")));
+  if (refused.length) {
+    const shown = refused.map((c) => (c === " " ? "spaces" : `“${c}”`)).join(", ");
+    return `Use only letters a to z, numbers and hyphens. ${shown} can't be used.`;
+  }
   if (h.length < 3) return "Use at least 3 characters.";
   if (h.length > HANDLE_MAX) return `Use at most ${HANDLE_MAX} characters.`;
   if (!/^[a-z]/.test(h)) return "Start with a letter.";

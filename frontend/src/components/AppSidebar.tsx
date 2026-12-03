@@ -124,7 +124,9 @@ export function AppSidebar({
       <nav className="sidebar-section" aria-label={t("nav.yourPractice")}>
         <h2 className="sidebar-heading">{t("nav.yourPracticeHeading")}</h2>
         <ul className="nav-list">
-          {PRACTICE_NAV.map(({ id, label, icon: Icon }) => (
+          {/* Until the practice has an agent, only Agents shows: the other pages
+              have nothing in them yet (manual test B4). */}
+          {PRACTICE_NAV.filter(({ id }) => (practice?.agents ?? 0) > 0 || id === "agent").map(({ id, label, icon: Icon }) => (
             <li key={id}>
               <button className="nav-item" aria-current={view === "practice" && practiceTab === id ? "page" : undefined}
                 onClick={() => onOpenPractice(id)} title={tip(t(label))}>

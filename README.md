@@ -52,10 +52,36 @@ and runs the API on port 8099. In a second terminal, install the frontend with
 `npm ci` in `frontend`, configure its `.env` from `.env.example`, then run
 `npm run dev`. Vite serves the UI on port 5173 and proxies API requests locally.
 
-Configure real Clerk backend settings and the matching frontend publishable key;
-missing authentication fails closed. Provider credentials and current approved
-regional model rates are separate requirements. Mock providers and test tokens
-belong only to isolated development/tests, not staging or production.
+Sign-in uses Firebase Auth; missing authentication fails closed. Set these
+before the first run:
+
+| Where | Setting | Value |
+|---|---|---|
+| `backend/.env` | `FIREBASE_PROJECT_ID` | The Firebase project ID (for example `recourse-513902`). The API checks every ID token's issuer and audience against it. |
+| `frontend/.env` (or `.env.development.local`) | `VITE_FIREBASE_API_KEY` | The web app's API key, from Firebase console → Project settings → Your apps. |
+| | `VITE_FIREBASE_AUTH_DOMAIN` | `<project-id>.firebaseapp.com` |
+| | `VITE_FIREBASE_PROJECT_ID` | The same project ID as the API's. |
+| | `VITE_FIREBASE_APP_ID` | The web app's app ID (optional). |
+
+In the Firebase console, enable the Email/Password and Google sign-in providers
+and add `localhost` to the authorised domains. Provider credentials and current
+approved regional model rates are separate requirements. Mock providers and test
+tokens belong only to isolated development/tests, not staging or production.
+
+Two things that catch people out locally:
+
+- **Restart the web dev server after any dependency change** (`npm ci`,
+  `npm install`, or pulling a branch that changes `frontend/package.json`).
+  Vite's pre-bundled dependencies go stale and the running server serves a blank
+  page ("504 Outdated Optimize Dep") until it is stopped and started again. If a
+  restart isn't enough, delete `frontend/node_modules/.vite` and start it again.
+- **Run `alembic upgrade head` after pulling** (`cd backend && .venv/bin/alembic
+  upgrade head`). In development the API refuses to start when the database is
+  not at the latest migration and says so, rather than failing every signed-in
+  request. Deployed environments keep running and write a structured ERROR
+  event, `database_schema_out_of_date`; set a log-based alert on that event
+  (see "Database and container deployment prerequisites" in
+  [backend/README.md](backend/README.md)).
 
 Choose **For lawyers** to open individual or firm onboarding and the saved
 conversational agent builder. Approve a private AI request allowance, describe a

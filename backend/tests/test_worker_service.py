@@ -678,14 +678,14 @@ def test_capability_report_states_configuration_not_live_access(monkeypatch):
     # Exercise missing configuration independently of developer login settings.
     for field in Settings.model_fields:
         monkeypatch.delenv(field.upper(), raising=False)
-    secret = "clerk-or-test-secret-value-xyz"  # noqa: S105
+    secret = "firebase-or-test-secret-value-xyz"  # noqa: S105
     report = capability_report(Settings(
         _env_file=None, test_auth_secret=secret, worker_dev_auth_secret=secret,
     ))
     caps = report["capabilities"]
     assert caps["worker.dispatch"]["state"] == "not_configured"
     assert "worker dispatch is not configured" in caps["worker.dispatch"]["detail"]
-    assert caps["auth.clerk"]["state"] == "not_configured"
+    assert caps["auth.firebase"]["state"] == "not_configured"
     assert caps["worker.oidc"]["state"] == "not_configured"
     primary = caps["models"]["primary"]
     assert primary["model_id"] == "vertex_ai/gemini-3.8-flash"

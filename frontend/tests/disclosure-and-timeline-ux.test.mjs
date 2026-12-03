@@ -75,10 +75,11 @@ test("Contact stepper: two-column diff keeps confirmed facts default-unchecked a
   const treeText = textOf(renderer.toJSON());
   assert.match(treeText, /Shared with firm/);
   assert.match(treeText, /0 selected/);
-  assert.match(treeText, /Kept private in vault/);
-  assert.match(treeText, /Redacted/);
+  assert.match(treeText, /Kept private/);
+  assert.doesNotMatch(treeText, /Redacted/);
+  assert.match(treeText, /Not shared/);
   assert.match(treeText, /Unconfirmed · private and unshareable/);
-  assert.match(treeText, /refused by the server/i);
+  assert.match(treeText, /server refuses to send them/i);
   // The package hash is kept to the last step's Technical details.
   assert.doesNotMatch(treeText, new RegExp("a".repeat(64)));
 
@@ -217,6 +218,10 @@ test("MatterTimeline: provenance and exact reply-scope badges carry semantic cla
   const spans = renderer.root.findAllByType("span");
   const classes = spans.map((s) => s.props.className || "");
   assert.ok(classes.some((c) => c.includes("provenance-automated")));
-  assert.ok(classes.some((c) => c.includes("provenance-human-authored")));
+  // A firm member's reply carries one plain label naming the firm (manual test K7),
+  // not a separate provenance tag; a substantive reply type is still shown.
+  assert.ok(!classes.some((c) => c.includes("provenance-human-authored")));
+  assert.ok(spans.some((s) => s.props.className === "msg-peer-name"
+    && s.children.join("") === "Reply from Oak LLP (a person)"));
   assert.ok(classes.some((c) => c.includes("provenance-scope-substantive")));
 });

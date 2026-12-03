@@ -7,7 +7,7 @@ export { ApiError };
    ============================================================================ */
 
 export const OFFICIAL_CORPUS_PROVENANCE = "open_alvary_official" as const;
-export const OFFICIAL_CORPUS_LABEL = "Official sourced corpus";
+export const OFFICIAL_CORPUS_LABEL = "Official law";
 
 export type SourcedOutcomeTone = "ok" | "warn" | "error" | "info" | "neutral";
 
@@ -32,11 +32,11 @@ export function classifyAssessmentOutcome(
     case "ready":
       return {
         code: norm,
-        label: norm === "ready" ? "Ready — verified official corpus" : "Supported — official corpus",
+        label: norm === "ready" ? "Ready — from official law" : "Answered from official law",
         tone: "ok",
         released: true,
         description:
-          "Supported by verified official-corpus citations as of the stated assessment date.",
+          "Each point quotes official law, as it stood on the date shown.",
       };
     case "answer_partial":
       return {
@@ -45,7 +45,7 @@ export function classifyAssessmentOutcome(
         tone: "warn",
         released: true,
         description:
-          "Part of the question is supported by cited official-corpus sources; remaining issues are unanswered.",
+          "Part of the question is answered from official law; the rest is still open.",
       };
     case "lawyer_review":
       return {
@@ -60,11 +60,11 @@ export function classifyAssessmentOutcome(
     case "coverage_gap":
       return {
         code: norm,
-        label: norm === "coverage_gap" ? "Coverage gap" : "Evidence / coverage gap",
+        label: norm === "coverage_gap" ? "Not covered yet" : "Not enough law found",
         tone: "warn",
         released: false,
         description:
-          "Insufficient verified official-corpus text was found. Not a finding that no law applies.",
+          "Not enough official law was found to answer. That doesn't mean no law applies.",
       };
     case "ask_user":
       return {
@@ -73,25 +73,25 @@ export function classifyAssessmentOutcome(
         tone: "info",
         released: false,
         description:
-          "Required jurisdiction, date, or document reading confirmation is missing; no corpus search ran.",
+          "The place, the date or which documents to use still needs confirming, so nothing was checked yet.",
       };
     case "wait_dependency":
       return {
         code: norm,
-        label: "Waiting on corpus service",
+        label: "Waiting for the law service",
         tone: "info",
         released: false,
         description:
-          "Progress is saved while waiting for the official legal corpus service to become reachable.",
+          "Progress is saved while the official law service can't be reached.",
       };
     case "blocked":
       return {
         code: norm,
-        label: "Blocked / unavailable",
+        label: "Not available right now",
         tone: "error",
         released: false,
         description:
-          "The official legal research service is unavailable or not configured for this account.",
+          "Checking official law isn't available for this account right now.",
       };
     default:
       return {
@@ -388,9 +388,25 @@ export function recheckMatterAssessment(
   );
 }
 
+// The matter's latest research runs, newest first, whatever their outcome, so a
+// blocked or stopped run stays visible with its reason after it ends.
+export function listResearchPlans(
+  matterId: string,
+  signal?: AbortSignal,
+): Promise<{ plans: ResearchPlanView[] }> {
+  return req<{ plans: ResearchPlanView[] }>(
+    "GET",
+    `/v1/matters/${encodeURIComponent(matterId)}/research`,
+    undefined,
+    undefined,
+    signal,
+  );
+}
+
 export const sourcedResearchApi = {
   startSourcedResearch,
   getResearchPlan,
+  listResearchPlans,
   recheckResearchPlan,
   listMatterAssessments,
   getMatterAssessment,

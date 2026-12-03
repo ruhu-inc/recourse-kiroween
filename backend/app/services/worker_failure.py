@@ -25,7 +25,8 @@ if TYPE_CHECKING:
     from app.workers.processor import Claim
 
 # Private jobs end their own task as failed; peer work waits for the user instead.
-PRIVATE_KINDS = ("personal_conversation", "professional_builder", "translation")
+PRIVATE_KINDS = ("personal_conversation", "professional_builder", "translation",
+                 "document_work")
 
 
 async def _origin(
@@ -54,6 +55,9 @@ async def _origin(
     if job.kind == "translation":
         from app.services import translation_work
         return await translation_work.origin(session, job)
+    if job.kind == "document_work":
+        from app.documents import work
+        return await work.origin(session, job)
     message = (await session.get(AgentMessage, job.message_id, populate_existing=True)
                if job.message_id else None)
     return (message.task_id, message.payload_hash) if message else (None, None)
@@ -279,6 +283,9 @@ async def apply(
     if job and job.kind == "translation":
         from app.services import translation_work
         await translation_work.stage_failure(session, job, req.task_id, reason)
+    if job and job.kind == "document_work":
+        from app.documents import work
+        await work.stage_failure(session, job, req.task_id, reason)
     outcome: dict[str, str | None] = {
         "outcome": "failed", "reason": reason,
         "step_commit_id": step_commit_id(req.task_id, req.step_id),

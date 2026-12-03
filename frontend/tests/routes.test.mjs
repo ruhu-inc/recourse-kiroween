@@ -26,6 +26,9 @@ test("paths read the way people would type them", () => {
   assert.equal(routePath({ name: "practice", tab: "inbox" }), "/practice");
   assert.equal(routePath({ name: "practice", tab: "legal_agents" }), "/practice/legal-agents");
   assert.deepEqual(parseRoute("/lawyers/"), { name: "lawyers" });
+  // The private handle has its own address; the older /account still opens it.
+  assert.equal(routePath({ name: "account" }), "/handle");
+  assert.deepEqual(parseRoute("/account"), { name: "account" });
   assert.deepEqual(parseRoute("/"), { name: "home" });
 });
 

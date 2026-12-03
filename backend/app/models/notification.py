@@ -28,6 +28,7 @@ EXACT_CONSENT_REQUESTED = "exact_consent_requested"
 REQUEST_HELD = "request_held"
 REVIEW_NEEDED = "review_needed"
 CONSULTATION_UPDATE = "consultation_update"
+VERIFICATION_DECIDED = "verification_decided"
 
 NOTIFICATION_TYPES = (
     SCREENING_REQUESTED,
@@ -36,6 +37,7 @@ NOTIFICATION_TYPES = (
     REQUEST_HELD,
     REVIEW_NEEDED,
     CONSULTATION_UPDATE,
+    VERIFICATION_DECIDED,
 )
 
 OBJ_MATTER = "matter"
@@ -47,6 +49,7 @@ OBJ_THREAD = "thread"
 OBJ_CONSULTATION = "consultation"
 OBJ_REFERRAL = "referral"
 OBJ_BILLING = "billing"
+OBJ_VERIFICATION = "verification"
 
 OBJECT_TYPES = (
     OBJ_MATTER,
@@ -58,6 +61,7 @@ OBJECT_TYPES = (
     OBJ_CONSULTATION,
     OBJ_REFERRAL,
     OBJ_BILLING,
+    OBJ_VERIFICATION,
 )
 
 
@@ -71,12 +75,13 @@ class InAppNotification(Base, IdMixin):
         Index("ix_in_app_notifications_object", "object_type", "object_id"),
         CheckConstraint(
             "notification_type IN ('screening_requested','screening_updated',"
-            "'exact_consent_requested','request_held','review_needed','consultation_update')",
+            "'exact_consent_requested','request_held','review_needed','consultation_update',"
+            "'verification_decided')",
             name="ck_in_app_notifications_type",
         ),
         CheckConstraint(
             "object_type IN ('matter','task','screening','disclosure_request',"
-            "'review','thread','consultation','referral','billing')",
+            "'review','thread','consultation','referral','billing','verification')",
             name="ck_in_app_notifications_object_type",
         ),
     )

@@ -169,7 +169,9 @@ async def test_reject_cannot_overtake_an_in_progress_approval(session, monkeypat
     assert review.state == rv.APPROVED and review.sent_message_id is not None
 
 
-async def test_prepare_only_draft_cannot_be_sent_even_with_human_approval(session):
+async def test_prepare_only_draft_opens_a_review_a_lawyer_can_approve_and_send(session):
+    """prepare_only never releases on its own: the agent's draft goes to the same
+    exact human review as human_required, and only an approval sends it."""
     lawyer, firm, _, _ = await published_professional(
         session, action_modes={"review_request": "prepare_only"})
     me = await personal_agent(session)
@@ -177,18 +179,47 @@ async def test_prepare_only_draft_cannot_be_sent_even_with_human_approval(sessio
                                        message_type="review_request", cid="po")
     reply = await pa.handle_request(session, MockProvider(), inbound=inbound, jurisdiction="j")
     await session.commit()
-    assert reply.outcome == "prepared_private" and reply.review_id is None
-    review_id, lawyer_id, inbound_id = reply.private_draft_id, lawyer.id, inbound.id
+    assert reply.outcome == "review_opened" and reply.review_id is not None
+    assert reply.message_id is None and reply.private_draft_id is None
+    review_id, lawyer_id, inbound_id = reply.review_id, lawyer.id, inbound.id
     review = await session.get(HumanReview, review_id)
-    assert review.state == rv.PREPARED_PRIVATE
-    draft = review.draft_content
-    with pytest.raises(rv.ReviewStateError, match="not pending"):
-        await rv.approve(session, review_id=review_id, reviewer_user_id=lawyer_id,
-                         reply_scope=SCOPE, approved_content=draft)
-    with pytest.raises(rv.ReviewStateError, match="not pending"):
-        await rv.reject(session, review_id=review_id, reviewer_user_id=lawyer_id)
-    review = await session.get(HumanReview, review_id)
-    assert review.state == rv.PREPARED_PRIVATE and review.sent_message_id is None
+    assert review.state == rv.PENDING
     sent = await session.scalar(select(func.count()).select_from(AgentMessage).where(
         AgentMessage.in_reply_to == inbound_id))
     assert sent == 0
+    outcome = await rv.approve(session, review_id=review_id, reviewer_user_id=lawyer_id,
+                               reply_scope=SCOPE, approved_content=review.draft_content)
+    assert outcome.state == rv.APPROVED and outcome.sent_message_id is not None
+
+async def test_draft_with_an_unconfirmed_fee_is_refused_but_kept_for_editing(session):
+    """An agent's draft that quotes a fee the firm never published cannot be
+    approved. The refusal says why in plain words and leaves the review pending
+    (readable, not invalidated) so the reviewer can take over and edit it."""
+    import hashlib
+
+    lawyer, firm, _, _ = await published_professional(
+        session, action_modes={"review_request": "human_required"})
+    me = await personal_agent(session)
+    _, inbound = await inbound_request(session, personal=me, professional=firm,
+                                       message_type="review_request", cid="fee")
+    reply = await pa.handle_request(session, MockProvider(), inbound=inbound, jurisdiction="j")
+    await session.commit()
+    review = await session.get(HumanReview, reply.review_id)
+    invented = "A first consultation costs 25,000 naira."
+    review.draft_content = invented
+    review.content_hash = hashlib.sha256(invented.encode()).hexdigest()
+    review_id, lawyer_id = review.id, lawyer.id
+    await session.commit()
+
+    entry = await rv.inbox_view(session, review_id, lawyer_id)
+    assert entry is not None and entry.content_available
+    assert entry.draft_content == invented
+    assert entry.hold_reason and "fee" in entry.hold_reason
+
+    with pytest.raises(rv.ReviewChecksFailed) as refused:
+        await rv.approve(session, review_id=review_id, reviewer_user_id=lawyer_id,
+                         reply_scope=SCOPE, approved_content=invented)
+    assert refused.value.reason == "output_unconfirmed_fee"
+    assert "published services" in str(refused.value)
+    review = await session.get(HumanReview, review_id, populate_existing=True)
+    assert review.state == rv.PENDING and review.sent_message_id is None

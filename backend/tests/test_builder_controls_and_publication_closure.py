@@ -51,19 +51,21 @@ async def _setup_verified_profile(
         )
         assert org_resp.status_code == 201, org_resp.text
         org_id = org_resp.json()["id"]
-        if assign_reviewer:
-            firms_view = (await client.get("/v1/professional/firms", headers=headers)).json()
-            founder_id = firms_view["user_id"]
-            grant = await client.put(
-                f"/v1/professional/firms/{org_id}/members/{founder_id}",
-                headers=headers,
-                json={
-                    "permissions": ["edit", "publish", "manage_team", "review"],
-                    "active": True,
-                    "expected_revision": 1,
-                },
-            )
-            assert grant.status_code == 200, grant.text
+        # The creator starts as an administrator and reviewer; without a
+        # reviewer the founder hands review away so publication must refuse.
+        firms_view = (await client.get("/v1/professional/firms", headers=headers)).json()
+        founder_id = firms_view["user_id"]
+        grant = await client.put(
+            f"/v1/professional/firms/{org_id}/members/{founder_id}",
+            headers=headers,
+            json={
+                "permissions": ["edit", "publish", "manage_team"]
+                + (["review"] if assign_reviewer else []),
+                "active": True,
+                "expected_revision": 1,
+            },
+        )
+        assert grant.status_code == 200, grant.text
 
     prof_resp = await client.post(
         "/v1/profiles",
@@ -237,7 +239,7 @@ async def test_publish_route_requires_exact_tested_hash_and_firm_reviewer(client
         json={
             "permissions": ["edit", "publish", "manage_team", "review"],
             "active": True,
-            "expected_revision": 1,
+            "expected_revision": 2,
         },
     )
     assert grant.status_code == 200

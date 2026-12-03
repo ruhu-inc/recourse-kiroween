@@ -9,6 +9,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import "../styles/ux-research.css";
+import { publicSourceCodesFor } from "../lib/publicSources";
 import {
   SUPPORTED_JURISDICTION_CODES,
   formatAdapterKey,
@@ -31,16 +32,6 @@ export interface GroundedResearchPanelProps {
   matterId: string;
   defaultJurisdiction?: string | null;
   defaultTopic?: string | null;
-}
-
-function normalizeDefaultJurisdiction(
-  value: string | null | undefined,
-  available: readonly string[],
-): string[] {
-  if (!value) return [];
-  const norm = value.trim().toUpperCase();
-  if (!norm) return [];
-  return available.includes(norm) ? [norm] : [];
 }
 
 const SOURCE_NAMES: Record<string, string> = {
@@ -119,11 +110,7 @@ export function GroundedResearchPanel({
   const [catalogError, setCatalogError] = useState<string | null>(null);
 
   const [selectedJurisdictions, setSelectedJurisdictions] = useState<string[]>(
-    () =>
-      normalizeDefaultJurisdiction(
-        defaultJurisdiction,
-        SUPPORTED_JURISDICTION_CODES,
-      ),
+    () => publicSourceCodesFor(defaultJurisdiction, SUPPORTED_JURISDICTION_CODES),
   );
   const [query, setQuery] = useState("");
   const [topic, setTopic] = useState(() => defaultTopic?.trim() ?? "");
@@ -154,10 +141,7 @@ export function GroundedResearchPanel({
             data.jurisdictions.length > 0
               ? data.jurisdictions
               : SUPPORTED_JURISDICTION_CODES;
-          const initial = normalizeDefaultJurisdiction(
-            defaultJurisdiction,
-            available,
-          );
+          const initial = publicSourceCodesFor(defaultJurisdiction, available);
           if (initial.length > 0) {
             setSelectedJurisdictions((prev) =>
               prev.length === 0 ? initial : prev,
@@ -194,10 +178,15 @@ export function GroundedResearchPanel({
     }
   }, [defaultTopic]);
 
-  const availableJurisdictions: readonly string[] =
+  const knownJurisdictions: readonly string[] =
     catalog && catalog.jurisdictions.length > 0
       ? catalog.jurisdictions
       : SUPPORTED_JURISDICTION_CODES;
+  // With the matter's place known, only the sources that cover it are offered.
+  const matterCodes = publicSourceCodesFor(defaultJurisdiction, knownJurisdictions);
+  const availableJurisdictions: readonly string[] =
+    defaultJurisdiction?.trim() ? matterCodes : knownJurisdictions;
+  const coversMatter = !defaultJurisdiction?.trim() || matterCodes.length > 0;
 
   const webGroundingEnabled = catalog ? catalog.web_grounding_enabled : false;
   const publicAdaptersEnabled = catalog
@@ -254,18 +243,18 @@ export function GroundedResearchPanel({
   return (
     <section
       className="gr-panel"
-      aria-label="EU and US grounded legal research"
+      aria-label="Other public legal sources"
     >
       <div className="gr-header">
         <div className="gr-title-wrap">
           <h3 className="gr-title">
             <Globe size={16} aria-hidden="true" />
-            <span>Public legal sources</span>
+            <span>Other public sources</span>
           </h3>
           <p className="gr-subtitle">
-            Search public legislation and case-law services (EUR-Lex, eCFR,
-            CourtListener, legislation.gov.uk) for pointers. Names and matter
-            details are removed before anything is sent.
+            {coversMatter
+              ? "Look for pointers on public law websites. Names and other details of your matter are removed before anything is sent."
+              : `None of the public law websites Recourse can search cover ${defaultJurisdiction} yet.`}
           </p>
         </div>
       </div>
@@ -278,7 +267,7 @@ export function GroundedResearchPanel({
               <span>Pointers only, not legal advice</span>
             </span>
             <span className="gr-pill gr-pill-warn">
-              Not verified official corpus
+              Not checked against official law
             </span>
           </div>
           <p>{activeNotice}</p>
@@ -291,10 +280,10 @@ export function GroundedResearchPanel({
         </p>
       )}
 
-      <form className="gr-form" onSubmit={handleSubmit}>
+      {coversMatter && <form className="gr-form" onSubmit={handleSubmit}>
         <div className="gr-field">
           <span className="gr-field-label">
-            <span>Jurisdictions</span>
+            <span>Places</span>
             <span className="gr-field-hint">
               {selectedJurisdictions.length === 0
                 ? "Detected from your question"
@@ -304,7 +293,7 @@ export function GroundedResearchPanel({
           <div
             className="gr-chips"
             role="group"
-            aria-label="Select research jurisdictions"
+            aria-label="Choose places to search"
           >
             {availableJurisdictions.map((code) => {
               const pressed = selectedJurisdictions.includes(code);
@@ -368,7 +357,7 @@ export function GroundedResearchPanel({
               disabled={catalogLoading || !webGroundingEnabled || searching}
               onChange={(e) => setIncludeWebGrounding(e.target.checked)}
             />
-            <span>Include Google web search</span>
+            <span>Also search the web</span>
           </label>
 
           {catalogLoading ? (
@@ -377,17 +366,17 @@ export function GroundedResearchPanel({
             </span>
           ) : webGroundingEnabled ? (
             <span className="gr-pill gr-pill-web-grounded">
-              Enabled on server
+              Available
             </span>
           ) : (
-            <span className="gr-pill gr-pill-disabled">Disabled on server</span>
+            <span className="gr-pill gr-pill-disabled">Not available</span>
           )}
         </div>
 
         {!catalogLoading && !publicAdaptersEnabled && (
           <p className="gr-subtitle" role="status">
-            Public legal services are switched off on this server. Searching
-            still removes personal details and shows possible deadlines from
+            Public law websites can't be searched right now. Searching still
+            removes personal details and shows possible deadlines from
             built-in rules.
           </p>
         )}
@@ -399,7 +388,7 @@ export function GroundedResearchPanel({
             disabled={searching || !query.trim()}
           >
             <Search size={15} aria-hidden="true" />
-            <span>{searching ? "Searching…" : "Search public sources"}</span>
+            <span>{searching ? "Searching…" : "Search"}</span>
           </button>
 
           {selectedJurisdictions.length > 0 && (
@@ -409,11 +398,11 @@ export function GroundedResearchPanel({
               disabled={searching}
               onClick={() => setSelectedJurisdictions([])}
             >
-              Clear jurisdictions
+              Clear places
             </button>
           )}
         </div>
-      </form>
+      </form>}
 
       {searchError && (
         <p className="error" role="alert">
@@ -552,8 +541,8 @@ export function GroundedResearchPanel({
             {result.hits.length === 0 ? (
               <p className="gr-empty">
                 {result.status === "disabled"
-                  ? "Public legal services and web search are switched off on this server."
-                  : "Nothing matched. Try broader legal terms or another jurisdiction."}
+                  ? "Public law websites and web search can't be searched right now."
+                  : "Nothing matched. Try broader words or another place."}
               </p>
             ) : (
               <ul className="gr-hit-list">

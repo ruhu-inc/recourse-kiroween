@@ -59,6 +59,11 @@ class RejectHeldAssessmentRequest(BaseModel):
     reason: str = Field(min_length=1, max_length=128)
 
 
+def _checks_problem(exc: rv.ReviewChecksFailed | thread_control.ReplyChecksFailed) -> Problem:
+    """A refused send, with the plain reason the firm member can act on."""
+    return Problem(422, "reply_checks_failed", str(exc), reason=exc.reason)
+
+
 def _scope_problem(exc: reply_scope.ReplyScopeRequired | reply_scope.ScreeningRequired) -> Problem:
     """Refuse a reply that is missing a scope, or is substantive/unknown (task 8.10)."""
     if isinstance(exc, reply_scope.ScreeningRequired):
@@ -82,14 +87,21 @@ async def human_conversations(
             NetworkThread.recipient_agent_id.in_(allowed)).order_by(
                 ProfessionalThreadControl.updated_at.desc(),
             ).limit(100))).all()) if allowed else []
-    # Only the professional's own agent and the time are listed. Client and
-    # matter details stay inside the conversation, behind its own checks.
+    # The receiving agent, the time, and what the conversation is about in the
+    # enquirer's words, only while the request is still readable under the
+    # person's current permission (the same check as opening the conversation).
     from app.services import handle_service
     handle_of = await handle_service.active_by_agent(
         session, [agent_id for _, _, agent_id in controls])
+    subjects: dict[str, str | None] = {}
+    for c, _, _ in controls:
+        thread = await session.get(NetworkThread, c.thread_id)
+        subjects[c.thread_id] = (
+            await thread_control.subject(session, thread) if thread is not None else None)
     return {"conversations": [{"review_id": c.review_id, "thread_id": c.thread_id,
                                "revision": c.revision, "agent_display_name": name,
                                "agent_handle": handle_of.get(agent_id),
+                               "subject": subjects.get(c.thread_id),
                                "updated_at": c.updated_at.isoformat()}
                               for c, name, agent_id in controls]}
 
@@ -112,8 +124,10 @@ async def professional_conversations(
     from app.services import handle_service
     handle_of = await handle_service.active_by_agent(
         session, [t.recipient_agent_id for t, _ in threads])
+    subjects = {t.id: await thread_control.subject(session, t) for t, _ in threads}
     return {"conversations": [{"thread_id": t.id, "agent_display_name": name,
                                "agent_handle": handle_of.get(t.recipient_agent_id),
+                               "subject": subjects[t.id],
                                "updated_at": t.updated_at.isoformat()} for t, name in threads]}
 
 
@@ -145,6 +159,8 @@ async def control_thread(
             thread_control.ControlRequest(**body.model_dump()), thread_id=thread_id)
     except (reply_scope.ReplyScopeRequired, reply_scope.ScreeningRequired) as exc:
         raise _scope_problem(exc) from exc
+    except thread_control.ReplyChecksFailed as exc:
+        raise _checks_problem(exc) from exc
     except (rv.ReviewAuthorityError, task_svc.TaskOwnershipError) as exc:
         raise not_found() from exc
     except (thread_control.ControlConflict, task_svc.TaskStateError) as exc:
@@ -176,6 +192,8 @@ async def control_conversation(
                                            thread_control.ControlRequest(**body.model_dump()))
     except (reply_scope.ReplyScopeRequired, reply_scope.ScreeningRequired) as exc:
         raise _scope_problem(exc) from exc
+    except thread_control.ReplyChecksFailed as exc:
+        raise _checks_problem(exc) from exc
     except rv.ReviewAuthorityError as exc:
         raise not_found() from exc
     except task_svc.TaskOwnershipError as exc:
@@ -337,7 +355,16 @@ async def review_inbox(
         except rv.ReviewAuthorityError:
             continue  # A role revoked during the read does not expose its records.
         if entry is not None:
-            entries.append(ReviewItem(**asdict(entry)))
+            item = ReviewItem(**asdict(entry))
+            if entry.content_available:
+                # What the enquirer asked, in their words, only while it is
+                # still readable under their current permission.
+                from app.models.network import NetworkThread
+                from app.services import thread_control
+
+                thread = await session.get(NetworkThread, row.thread_id)
+                item.subject = await thread_control.subject(session, thread) if thread else None
+            entries.append(item)
     return ReviewInboxResponse(reviews=entries, private_drafts=await _private_drafts(
         session, principal.user_id, owned_agents))
 
@@ -387,6 +414,8 @@ async def approve_review(
         )
     except (reply_scope.ReplyScopeRequired, reply_scope.ScreeningRequired) as exc:
         raise _scope_problem(exc) from exc
+    except rv.ReviewChecksFailed as exc:
+        raise _checks_problem(exc) from exc
     except rv.ReviewAuthorityError as exc:
         raise not_found() from exc
     except rv.ReviewStateError as exc:

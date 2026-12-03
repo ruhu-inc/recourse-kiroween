@@ -42,6 +42,8 @@ export interface ContactStepperProps {
   onQuestionChange: (value: string) => void;
   onConfirm: () => void;
   onCancel: () => void;
+  // Opens Find a lawyer, to search for someone by name or @handle.
+  onFindLawyer?: () => void;
   busy: boolean;
   // Building the package (between steps 1 and 2).
   preparing?: boolean;
@@ -102,6 +104,8 @@ export function ContactStepper(props: ContactStepperProps) {
         <EmptyState icon={<UserSearch size={22} />} title="No listed lawyer matches yet">
           Nobody listed fits this matter yet, or none are published. You can search
           by name or @handle on the Find a lawyer page.
+          {props.onFindLawyer && <div><button type="button" className="secondary" onClick={props.onFindLawyer}>
+            Find a Lawyer</button></div>}
         </EmptyState>
       )}
       {matches.map((r) => (

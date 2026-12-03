@@ -261,5 +261,5 @@ class MemoryPreference(Base, TimestampMixin):
 
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), primary_key=True)
     cross_session_preferences_enabled: Mapped[bool] = mapped_column(
-        Boolean, default=True, server_default="true", nullable=False,
+        Boolean, default=False, server_default="false", nullable=False,
     )

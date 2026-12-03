@@ -38,3 +38,24 @@ export function groupFacts<T>(items: readonly T[], keyOf: (item: T) => string): 
   }
   return FACT_GROUP_ORDER.filter((g) => buckets.has(g)).map((g) => ({ group: g, items: buckets.get(g)! }));
 }
+
+// The same detail noted more than once ("Contract type: tenancy agreement"
+// from two messages) is one fact to the person: same key, same value once
+// case, spacing and end punctuation are set aside. New repeats are merged
+// where facts are saved; these helpers merge ones saved before that.
+export function factIdentity(fact: { key: string; value: string }): string {
+  const value = fact.value.toLocaleLowerCase().split(/\s+/).join(" ").replace(/^[\s.,;:!]+|[\s.,;:!]+$/g, "");
+  return `${fact.key}\u0000${value}`;
+}
+
+// Each distinct fact once, in first-seen order, with the repeats it stands for.
+export function mergeRepeats<T extends { key: string; value: string }>(facts: readonly T[]): { fact: T; repeats: T[] }[] {
+  const merged = new Map<string, { fact: T; repeats: T[] }>();
+  for (const fact of facts) {
+    const id = factIdentity(fact);
+    const seen = merged.get(id);
+    if (seen) seen.repeats.push(fact);
+    else merged.set(id, { fact, repeats: [] });
+  }
+  return Array.from(merged.values());
+}

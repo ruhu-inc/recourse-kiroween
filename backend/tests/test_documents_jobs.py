@@ -106,6 +106,13 @@ async def test_upload_scan_extract_ready_through_real_processor(session, provide
     await session.refresh(v)
     assert v.state == states.READY
     assert [j.state for j in await _jobs(session, v.id)] == ["done", "done"]
+    # Read and scanned: its key facts are queued as their own model job, and
+    # nothing else (a clean upload needs no choice of how to read it).
+    queued = (await session.execute(select(ProcessingJob).where(
+        ProcessingJob.state == "queued"))).scalars().all()
+    assert [j.kind for j in queued] == ["document_work"]
+    await session.commit()
+    await _run(session)
     assert await _run(session) is None  # nothing left to do
     assert providers["scanner"].calls == 1
 

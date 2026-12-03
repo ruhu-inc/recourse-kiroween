@@ -1888,6 +1888,7 @@ function createInitialState() {
     heldRequestsByMatter,
     mandatesByMatter,
     readingsByDoc,
+    documentQuestionsByMatter: {} as Record<string, Array<Record<string, unknown>>>,
     contractSetsByMatter,
     delegationPolicies,
     operatorCapabilities,
@@ -3954,6 +3955,40 @@ export function createWave2MockHandler() {
       }
     }
 
+    // Questions answered from the person's own documents (never the law corpus).
+    const docQuestionsMatch = path.match(/^\/v1\/matters\/([^/]+)\/document-questions$/);
+    if (docQuestionsMatch) {
+      const matterId = decodeURIComponent(docQuestionsMatch[1]);
+      const list = (state.documentQuestionsByMatter[matterId] ??= []);
+      if (method === "GET") return jsonResponse({ questions: structuredClone(list) });
+      if (method === "POST") {
+        const body = parseBody(init);
+        const row = {
+          id: `dq-preview-${++state.seq}`, matter_id: matterId, purpose: "question", state: "done",
+          error_code: null, question: String(body.question ?? ""),
+          document_version_ids: (body.document_version_ids as string[] | undefined) ?? [],
+          result: {
+            answer: "Clause 4.2 says the deposit is £1,450, and clause 4.5 says the landlord must protect it within 30 days.",
+            found_in_documents: true,
+            quotes: [{ document_id: "doc-preview-1", version_id: "v1", quote: "Clause 4.2: Deposit is £1,450.", start: 0, end: 30 }],
+            limits: [], cut_short_document_ids: [],
+          },
+          created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+        };
+        list.unshift(row);
+        return jsonResponse({ question: structuredClone(row) }, 201);
+      }
+    }
+    const keyFactsMatch = path.match(/^\/v1\/matters\/([^/]+)\/documents\/([^/]+)\/key-facts$/);
+    if (keyFactsMatch) {
+      const row = {
+        id: `kf-preview-${decodeURIComponent(keyFactsMatch[2])}`, matter_id: decodeURIComponent(keyFactsMatch[1]),
+        purpose: "key_facts", state: "done", error_code: null, question: null, document_version_ids: ["v1"],
+        result: { proposed: 0 }, created_at: null, updated_at: null,
+      };
+      return jsonResponse({ key_facts: row }, method === "POST" ? 202 : 200);
+    }
+
     const contractSetMatch = path.match(
       /^\/v1\/matters\/([^/]+)\/contract-sets(?:\/([^/]+)\/(confirm))?$/,
     );
@@ -4517,11 +4552,10 @@ export function createWave2MockHandler() {
         effective_state: "requested",
         revision: 1,
         package: {
-          jurisdiction: "uk",
-          topic: "housing_deposit",
+          purpose: "housing_deposit",
           parties: [
-            { name: "Northgate Lettings Ltd (Preview)", role: "opposing_party" },
-            { name: "Jordan Ellis (Preview)", role: "prospective_client" },
+            ["counterparty", "Northgate Lettings Ltd (Preview)"],
+            ["client", "Jordan Ellis (Preview)"],
           ],
         },
         package_hash: HASH_A,

@@ -215,7 +215,7 @@ test("P1.4: documentsExtendedApi calls exact backend endpoints and refuses unaut
   }
 });
 
-test("P1.4: MatterDocuments supports delete with confirmation, replace upload, readings create/confirm, contract sets, and wires ReviewScopePicker", async () => {
+test("P1.4: MatterDocuments relies on clean uploads as they are, asks once for a file with tracked changes, groups documents, replaces and deletes", async () => {
   const scopePickerProps = [];
   const docNamesMod = loadSource("../src/lib/documentNames.ts", (id) => require(id));
   const { MatterDocuments } = loadSource("../src/components/MatterDocuments.tsx", (id) => {
@@ -236,7 +236,6 @@ test("P1.4: MatterDocuments supports delete with confirmation, replace upload, r
           scopePickerProps.push(props);
           return React.createElement("div", {
             "data-testid": "review-scope-picker-stub",
-            "data-reading-ids": (props.availableReadingIds ?? []).join(","),
             "data-contract-set-id": props.availableContractSetId ?? "",
           });
         },
@@ -245,74 +244,57 @@ test("P1.4: MatterDocuments supports delete with confirmation, replace upload, r
     return require(id);
   });
 
-  let readingsList = [];
+  const reading = (id, docId, view, state) => ({
+    id, document_id: docId, document_version_id: `ver-${docId}`, extraction_version_id: "ext-1",
+    view, state, state_reason: state === "confirmed" ? "as_uploaded" : null, revision: state === "confirmed" ? 2 : 1,
+    document_sha256: "a".repeat(64), extraction_hash: "e".repeat(64), revision_map_hash: "r".repeat(64),
+    reading_hash: "h".repeat(64), selected_revision_ids: [], detected_features: [], omitted_features: [],
+    unsupported_features: [], revision_metadata: [], alternative_anchor_ids: [], confirmed: state === "confirmed",
+    confirmed_by_user_id: null, confirmed_at: null, supersedes_id: null,
+  });
+  // doc-1 has tracked changes (one way to read it); doc-2 is a clean upload,
+  // already relied on as uploaded.
+  const readings = { "doc-1": [], "doc-2": [reading("rd-2", "doc-2", "as_authored", "confirmed")] };
   let contractSetsList = [];
   const calls = [];
   let changedCount = 0;
 
   const mockExtendedClient = {
     async listReadings(_matterId, docId) {
+      const tracked = docId === "doc-1";
       return {
         document_id: docId,
-        document_version_id: "ver-1",
+        document_version_id: `ver-${docId}`,
         ready_for_selection: true,
         blocked_reason: null,
         views: [
-          {
-            view: "as_authored",
-            available: true,
-            reason: null,
-            requires_revision_selection: false,
-            selectable_revision_ids: [],
-          },
+          { view: "as_authored", available: !tracked, reason: tracked ? "view_not_renderable" : null,
+            requires_revision_selection: false, selectable_revision_ids: [] },
+          { view: "proposed_changes_applied", available: tracked, reason: tracked ? null : "no_tracked_changes",
+            requires_revision_selection: tracked, selectable_revision_ids: tracked ? ["1"] : [] },
         ],
         revisions: [],
         extraction_version_id: "ext-1",
         document_sha256: "a".repeat(64),
         extraction_hash: "e".repeat(64),
         revision_map_hash: "r".repeat(64),
-        detected_features: [],
+        detected_features: tracked ? ["tracked_changes"] : [],
         omitted_features: [],
         unsupported_features: [],
         warnings: [],
-        readings: readingsList,
+        readings: readings[docId],
       };
     },
     async createReading(matterId, docId, body) {
       calls.push({ kind: "createReading", matterId, docId, body });
-      const created = {
-        id: "rd-101",
-        document_id: docId,
-        document_version_id: "ver-1",
-        extraction_version_id: "ext-1",
-        view: body.view,
-        state: "unconfirmed",
-        state_reason: null,
-        revision: 1,
-        document_sha256: "a".repeat(64),
-        extraction_hash: body.expected_extraction_hash,
-        revision_map_hash: body.expected_revision_map_hash,
-        reading_hash: "h".repeat(64),
-        selected_revision_ids: [],
-        detected_features: [],
-        omitted_features: [],
-        unsupported_features: [],
-        revision_metadata: [],
-        alternative_anchor_ids: [],
-        confirmed: false,
-        confirmed_by_user_id: null,
-        confirmed_at: null,
-        supersedes_id: null,
-      };
-      readingsList = [created];
+      const created = reading("rd-101", docId, body.view, "unconfirmed");
+      readings[docId] = [created];
       return created;
     },
     async confirmReading(matterId, docId, readingId, expectedRevision) {
       calls.push({ kind: "confirmReading", matterId, docId, readingId, expectedRevision });
-      readingsList = readingsList.map((r) =>
-        r.id === readingId ? { ...r, state: "confirmed", confirmed: true, revision: r.revision + 1 } : r,
-      );
-      return readingsList[0];
+      readings[docId] = readings[docId].map((r) => (r.id === readingId ? { ...r, state: "confirmed", confirmed: true, revision: r.revision + 1 } : r));
+      return readings[docId][0];
     },
     async listContractSets() {
       return { contract_sets: contractSetsList };
@@ -320,26 +302,11 @@ test("P1.4: MatterDocuments supports delete with confirmation, replace upload, r
     async createContractSet(matterId, body) {
       calls.push({ kind: "createContractSet", matterId, body });
       const created = {
-        id: "cs-201",
-        matter_id: matterId,
-        state: "unconfirmed",
-        state_reason: null,
-        revision: 1,
+        id: "cs-201", matter_id: matterId, state: "unconfirmed", state_reason: null, revision: 1,
         set_hash: "s".repeat(64),
-        members: body.members.map((m) => ({
-          reading_version_id: m.reading_version_id,
-          role: m.role,
-          label: m.label ?? null,
-          reading_hash: "h".repeat(64),
-        })),
-        assertions: [],
-        gaps: [],
-        unresolved_conflicts: [],
-        confirmed: false,
-        confirmed_by_user_id: null,
-        confirmed_at: null,
-        supersedes_id: null,
-        ready_for_advice: false,
+        members: body.members.map((m) => ({ reading_version_id: m.reading_version_id, role: m.role, label: m.label ?? null, reading_hash: "h".repeat(64) })),
+        assertions: [], gaps: [], unresolved_conflicts: [], confirmed: false, confirmed_by_user_id: null,
+        confirmed_at: null, supersedes_id: null, ready_for_advice: false,
       };
       contractSetsList = [created];
       return created;
@@ -347,10 +314,7 @@ test("P1.4: MatterDocuments supports delete with confirmation, replace upload, r
     async confirmContractSet(matterId, setId, expectedRevision) {
       calls.push({ kind: "confirmContractSet", matterId, setId, expectedRevision });
       contractSetsList = contractSetsList.map((cs) =>
-        cs.id === setId
-          ? { ...cs, state: "confirmed", confirmed: true, ready_for_advice: true, revision: cs.revision + 1 }
-          : cs,
-      );
+        cs.id === setId ? { ...cs, state: "confirmed", confirmed: true, ready_for_advice: true, revision: cs.revision + 1 } : cs);
       return contractSetsList[0];
     },
     async replaceDocument(matterId, docId, file) {
@@ -362,34 +326,22 @@ test("P1.4: MatterDocuments supports delete with confirmation, replace upload, r
     },
   };
 
-  const doc = {
-    id: "doc-1",
-    matter_id: "m-1",
-    state: "active",
-    revision: 1,
-    current_version_id: "ver-1",
-    versions: [
-      {
-        id: "ver-1",
-        state: "ready",
-        state_reason: null,
-        detected_type: "application/pdf",
-        size_bytes: 12000,
-        page_count: 3,
-        uploaded_at: "2026-11-20T10:00:00Z",
-        superseded: false,
-        model_eligible: true,
-        extraction: { status: "complete", whole_document_coverage: true, missing_pages: null },
-      },
-    ],
-  };
+  const makeDoc = (id, state) => ({
+    id, matter_id: "m-1", state: "active", revision: 1, current_version_id: `ver-${id}`,
+    versions: [{
+      id: `ver-${id}`, state, state_reason: null, detected_type: "application/pdf", size_bytes: 12000,
+      page_count: 3, uploaded_at: "2026-11-20T10:00:00Z", superseded: false,
+      model_eligible: state === "ready",
+      extraction: { status: "complete", whole_document_coverage: true, missing_pages: null },
+    }],
+  });
 
   let renderer;
   await act(async () => {
     renderer = TestRenderer.create(
       React.createElement(MatterDocuments, {
         matterId: "m-1",
-        documents: [doc],
+        documents: [makeDoc("doc-1", "needs_confirmation"), makeDoc("doc-2", "ready")],
         uploads: [],
         onChanged: () => {
           changedCount += 1;
@@ -400,35 +352,35 @@ test("P1.4: MatterDocuments supports delete with confirmation, replace upload, r
   });
 
   try {
-    // 1. Open readings, create reading, and confirm it.
-    await act(async () => {
-      await findButton(renderer.root, "Choose version to rely on").props.onClick();
-    });
-    await act(async () => {
-      await findButton(renderer.root, "Use this version").props.onClick();
-    });
-    assert.equal(calls.some((c) => c.kind === "createReading" && c.body.view === "as_authored"), true);
+    let text = textOf(renderer.toJSON());
+    // A clean upload asks nothing about versions, and no "version 2" after one upload.
+    assert.doesNotMatch(text, /Choose version to rely on|version 2/i);
+    assert.match(text, /tracked changes or comments/);
+    assert.match(text, /with the proposed changes applied/);
 
+    // 1. One click records and confirms how to read the tracked-changes file.
     await act(async () => {
-      await findButton(renderer.root, "Confirm version").props.onClick();
+      await findButton(renderer.root, "Read It This Way").props.onClick();
     });
+    const created = calls.find((c) => c.kind === "createReading");
+    assert.equal(created.docId, "doc-1");
+    assert.equal(created.body.view, "proposed_changes_applied");
+    assert.deepEqual(created.body.selected_revision_ids, ["1"]);
     assert.equal(
       calls.some((c) => c.kind === "confirmReading" && c.readingId === "rd-101" && c.expectedRevision === 1),
       true,
     );
 
-    // 2. Create contract set from confirmed reading and confirm it.
+    // 2. With two documents relied on, they can be grouped into one contract.
     await act(async () => {
       findButton(renderer.root, "Group documents").props.onClick();
     });
     await act(async () => {
       await findButton(renderer.root, "Create group").props.onClick();
     });
-    assert.equal(
-      calls.some((c) => c.kind === "createContractSet" && c.body.members[0].role === "main"),
-      true,
-    );
-
+    const group = calls.find((c) => c.kind === "createContractSet");
+    assert.deepEqual(group.body.members.map((m) => m.reading_version_id).sort(), ["rd-101", "rd-2"]);
+    assert.equal(group.body.members.filter((m) => m.role === "main").length, 1);
     await act(async () => {
       await findButton(renderer.root, "Confirm group").props.onClick();
     });
@@ -436,10 +388,12 @@ test("P1.4: MatterDocuments supports delete with confirmation, replace upload, r
       calls.some((c) => c.kind === "confirmContractSet" && c.setId === "cs-201" && c.expectedRevision === 1),
       true,
     );
+    text = textOf(renderer.toJSON());
+    assert.match(text, /Group 1/);
+    assert.doesNotMatch(text, /version 2/i);
 
-    // Verify ReviewScopePicker received the real confirmed reading ID and contract set ID.
+    // The picker gets the confirmed group.
     const pickerStub = renderer.root.findByProps({ "data-testid": "review-scope-picker-stub" });
-    assert.equal(pickerStub.props["data-reading-ids"], "rd-101");
     assert.equal(pickerStub.props["data-contract-set-id"], "cs-201");
     assert.ok(scopePickerProps.length > 0);
 
@@ -617,13 +571,12 @@ test("P1.5: Disclosures re-exports full ScreeningInbox with auto-load on mount/v
         id,
         role: "screener",
         recipient_agent_id: "ag-1",
-        state: "requested",
-        effective_state: "requested",
+        state: "in_review",
+        effective_state: "in_review",
         revision: 1,
         package: {
-          jurisdiction: "England & Wales",
-          topic: "housing",
-          parties: [{ role: "client", name: "Jordan Client" }],
+          purpose: "housing",
+          parties: [["client", "Jordan Client"]],
         },
         package_hash: "a".repeat(64),
         expires_at: "2026-12-21T08:00:00Z",
@@ -683,7 +636,7 @@ test("P1.5: Disclosures re-exports full ScreeningInbox with auto-load on mount/v
     await act(async () => {
       renderer.root.findByProps({ "aria-label": "Valid days" }).props.onChange({ target: { value: "45" } });
       renderer.root
-        .findByProps({ "aria-label": "Permitted intake purpose" })
+        .findByProps({ "aria-label": "Cleared for" })
         .props.onChange({ target: { value: "document_review" } });
       const filesCheckbox = renderer.root
         .findAllByType("input")
