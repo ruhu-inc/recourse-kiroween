@@ -1,0 +1,35 @@
+docs/handoff/manual-test-2026-12-02.md
+  s_aa9e8372c89c67::t_ec589436b0f1bb 87-92,94-95,105-109,111
+  s_aa9e8372c89c67::t_588e51761853ff 134,136-137,152-153,211-213,239
+  s_aa9e8372c89c67::t_a38ed7af309201 42-44
+  s_aa9e8372c89c67::t_17fa2c74eaf3f6 32-41
+  s_aa9e8372c89c67::t_671416ca5e11d0 45-51
+  s_aa9e8372c89c67::t_e4b6dbd65bab87 135,138
+  s_aa9e8372c89c67::t_966dce1d9d4e94 171-174
+  s_aa9e8372c89c67::t_7802299d12bbd5 150-151
+  s_aa9e8372c89c67::t_f2d02e2edf6426 110
+  s_aa9e8372c89c67::t_781aff09c2aa4e 149,160-161,214-216
+  s_aa9e8372c89c67::t_ea957ac6202eec 53-56,65-86,93,96-104,112-131
+  s_aa9e8372c89c67::t_abccc6ddd70aab 202,210
+  s_aa9e8372c89c67::t_ca54f88cde2568 57-64
+  s_aa9e8372c89c67::t_814e684ca13f4b 9-13
+  s_aa9e8372c89c67::t_0f110bcb9f757a 7-8,14-31,52
+  s_aa9e8372c89c67::t_da4ea3bdc6655a 1-6,132-133,139-148,154-159,162-170,175-201,217-238
+  s_aa9e8372c89c67::t_b5e1ab751d54bb 203-209
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8a9993f7a73cdf41deb2ba83c768bf00e13d1e86",
+  "prompts": {},
+  "sessions": {
+    "s_aa9e8372c89c67": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b50acc8e-1f6c-4e96-9f2f-e9bc4eb87484",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
