@@ -39,12 +39,16 @@ from app.services import task_service as task_svc
 from app.services.inbox import CONTROL_TYPES
 from app.workers.job_registry import (
     DEFAULT_MAX_ATTEMPTS,
-    Claim,
     MissingJobTargetError,
-    StaleJobLeaseError,
     get_job_spec,
     task_id_coalesce_expr,
     task_lease_join_clauses,
+)
+from app.workers.job_registry import (
+    Claim as Claim,
+)
+from app.workers.job_registry import (
+    StaleJobLeaseError as StaleJobLeaseError,
 )
 
 MAX_ATTEMPTS = DEFAULT_MAX_ATTEMPTS

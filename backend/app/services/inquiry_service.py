@@ -38,6 +38,7 @@ from app.models.network import (
 CONFIRMED = "confirmed"
 CANDIDATE = "candidate"
 SUPERSEDED = "superseded"
+DISPUTED = "disputed"
 USER_ASSERTION = "user_assertion"
 EXTRACTED = "extracted"
 INFERRED = "inferred"
@@ -315,6 +316,10 @@ async def confirm_fact(
     await session.refresh(fact)
     if fact.confirmation_state == SUPERSEDED:
         raise StaleRevisionError("cannot confirm a superseded fact")
+    if fact.confirmation_state == DISPUTED:
+        # A disputed fact returns to use only through the owner's dispute review
+        # (resolve_dispute_keep), never by confirming it again (R22.3).
+        raise StaleRevisionError("cannot confirm a disputed fact; resolve the dispute instead")
     if fact.key == "jurisdiction":
         value = fact.value.strip()
         if not value:

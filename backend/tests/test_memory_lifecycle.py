@@ -377,6 +377,11 @@ async def test_memory_routes_inspection_correction_dispute_and_forgetting(sessio
             session, inquiry_id=m1.id, owner_user_id=u1.id, confirmed_only=True,
         )
         assert fact.id not in {f.id for f in confirmed_now}
+        # Confirming a disputed fact again must not put it back into use.
+        reconfirm = await client.post(f"/v1/facts/{fact.id}/confirm", headers=h1)
+        assert reconfirm.status_code == 409, reconfirm.text
+        await session.refresh(fact)
+        assert fact.confirmation_state == "disputed"
         embs_after_dispute = (await session.execute(
             select(MemoryEmbedding).where(MemoryEmbedding.item_id == item.id)
         )).scalars().all()
