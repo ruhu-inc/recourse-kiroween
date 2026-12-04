@@ -1,0 +1,25 @@
+KIRO_USAGE.md
+  s_d7b740fc498f53::t_9f389c02fe5135 6,11,13-15,21,26-28,48,70,83,85-86,108-109,187,225,244,253-256,260
+LICENSE
+  s_d7b740fc498f53::t_a92efa4cb32d9c 3
+README.md
+  s_d7b740fc498f53::t_3677dede5ae17a 5,26,107,123-125,127,138,140-150,152,165
+SUBMISSION-DISCLOSURE.md
+  s_d7b740fc498f53::t_03303454fc060d 4,17,54
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0bfc5ae5319029ec34aba8231a3157f17e1a7b5e",
+  "prompts": {},
+  "sessions": {
+    "s_d7b740fc498f53": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "548b87fb-c09a-40a1-88ff-46d852a7ba95",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
