@@ -32,6 +32,11 @@ _A 3–5 sentence plain-language summary of how Kiro shaped the build. Write thi
 - 2026-12-04 — **Kiro CLI 3.8.2, non-interactive.** Ran the workspace custom agents one per run from a script (`kiro-cli chat --no-interactive --agent <name> --trust-tools=...`), saving each transcript to `docs/kiro-runs/`. What differed from the IDE in practice: in non-interactive mode an untrusted tool is refused outright, not asked about, and `--trust-tools` patterns did not cover the shell tool, so `release-checker` could run nothing without `--trust-all-tools`. Read-only agents (`access-reviewer` with `read`) worked well this way; agents that need the shell are better run interactively. Also installed the project power with `kiro-cli powers install <folder>`.
 - 2026-12-04 — **Kiro Crew 0.14.1.** Sent a read-only sweep of every backend route and service for the matter-access bug pattern as a headless Crew chat (`kiro-cli crew -- chat --headless --message-file ... --cwd ... --budget 40`). Crew read the steering file, ran its own searches and split the sweep across five background workers, but all five were refused (`spawn refused: cwd is not under any allowed root`: Crew only lets workers run under `~/workspace` and similar folders). After adding `~/projects/recourse` to `agent.subagent_cwd_allowed_roots`, a second run split the sweep into four read-only workers, one per group of files, and they were accepted, but all four stayed in the `starting` state for over 30 minutes and never ran, so no report was written. Logs: `docs/kiro-runs/2026-12-04-crew-access-sweep.log`; cost 3.32 + 1.86 credits. The earlier Crew run (2026-11-08, four review fixes) is the completed Crew work.
 
+- 2026-11-12 → 2026-11-19 — **Kiro Crew scheduled job: "Recourse Nightly Build Watch 1"** (cron `e5790a15`, agent `kirocrew`, 2:00 AM WAT): "Build and test the main branch. If anything fails, report…". From Crew's own run history (`kirocrew cron history e5790a15`):
+  - 13 and 14 November: succeeded, taking 20.7 and 18.2 minutes. Crew's usage report puts the `cron` channel at 15.71 credits for those two runs (about 8 credits a night, so roughly 240 a month if left on), before any workers they started.
+  - 15 to 19 November: five failures in a row, all "The monthly usage limit has been reached". After the fifth, Crew paused the job itself ("Paused after 5 failures"), and it has not run since.
+  - Lesson: a nightly full build and test by an agent is expensive for what it adds when CI already runs on every push. It also ran while the account was near its monthly limit, competing with the day's real work. We kept it paused. A cheaper pattern is a scheduled job that runs only the fast checks (lint, types, spec package) and calls the agent only when one fails.
+
 _If you try more than one surface, record here how they differed in practice — not in theory._
 
 ---
@@ -221,6 +226,22 @@ How the hooks improved the process: _TODO_
 
 **Log:**
 - 2026-12-04 — `.kiro/powers/recourse-legal-research/` in the Agent Plugins format: `plugin.json`, `mcp.json` (Open Alvary), `dev.kiro/INSTRUCTIONS.md`, `dev.kiro/steering/legal-research.md` (currentness first, "not held" is not "no law", exact quotations, no legal advice, no default jurisdiction) and a `verify-citations` skill. The steering only applies while the power is active, so research rules don't load for unrelated work. Added 2026-12-04 in a Claude Code session at the owner's direction; **run in Kiro: pending** (record the run and what it found here). Installed 2026-12-04 with `kiro-cli powers install ./.kiro/powers/recourse-legal-research`. Its Open Alvary server needs `OPEN_ALVARY_API_KEY` set (see section 6).
+
+---
+
+## 9. Kiro memory
+
+**Status:** in use since 2026-12-04
+
+Kiro memory keeps short records (a title, a summary and the content) across chat sessions, scoped to a repository or to all work, and shared by Kiro IDE and Kiro CLI on the same machine. Before 4 December it was off (the default level is "Don't use") and the store was empty.
+
+**Log:**
+- 2026-12-04 — Turned memory on and saved the first three memories, scoped to `repo:github/ruhu-inc/recourse` and synced to the Kiro account:
+  - `accounts-single-signup-d56` (fact): one sign-up for everyone; business details first, business organisations later.
+  - `ruhu-owns-recourse-and-open-alvary` (fact): Ruhu owns both products; Open Alvary is the source of law; propose API changes instead of working around it.
+  - `profiles-plain-save-no-feed` (preference): a plain Save on profiles, no Feed or Updates page.
+- How we split memory and steering: rules that must hold every time (matter access, Title Case, the release checklist) are steering files, because memory is only recalled when Kiro judges it relevant. Product decisions and preferences that explain *why* go in memory, so a new session doesn't re-open a settled question.
+- _TODO_ — Record one session where Kiro recalled a memory and it changed the answer.
 
 ---
 
