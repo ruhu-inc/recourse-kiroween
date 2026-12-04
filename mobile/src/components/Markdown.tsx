@@ -19,12 +19,12 @@ export function Markdown({ text: source, citations, onCite, reading = true }: {
   text: string;
   citations?: readonly string[];
   onCite?: (index: number) => void;
-  // Answers use the reading face; plain text (a lawyer's own words) the UI face.
+  // Answers get a little more line height than plain text (a lawyer's own words).
   reading?: boolean;
 }) {
   const c = usePalette();
   const base: TextStyle = reading
-    ? { color: c.text, fontFamily: font.serif, fontSize: ANSWER_SIZE, lineHeight: ANSWER_SIZE * 1.55 }
+    ? { color: c.text, fontFamily: font.sans, fontSize: ANSWER_SIZE, lineHeight: ANSWER_SIZE * 1.55 }
     : { color: c.text, fontFamily: font.sans, fontSize: text.base, lineHeight: text.base * 1.5 };
   const tokens = Lexer.lex(source, { gfm: true });
   const ctx: Ctx = { c, base, citations, onCite };
@@ -47,7 +47,7 @@ function block(t: Token, ctx: Ctx): ReactNode {
       const size = h.depth <= 2 ? text.xl : text.lg;
       return (
         <Text accessibilityRole="header"
-          style={[base, { fontFamily: font.serifSemibold, fontSize: size, lineHeight: size * 1.3 }]}>
+          style={[base, { fontFamily: font.sansSemibold, fontSize: size, lineHeight: size * 1.3 }]}>
           {inline(h.tokens, ctx)}
         </Text>
       );
@@ -96,7 +96,7 @@ function block(t: Token, ctx: Ctx): ReactNode {
             <View key={r} style={{ borderWidth: 1, borderColor: c.border, borderRadius: radius.md, padding: space[3], gap: space[1] }}>
               {row.map((cell, i) => (
                 <Text key={i} style={[base, { fontSize: text.base, lineHeight: text.base * 1.45 }]}>
-                  {tb.header[i] ? <Text style={{ fontFamily: font.serifSemibold }}>{inline(tb.header[i].tokens, ctx)}: </Text> : null}
+                  {tb.header[i] ? <Text style={{ fontFamily: font.sansSemibold }}>{inline(tb.header[i].tokens, ctx)}: </Text> : null}
                   {inline(cell.tokens, ctx)}
                 </Text>
               ))}

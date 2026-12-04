@@ -110,11 +110,11 @@ function Meta({ name, at }: { name: string; at?: string | null }) {
   return <Txt tone="subtle" size="xs">{time ? `${name} · ${time}` : name}</Txt>;
 }
 
+// A plain line of small grey text, as in ChatGPT and Grok: no bubble.
 function Event({ children }: { children: ReactNode }) {
-  const c = usePalette();
   return (
-    <View style={{ borderRadius: radius.md, backgroundColor: c.surfaceSunken, padding: space[3] }}>
-      <Txt tone="muted" size="md">{children}</Txt>
+    <View style={{ paddingHorizontal: space[3], paddingVertical: space[1] }}>
+      <Txt tone="subtle" size="sm" style={{ textAlign: "center" }}>{children}</Txt>
     </View>
   );
 }
@@ -123,7 +123,7 @@ function Tag({ children, strong }: { children: ReactNode; strong?: boolean }) {
   const c = usePalette();
   return (
     <View style={{
-      borderWidth: 1, borderColor: strong ? c.borderStrong : c.border, borderRadius: radius.full,
+      borderRadius: radius.full, backgroundColor: strong ? c.surfaceSelected : c.surfaceSunken,
       paddingHorizontal: space[2], paddingVertical: 2,
     }}>
       <Txt size="xs" tone={strong ? "default" : "muted"} weight={strong ? "medium" : "regular"}>{children}</Txt>

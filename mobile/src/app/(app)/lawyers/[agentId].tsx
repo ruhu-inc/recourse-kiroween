@@ -89,7 +89,7 @@ export default function LawyerProfileScreen() {
                 style={{
                   paddingHorizontal: space[2],
                   paddingVertical: 4,
-                  borderRadius: radius.sm,
+                  borderRadius: radius.full,
                   backgroundColor: c.surfaceSelected,
                 }}
               >
@@ -105,7 +105,7 @@ export default function LawyerProfileScreen() {
                 style={{
                   paddingHorizontal: space[2],
                   paddingVertical: 4,
-                  borderRadius: radius.sm,
+                  borderRadius: radius.full,
                   backgroundColor: c.surfaceSunken,
                 }}
               >

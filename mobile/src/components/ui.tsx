@@ -1,5 +1,6 @@
 // Small building blocks in the web app's visual language: quiet greys, one
-// black primary action, Title Case labels, 44pt touch targets.
+// black primary action, Title Case labels, 44pt touch targets. Buttons are
+// pills, as in Grok and ChatGPT.
 import { useRef, type ComponentRef, type ReactNode } from "react";
 import {
   ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View,
@@ -171,7 +172,7 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
 
 const styles = StyleSheet.create({
   button: {
-    minHeight: TOUCH, paddingHorizontal: space[4], borderRadius: radius.md, borderWidth: 1,
+    minHeight: TOUCH, paddingHorizontal: space[5], borderRadius: radius.full, borderWidth: 1,
     flexDirection: "row", alignItems: "center", justifyContent: "center",
   },
   link: { paddingHorizontal: 0, minHeight: 0, alignSelf: "flex-start" },

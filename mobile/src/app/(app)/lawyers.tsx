@@ -211,7 +211,7 @@ export default function LawyersScreen() {
                   style={{
                     paddingHorizontal: space[2],
                     paddingVertical: 2,
-                    borderRadius: radius.sm,
+                    borderRadius: radius.full,
                     backgroundColor: c.surfaceSunken,
                   }}
                 >
@@ -224,7 +224,7 @@ export default function LawyersScreen() {
                   style={{
                     paddingHorizontal: space[2],
                     paddingVertical: 2,
-                    borderRadius: radius.sm,
+                    borderRadius: radius.full,
                     backgroundColor: c.surfaceSelected,
                   }}
                 >

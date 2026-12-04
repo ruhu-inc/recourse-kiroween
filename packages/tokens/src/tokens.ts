@@ -267,5 +267,6 @@ export const duration = {
 export const fonts = {
   "sans": "Inter Variable",
   "serif": "Source Serif 4 Variable",
-  "mono": "JetBrains Mono Variable"
+  "mono": "JetBrains Mono Variable",
+  "display": "Inter Variable"
 } as const;

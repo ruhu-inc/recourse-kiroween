@@ -22,8 +22,9 @@ export const font = {
   mono: "JetBrainsMono_400Regular",
 } as const;
 
-// Answers read like a page: the reading face at 17.
-export const ANSWER_SIZE = 17;
+// Answers use the same font and size as your own messages (15, Inter), as on
+// the web and in ChatGPT and Grok.
+export const ANSWER_SIZE = text.base;
 
 // The smallest comfortable touch target (Apple HIG and Material: 44pt/48dp).
 export const TOUCH = control.lg;

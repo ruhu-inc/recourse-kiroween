@@ -59,7 +59,7 @@
 .chat-title-edit.icon-btn:hover { color: var(--color-text); }
 .chat-title-form { min-width: 0; max-width: 32rem; }
 .chat-title-input {
-  font-family: var(--font-serif); font-size: var(--text-lg); font-weight: var(--weight-semibold);
+  font-family: var(--font-display); font-size: var(--text-lg); font-weight: var(--weight-semibold);
   min-height: var(--control-sm); padding: 0 var(--space-2);
 }
 .chat-title-error { margin: var(--space-1) 0 0; font-size: var(--text-xs); color: var(--color-danger-text); }
