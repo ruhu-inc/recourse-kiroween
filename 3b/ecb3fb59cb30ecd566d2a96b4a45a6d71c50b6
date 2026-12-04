@@ -1,0 +1,22 @@
+backend/app/services/lawyer_sources.py
+  s_6f93cc1a756fa6::t_d4289d9c83b655 515-517,519-531
+backend/tests/test_lawyer_source_withdraw_property.py
+  s_6f93cc1a756fa6::t_29db90cb9d4175 1-101,111-115,118-131,133-145,148-152,155-167,170-171,173-174
+  s_6f93cc1a756fa6::t_3cbf8d1d657154 102-110,116-117,132,146-147,153-154,168-169,172
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3becb3fb59cb30ecd566d2a96b4a45a6d71c50b6",
+  "prompts": {},
+  "sessions": {
+    "s_6f93cc1a756fa6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "35f8caed-6b8b-45e8-8bc2-34dbeced03af",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
