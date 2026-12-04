@@ -26,7 +26,7 @@ spec:
       containerConcurrency: 40
       containers:
         - name: api
-          image: europe-west1-docker.pkg.dev/recourse-513902/recourse/backend@sha256:2e06553f0bf4e56cd4a71728c49586c00dae01ca63de502544ea5118410cd188
+          image: europe-west1-docker.pkg.dev/recourse-513902/recourse/backend@sha256:7dece4da052aaf3795a6a13f4f0bafcebead35b2098abb6b8a50e55d5c50c821
           ports:
             - containerPort: 8080
           resources:
