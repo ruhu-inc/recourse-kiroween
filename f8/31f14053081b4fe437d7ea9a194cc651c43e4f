@@ -1,0 +1,29 @@
+KIRO_USAGE.md
+  s_6f93cc1a756fa6::t_6a56e359d6bd8b 33
+docs/kiro-runs/2026-12-04-crew-access-sweep.log
+  s_bbe9617c34e8b3::t_d1c26c948414c0 1-12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f831f14053081b4fe437d7ea9a194cc651c43e4f",
+  "prompts": {},
+  "sessions": {
+    "s_6f93cc1a756fa6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "35f8caed-6b8b-45e8-8bc2-34dbeced03af",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    },
+    "s_bbe9617c34e8b3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23ed0-8f4d-7583-848d-5a9f4ee06dbe",
+        "model": "unknown"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
