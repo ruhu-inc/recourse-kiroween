@@ -9,7 +9,10 @@
   "mcpServers": {
     "open-alvary": {
       "type": "http",
-      "url": "https://api.open.alvary.ai/mcp"
+      "url": "https://api.open.alvary.ai/mcp",
+      "headers": {
+        "Authorization": "Bearer ${OPEN_ALVARY_API_KEY}"
+      }
     }
   },
   "resources": [

@@ -1,0 +1,26 @@
+Dynamic registration failed: Registration failed: Dynamic client registration not supported
+[tool] Running: git status --porcelain; echo "exit=$?"; git status -sb | head -20
+[tool] Running: uv run ruff check app tests 2>&1 | tail -15; echo "exit=${PIPESTATUS[0]}"
+[denied] tool permission approval is not supported in non-interactive mode. Use --trust-all-tools to auto-approve.
+[denied] tool permission approval is not supported in non-interactive mode. Use --trust-all-tools to auto-approve.
+[tool] status: Failed: Running: git status --porcelain; echo "exit=$?"; git status -sb | head -20
+[tool] status: Failed: Running: uv run ruff check app tests 2>&1 | tail -15; echo "exit=${PIPESTATUS[0]}"
+I couldn't run any of the checks. Both shell commands, `git status --porcelain` and `uv run ruff check app tests`, failed before they started. The session is non-interactive, so it can't ask for approval to use the shell tool, and it wasn't started with `--trust-all-tools`.
+
+| Check | Result |
+|---|---|
+| `git status --porcelain` | Not run |
+| `ruff check app tests` | Not run |
+| `mypy app` | Not run |
+| `npm test` and `npx tsc -b` (frontend) | Not run |
+| `check_spec_package.py --expected-version 0.9.0` | Not run |
+| `sync_implementation_plan.py --check` | Not run |
+| Backend pytest | Skipped, as you asked, because it takes hours on this machine |
+
+I can't tell whether the tree is ready to release. Nothing was changed, deployed or pushed.
+
+To get results, you can either:
+- Rerun this in an interactive session, where I can ask for approval of each command.
+- Restart with `--trust-all-tools`. The commands are read-only checks, so this should be safe. I would still not run the build, deploy, push or firebase commands.
+
+Because pytest is skipped, a clean result from the other checks would still not clear the tree for release. It would only mean the tree is ready apart from the backend tests.

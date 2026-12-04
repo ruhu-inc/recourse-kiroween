@@ -17,17 +17,27 @@
         "list_expressions",
         "retrieve_evidence",
         "check_claim"
-      ]
+      ],
+      "headers": {
+        "Authorization": "Bearer ${OPEN_ALVARY_API_KEY}"
+      }
     },
     "firebase": {
       "command": "firebase",
-      "args": ["mcp", "--dir", "."],
+      "args": [
+        "mcp",
+        "--dir",
+        "."
+      ],
       "disabled": false,
       "autoApprove": []
     },
     "playwright": {
       "command": "npx",
-      "args": ["-y", "@playwright/mcp@0.0.86"],
+      "args": [
+        "-y",
+        "@playwright/mcp@0.0.86"
+      ],
       "disabled": false,
       "autoApprove": []
     }

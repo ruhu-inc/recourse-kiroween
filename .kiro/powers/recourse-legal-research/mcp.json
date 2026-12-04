@@ -1,6 +1,12 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
   "mcpServers": {
-    "open-alvary": { "type": "http", "url": "https://api.open.alvary.ai/mcp" }
+    "open-alvary": {
+      "type": "http",
+      "url": "https://api.open.alvary.ai/mcp",
+      "headers": {
+        "Authorization": "Bearer ${OPEN_ALVARY_API_KEY}"
+      }
+    }
   }
 }

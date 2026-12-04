@@ -1,0 +1,139 @@
+Dynamic registration failed: Registration failed: Dynamic client registration not supported
+[tool] Reading referrals.py:1, referrals.py:1, test_lawyer_source_withdraw_property.py:1, listing screening-and-consultation
+[tool] status: Completed
+[tool] Running: cd /Users/ijidailassa/projects/recourse/.kiro/specs/screening-and-consultation && grep -n -i -E "referral|screening grant|conflict" requirements.md | head -80; grep -rn -i "referral" desig...
+[denied] tool permission approval is not supported in non-interactive mode. Use --trust-all-tools to auto-approve.
+[tool] status: Failed: Running: cd /Users/ijidailassa/projects/recourse/.kiro/specs/screening-and-consultation && grep -n -i -E "referral|screening grant|conflict" requirements.md | head -80; grep -rn -i "referral" desig...
+[tool] Reading requirements.md:1-400
+[tool] status: Completed
+I reviewed the two files. Referrals can reach a receiving lawyer without any conflict screening, and one matter-access check on the referring side is too weak. I couldn't run a repo-wide grep because the shell was denied. I also didn't read `models/referrals.py`, `authority.py` or the screening service. Where a finding depends on code outside these two files, I say so.
+
+## 1. Conflict screening: a referral reaches a lawyer without it
+
+Neither file mentions screening, the Gate, or substantive consent. The path is:
+
+1. `create_referral` produces a package that holds `confirmed_facts`, `summary` and `reason`.
+2. `client_approve` sets `state = REF_SENT` and `client_approved_at`.
+3. `list_referrals(role="incoming")` and `get_referral` then return the full package to the receiving lawyer:
+   - `_resolve_viewer_role` returns `"receiving_lawyer"` on `client_approved_at is not None` plus `PERM_REVIEW`.
+   - `_payload_for_role` returns `confirmed_facts`, `summary` and `reason`.
+4. `decide_referral` lets that lawyer accept, and acceptance creates a matter relationship (finding 2).
+
+A receiving lawyer who has never been screened for this matter therefore reads client facts and a free-text summary. This breaks four rules in the screening-and-consultation spec:
+
+- **Requirement 12.8:** the Gate must apply to "every firm-side delivery or export of client material". A referral is that.
+- **Requirements 10.2 and 16.8:** before the Gate opens, nothing confidential may sit on a Recipient surface. At most an opaque held reference and a content-free status are allowed.
+- **Requirement 11.2:** a "final-package approval" is not Substantive consent. The client's `client_approve` is the only consent in this flow, and it is not screening either.
+- **Requirement 1.6:** the Gate applies per recipient and per matter. The referral's own `receiving_profile_id` is never screened.
+
+The referring side is also unscreened. `_has_matter_relationship` accepts any `NetworkThread` or `ConsultationInboxItem` row for the agent, with no state check. Requirement 10.3 allows exactly such an opaque held reference before clearance. A lawyer who was never cleared and has seen nothing can therefore initiate a referral.
+
+Nothing checks whether the referring firm's own screening ended in `conflict`.
+
+**Fix.** This needs an owner decision, so I'm proposing a direction and not specifying it. The consistent design is:
+- `client_approve` evaluates the Gate for the receiving agent, with the exact matter, purpose, fact keys and package hash.
+- If the Gate is closed, the referral moves to a held state. The receiving lawyer sees only an opaque reference and a content-free status. The payload stays under the client's principal.
+- Release then follows Requirement 13: held-release intent, reconciliation, and revalidation before commit.
+- `get_referral`, `list_referrals` and `decide_referral` call the same Gate for the receiving role.
+- The Gate call must be the existing authoritative one. Don't add a flag or a matter-and-recipient-only helper (Requirement 12.12).
+
+**Property test.** Build a `sent` referral and vary the receiving lawyer's screening state: none, requested, cleared, conflict, expired, withdrawn. Vary substantive consent too: none, narrower than the package, matching, revoked.
+- Assert `get_referral` and `list_referrals` return facts and `decide_referral` succeeds only when the Gate is fully open.
+- Assert no `confirmed_facts`, `summary` or `reason` appears in any response otherwise.
+- This test fails today.
+
+## 2. Matter-access findings
+
+The API layer is clean. Every route takes `principal.user_id` from `get_principal`. Bodies use `extra="forbid"`, so there is no `actor_type` or `X-Agent-Id` path. There is no `or prof is not None`, and no check is satisfied by being a verified professional alone. The `or_` in `list_referrals` is a SQL state filter.
+
+**F1. `_has_matter_relationship` is not a current relation (used by `create_referral` and `list_referable_matters`).**
+- The check is `NetworkThread.matter_id == matter_id, recipient_agent_id == agent_id`. The `ConsultationInboxItem` query is the same shape. Neither checks state, revocation, expiry, or whether a mandate is live.
+- The `DirectChatGrant` branch checks `state == "active"` but not expiry or the Gate.
+- The accepted-referral branch never expires. A client can't revoke it either, because `_WITHDRAWABLE_STATES` excludes `REF_ACCEPTED`.
+- The smallest caller is a lawyer whose thread was closed, whose consultation request was declined or withdrawn, or who accepted a referral long ago. Any of them can still draft a referral for that matter. `list_referable_matters` also keeps listing the matter.
+- The fix is to require a live relation in each branch: non-terminal and unexpired thread or mandate, unrevoked item, grant not expired, and an accepted referral only while the client has not revoked it. The client needs a revoke path, which is a product decision.
+- The property test uses actors `related_live`, `thread_closed`, `inbox_declined`, `grant_revoked`, `grant_expired`, `accepted_referral_old`, `unrelated_verified` and `unverified`. Only `related_live` is allowed. Assert that a refusal creates no `MatterReferral`, no `ReferralEvent` and no notification.
+
+**F2. The relation is held by the agent, not the user.** `_can_act_for_profile(..., PERM_CONNECT)` plus an agent-level relation lets every firm member holding `connect` refer every matter that any firm agent touched. There is no check of matter assignment or role.
+- This looks like the same unresolved question as the lawyer-source one. I'm not proposing a rule. Please decide whether firm-level `connect` is enough or matter assignment is required.
+- Until then, add a firm-member-without-matter-role actor to the property test, marked `xfail` with that question as the reason.
+
+**F3. `create_referral` lets the referring lawyer probe facts they were not shown.**
+- The code is `_resolve_confirmed_facts(..., fact_keys=requested_keys)`. Any key is resolved, whereas `list_referable_matters` promises only `shared_fact_keys`, the keys already received.
+- Two things then reach the referrer:
+  - `confirmed_fact_keys` is returned in the draft, so a key's presence shows that a confirmed fact exists for it.
+  - `package_hash` is returned, and it is an unsalted SHA-256 over the key values. The referrer knows every other input, so they can test guessed values for low-entropy facts such as a date or an amount.
+- The smallest caller is a lawyer with one held thread who names a key they were never given. They learn that the key exists, and can confirm a guessed value.
+- The fix has two parts:
+  - Restrict `requested_keys` to keys the referring profile has already received. This reuses the set that `list_referable_matters` computes.
+  - Don't return the value-bearing hash to the referring lawyer until the client has seen the preview. Alternatively, salt it per referral.
+- The property test is a Hypothesis strategy over fact keys. Assert that, for a caller, `confirmed_fact_keys ⊆ received keys`, and that a key outside the set gives the same response as a non-existent key.
+
+**F4. `submit_draft_referral` skips the checks that `create_referral` made.**
+- It checks only `PERM_CONNECT` on the referring profile. It doesn't re-check the matter relationship, `_active_matter`, `_profile_available` or `expires_at`.
+- The smallest caller is the referring lawyer, after their relation to the matter ended or the client deleted the matter. They can still push the draft to `awaiting_client_approval` and trigger a client notification.
+- The fix is to repeat the matter, relation and availability checks before the state change.
+- The property test runs the same actors as F1, after the relation is removed following draft creation. Assert the state and revision are unchanged on refusal.
+
+**F5. A receiving lawyer's access isn't re-validated on read or decide.**
+- `_resolve_viewer_role` and `decide_referral` check `PERM_REVIEW` plus `client_approved_at` only. They don't call `_profile_available` (published, verified, active agent), `_require_accepted_connection`, or `_active_matter`.
+- The smallest caller is a receiving lawyer whose verification lapsed, whose agent was suspended, or whose connection was blocked after approval. They keep reading facts and can still accept.
+- `expires_at` is checked only in `decide_referral`. This file never sets `"expired"`, so I can't tell whether a sweeper does. `_payload_for_role` masks only when `state == "expired"`. If nothing sets it, a `REF_SENT` referral keeps exposing facts after expiry.
+- The fix is to run the same availability and expiry check inside `_resolve_viewer_role`, and fail closed to a 404.
+- The property test sets the receiving lawyer's state to verified, lapsed, suspended, blocked, or past `expires_at`. Assert facts appear only in the first case.
+
+**F6. Fact keys and `matter_id` stay visible after withdrawal, decline or matter deletion.** `_payload_for_role` blanks `summary`, `reason` and the values, but it still returns `confirmed_fact_keys`. Key names can themselves be sensitive.
+- The receiving lawyer's list also still includes withdrawn and declined referrals with `matter_id`.
+- The fix is to drop `confirmed_fact_keys` in the masked branch, and hide `matter_id` from the receiving role once the state is terminal.
+- The property test uses states `withdrawn`, `declined` and `matter_deleted`. Assert the response for the receiving role holds no key names.
+
+**F7 (low). Row locks are taken before the access check.** `submit_draft_referral`, `client_approve`, `client_decline`, `decide_referral` and `withdraw_referral` run `SELECT ... FOR UPDATE` on the referral before authorisation. `create_referral` locks the client's `Inquiry` row before `_has_matter_relationship`. Nothing is written, and the API rolls back on refusal. An unrelated authenticated caller who learns an id can still hold the lock briefly, and can time it to tell whether the id exists.
+- The fix is to authorise with a plain read first, then lock and re-check.
+- This one doesn't need its own property test. The existing "refusal leaves state unchanged" assertions cover the write side.
+
+## 3. Who each function lets act
+
+| Function | Lets act | Deciding lines |
+|---|---|---|
+| `create_referral` | Any user with `PERM_CONNECT` on the referring agent whose agent has any thread, inbox item, active grant or accepted referral for the matter (F1, F2) | `_can_act_for_profile(..., PERM_CONNECT)` then `_has_matter_relationship(...)` |
+| `submit_draft_referral` | Any user with `PERM_CONNECT`. No matter check (F4) | `_can_act_for_profile(session, user_id, referral.referring_profile_id, PERM_CONNECT, lock=True)` |
+| `list_referable_matters` | The caller's own agent, on the same loose relation (F1) | `_can_act_for_profile(...)`, then queries by `agent_id` |
+| `list_referrals` | The client (`client_user_id == user_id`), plus profiles the caller can `connect` or `review`. No verification check on incoming (F5) | `_profiles_for_permission(...)`, `client_approved_at.is_not(None)` |
+| `get_referral` | The client when the state isn't draft and the matter is active. A referring profile with `PERM_CONNECT`. A receiving profile with `PERM_REVIEW` once `client_approved_at` is set, with no Gate check (§1, F5) | `_resolve_viewer_role` |
+| `client_approve` | Only the client who owns the referral and the matter. Sound | `referral.client_user_id != user_id`, `matter.owner_user_id != user_id` |
+| `client_decline` | Only the client, same checks. Sound | same |
+| `decide_referral` | A `PERM_REVIEW` holder on the receiving profile after client approval, with no verification or Gate check (§1, F5) | `client_approved_at is None or client_user_id == user_id`, then `_can_act_for_profile(..., PERM_REVIEW)` |
+| `withdraw_referral` | The client, or any `PERM_CONNECT` holder on the referring profile | branches on `client_user_id == user_id` or `_can_act_for_profile` |
+
+All refusals return `ReferralAccessError`, which maps to 404 with a single body. Access is checked before writes in every function.
+
+## 4. Property test sketch
+
+Model it on `test_lawyer_source_withdraw_property.py`. Reuse its `_user` and `_verified_lawyer` helpers, with `@requires_pg` and `@given(actor=st.sampled_from(ACTORS))`.
+
+```python
+ACTORS = ("client_owner", "related_lawyer", "related_firm_member_no_matter_role",
+          "lawyer_relation_ended", "unrelated_verified_lawyer",
+          "unverified_user", "other_client")
+# create_referral: allowed == (actor == "related_lawyer")   # F2 member case xfail pending owner decision
+# after a refusal assert:
+#   no MatterReferral / ReferralEvent / Notification rows for the matter
+#   the exception is ReferralAccessError and maps to the same 404 body as a non-existent matter id
+```
+
+```python
+RECV = ("receiving_lawyer_gate_open", "receiving_gate_closed", "receiving_unscreened",
+        "receiving_verification_lapsed", "receiving_before_client_approval",
+        "referring_lawyer", "client_owner", "unrelated_verified_lawyer", "other_client")
+# decide_referral: allowed == (actor == "receiving_lawyer_gate_open")
+# get_referral:    confirmed_facts present only for the same actor and for the owning client
+# on refusal: referral.revision, state and decided_at unchanged
+```
+
+Add the same shape for `submit_draft_referral` (F4), `withdraw_referral` (referring lawyer after the relation ended is a pass-through today), and the fact-key strategy for F3.
+
+## 5. Open decisions for the owner
+
+- Whether firm-level `connect`, or matter assignment, is enough to refer a firm's matter (F2).
+- How a referral should hold, release and display while the receiving firm is unscreened. §1 gives a direction. The state model and any migration are yours to approve.
+- Whether a client may revoke an accepted referral's matter relationship (F1).
