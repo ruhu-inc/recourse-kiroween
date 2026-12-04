@@ -1,0 +1,94 @@
+backend/tests/test_category_revocation_staleness.py
+  s_1af564794cffa3::t_862d0a0019100c 1-59
+backend/app/research/runner.py
+  s_1af564794cffa3::t_e638dcab7ea09b 186,200,229-230
+backend/tests/test_research_currentness_gaps.py
+  s_1af564794cffa3::t_e63694c3c890cf 1-59,61
+  s_1af564794cffa3::t_01504aad6cf682 68-69,81
+  s_1af564794cffa3::t_dff71bdac96915 62-67,70-80
+  s_1af564794cffa3::t_256cc5785c9ef7 60
+backend/app/services/advisory_category.py
+  s_1af564794cffa3::t_3024ee375f8e23 641-643,645-646,679-687
+  s_1af564794cffa3::t_03df9e4568cfa1 767-768,797-820,823,825,827-833
+  s_1af564794cffa3::t_aef8c563dcaa5e 821-822,824,826
+  s_1af564794cffa3::t_bd4f77e88ef36f 688,834-835
+frontend/src/lib/turnContent.ts
+  s_1af564794cffa3::t_281c79696346d2 23-61,226-237
+backend/app/core/capabilities.py
+  s_1af564794cffa3::t_dff71bdac96915 85-97,184
+backend/tests/test_research_query_heuristics.py
+  s_1af564794cffa3::t_1dba4493a183f5 1-93
+Recourse-Platform-Foundation.md
+  s_1af564794cffa3::t_836abb63034abe 15965,15969,15979,15984,15988,16002,16006,16016,16020-16021,16025,16030,16054,16059-16060,16067-16068,16072,16077,16081,16094-16096,16102-16103,16109-16110,16114-16115,16121,16131,16135-16136,16140-16141,16145,16182,16186,18689-18690,18695-18696,18701-18702,18707
+  s_1af564794cffa3::t_6e24ed26c50898 15870,15873,15875,15879,15894,15896-15897,15899,15911,15918
+  s_1af564794cffa3::t_1992b1a3622d23 16202,16206
+backend/tests/test_legal_research_properties.py
+  s_1af564794cffa3::t_952a968fd0c117 923-924
+  s_1af564794cffa3::t_f6a493dfdade75 450-451
+  s_1af564794cffa3::t_f0458ceb086d3a 703-704,925-926
+  s_1af564794cffa3::t_f8642de26fda29 12,16,36,643-644,702,705,713-714,762-796
+  s_1af564794cffa3::t_8a7bf1f1afb464 62,114-117,298,320,348,412,426,491-492
+  s_1af564794cffa3::t_d0d6b927b5176b 76,81,122,129,161-163,165,177,182,189,192,194-195,201,205,213
+  s_1af564794cffa3::t_981e11262f656d 47,664,725,729,755-756
+  s_1af564794cffa3::t_43fd4777ac029c 1-11,13-15,17-35,37-46,48-61,63-75,77-80,82-113,118-121,123-128,130-160,164,166-176,178-181,183-188,190-191,193,196-200,202-204,206-212,214-297,299-319,321-347,349-411,413-425,427-449,452-490,493-642,645-663,665-701,706-712,715-724,726-728,730-754,757-761,797-922,927-972
+backend/app/research/held_review.py
+  s_1af564794cffa3::t_c99606de201124 741-743,767-800
+  s_1af564794cffa3::t_928821e2645f4a 801-802
+backend/app/legal/assessment/validators.py
+  s_1af564794cffa3::t_3024ee375f8e23 590-592
+manifest.json
+  s_1af564794cffa3::t_6e24ed26c50898 87-88
+  s_1af564794cffa3::t_1992b1a3622d23 97-98,312-313
+  s_1af564794cffa3::t_836abb63034abe 202-203
+.kiro/specs/legal-research/design.md
+  s_1af564794cffa3::t_6e24ed26c50898 419,422,424,428,443,445-446,448,460,467
+backend/app/legal/open_alvary/__init__.py
+  s_1af564794cffa3::t_ba9c2af4e4a8a1 13
+backend/app/research/retrieval.py
+  s_1af564794cffa3::t_6fe575d2ba31cd 143-145,300-301,303,315-317,343-352,416-418,445-448
+  s_1af564794cffa3::t_c64878808ba930 456-458
+  s_1af564794cffa3::t_e638dcab7ea09b 284,318
+  s_1af564794cffa3::t_87278409878a57 358-362
+backend/app/research/queries.py
+  s_1af564794cffa3::t_e638dcab7ea09b 80,97-101,104-105
+frontend/tests/research-timeline.test.mjs
+  s_1af564794cffa3::t_92107bb0e963a5 1-49
+.kiro/specs/legal-research/tasks.md
+  s_1af564794cffa3::t_bf522ebf9fdb64 7,11,21,26,30,44,48,58,62-63,67,72,96,101-102,109-110,114,119,123,136,138,144-145,151-152,156-157,163,173,177-178,182-183,187,224,228
+  s_1af564794cffa3::t_1992b1a3622d23 248
+  s_1af564794cffa3::t_f0458ceb086d3a 244
+  s_1af564794cffa3::t_d254e88e8e7f98 137
+backend/app/api/research.py
+  s_1af564794cffa3::t_c64878808ba930 192-195
+backend/app/legal/open_alvary/client.py
+  s_1af564794cffa3::t_6485befe5141e6 75-77,93,113-117,139-145,150,152
+  s_1af564794cffa3::t_109513c2584793 151
+backend/app/legal/open_alvary/factory.py
+  s_1af564794cffa3::t_6485befe5141e6 4,43
+.kiro/specs/professional-agent-runtime/tasks.md
+  s_1af564794cffa3::t_836abb63034abe 221-222,227-228,233-234,239
+backend/app/research/planning.py
+  s_1af564794cffa3::t_e638dcab7ea09b 62,75
+backend/tests/test_open_alvary_errors.py
+  s_1af564794cffa3::t_109513c2584793 190-218
+backend/app/research/inputs.py
+  s_1af564794cffa3::t_e638dcab7ea09b 68-79
+backend/tests/test_research_admission_and_held_review.py
+  s_1af564794cffa3::t_5498bc978f586d 561,563-566,617-629,640,644-663
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4398fbc9316ccbae84a973c89011c67a2eee9974",
+  "prompts": {},
+  "sessions": {
+    "s_1af564794cffa3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2aa2603f-66a6-42ed-bdf2-7f62e8a4d9d9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
