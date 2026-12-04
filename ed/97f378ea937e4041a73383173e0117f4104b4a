@@ -1,0 +1,21 @@
+backend/tests/test_builder_properties.py
+  s_1af564794cffa3::t_a08f7002747343 738-743
+backend/app/services/builder_policy.py
+  s_1af564794cffa3::t_93fbb8d49496a1 102-111,127-131,134-139,143-144
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ed97f378ea937e4041a73383173e0117f4104b4a",
+  "prompts": {},
+  "sessions": {
+    "s_1af564794cffa3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2aa2603f-66a6-42ed-bdf2-7f62e8a4d9d9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
