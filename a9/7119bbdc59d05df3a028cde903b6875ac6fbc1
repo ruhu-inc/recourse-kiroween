@@ -1,0 +1,18 @@
+KIRO_START_HERE.md
+  h_137cc690990511 18-20
+KIRO_USAGE.md
+  h_137cc690990511 32-33,57-58,154,260
+README.md
+  h_137cc690990511 5,9-17,42,54,122-133,146
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a97119bbdc59d05df3a028cde903b6875ac6fbc1",
+  "prompts": {},
+  "humans": {
+    "h_137cc690990511": {
+      "author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
