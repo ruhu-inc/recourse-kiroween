@@ -1,0 +1,57 @@
+backend/tests/test_research_api.py
+  s_1af564794cffa3::t_5ab2335cae8eab 249-329
+  s_1af564794cffa3::t_684bea725e22b2 6,137
+backend/tests/test_scenario_labels.py
+  s_1af564794cffa3::t_50aa0fe603c4f9 1-37
+Recourse-Platform-Foundation.md
+  s_1af564794cffa3::t_37da5b25565bc0 15812,15814,15821,15823-15825,15829,15831,15836-15837,15841,15844,16189-16190,16194-16195,16199
+scripts/scenario_tests.py
+  s_1af564794cffa3::t_42987f2a8dfd2f 1-117
+backend/tests/test_advisory_admission.py
+  s_1af564794cffa3::t_eab88589e14682 279,432-453,455-459
+  s_1af564794cffa3::t_87389f0a749414 454
+  s_1af564794cffa3::t_c67897bb3e782e 328,503,540,604
+manifest.json
+  s_1af564794cffa3::t_37da5b25565bc0 87-88,97-98,312-313
+.kiro/specs/legal-research/tasks.md
+  s_1af564794cffa3::t_37da5b25565bc0 240-241,245-246,250
+backend/tests/test_research_flow.py
+  s_1af564794cffa3::t_098958db0c9a81 788-875
+  s_1af564794cffa3::t_2981f57e5d8f16 95,137,331,406,430,496,546,575,640,703,745
+.kiro/specs/legal-research/design.md
+  s_1af564794cffa3::t_3b3cbc73a8d7db 361,363,370,372-374,378,380,385-386,390,393
+backend/pyproject.toml
+  s_1af564794cffa3::t_fbb52b5d304394 70-72
+backend/tests/test_lawyer_added_sources.py
+  s_1af564794cffa3::t_31969588ff3468 221,410,469,495,530
+backend/tests/test_legal_assessment_validators.py
+  s_1af564794cffa3::t_9c4a2b9ec740a0 133,218,333,351,376
+backend/tests/test_open_alvary_egress.py
+  s_1af564794cffa3::t_93cb5001e3c03d 29
+backend/tests/test_open_alvary_errors.py
+  s_1af564794cffa3::t_13161f0c54e3fd 26
+backend/tests/test_open_alvary_routes.py
+  s_1af564794cffa3::t_9c205bbf0f9b8b 52
+backend/tests/test_research_admission_and_held_review.py
+  s_1af564794cffa3::t_5168da0ddddc32 560
+backend/tests/test_research_query_heuristics.py
+  s_1af564794cffa3::t_784fe025262cb5 15,84
+backend/tests/test_research_units.py
+  s_1af564794cffa3::t_1dc2a71abb6ccc 33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "728c18b08f174e2b217c2672a9f5c0d1dcc8000b",
+  "prompts": {},
+  "sessions": {
+    "s_1af564794cffa3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2aa2603f-66a6-42ed-bdf2-7f62e8a4d9d9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
