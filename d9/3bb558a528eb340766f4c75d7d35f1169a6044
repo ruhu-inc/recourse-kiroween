@@ -1,0 +1,44 @@
+.kiro/settings/mcp.json
+  s_6f93cc1a756fa6::t_2aac87ce61f045 20-23,27-31,37-40
+docs/kiro-runs/2026-12-04-release-checker.txt
+  s_6f93cc1a756fa6::t_eda5a7781d9a8a 2-26
+  s_6f93cc1a756fa6::t_355309356b0b3b 1
+KIRO_USAGE.md
+  s_6f93cc1a756fa6::t_104eb0beaf2bcd 32-34
+  s_6f93cc1a756fa6::t_9cff4fa9d5d1ab 52-56,223
+docs/kiro-runs/2026-12-04-access-reviewer-referrals.txt
+  s_6f93cc1a756fa6::t_4d24cd05f0293d 102-118,124
+  s_bbe9617c34e8b3::t_af2c2c7a4712a5 81-84
+  s_bbe9617c34e8b3::t_e40c2fa1098c2c 97
+  s_6f93cc1a756fa6::t_6921c2978cf790 1-80,85-96,98-101,119-123,125-139
+.kiro/agents/legal-research-checker.json
+  s_6f93cc1a756fa6::t_2aac87ce61f045 12-15
+.kiro/powers/recourse-legal-research/mcp.json
+  s_6f93cc1a756fa6::t_2aac87ce61f045 4-10
+docs/kiro-runs/2026-12-04-legal-research-checker.txt
+  s_6f93cc1a756fa6::t_39575851f8c34c 1-35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d93bb558a528eb340766f4c75d7d35f1169a6044",
+  "prompts": {},
+  "sessions": {
+    "s_6f93cc1a756fa6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "35f8caed-6b8b-45e8-8bc2-34dbeced03af",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    },
+    "s_bbe9617c34e8b3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23ed0-8f4d-7583-848d-5a9f4ee06dbe",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
