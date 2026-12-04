@@ -2127,7 +2127,7 @@ details li { margin: var(--space-1) 0; }
 
 /* Find a lawyer */
 .directory { max-width: var(--console-width); margin: 0 auto; }
-.directory-head h1 { margin: var(--space-2) 0 var(--space-1); }
+.directory-head h1 { margin: var(--space-2) 0 var(--space-1); font-size: var(--text-xl); letter-spacing: 0; line-height: var(--leading-snug); }
 .directory-head p { margin: 0 0 var(--space-5); font-size: var(--text-md); max-width: 44rem; }
 .directory-search {
   display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
@@ -2267,7 +2267,7 @@ details li { margin: var(--space-1) 0; }
   display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end;
   gap: var(--space-3) var(--space-6); margin: var(--space-2) 0 var(--space-5);
 }
-.notifications-header h1 { margin: 0 0 var(--space-1); }
+.notifications-header h1 { margin: 0 0 var(--space-1); font-size: var(--text-xl); letter-spacing: 0; line-height: var(--leading-snug); }
 .notifications-note { margin: 0; max-width: 60ch; color: var(--color-text-muted); font-size: var(--text-md); }
 .notifications-actions { display: flex; align-items: center; gap: var(--space-3); }
 .notifications-summary { font-size: var(--text-sm); color: var(--color-text-subtle); }
