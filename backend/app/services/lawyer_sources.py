@@ -43,9 +43,18 @@ from app.models.lawyer_sources import (
 )
 from app.models.professional import LawyerProfile
 from app.models.research import LegalAssessmentRevision, ResearchPlan
-from app.services import professional_service
+from app.services import professional_service, screening
+from app.services.authority import (
+    PERM_EDIT,
+    PERM_PUBLISH,
+    PERM_REVIEW,
+    agents_user_can_act_for,
+)
 
 DEFAULT_VERIFICATION_TTL_DAYS = 90
+# A verification must be rechecked at least this often; a caller cannot set a longer expiry.
+MAX_VERIFICATION_TTL_DAYS = 90
+_PROFESSIONAL_MATTER_PERMISSIONS = (PERM_REVIEW, PERM_EDIT, PERM_PUBLISH)
 
 
 class LawyerSourceError(Exception):
@@ -110,33 +119,47 @@ def viewer_attribution_line(
     return f"Source added and verified by {professional_name}, checked {date_str}, for {scope}"
 
 
+async def _professional_has_matter_access(
+    session: AsyncSession, *, matter_id: str, actor_user_id: str
+) -> bool:
+    """True only while the actor can act for a professional agent that holds a current
+    human conflict clearance AND a separate, unrevoked substantive consent from the
+    client for this matter (screening-and-consultation Requirement 12).
+
+    Holding a verified profile, having submitted a source before, or knowing the matter
+    ID grants nothing. Every call reads live rows; nothing is cached.
+    """
+    agent_ids: set[str] = set()
+    for permission in _PROFESSIONAL_MATTER_PERMISSIONS:
+        agent_ids.update(await agents_user_can_act_for(session, actor_user_id, permission))
+    for agent_id in sorted(agent_ids):
+        decision = await screening.evaluate_gate(
+            session,
+            screening.AttemptedAccess(matter_id=matter_id, recipient_agent_id=agent_id),
+        )
+        if decision.allowed:
+            return True
+    return False
+
+
 async def _load_matter_for_actor(
     session: AsyncSession,
     *,
     matter_id: str,
     actor_user_id: str,
-    allow_verified_professional: bool = False,
-) -> Inquiry:
+) -> tuple[Inquiry, bool]:
+    """Return `(matter, is_owner)` for the matter owner, or for a professional with
+    current screening and consent on the matter. Everyone else, and any deleted or
+    unknown matter, gets the same not-found error so IDs reveal nothing."""
     matter = await session.get(Inquiry, matter_id)
-    if matter is None:
+    if matter is None or matter.deleted_at is not None:
         raise LawyerSourceNotFound()
     if matter.owner_user_id == actor_user_id:
-        return matter
-    if allow_verified_professional:
-        profile = await _active_verified_profile(session, actor_user_id)
-        if profile is not None:
-            # Check whether this professional has an active thread/mandate or submitted
-            # a source on this matter; otherwise deny with 404 (matter isolation).
-            existing = (
-                await session.execute(
-                    select(LawyerAddedSource.id).where(
-                        LawyerAddedSource.matter_id == matter_id,
-                        LawyerAddedSource.submitted_by_user_id == actor_user_id,
-                    )
-                )
-            ).scalars().first()
-            if existing is not None:
-                return matter
+        return matter, True
+    if await _professional_has_matter_access(
+        session, matter_id=matter_id, actor_user_id=actor_user_id
+    ):
+        return matter, False
     raise LawyerSourceNotFound()
 
 
@@ -182,15 +205,13 @@ async def create_candidate(
     """
     if source_kind not in SOURCE_KINDS:
         raise LawyerSourceError("invalid_source_kind", f"Unsupported source_kind: {source_kind}")
-    matter = await session.get(Inquiry, matter_id)
-    if matter is None:
+    # The matter owner, or a verified professional with current screening and consent on
+    # this matter, may submit a candidate. Everyone else gets 404.
+    matter, is_owner = await _load_matter_for_actor(
+        session, matter_id=matter_id, actor_user_id=actor_user_id
+    )
+    if not is_owner and await _active_verified_profile(session, actor_user_id) is None:
         raise LawyerSourceNotFound()
-    # Matter owner or active verified professional may submit a candidate for the matter,
-    # unless the caller is neither (404 for foreign matter IDs).
-    if matter.owner_user_id != actor_user_id:
-        prof = await _active_verified_profile(session, actor_user_id)
-        if prof is None:
-            raise LawyerSourceNotFound()
 
     if source_kind == "url_reference" and not (submitted_url or "").strip():
         raise LawyerSourceError("url_required", "A URL reference requires submitted_url.")
@@ -331,6 +352,11 @@ async def verify_version(
     version = await session.get(LawyerAddedSourceVersion, version_id)
     if source is None or version is None or version.source_id != source.id:
         raise LawyerSourceNotFound()
+    # A verified profile alone grants nothing: the verifier must own the matter or hold
+    # current screening and consent on it.
+    await _load_matter_for_actor(
+        session, matter_id=source.matter_id, actor_user_id=actor_user_id
+    )
 
     if version.state in ("restricted", "withdrawn", "superseded"):
         raise LawyerSourceError(
@@ -350,6 +376,12 @@ async def verify_version(
     if effective_expires <= check_now:
         raise LawyerSourceError(
             "invalid_expiry", "Verification expiry must be in the future.", status=422
+        )
+    if effective_expires > check_now + timedelta(days=MAX_VERIFICATION_TTL_DAYS):
+        raise LawyerSourceError(
+            "invalid_expiry",
+            f"Verification expiry cannot be more than {MAX_VERIFICATION_TTL_DAYS} days away.",
+            status=422,
         )
 
     req_hash = canonical_hash(
@@ -512,12 +544,13 @@ async def restrict_or_withdraw_version(
     if source is None or version is None or version.source_id != source.id:
         raise LawyerSourceNotFound()
 
-    # Matter owner, or an active verified professional who submitted or verified
-    # this version, may restrict. Any other verified professional gets the same
-    # 404 as a stranger: being verified gives no access to someone else's matter.
-    is_owner = source.owner_user_id == actor_user_id
+    # Only the matter owner, or the verified professional who submitted or verified this
+    # source and still holds current screening and consent on the matter, may restrict
+    # or withdraw it. Everyone else gets 404.
+    _matter, is_owner = await _load_matter_for_actor(
+        session, matter_id=source.matter_id, actor_user_id=actor_user_id
+    )
     if not is_owner:
-        prof = await _active_verified_profile(session, actor_user_id, now=now)
         is_submitter = source.submitted_by_user_id == actor_user_id
         is_verifier = (
             await session.execute(
@@ -527,6 +560,7 @@ async def restrict_or_withdraw_version(
                 )
             )
         ).scalars().first() is not None
+        prof = await _active_verified_profile(session, actor_user_id, now=now)
         if prof is None or not (is_submitter or is_verifier):
             raise LawyerSourceNotFound()
 
@@ -743,9 +777,13 @@ async def get_anchor_view(
     if source is None or version is None or version.source_id != source.id:
         raise LawyerSourceNotFound()
 
-    # Matter isolation: only matter owner or the professional who submitted/verified it.
+    # Matter isolation: only the matter owner, or the submitter while they still hold
+    # current screening and consent on the matter.
     if source.owner_user_id != actor_user_id and source.submitted_by_user_id != actor_user_id:
         raise LawyerSourceNotFound()
+    await _load_matter_for_actor(
+        session, matter_id=source.matter_id, actor_user_id=actor_user_id
+    )
 
     if version.state != "verified":
         raise LawyerSourceError(

@@ -1,10 +1,12 @@
 """Property: only the people with a stake in a lawyer-added source may restrict
 or withdraw it (legal-research Requirement 23.6 and 23.7, matter isolation).
 
-The rule, as the service's own comment states it: the matter owner, or an
-active verified professional who submitted or verified that source. A verified
-professional with no connection to the matter must get the same 404 as a
-stranger, and the source text must survive the refusal. Withdrawing clears the
+The rule: the matter owner, or an active verified professional who submitted or
+verified that source AND still holds a current conflict clearance plus the
+client's substantive consent on the matter. A verified professional with no
+connection to the matter, or with clearance and consent but no part in this
+source, must get the same 404 as a stranger, and the source text must survive
+the refusal. Withdrawing clears the
 text, so a wrong "yes" destroys the client's evidence.
 """
 
@@ -23,13 +25,15 @@ from app.models.inquiry import Inquiry
 from app.models.lawyer_sources import LawyerAddedSourceVersion
 from app.models.professional import LawyerProfile, Verification
 from app.services import lawyer_sources as svc
-from tests.conftest import requires_pg
+from app.services import screening
+from tests.conftest import clear_screening, requires_pg
 
 ACTORS = (
     "owner",
     "submitter",
     "verifier",
     "unrelated_lawyer",
+    "screened_bystander",
     "unverified_user",
     "other_client",
 )
@@ -42,7 +46,7 @@ async def _user(session: Any, name: str) -> User:
     return user
 
 
-async def _verified_lawyer(session: Any, name: str) -> User:
+async def _verified_lawyer(session: Any, name: str) -> tuple[User, AgentIdentity]:
     user = await _user(session, name)
     agent = AgentIdentity(
         owner_user_id=user.id, agent_type="lawyer", display_name=name, status="active"
@@ -72,7 +76,25 @@ async def _verified_lawyer(session: Any, name: str) -> User:
         )
     )
     await session.flush()
-    return user
+    return user, agent
+
+
+async def _grant_access(session: Any, *, matter_id: str, owner_id: str, agent_id: str) -> None:
+    """Human conflict clearance plus the client's separate substantive consent."""
+    await clear_screening(
+        session, matter_id=matter_id, owner_user_id=owner_id, recipient_agent_id=agent_id
+    )
+    preview = await screening.preview_substantive_consent(
+        session, user_id=owner_id, matter_id=matter_id, recipient_agent_id=agent_id,
+        purpose="case_review",
+    )
+    await screening.create_substantive_consent(
+        session, user_id=owner_id, matter_id=matter_id, recipient_agent_id=agent_id,
+        screening_id=preview["screening_id"],
+        screening_revision=preview["screening_revision"],
+        purpose="case_review", package_hash=preview["package_hash"],
+    )
+    await session.commit()
 
 
 @requires_pg
@@ -94,9 +116,10 @@ async def test_property_only_stakeholders_restrict_or_withdraw(
     matter = Inquiry(owner_user_id=owner.id, topic="contract", jurisdiction="NG")
     session.add(matter)
     await session.flush()
-    submitter = await _verified_lawyer(session, "Submitting Lawyer")
-    verifier = await _verified_lawyer(session, "Verifying Lawyer")
-    unrelated = await _verified_lawyer(session, "Unrelated Lawyer")
+    submitter, submitter_agent = await _verified_lawyer(session, "Submitting Lawyer")
+    verifier, verifier_agent = await _verified_lawyer(session, "Verifying Lawyer")
+    unrelated, _unrelated_agent = await _verified_lawyer(session, "Unrelated Lawyer")
+    bystander, bystander_agent = await _verified_lawyer(session, "Screened Bystander")
     unverified = await _user(session, "Unverified User")
     other_client = await _user(session, "Other Client")
     actor_ids = {
@@ -104,11 +127,15 @@ async def test_property_only_stakeholders_restrict_or_withdraw(
         "submitter": submitter.id,
         "verifier": verifier.id,
         "unrelated_lawyer": unrelated.id,
+        "screened_bystander": bystander.id,
         "unverified_user": unverified.id,
         "other_client": other_client.id,
     }
     matter_id = matter.id
+    owner_id = owner.id
     await session.commit()
+    for agent in (submitter_agent, verifier_agent, bystander_agent):
+        await _grant_access(session, matter_id=matter_id, owner_id=owner_id, agent_id=agent.id)
 
     nonce = uuid.uuid4().hex[:8]
     source, version, _ = await svc.create_candidate(
