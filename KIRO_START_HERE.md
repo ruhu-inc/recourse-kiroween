@@ -15,9 +15,9 @@ All paths are relative to this project root. There are seventeen specs under `.k
 | Feature specs | `identity-and-organisations`, `matters-and-memory`, `personal-agent`, `consent-and-agent-network`, `professional-presence`, `professional-agent-builder`, `professional-agent-runtime`, `screening-and-consultation`, `durable-runtime`, `usage-budgets`, `legal-research`, `private-documents`, `operations` | Product behaviour, one folder each under `.kiro/specs/` |
 | Unscheduled specs | `legal-agents`, `billing`, `mobile-app` | Drafted under D51 and D52. No milestone M0–M7 feeds on their tasks, so none is ready work until the owner schedules them (roadmap Requirement 20, questions RM6, RM7 and RM8). Work on `mobile-app` started by owner direction and runs beside P0 without any P0 dependency |
 | Steering | [.kiro/steering/](.kiro/steering/) | Product, trust, stack, package-integrity and open-source reference constraints |
-| Documents 01–08, 12, 13 | [docs/](docs/) | Foundation, architecture and protocol background; document 12 is industry research; document 13 is the post-P0 legal-agent design (not built) |
-| Document 06 | [docs/06-research-and-decisions.md](docs/06-research-and-decisions.md) | The decision log. A decision that changes the stack is recorded here |
-| Documents 09, 10, 11, 14 | [docs/](docs/) | Superseded background. Their requirements and design now live in the feature specs, which win where they differ; each document has a banner naming the specs |
+| Documents 01–08, 12, 13 | docs/ | Foundation, architecture and protocol background; document 12 is industry research; document 13 is the post-P0 legal-agent design (not built) |
+| Document 06 | docs/06-research-and-decisions.md | The decision log. A decision that changes the stack is recorded here |
+| Documents 09, 10, 11, 14 | docs/ | Superseded background. Their requirements and design now live in the feature specs, which win where they differ; each document has a banner naming the specs |
 Read documents 01–08 and all steering files as well. Steering rules apply to every spec.
 ## Decisions that hold
 - **Schema:** `legal-assessment-2` is canonical. Earlier v1 is migration history only.

@@ -2,9 +2,18 @@
 
 > A multi-agent legal network where persistent personal legal agents and independently owned lawyer or firm agents converse with people and with each other — researching law, explaining findings, providing source-grounded advice and pursuing authorised goals across sessions through durable tasks and controlled long-term memory. The specification also defines a third type, legal agents that belong to each lawyer or firm and do the legal work for that firm's professional agent (M8–M10); its records, APIs, work plans and UI are scaffolded in code without an autonomous worker runner yet.
 
-**Kiroween 2026 submission** · Category: Frankenstein (proposed, confirm at submission) · Staging deployed; release, evaluation and pilot gates pending · [Disclosure](docs/SUBMISSION-DISCLOSURE.md)
+**Kiroween 2026 submission** · Category: Frankenstein (proposed, confirm at submission) · Staging deployed; release, evaluation and pilot gates pending · [Disclosure](SUBMISSION-DISCLOSURE.md)
 
 ---
+
+## Design documents
+
+The product, architecture and protocol design documents (`docs/01` to `docs/15`, the design
+system and the combined reading edition) are private to Ruhu, Inc. and are not in this
+repository. References to `docs/NN` in code comments and specs point to them. Each feature's
+requirements, design and tasks are public in [`.kiro/specs/`](.kiro/specs/).
+`scripts/check_spec_package.py` verifies the full private package, so here it reports the
+withheld files as missing; `scripts/sync_implementation_plan.py --check` runs as normal.
 
 ## What this is
 
@@ -30,7 +39,7 @@ cross-spec dependencies) for the remaining integration and release gates.
 
 ## Specified after P0: legal agents (milestones M8–M10) and billing
 
-Unscheduled post-P0 specs (`legal-agents`, `billing`). Legal-agent records, APIs, work plans and UI scaffolding (M8–M10) are built in code without an autonomous legal-agent worker runner yet; billing core models, APIs and a provider adapter seam are built without a live payment processor and remain off by default. Neither is evaluated or enabled for live release; see [document 13](docs/13-legal-agents-and-professional-coordination.md).
+Unscheduled post-P0 specs (`legal-agents`, `billing`). Legal-agent records, APIs, work plans and UI scaffolding (M8–M10) are built in code without an autonomous legal-agent worker runner yet; billing core models, APIs and a provider adapter seam are built without a live payment processor and remain off by default. Neither is evaluated or enabled for live release; see document 13.
 
 - **Legal agents that belong to the firm** — each lawyer or firm has its own autonomous work agents for legal research, document and contract review, summaries, comparison, drafting and citation checks; the platform supplies and runs the capability, and the firm owns the agents, their memory of its matters and their work
 - **Professional agents as the firm's representatives** — the only agents that engage users, the firm's people and other agents; they decide what work is needed, hand it to the firm's legal agents as a typed work order and serve the result
@@ -42,7 +51,7 @@ Unscheduled post-P0 specs (`legal-agents`, `billing`). Legal-agent records, APIs
 
 TypeScript · React · Python FastAPI · PostgreSQL · object storage · managed auth · durable task workers
 
-See [`docs/04-architecture-and-data.md`](docs/04-architecture-and-data.md) for the full architecture.
+See `docs/04-architecture-and-data.md` for the full architecture.
 
 ## How to run
 
@@ -110,61 +119,19 @@ Pick ready tasks from the feature specs' dependency graphs and the roadmap. Buil
 
 ```
 .kiro/
-  specs/                   ← 17 Kiro specs (16 feature specs + roadmap); roadmap/ holds the plan
-  steering/                ← Product and trust constraints for Kiro
-  hooks/                   ← Planned Kiro hooks (not yet active)
-docs/
-  01-product-specification.md
-  02-experience-and-workflows.md
-  03-agents-and-trust.md
-  04-architecture-and-data.md
-  05-delivery-and-validation.md
-  06-research-and-decisions.md
-  07-agent-network-memory-and-runtime.md
-  08-agent-protocol-and-runtime-contracts.md
-  09-professional-autonomy-and-agent-builder.md
-  10-legal-research-advice-and-documents.md
-  11-build-readiness-and-enforcement.md
-  12-industry-lessons-and-model-improvement.md
-  13-legal-agents-and-professional-coordination.md
-  14-agent-handles.md
-  15-specialist-agents-and-subscriptions.md
+  specs/      17 Kiro specs (16 features and the roadmap)
+  steering/   Product, trust, stack and access rules for Kiro
+  hooks/      Kiro agent hooks
+  agents/     Custom Kiro agents
+  powers/     The recourse-legal-research power
+  settings/   MCP servers
+backend/      FastAPI API, durable workers, tests
+frontend/     React web app
+mobile/       React Native and Expo app (in development)
+packages/     Code and design tokens shared by web and mobile
+infra/        Cloud Run deployment
+kiro-runs/    Transcripts of Kiro custom agent and Kiro Crew runs
 ```
-
-## Reading order
-
-1. [`docs/01-product-specification.md`](docs/01-product-specification.md) — strategy, users, scope, functional requirements
-2. [`docs/02-experience-and-workflows.md`](docs/02-experience-and-workflows.md) — screens, journeys, copy, states
-3. [`docs/03-agents-and-trust.md`](docs/03-agents-and-trust.md) — agent contracts, authority, citations, evaluation
-4. [`docs/04-architecture-and-data.md`](docs/04-architecture-and-data.md) — services, entities, permissions, APIs
-5. [`docs/05-delivery-and-validation.md`](docs/05-delivery-and-validation.md) — delivery sequence, launch gates, metrics
-6. [`docs/06-research-and-decisions.md`](docs/06-research-and-decisions.md) — competitive evidence, decisions, open questions
-7. [`docs/07-agent-network-memory-and-runtime.md`](docs/07-agent-network-memory-and-runtime.md) — multi-agent model, memory, mandates, execution
-8. [`docs/08-agent-protocol-and-runtime-contracts.md`](docs/08-agent-protocol-and-runtime-contracts.md) — message, identity, task, API contracts
-9. [`docs/09-professional-autonomy-and-agent-builder.md`](docs/09-professional-autonomy-and-agent-builder.md) — delegation policies, conversational creation, complete professional workflow and acceptance scenarios
-10. [`docs/10-legal-research-advice-and-documents.md`](docs/10-legal-research-advice-and-documents.md) — actual Open Alvary integration, private documents/contracts, research/advice workflow, dual citations and answer/clarification/review decisions
-
-11. [`docs/11-build-readiness-and-enforcement.md`](docs/11-build-readiness-and-enforcement.md) — fenced runtime commits, advisory admission, conflict screening, selected readings, builder coverage, lawyer-added sources and omission-sensitive gates
-
-12. [`docs/12-industry-lessons-and-model-improvement.md`](docs/12-industry-lessons-and-model-improvement.md) — sourced industry lessons, research diagnostics, proposed playbooks/preferences and fine-tuning decision/data rules
-
-13. [`docs/13-legal-agents-and-professional-coordination.md`](docs/13-legal-agents-and-professional-coordination.md) — post-P0 legal agents: three agent types, work-order handoff, inherited authority, serving output through existing gates, budgets, human control and acceptance scenarios
-
-Version 0.8.0 applies three owner-approved changes to the legal-agent design (D47–D49). Legal agents belong to each lawyer or firm, with firm-owned memory, on a platform-supplied capability. The handoff is built in from P0 — the existing pipeline is the built-in legal worker — so no owner migrates an agent and evaluation evidence carries forward with an unchanged pipeline. The lawyer approves the exact client reply once; there is no separate work-product sign-off. This rewrites P0 wording without changing any P0 criterion, task or gate. Design only.
-
-Version 0.7.1 records the owner's decision that legal agents should also do bulk review, tracked-change export, open-web research, negotiation and filing, phased rather than all at once. It revises D44, adds D46, FR45–FR46 / R37–R38, LA25–LA36, tasks 12.11–12.17 and milestones M9 and M10, and states the authority, review and safety conditions each capability needs. Work product still reaches a client only through the existing gates. Design only; P0 is unchanged.
-
-Version 0.7.0 specifies legal agents as a third agent type and recasts professional agents as communicators and coordinators. It adds document 13, FR37–FR44 / R29–R36, LA01–LA24, decisions D40–D45, task group 12 and milestone M8. Legal agents are platform-operated, callable only by verified, published professional agents, bounded by the authority that agent already holds, and their output reaches a client only through the existing gates. This is design: no legal agent is built or enabled. P0 scope, R01–R28, all 92 P0 tasks, their dependencies and M0–M7 are unchanged; M8 follows P0.
-
-Version 0.6.2 adds a complete Kiro handoff, root-independent preflight and SHA-256 inventory. It requires the real application and records it after live integration checks and authorised category activation. Labelled sample client data uses normal permissions; no separate demo implementation or account is required. All P0 scope and existing approval gates remain; dependencies now enforce real integration before acceptance and activation before the recording.
-
-Version 0.6.1 records industry research and model-improvement guidance. P0 scope, task dependencies, release gates and the selected stack remain unchanged; training and new personalization features are proposals only.
-
-Version 0.6 reconciles worker Services and the Belgium region, separates development tuning from frozen release tests, and replaces stage lists with explicit prerequisites and M0–M7 milestones. All P0 scope remains required.
-
-Version 0.5 closed seven critical-review gaps, adds FR30–FR36 / R22–R28 and B01–B28, and specifies independently reviewed category fixtures. It upgrades the assessment contract to version 2. Implementation and live activation remain outstanding.
-
-Version 0.4 added the inspected Open Alvary integration and complete legal research/document-to-opinion workflow. Private document review is core P0, with citations to both uploaded clauses and the law. It builds on version 0.3's conversational agent builder and delegation policies. These are design requirements; the application and acceptance scenarios remain to be implemented, and live corpus coverage remains an activation gate. The combined Markdown and HTML reading editions are generated snapshots of the editable documents and Kiro specifications.
 
 ## Kiro usage
 
@@ -176,7 +143,7 @@ This project is built using [Kiro](https://kiro.dev) spec-driven development. Th
 
 **Hooks:** Hook definitions are planned for citation integrity, tenant-isolation tests and security pattern checks. See [`.kiro/hooks/`](.kiro/hooks/) for the planned hook inventory. Hooks will be created as each development phase begins — the directory exists but no hooks are active yet.
 
-The running Kiro usage record is [KIRO_USAGE.md](KIRO_USAGE.md); the final write-up will be drawn from it. Pre-existing services and work, open-source dependencies and outside contributions are disclosed in [docs/SUBMISSION-DISCLOSURE.md](docs/SUBMISSION-DISCLOSURE.md).
+The running Kiro usage record is [KIRO_USAGE.md](KIRO_USAGE.md); the final write-up will be drawn from it. Pre-existing services and work, open-source dependencies and outside contributions are disclosed in [SUBMISSION-DISCLOSURE.md](SUBMISSION-DISCLOSURE.md).
 
 ## Product boundaries
 
