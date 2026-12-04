@@ -1,0 +1,89 @@
+frontend/tests/research-timeline.test.mjs
+  s_1af564794cffa3::t_442664fcfc734e 29-40
+backend/tests/test_research_flow.py
+  s_1af564794cffa3::t_2f23b6d90c0286 556-557
+manifest.json
+  s_1af564794cffa3::t_6a5a2913f8e649 87-88,97-98,312-313
+backend/app/research/assessing.py
+  s_1af564794cffa3::t_202e48e31a1774 50,69,144,152-157,175,178,229-243,281,284,286,290-292,352,355-356,486,490-494,514,535
+backend/app/models/added_sources.py
+  s_1af564794cffa3::t_ac1c0e6d84162a 1-212
+.kiro/specs/legal-research/tasks.md
+  s_1af564794cffa3::t_91632b8c772f93 188-189,193-194,198-199,203-204,208-209,213
+frontend/src/lib/turnContent.ts
+  s_1af564794cffa3::t_7589c74d77d548 48-52
+backend/app/models/__init__.py
+  s_1af564794cffa3::t_a7fee90a62cc0e 2-8,233-234
+backend/app/main.py
+  s_1af564794cffa3::t_d7203ee9d27e27 10,99
+.kiro/specs/legal-research/design.md
+  s_1af564794cffa3::t_91632b8c772f93 11,341,353,403-406,465-466
+backend/app/research/runner.py
+  s_1af564794cffa3::t_903ac37fa2dc72 36
+  s_1af564794cffa3::t_837f7a79ca9143 210-214
+  s_1af564794cffa3::t_1efe9fa95e2e63 304-305
+  s_1af564794cffa3::t_4d5c6266e4e109 260-263,265,268,275,289-293,295-296,308
+  s_1af564794cffa3::t_6a10b2af64d69e 495-498,502
+  s_1af564794cffa3::t_7456556a9a49d8 215-216
+  s_1af564794cffa3::t_29c28244efdcf8 479-482
+frontend/src/components/SourcedResearchPanel.tsx
+  s_1af564794cffa3::t_7589c74d77d548 124-125,132-134,146,236-250
+  s_1af564794cffa3::t_146da296c8a57d 251-255
+backend/app/research/reply.py
+  s_1af564794cffa3::t_1efe9fa95e2e63 101,103-104,106,141-146
+frontend/tests/budgetsOperatorResearch.test.mjs
+  s_1af564794cffa3::t_ab0e467aaa9554 1040-1045
+  s_1af564794cffa3::t_442664fcfc734e 833-852,1036-1039
+backend/app/research/held_review.py
+  s_1af564794cffa3::t_6a10b2af64d69e 30,71-72,74-78,81-84,98-103,155,173-177,354,455,497-500,506-516
+backend/tests/test_lawyer_added_sources.py
+  s_1af564794cffa3::t_95e4424032060d 449-450
+  s_1af564794cffa3::t_2f23b6d90c0286 63,298,300,303,305,309,362,403,504,569,582,718
+  s_1af564794cffa3::t_73dee6be06caa5 1-16,18-62,64-88,96-148,162,165-167,169-170,173-200,202-246,248-289,291-297,299,301-302,304,306-308,310-326,328-330,332-338,340-361,363-371,373-394,396-402,404-448,451,453-456,460-503,505-568,570-581,583-616,618-625,627-642,644-710,713-717,719-734
+  s_1af564794cffa3::t_2be5907c71e917 89-95,247,290,372,395,617,626,643
+  s_1af564794cffa3::t_8469d37272abe3 17,149-161,163-164,168,171-172,201,452
+  s_1af564794cffa3::t_10b21114feb66f 711-712
+  s_1af564794cffa3::t_3e7e1fe668b5a4 457-459
+  s_1af564794cffa3::t_837f7a79ca9143 327,331,339
+backend/app/api/added_sources.py
+  s_1af564794cffa3::t_438f8d03537e6b 1-193
+backend/app/research/added_sources.py
+  s_1af564794cffa3::t_02e489d6c9f410 1-174,176-322,325-406,408-723
+  s_1af564794cffa3::t_2a5edd403078da 175
+  s_1af564794cffa3::t_0c4869cfefad79 323-324
+  s_1af564794cffa3::t_0dd578273e74b2 407
+frontend/src/lib/sourcedResearchApi.ts
+  s_1af564794cffa3::t_7589c74d77d548 188-199,209
+Recourse-Platform-Foundation.md
+  s_1af564794cffa3::t_6a5a2913f8e649 15462,15792,15804,15854-15857,15916-15917,16146-16147,16151-16152,16156-16157,16161-16162,16166-16167,16171
+backend/app/research/release.py
+  s_1af564794cffa3::t_1efe9fa95e2e63 63-64
+  s_1af564794cffa3::t_4d5c6266e4e109 19,52-54
+backend/app/research/retrieval.py
+  s_1af564794cffa3::t_837f7a79ca9143 133-134
+backend/app/research/reconcile.py
+  s_1af564794cffa3::t_cd1f2915ebc0e8 55,77-80
+  s_1af564794cffa3::t_ca54fbeef1ab8f 12
+backend/tests/test_p0_runtime_and_notifications.py
+  s_1af564794cffa3::t_2051c6799937c7 243,248-250
+backend/app/research/ledger.py
+  s_1af564794cffa3::t_202e48e31a1774 161,163-165,167
+backend/app/db/migrations/versions/c7e2a5f18d40_lawyer_added_sources.py
+  s_1af564794cffa3::t_99b32e3d016826 1-201
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "79eeb4fef24ef7eb111cdd9255dd63ba9d9cd03b",
+  "prompts": {},
+  "sessions": {
+    "s_1af564794cffa3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2aa2603f-66a6-42ed-bdf2-7f62e8a4d9d9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
