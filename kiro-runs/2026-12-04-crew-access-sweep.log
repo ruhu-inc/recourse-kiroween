@@ -1,0 +1,12 @@
+15:44:53 WARNING kiro_crew.config.loader: 4 stored config value(s) still hold a superseded default: mcp_gateway.enabled, telemetry.retention_days, telemetry.max_total_mb, instances.enabled. Run 'kirocrew config defaults' to see each one, '--adopt' to take the current defaults, or '--keep' to affirm yours and stop this notice.
+headless: poll=1 busy=1 items_open=0 items_total=0 wall_s=5.2
+headless: poll=2 busy=1 items_open=0 items_total=0 wall_s=12.3
+headless: poll=3 busy=1 items_open=0 items_total=0 wall_s=17.4
+headless: poll=4 busy=1 items_open=0 items_total=0 wall_s=22.8
+headless: poll=5 busy=1 items_open=0 items_total=0 wall_s=27.8
+headless: poll=6 busy=1 items_open=0 items_total=0 wall_s=32.9
+headless: poll=7 busy=1 items_open=0 items_total=0 wall_s=38.0
+headless: poll=8 busy=1 items_open=0 items_total=0 wall_s=43.0
+headless: poll=9 busy=1 items_open=0 items_total=0 wall_s=48.1
+headless: poll=10 busy=1 items_open=0 items_total=0 wall_s=53.1
+asked: asks=1 wall=53.1s credits=1.8619 slot=chat-9-1796395493 transcript=/Users/ijidailassa/.kiro/crew/sessions/dashboard_chat-9-1796395493.jsonl
