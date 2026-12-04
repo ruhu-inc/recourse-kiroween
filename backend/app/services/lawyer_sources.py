@@ -512,12 +512,23 @@ async def restrict_or_withdraw_version(
     if source is None or version is None or version.source_id != source.id:
         raise LawyerSourceNotFound()
 
-    # Matter owner or active verified professional who submitted/verified may restrict.
+    # Matter owner, or an active verified professional who submitted or verified
+    # this version, may restrict. Any other verified professional gets the same
+    # 404 as a stranger: being verified gives no access to someone else's matter.
     is_owner = source.owner_user_id == actor_user_id
-    is_submitter = source.submitted_by_user_id == actor_user_id
-    prof = await _active_verified_profile(session, actor_user_id, now=now)
-    if not (is_owner or (prof is not None and is_submitter) or prof is not None):
-        raise LawyerSourceNotFound()
+    if not is_owner:
+        prof = await _active_verified_profile(session, actor_user_id, now=now)
+        is_submitter = source.submitted_by_user_id == actor_user_id
+        is_verifier = (
+            await session.execute(
+                select(LawyerSourceVerificationReceipt.id).where(
+                    LawyerSourceVerificationReceipt.source_version_id == version.id,
+                    LawyerSourceVerificationReceipt.verifier_user_id == actor_user_id,
+                )
+            )
+        ).scalars().first() is not None
+        if prof is None or not (is_submitter or is_verifier):
+            raise LawyerSourceNotFound()
 
     if version.revision != expected_revision:
         raise LawyerSourceError("stale_revision", "Source version revision mismatch.", status=412)
