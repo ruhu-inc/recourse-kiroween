@@ -20,5 +20,8 @@
     "file://.kiro/specs/legal-research/requirements.md"
   ],
   "includeMcpJson": false,
-  "welcomeMessage": "Paste citations or point me at a research fixture and I'll check them against Open Alvary."
+  "welcomeMessage": "Paste citations or point me at a research fixture and I'll check them against Open Alvary.",
+  "allowedTools": [
+    "@open-alvary"
+  ]
 }

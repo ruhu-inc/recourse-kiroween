@@ -1,35 +1,78 @@
-Dynamic registration failed: Registration failed: Dynamic client registration not supported
-Dynamic registration failed: Registration failed: Dynamic client registration not supported
 [tool] Reading gate-4.2-open-alvary-adapter-2026-11-25.json:1
 [tool] status: Completed
-I couldn't check these against Open Alvary. I only have a file-reading tool in this session. I don't have `resolve_citation`, `search_catalogue`, `get_relationships`, `check_currentness` or `retrieve_evidence`. So every item below is **could not check**. The "Recorded on 2026-11-25" column is what the evidence file says, not something I re-verified.
+[tool] Running: @open-alvary/resolve_citation
+[tool] Running: @open-alvary/resolve_citation
+[tool] Running: @open-alvary/resolve_citation
+[tool] Running: @open-alvary/resolve_citation
+[tool] Running: @open-alvary/resolve_citation
+[tool] Running: @open-alvary/resolve_citation
+[tool] Running: @open-alvary/resolve_citation
+[tool] Running: @open-alvary/resolve_citation
+[tool] Running: @open-alvary/resolve_citation
+[tool] Running: @open-alvary/resolve_citation
+[tool] Running: @open-alvary/resolve_citation
+[tool] Running: @open-alvary/resolve_citation
+[tool] Running: @open-alvary/resolve_citation
+[tool] status: Failed: Running: @open-alvary/resolve_citation
+[tool] status: Failed: Running: @open-alvary/resolve_citation
+[tool] status: Failed: Running: @open-alvary/resolve_citation
+[tool] status: Failed: Running: @open-alvary/resolve_citation
+[tool] status: Failed: Running: @open-alvary/resolve_citation
+[tool] status: Completed
+[tool] status: Failed: Running: @open-alvary/resolve_citation
+[tool] status: Failed: Running: @open-alvary/resolve_citation
+[tool] status: Failed: Running: @open-alvary/resolve_citation
+[tool] status: Failed: Running: @open-alvary/resolve_citation
+[tool] status: Failed: Running: @open-alvary/resolve_citation
+[tool] status: Completed
+[tool] status: Completed
+[tool] Running: @open-alvary/resolve_citation
+[tool] Running: @open-alvary/resolve_citation
+[tool] status: Completed
+[tool] status: Completed
+[tool] Running: @open-alvary/check_currentness
+[tool] Running: @open-alvary/get_relationships
+[tool] status: Completed
+[tool] status: Completed
+[tool] Running: @open-alvary/get_relationships
+[tool] Running: @open-alvary/resolve_citation
+[tool] Running: @open-alvary/resolve_citation
+[tool] status: Failed: Running: @open-alvary/resolve_citation
+[tool] status: Completed
+[tool] status: Completed
+[tool] Running: @open-alvary/resolve_citation
+[tool] status: Completed
+Of 14 sampled entries, I verified the 8 Nigerian ones with qualifications and could not check the 6 Rwandan ones. Nothing was "not held" or "not current". Open Alvary rate-limited (HTTP 429) several of my calls, so I retried the Nigerian items one at a time.
 
-The file stores no law text ("citations, sizes and hashes only"). I couldn't compare any quotation word for word, and the file records none.
+The sample has no quote text, only citations, sizes and flags. I could not do a word-for-word quotation comparison, so no item has a "quotation differs" result.
 
-| # | Citation | Status | Recorded on 2026-11-25 |
+| # | Citation in file | Status | Basis |
 |---|---|---|---|
-| 1 | Law n° 027/2022 (income taxes), art. 15 | could not check | Anchor and span hash matched. Text matched the version bytes. Currentness `unchanged`, `in_force`. |
-| 2 | Law n° 030/2021 (insurance business), art. 111 | could not check | `in_force`, bound. No anchor, version or currentness recheck recorded. |
-| 3 | Law n° 030/2021 (insurance business), art. 112 | could not check | Same as #2. |
-| 4 | Law n° 060/2021 (negotiable instruments), no locator | could not check | The anchor span hash did **not** match. Content hash matched. Currentness `unchanged`, `in_force`. |
-| 5 | Law n° 017/2021 (financial service consumer protection), art. 29 | could not check | `in_force`, bound. No recheck recorded. |
-| 6 | Law n° 060/2021 (negotiable instruments), art. 55 | could not check | `in_force`, bound. No recheck recorded. |
-| 7 | Investments and Securities Act, No. 2, 2025, s. 173 | could not check | Anchor and span hash matched. Currentness `unchanged`, `in_force`. |
-| 8 | Investments and Securities Act, No. 2, 2025, s. 344 | could not check | The unit was **incomplete**. No anchor fetch is recorded. |
-| 9 | Investments and Securities Act, No. 2, 2025, s. 230 | could not check | `in_force`, bound. No recheck recorded. |
-| 10 | Investments and Securities Act, No. 2, 2025, s. 266 | could not check | Anchor and span hash matched. Currentness `unchanged`, `in_force`. |
-| 11 | Investments and Securities Act, No. 2, 2025, no locator (242 bytes) | could not check | `in_force`, bound. The entry doesn't say which provision it is. |
-| 12 | Investments and Securities Act, No. 2, 2025, no locator (746 bytes) | could not check | Same as #11. |
-| 13 | Constitution of Nigeria 1999, no locator (209 bytes) | could not check | `in_force`, bound. No recheck recorded for this unit. |
-| 14 | Constitution of Nigeria 1999, Chapter IV | could not check | `in_force`, bound. No recheck recorded. |
-| 15 | Constitution of Nigeria 1999, no locator (316 bytes) | could not check | The anchor span hash did **not** match. Content hash matched. Currentness `unchanged`, `in_force`. |
+| 1 | Law n° 027/2022 (income taxes), art. 15 | could not check | Open Alvary refused with `jurisdiction_not_included`. The current plan covers `ng` and `aa-*` only. |
+| 2 | Law n° 030/2021 (insurance business), art. 111 | could not check | Same refusal (`jurisdiction_not_included`). |
+| 3 | Law n° 030/2021 (insurance business), art. 112 | could not check | Rate-limited, and the same plan limit applies to Rwanda. |
+| 4 | Law n° 060/2021 (negotiable instruments), no pinpoint | could not check | Same refusal (`jurisdiction_not_included`). |
+| 5 | Law n° 017/2021 (financial consumer protection), art. 29 | could not check | Rate-limited, and the same plan limit applies to Rwanda. |
+| 6 | Law n° 060/2021 (negotiable instruments), art. 55 | could not check | Rate-limited, and the same plan limit applies to Rwanda. |
+| 7 | Investments and Securities Act, No. 2, 2025, s. 173 | verified with qualification | Resolves to `ng-isa-2025`, `sec_173`. The span is bytes 235958 to 246384, which is 10,426 bytes and matches the file. Currentness is `unchanged`, `in_force`, `bound`, as of 2026-12-04. |
+| 8 | ISA 2025, s. 344 | verified with qualification | Resolves to `sec_344`, a 19,013-byte span. The file's 932 bytes with `complete: false` fits a truncated unit. Currentness is `in_force`, `bound`. |
+| 9 | ISA 2025, s. 230 | verified with qualification | Resolves to `sec_230`, 482 bytes, matching the file. I did not run a separate currentness call for it. Same source and version as items 7 and 8. |
+| 10 | ISA 2025, s. 266 | verified with qualification | Resolves to `sec_266`, 402 bytes, matching the file. I did not run a separate currentness call for it. Same source and version as items 7 and 8. |
+| 11 | ISA 2025, no pinpoint (two entries, 242 and 746 bytes) | verified with qualification | The source resolves. The entries do not say which part they cite, so I could not check them at part level. |
+| 12 | Constitution 1999, Chapter IV | verified with qualification | The citation is ambiguous (`several_texts`) because the chapter appears in six versions with identical span and content hashes. The first-listed version is `in_force`, `bound`. |
+| 13 | Constitution 1999, no pinpoint (two entries, 209 and 316 bytes) | verified with qualification | The source resolves, but the part cited is unknown. |
+| 14 | Constitution 1999, source level | verified with qualification | Open Alvary lists no recorded relationships for the source (none repealing or amending it). |
 
-Points to follow up:
-- **Span hash mismatches (#4, #15).** The file lists `discrepancies: []` and `outcome: pass`, but two anchor checks show `span_hash_equal: false`. Under Requirement 4.4 and 4.6 a mismatch should keep the unit from supporting a claim. The gate evidence should explain it.
-- **Incomplete unit (#8).** Under Requirement 4.6 this unit can't support a conclusion until its anchor proves the same span.
-- **Unlocated citations (#4, #11, #12, #13, #15).** Without a locator, two different units share one citation string. They can't be told apart in a check.
-- **Relationships.** No `get_relationships` result is recorded for any item. I can't say whether any provision has been amended, repealed or replaced, and the file gives no dates for such events.
-- **Age.** The file is nine days old. Its own `stale_if` list includes a change to the Open Alvary dataset revision.
-- **Relevance.** Several hits don't match their synthetic queries. The tax and insurance laws came back for "termination of employment contract", and the Investments and Securities Act for "tenancy deposit". That is a retrieval-quality question, and it doesn't change any status above.
+Qualifications that apply to the Nigerian items:
+- **Currentness basis:** it is `record`, not `provision`. Open Alvary says "no provision-level events are recorded."
+- **Amendments:** the catalogue note says later amendments to the ISA 2025 "have not yet been checked."
+- **Repeal:** the ISA 2025 repealed the Investments and Securities Act 2007 (recorded `repeals` link, effective 2025-03-25, verified). Open Alvary lists nothing repealing or replacing the 2025 Act.
+- **Gazette:** the gazetted copy prevails over Open Alvary's text.
 
-To get real statuses, run the checks in a session that has the Open Alvary tools. I can also check the units that have no locator if you give me their anchor IDs.
+Follow-up:
+1. **Rwanda access.** The gate file reports `rw` coverage of 184 sources on 2025-11-25, but my current Open Alvary access is limited to Nigeria. Confirm which plan the Recourse key is on. If it is the same plan, the Rwandan units may not be retrievable by Recourse now, and the file's "pass" would not hold for them. Once access is confirmed, re-check items 1 to 6.
+2. **Hash mismatches recorded as a pass.** The file shows `span_hash_equal: false` for the negotiable instruments law and the Constitution, yet `discrepancies` is empty and the outcome is `pass`. Check whether this is expected for non-pinpoint units or a real adapter fault. This matters because Requirement 4.4 accepts a quote only if the span matches.
+3. **Unnamed parts.** Entries 11 and 13 give no locator, so the sample cannot be traced to specific parts. Record the `anchor_id` or locator for each sampled unit.
+4. **Record-basis currentness.** Open question 3 in the requirements is still open. Today these units pass as supporting evidence at record basis.
+5. **Dated queries.** All dated queries returned no text. The file records this, but dated checking is unproven.
+6. **Weak topical match.** "Termination of employment" and "tenancy deposit" returned securities-act sections. This does not affect status, but it suggests the Nigerian corpus holds little on those topics. An evidence gap is not proof that no such law exists.
