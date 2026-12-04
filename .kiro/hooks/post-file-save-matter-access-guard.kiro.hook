@@ -1,0 +1,18 @@
+{
+  "name": "Matter Access Guard",
+  "description": "When a backend route or service is saved, check every matter-scoped function against the matter-access steering rules.",
+  "version": "1",
+  "enabled": true,
+  "when": {
+    "type": "fileEdited",
+    "event": "PostFileSave",
+    "patterns": [
+      "backend/app/api/**/*.py",
+      "backend/app/services/**/*.py"
+    ]
+  },
+  "then": {
+    "type": "askAgent",
+    "prompt": "Check the saved file against .kiro/steering/matter-access.md. For every function that takes a matter_id or changes a row belonging to a matter: is access decided by the caller's relation to that matter, not by a verified profile alone? Is the caller taken from the token, never from the request body or headers? Does the access check run before any write? Report each violation with the line and the smallest caller that gets through. If none, say 'matter access: no issues' in one line. If you change a matter-scoped write, add or update a Hypothesis property test like backend/tests/test_lawyer_source_withdraw_property.py."
+  }
+}

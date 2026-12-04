@@ -1,0 +1,35 @@
+{
+  "mcpServers": {
+    "open-alvary": {
+      "url": "https://api.open.alvary.ai/mcp",
+      "disabled": false,
+      "autoApprove": [
+        "search_catalogue",
+        "search_text",
+        "resolve_citation",
+        "get_source",
+        "get_anchor",
+        "get_coverage",
+        "get_relationships",
+        "check_currentness",
+        "list_changes",
+        "get_change",
+        "list_expressions",
+        "retrieve_evidence",
+        "check_claim"
+      ]
+    },
+    "firebase": {
+      "command": "firebase",
+      "args": ["mcp", "--dir", "."],
+      "disabled": false,
+      "autoApprove": []
+    },
+    "playwright": {
+      "command": "npx",
+      "args": ["-y", "@playwright/mcp@0.0.86"],
+      "disabled": false,
+      "autoApprove": []
+    }
+  }
+}

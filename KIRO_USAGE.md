@@ -4,7 +4,7 @@
 
 **Project:** Recourse — a multi-agent legal network
 **Category:** Frankenstein (conditional — confirm at submission)
-**Last updated:** 2026-12-01
+**Last updated:** 2026-12-04
 
 ---
 
@@ -41,14 +41,19 @@ _If you try more than one surface, record here how they differed in practice —
 - 2026-10-31 — Used Kiro's spec workflow sub-agents (requirements-first workflow) to generate and format-fix the requirements, design and tasks documents. These are built-in workflow agents, not custom-authored agents.
 - _TODO_ — If any custom agents are created (e.g. a legal-citation validator agent, a tenant-isolation review agent), record: which Kiro app, what it did, and the measurable impact on the build.
 
-Which Kiro app did you run them in? _TODO_
-Impact on the build: _TODO_
+- 2026-12-04 — Three workspace custom agents in `.kiro/agents/`. Added 2026-12-04 in a Claude Code session at the owner's direction; **run in Kiro: pending** (record the run and what it found here).
+  - `access-reviewer` — read-only review of matter access in backend routes and services, using the `matter-access` steering file. Written after the review found any verified lawyer could withdraw a client's lawyer-added source.
+  - `legal-research-checker` — checks citations, quotations and currentness against Open Alvary through its own `open-alvary` MCP server (`tools: ["read", "@open-alvary"]`, no shell).
+  - `release-checker` — runs the release checks from `steering/release.md` on an isolated database and reports blockers; it is told never to deploy or push.
+
+Which Kiro app did you run them in? _pending_
+Impact on the build: _pending_
 
 ---
 
 ## 3. Agent hooks
 
-**Status:** planned — directory exists, no active hooks yet
+**Status:** active — seven hooks in `.kiro/hooks/`
 
 **Planned hooks** (see `.kiro/hooks/README.md`):
 - **PostFileSave** on `*.py`/`*.ts` — citation integrity check (no fabricated citation IDs, no implicit default jurisdiction, coverage field can return "unsupported")
@@ -58,7 +63,12 @@ Impact on the build: _TODO_
 
 **Log:**
 - 2026-10-31 — Created `.kiro/hooks/` with a planned-hook inventory. No hooks are active yet because no application source exists.
-- _TODO_ — As each hook is created, record: the exact trigger, the workflow it automated, and a concrete example of a problem it caught or time it saved. Capture a screenshot of a hook firing.
+- 2026-11-19 — The four planned hooks became active hook definitions (`adc9495`); the tenant-isolation hook runs `pytest` after each spec task (`runCommand`).
+- 2026-12-04 — Three more hooks, each closing a gap the 2026-12-04 review found. Added 2026-12-04 in a Claude Code session at the owner's direction; **run in Kiro: pending** (record the run and what it found here).
+  - **Matter Access Guard** (PostFileSave on `backend/app/{api,services}/**/*.py`, askAgent) — checks matter-scoped functions against `steering/matter-access.md`.
+  - **Stack Decision Guard** (PostFileSave on auth, config, service files and dependency manifests, askAgent) — requires a recorded decision before a stack change stands. Firebase Auth replaced Clerk with no decision; this hook would have stopped that.
+  - **Spec Package Check** (PostFileSave on numbered docs and `README.md`, runCommand) — runs `check_spec_package.py`, so the CI spec job no longer fails after a README edit.
+- _TODO_ — Capture a screenshot of a hook firing and one concrete catch.
 
 Which specific workflows were automated: _TODO_
 How the hooks improved the process: _TODO_
@@ -147,15 +157,20 @@ How the hooks improved the process: _TODO_
 
 **Status:** done (initial set), evolving
 
-**Active steering files** (all `inclusion: always`):
+**Active steering files** (five always included, two by file match, one manual):
 - `product.md` — product boundaries, P0 scope, agent-first direction
 - `trust-and-implementation.md` — security, consent, memory and durable-execution invariants
 - `stack.md` — confirmed tech stack, GCP europe-west1, LLM routing via LiteLLM, "not in scope" list
 - `opensrc-references.md` — maps 15 reference repos to specific implementation layers
 - `package-integrity.md` — canonical schema/region/scope facts and preflight instructions
+- `matter-access.md` (`fileMatch` on backend routes and services) — who may act on a matter; a verified profile is not access; the caller comes from the token
+- `frontend-conventions.md` (`fileMatch` on frontend, mobile and shared packages) — Title Case, monochrome palette, tokens, every string in five languages
+- `release.md` (`manual`, include with `#release`) — the release checklist; manual because a release is deliberate
 
 **Log:**
 - 2026-10-31 — Authored five always-on steering files. The highest-leverage one so far is `stack.md`: the explicit "what is not in scope" list (no Supabase, Temporal, Celery, Redis, etc.) stops Kiro from reaching for familiar-but-unwanted dependencies. The `opensrc-references.md` map means Kiro checks real reference code before implementing a pattern instead of guessing an API.
+
+- 2026-12-04 — Added the three conditional and manual steering files above. Added 2026-12-04 in a Claude Code session at the owner's direction; **run in Kiro: pending** (record the run and what it found here). Strategy: rules load only where they apply, so backend access rules don't crowd frontend work, and each rule is written as something a test can check.
 
 **Biggest-difference strategy (fill in):** _early evidence: the "not in scope" list and the repo-to-layer map. Confirm with code-stage examples._
 
@@ -163,16 +178,21 @@ How the hooks improved the process: _TODO_
 
 ## 6. MCP
 
-**Status:** _TODO_
+**Status:** configured — three servers in `.kiro/settings/mcp.json`, one in a custom agent, one in a power
 
 **Log:**
-- _TODO_ — If any MCP server is configured (e.g. a GCP docs server, a legal-source adapter, a database inspector), record: which server, what capability it added, and a specific feature or workflow it made possible that would otherwise have been hard. If MCP is not used, state that honestly.
+- 2026-12-04 — Workspace MCP config. Added 2026-12-04 in a Claude Code session at the owner's direction; **run in Kiro: pending** (record the run and what it found here).
+  - **open-alvary** (`https://api.open.alvary.ai/mcp`, read tools auto-approved) — the same African law catalogue Recourse's legal search uses in production, so Kiro can check what the app will actually find: coverage, citations, currentness, quotations.
+  - **firebase** (`firebase mcp`, nothing auto-approved) — sign-in moved to Firebase Auth, and several review findings depend on console settings Kiro could not see (which sign-in providers are on, email verification).
+  - **playwright** (`@playwright/mcp@0.0.86`, nothing auto-approved) — lets Kiro open the app and check what it built.
+- The `legal-research-checker` agent carries its own `open-alvary` server, and the `recourse-legal-research` power bundles it too.
+- _TODO_ — Record one thing MCP made possible that would otherwise have been hard (for example, a fixture citation found to be repealed).
 
 ---
 
 ## 7. Property-based testing (PBT)
 
-**Status:** in progress — first property implemented for R22
+**Status:** in progress — properties for R22 (fenced commits) and Requirement 23 (who may withdraw a lawyer-added source)
 
 **Where the spec calls for PBT** (`design.md` Testing Strategy):
 - Consent mutation — a changed payload never reuses an approval
@@ -184,16 +204,17 @@ How the hooks improved the process: _TODO_
 **Log:**
 - 2026-10-31 — Identified the invariants that warrant PBT rather than example tests: these are "holds across many sequences" properties where example-based unit tests would miss edge orderings.
 - 2026-10-31 — First property test implemented with Hypothesis for the R22 fenced-commit invariant (`test_property_only_matching_token_commits`): across many generated fencing-token interleavings, only a step whose token and revision match the current task row commits, and the revision advances exactly once per commit. PBT earned its keep immediately — it surfaced a test-isolation bug (reused step_ids across generated examples hitting the idempotent-replay path) that an example-based test would not have caught. Fixed with a per-example unique nonce. 6 example-based tests cover B01-B04 scenarios (stale lease rejection, step conflict, idempotent replay, budget exhaustion, outbox dedup).
+- 2026-12-04 — **PBT caught a live security bug.** `backend/tests/test_lawyer_source_withdraw_property.py` generates callers (matter owner, submitting lawyer, verifying lawyer, unrelated verified lawyer, unverified user, another client), target states and whether the source was verified first, and asserts that a restrict or withdraw succeeds exactly for the owner, the submitter and the actual verifier, and that a refusal leaves the text intact. Against the deployed code it failed; Hypothesis shrank it to the smallest case: a verified lawyer with no connection to the source could restrict it (and withdrawing clears the text, so the client's evidence was destroyed). Cause: the permission check ended `or prof is not None`. The fix checks the caller's recorded relation to that version. The four existing example-based tests passed before and after, because none tried an unrelated lawyer. Written with Hypothesis in a Claude Code session at the owner's direction; the rule is now in `steering/matter-access.md` so Kiro writes the same property for new matter-scoped writes.
 - _TODO_ — As PBT is implemented (Hypothesis for Python), record: which requirement each property maps to, and any bug a generated case found that a hand-written unit test would likely have missed. That "PBT caught X" story is exactly what the judges ask for — capture it when it happens.
 
 ---
 
 ## 8. Kiro powers
 
-**Status:** _TODO_
+**Status:** built — `recourse-legal-research`, to install from the folder
 
 **Log:**
-- _TODO_ — If any Kiro power is installed/used for bundled best practices, record which one and what expertise or third-party tooling it brought in that you would not otherwise have used. If none, state that honestly.
+- 2026-12-04 — `.kiro/powers/recourse-legal-research/` in the Agent Plugins format: `plugin.json`, `mcp.json` (Open Alvary), `dev.kiro/INSTRUCTIONS.md`, `dev.kiro/steering/legal-research.md` (currentness first, "not held" is not "no law", exact quotations, no legal advice, no default jurisdiction) and a `verify-citations` skill. The steering only applies while the power is active, so research rules don't load for unrelated work. Added 2026-12-04 in a Claude Code session at the owner's direction; **run in Kiro: pending** (record the run and what it found here). Install: Powers panel → Add Custom Power → Import power from a folder.
 
 ---
 

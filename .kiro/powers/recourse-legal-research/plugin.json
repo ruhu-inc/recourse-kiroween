@@ -1,0 +1,10 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "recourse-legal-research",
+  "version": "1.0.0",
+  "description": "Open Alvary's African law catalogue plus the rules Recourse follows when it researches, cites and quotes law: currentness first, never treat 'not held' as 'no law', no legal advice.",
+  "author": { "name": "Ruhu, Inc." },
+  "keywords": ["legal research", "citations", "open alvary", "currentness", "nigeria", "rwanda", "recourse"],
+  "homepage": "https://open.alvary.ai/docs/ai-tools",
+  "license": "MIT"
+}

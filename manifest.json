@@ -4,8 +4,8 @@
   "files": [
     {
       "path": ".kiro/hooks/README.md",
-      "bytes": 887,
-      "sha256": "5c4174f1061416bee1fb62453acd35fd9f3a28a7836822d4ff5c1253ddc0d2d5"
+      "bytes": 1693,
+      "sha256": "17458f1c90d56674cb2fd0e6606efdaad2202f47e3d4eed75689e3204c73e8a6"
     },
     {
       "path": ".kiro/specs/billing/design.md",
@@ -304,8 +304,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 18385,
-      "sha256": "4791d02082e91f2b99b1a55b553c4c48ca193dca1f28b75ceb08257bdeb288a1"
+      "bytes": 19988,
+      "sha256": "7044604c164af49a7e8a2d833751e896c48f52e841d48034c7b88292e0046d6f"
     },
     {
       "path": "Recourse-Platform-Foundation.md",

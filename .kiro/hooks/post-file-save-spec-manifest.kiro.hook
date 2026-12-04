@@ -1,0 +1,19 @@
+{
+  "name": "Spec Package Check",
+  "description": "When a numbered doc or the README changes, run the spec package check so CI's spec job does not fail later.",
+  "version": "1",
+  "enabled": true,
+  "when": {
+    "type": "fileEdited",
+    "event": "PostFileSave",
+    "patterns": [
+      "docs/0*.md",
+      "docs/1*.md",
+      "README.md"
+    ]
+  },
+  "then": {
+    "type": "runCommand",
+    "command": "python3 scripts/check_spec_package.py --expected-version 0.9.0 || echo 'Spec package out of date: review the change, then run python3 scripts/refresh_spec_manifest.py --rebuild-reading'"
+  }
+}

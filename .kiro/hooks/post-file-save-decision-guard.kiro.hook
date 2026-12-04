@@ -1,0 +1,23 @@
+{
+  "name": "Stack Decision Guard",
+  "description": "When a file that fixes part of the stack changes, require a recorded decision before the change stands.",
+  "version": "1",
+  "enabled": true,
+  "when": {
+    "type": "fileEdited",
+    "event": "PostFileSave",
+    "patterns": [
+      ".kiro/steering/stack.md",
+      "backend/app/core/auth.py",
+      "backend/app/core/config.py",
+      "backend/pyproject.toml",
+      "frontend/package.json",
+      "infra/cloud-run/*.yaml",
+      "firebase.json"
+    ]
+  },
+  "then": {
+    "type": "askAgent",
+    "prompt": "This file fixes part of the Recourse stack. Did the edit replace or add a provider, framework, sign-in method, database, queue, model or hosting service (for example Clerk to Firebase Auth)? If yes, check docs/06-research-and-decisions.md for a decision that records it, and that .kiro/steering/stack.md now names it. If either is missing, stop and tell the owner: a stack change needs a recorded decision first (stack.md, rule on what not to introduce). If the edit is only a version bump, a setting value or a pinned image digest, say 'decision guard: no stack change' in one line."
+  }
+}
