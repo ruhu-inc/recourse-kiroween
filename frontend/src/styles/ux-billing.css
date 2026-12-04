@@ -34,7 +34,7 @@
 .bill-head h2 {
   margin: 0 0 var(--space-1);
   font-family: var(--font-display);
-  font-size: var(--text-xl);
+  font-size: var(--text-lg);
   font-weight: var(--weight-semibold);
   letter-spacing: var(--tracking-tight);
   color: var(--color-text);
@@ -402,7 +402,7 @@
 .bill-detail-heading h3 {
   margin: 0 0 var(--space-1);
   font-family: var(--font-display);
-  font-size: var(--text-xl);
+  font-size: var(--text-lg);
   font-weight: var(--weight-semibold);
   line-height: var(--leading-tight);
   letter-spacing: var(--tracking-tight);

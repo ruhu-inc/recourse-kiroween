@@ -106,13 +106,12 @@ export function ProfessionalBuilder({ show = "all" }: { show?: "all" | "agent" |
   const creatingFirst = loaded && profiles.length === 0;
   return <section className="console-step professional-builder">
     {agentPart ? <>
-      <h2>{creatingFirst ? "Create Your Client Agent" : "Your Client Agents"}</h2>
+      {creatingFirst && <h2>Create Your Client Agent</h2>}
       <p className="muted">
         Your agent answers people who contact you through Recourse, for you or your firm, within rules you set by
         talking it through. You test it and publish it; until then nothing is sent to anyone.
       </p>
     </> : <>
-      <h2>Team</h2>
       <p className="muted">Grant colleagues explicit permissions to configure, publish or review for your firm.</p>
     </>}
     {error && <p className="error" role="alert">{error}</p>}

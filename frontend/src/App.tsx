@@ -19,7 +19,7 @@ import { Composer, ComposerChip } from "./components/Composer";
 import { type PendingUpload } from "./components/MatterDocuments";
 import { useToast } from "./components/Toast";
 import { factLabel, factValue } from "./lib/factLabels";
-import { turnContent } from "./lib/turnContent";
+import { collapseRequestTurns, turnContent } from "./lib/turnContent";
 import { matterTitle } from "./lib/matters";
 import { agentInSentence, chosenAgentName } from "./lib/agentName";
 import { agentFromLink } from "./lib/handles";
@@ -491,7 +491,7 @@ export function App() {
     const [s, t] = await Promise.all([api.summary(id), api.timeline(id)]);
     if (selectedMatter.current !== id || version !== refreshVersion.current) return;
     setSummary(s);
-    setServerItems(t.turns.map(turnToItem));
+    setServerItems(collapseRequestTurns(t.turns).map(turnToItem));
   }
 
   // Renaming a chat changes only the person's own name for it (manual test A9).

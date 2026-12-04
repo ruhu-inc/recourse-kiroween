@@ -9,7 +9,7 @@ import { MessageContent } from "./MessageContent";
 import { TranslateMenu } from "./TranslateMenu";
 import { getLanguage, useT } from "../i18n/i18n";
 import { titleCase } from "../lib/titleCase";
-import { languageName, useMessageTranslation, useTranslationScope } from "../lib/translation";
+import { guessLanguage, languageName, useMessageTranslation, useTranslationScope } from "../lib/translation";
 
 if (typeof document !== "undefined") {
   void import("../styles/ux-cards.css").catch(() => {});
@@ -279,7 +279,7 @@ function CitedAnswer({ text, bodyClass, tags, plain = false, shownIn = null, aut
   };
   const translateMenu = scope.enabled && scope.matterId && scope.languages.length > 0 ? (
     <TranslateMenu languages={scope.languages}
-      shownIn={tr.state === "translated" ? tr.target : shownIn}
+      shownIn={tr.state === "translated" ? tr.target : shownIn ?? guessLanguage(text)}
       active={tr.state === "translated" && !tr.same}
       from={tr.state === "translated" ? tr.from : shownIn}
       onPick={translation.translate} onOriginal={translation.showOriginal} />

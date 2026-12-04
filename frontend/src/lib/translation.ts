@@ -32,6 +32,31 @@ export function translationTargets(languages: string[], own: string, shownIn: st
   return [...usable.filter((code) => code === own), ...usable.filter((code) => code !== own)];
 }
 
+// Common short words of each language Recourse knows, to tell which one a
+// message is written in when nothing records it (a firm's reply). Used only to
+// avoid offering a translation into the language the text is already in.
+const COMMON_WORDS: Record<string, ReadonlySet<string>> = {
+  en: new Set("the and of to in is you that it for we are with this our your be on have please will can".split(" ")),
+  fr: new Set("le la les des et est une un du nous vous pour que qui dans pas sur avec votre notre il elle".split(" ")),
+  pt: new Set("o os as um uma do da dos das é que não para com você nós seu sua em por no na".split(" ")),
+  sw: new Set("na ya wa kwa ni za katika kuwa hii sisi wewe tafadhali una yako ili hapa kama lakini".split(" ")),
+};
+
+/** The language a text is clearly written in, or null when it can't tell. */
+export function guessLanguage(text: string): string | null {
+  const letters = text.match(/\p{L}/gu) ?? [];
+  if (letters.length === 0) return null;
+  const arabic = letters.filter((ch) => /[\u0600-\u06FF]/.test(ch)).length;
+  if (arabic / letters.length > 0.3) return "ar";
+  const words = text.toLocaleLowerCase().match(/\p{L}+/gu) ?? [];
+  if (words.length < 4) return null;
+  const scores = Object.entries(COMMON_WORDS)
+    .map(([code, set]) => [code, words.filter((w) => set.has(w)).length] as const)
+    .sort((a, b) => b[1] - a[1]);
+  const [best, second] = scores;
+  return best[1] >= 2 && best[1] >= 2 * second[1] ? best[0] : null;
+}
+
 /** A language's name in the interface language ("French", "Français"). */
 export function languageName(code: string, inLanguage: string = getLanguage()): string {
   try {

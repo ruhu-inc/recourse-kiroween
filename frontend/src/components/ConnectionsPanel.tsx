@@ -124,7 +124,6 @@ export function ConnectionsPanel() {
 
   const locked = busy || pending !== null;
   return <section className="console-step" aria-label="Professional connections">
-    <h2>Professional connections</h2>
     <p className="muted">Connections share professional relationship status only. The identities of people you act for,
       matters and documents need separate permissions. No messages or notifications are sent outside the app.</p>
     {error && <p className="error" role="alert">{error}</p>}

@@ -1198,7 +1198,6 @@ export function BillingConsolePanel({
     <section className="bill-console" aria-label="Professional billing console">
       <div className="bill-head">
         <div className="bill-head-text">
-          <h2>Billing</h2>
           <p className="muted">
             Send fixed-price quotes, record payments clients make to you directly, and keep
             invoices in order.

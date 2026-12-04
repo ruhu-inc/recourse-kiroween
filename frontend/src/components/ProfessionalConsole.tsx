@@ -689,6 +689,12 @@ function ConversationButton({ item, onOpen, selected = false, humanControlled = 
 // The professional side: create a profile, verify, configure and publish an
 // agent, and work a review inbox. Everything drives the real endpoints — a
 // published config is what the firm agent reasons over (no canned behaviour).
+// The page title for each practice section: the same words as its sidebar item.
+const PRACTICE_TITLES: Record<string, string> = {
+  inbox: "Inbox", agent: "Client Agents", legal_agents: "Legal Work", conversations: "Conversations",
+  connections: "Connections", referrals: "Referrals", billing: "Billing", team: "Team",
+};
+
 export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabChange, onChanged, sectionsInSidebar = false }: {
   startTab?: string;
   // When the app's navigation picks the tab, it passes it here.
@@ -1119,7 +1125,6 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
       >
         <nav className="ux-inbox-views" aria-label="Inbox views">
           <div className="ux-inbox-views-head">
-            <h2>Inbox</h2>
             <button
               type="button"
               className="link-btn ux-refresh"
@@ -1389,10 +1394,10 @@ export function ProfessionalConsole({ startTab = "inbox", tab: shownTab, onTabCh
 
   return (
     <div className="console">
-      <PageHeader title="Your practice">
-        Your agents, the work they prepare for your review, and the referrals,
-        billing and team around them.
-      </PageHeader>
+      {/* One title per page: the section's own name, as the sidebar says it
+          (ChatGPT's settings work the same way). Each section keeps one line
+          on what it is for. */}
+      <PageHeader title={PRACTICE_TITLES[tab] ?? "Your practice"} />
       <Tabs
         label="Your practice"
         listOnNarrowOnly={sectionsInSidebar}

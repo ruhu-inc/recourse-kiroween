@@ -30,6 +30,19 @@ test("the person's language comes first, and the language the text is in is left
   assert.deepEqual(translationTargets(["en"], "en", "en"), []);
 });
 
+test("the language a message is clearly in is recognised, so it isn't offered as a target", () => {
+  const { guessLanguage, translationTargets } = loadTranslation({});
+  const english = "Yes, we handle deposit disputes in Lagos. A first consultation is with one of our lawyers.";
+  assert.equal(guessLanguage(english), "en");
+  assert.equal(guessLanguage("Oui, nous traitons les litiges de caution à Lagos. La première consultation est avec un avocat."), "fr");
+  assert.equal(guessLanguage("Sim, tratamos de disputas de caução. A primeira consulta é com um advogado da nossa equipa."), "pt");
+  assert.equal(guessLanguage("Ndiyo, tunashughulikia migogoro ya amana na tafadhali tuma jina lako kwa sisi."), "sw");
+  assert.equal(guessLanguage("نعم، نتعامل مع نزاعات الودائع في لاغوس."), "ar");
+  assert.equal(guessLanguage("OK thanks"), null);
+  // With only English switched on, an English message offers nothing to translate into.
+  assert.deepEqual(translationTargets(["en"], "en", guessLanguage(english)), []);
+});
+
 test("a translation is asked for once, polled until done, and then served from the cache", async () => {
   const calls = [];
   const api = {

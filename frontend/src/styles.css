@@ -1157,7 +1157,7 @@ textarea.composer-input:focus { box-shadow: none; background-image: none; }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .recipient-picker h2, .disclosure-head h2 {
   font-family: var(--font-display);
-  font-size: var(--text-xl);
+  font-size: var(--text-lg);
   letter-spacing: var(--tracking-tight);
   margin: 0 0 var(--space-1);
 }
@@ -1231,7 +1231,7 @@ button.contact-step-btn:hover { color: var(--color-text); }
 }
 .contact-main { min-width: 0; }
 .contact-step-title {
-  font-family: var(--font-display); font-size: var(--text-xl); letter-spacing: var(--tracking-tight);
+  font-family: var(--font-display); font-size: var(--text-lg); letter-spacing: var(--tracking-tight);
   margin: var(--space-3) 0 var(--space-1);
 }
 .contact-step-title:focus { outline: none; }
@@ -1330,7 +1330,7 @@ button.contact-step-btn:hover { color: var(--color-text); }
   margin: 0 0 var(--space-5);
 }
 .console-step > h2 {
-  font-size: var(--text-xl);
+  font-size: var(--text-lg);
   font-family: var(--font-display);
   letter-spacing: var(--tracking-tight);
   color: var(--color-text);
@@ -1346,7 +1346,7 @@ button.contact-step-btn:hover { color: var(--color-text); }
 .console-header h1 { margin: 0 0 var(--space-1); }
 .console-header p { margin: 0; font-size: var(--text-md); }
 .console-step-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-4); }
-.console-step-head h2 { margin: 0; font-size: var(--text-xl); font-family: var(--font-display); letter-spacing: var(--tracking-tight); }
+.console-step-head h2 { margin: 0; font-size: var(--text-lg); font-family: var(--font-display); letter-spacing: var(--tracking-tight); }
 
 /* Tabs */
 .tabs {
@@ -1410,7 +1410,7 @@ button.contact-step-btn:hover { color: var(--color-text); }
 .conversations-list-panel .conversation-list { grid-template-columns: minmax(0, 1fr); }
 .conversation-detail > .console-step, .conversation-detail > .empty-panel { margin: 0; }
 .conversation-detail > .empty-panel { background: var(--color-surface); border: var(--border-width) dashed var(--color-border-strong); border-radius: var(--radius-xl); padding: var(--space-12) var(--space-6); }
-.conversation-row[aria-current="true"] { background: var(--color-surface-selected); border-color: var(--color-highlight-border); }
+.conversation-row[aria-current="true"], .conversation-row[aria-current="true"]:hover:not(:disabled) { background: var(--color-surface-selected); }
 
 /* Empty states */
 .empty-panel { display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--space-1); padding: var(--space-8) var(--space-4); }
@@ -1458,10 +1458,17 @@ button.contact-step-btn:hover { color: var(--color-text); }
 .review-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 
 .conversation-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: var(--space-2); }
+/* A list row, as in ChatGPT's and Grok's chat lists: no outline, a grey
+   rounded rectangle on hover and when open. It wraps to several lines, so it
+   keeps card corners, never the pill of a one-line button. */
 .conversation-row {
   justify-content: flex-start;
+  align-items: flex-start;
   gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
+  padding: var(--space-3);
+  border-color: transparent;
+  border-radius: var(--radius-lg);
+  background: transparent;
   text-align: start;
   white-space: normal;
   line-height: var(--leading-snug);
@@ -1967,7 +1974,7 @@ details li { margin: var(--space-1) 0; }
 /* The builder conversation and the live draft beside it. */
 .agent-conversation { border-top: 0; padding-top: 0; }
 .agent-builder-head { display: flex; align-items: center; gap: var(--space-3); padding-bottom: var(--space-4); border-bottom: var(--border-width) solid var(--color-divider); }
-.agent-builder-name { margin: 0; font-family: var(--font-display); font-size: var(--text-xl); font-weight: var(--weight-semibold); letter-spacing: var(--tracking-tight); }
+.agent-builder-name { margin: 0; font-family: var(--font-display); font-size: var(--text-lg); font-weight: var(--weight-semibold); letter-spacing: var(--tracking-tight); }
 .agent-builder-meta { margin: var(--space-1) 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .builder-status { font-size: var(--text-sm); color: var(--color-text-muted); }
 /* Build/Test, why Publish waits, and Publish: one row, centred on one line. */
@@ -2107,7 +2114,7 @@ details li { margin: var(--space-1) 0; }
   display: inline-flex; align-items: center; justify-content: center; width: 2.75rem; height: 2.75rem;
   border-radius: var(--radius-lg); background: var(--color-highlight); color: var(--color-highlight-text);
 }
-.role-title { font-family: var(--font-display); font-size: var(--text-xl); font-weight: var(--weight-semibold); }
+.role-title { font-family: var(--font-display); font-size: var(--text-lg); font-weight: var(--weight-semibold); }
 .role-option ul { margin: 0; padding-inline-start: var(--space-5); color: var(--color-text-muted); font-size: var(--text-sm); line-height: var(--leading-relaxed); }
 .onboarding-continue { margin-top: var(--space-6); min-width: 12rem; min-height: var(--control-lg); }
 .sidebar-switch { font-size: var(--text-xs); padding: 0 var(--space-2); }
@@ -2382,7 +2389,8 @@ details li { margin: var(--space-1) 0; }
   gap: var(--space-3) var(--space-6); margin: var(--space-2) 0 var(--space-6);
 }
 .page-header-text { flex: 1 1 24rem; min-width: 0; }
-.page-header h1 { display: flex; align-items: center; gap: var(--space-3); margin: 0 0 var(--space-1); }
+/* Page titles stay small, like ChatGPT's and Grok's (20px): the content leads, not the title. */
+.page-header h1 { display: flex; align-items: center; gap: var(--space-3); margin: 0 0 var(--space-1); font-size: var(--text-xl); letter-spacing: 0; line-height: var(--leading-snug); }
 .page-header-icon {
   display: inline-flex; align-items: center; justify-content: center; flex: none;
   width: var(--control-md); height: var(--control-md); border-radius: var(--radius-lg);
@@ -2653,7 +2661,7 @@ button.setup-item-btn:hover { background: var(--color-surface-hover); }
 }
 .doc-review-heading { min-width: 0; }
 .doc-review-heading h2 {
-  margin: 0; font-family: var(--font-display); font-size: var(--text-xl); letter-spacing: var(--tracking-tight);
+  margin: 0; font-family: var(--font-display); font-size: var(--text-lg); letter-spacing: var(--tracking-tight);
   overflow-wrap: anywhere;
 }
 .doc-review-heading h2:focus { outline: none; }

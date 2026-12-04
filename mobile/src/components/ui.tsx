@@ -27,7 +27,7 @@ export function Txt({ tone = "default", size = "base", weight = "regular", style
 export function Heading({ children, level = 1, style }: {
   children: ReactNode; level?: 1 | 2 | 3; style?: StyleProp<TextStyle>;
 }) {
-  const size = level === 1 ? text["2xl"] : level === 2 ? text.lg : text.base;
+  const size = level === 1 ? text.xl : level === 2 ? text.lg : text.base;
   const c = usePalette();
   return (
     <Text accessibilityRole="header"

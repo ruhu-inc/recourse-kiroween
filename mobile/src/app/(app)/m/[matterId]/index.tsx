@@ -11,7 +11,7 @@ import { api, type FactView } from "@recourse/core/api";
 import { friendlyError } from "@recourse/core/errors";
 import { factLabel } from "@recourse/core/factLabels";
 import { matterTitle } from "@recourse/core/matters";
-import { turnContent } from "@recourse/core/timeline";
+import { collapseRequestTurns, turnContent } from "@recourse/core/timeline";
 import { Composer } from "@/components/Composer";
 import { FactCheckCard } from "@/components/FactCheckCard";
 import { IconButton } from "@/components/IconButton";
@@ -53,7 +53,7 @@ export default function Conversation() {
   const work = useConversationWork(id, refreshMatter);
 
   const items = useMemo(
-    () => (timeline.data ?? []).map((t) => ({ ...turnContent(t), at: t.created_at ?? null })),
+    () => collapseRequestTurns(timeline.data ?? []).map((t) => ({ ...turnContent(t), at: t.created_at ?? null })),
     [timeline.data]);
 
   async function send() {

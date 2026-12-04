@@ -37,10 +37,11 @@
   top: var(--space-4);
 }
 
+/* The page title already says Inbox; only Refresh stays here, on the right. */
 .ux-inbox-views-head {
   display: flex;
   align-items: baseline;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: var(--space-2);
   padding: 0 var(--space-2) var(--space-1);
 }
@@ -48,7 +49,7 @@
 .ux-inbox-views-head h2 {
   margin: 0;
   font-family: var(--font-display);
-  font-size: var(--text-xl);
+  font-size: var(--text-lg);
   font-weight: var(--weight-semibold);
   letter-spacing: var(--tracking-tight);
 }
@@ -167,7 +168,7 @@
 .ux-inbox-toolbar h3 {
   margin: 0;
   font-family: var(--font-display);
-  font-size: var(--text-xl);
+  font-size: var(--text-lg);
   font-weight: var(--weight-semibold);
   letter-spacing: var(--tracking-tight);
 }
@@ -352,7 +353,7 @@
 .ux-detail-heading h3 {
   margin: 0;
   font-family: var(--font-display);
-  font-size: var(--text-xl);
+  font-size: var(--text-lg);
   font-weight: var(--weight-semibold);
   letter-spacing: var(--tracking-tight);
 }
@@ -624,8 +625,9 @@
 
 .ux-conversation-row-meta {
   display: flex;
-  align-items: center;
-  gap: var(--space-2);
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
   min-width: 0;
 }
 

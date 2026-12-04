@@ -126,6 +126,61 @@ export function withoutLegacyCutShortNote(text: string): string {
   return text.endsWith(LEGACY_CUT_SHORT_NOTE) ? text.slice(0, -LEGACY_CUT_SHORT_NOTE.length) : text;
 }
 
+const GENERIC_FAILURE = "processing did not complete";
+
+// What became of a request to a firm's agent, in the order it can happen.
+const REQUEST_KINDS = new Set([
+  "request_sent", "failed", "waiting", "held_for_screening", "declined", "prepared_private",
+]);
+// States after which sending again to the same firm is a retry of the same request.
+const RETRYABLE = new Set(["failed", "held_for_screening"]);
+// States that end a request without a reply.
+const ENDED = new Set(["declined", "prepared_private"]);
+
+// The chat shows one line per request to a firm's agent, not a log: the line
+// sits where the request was made and says its latest state (sent, failed,
+// waiting for review, …). Sending again after a failure updates the same
+// line, and once the firm's reply arrives the line goes, since the reply
+// itself is shown. Turns are oldest first; other turns pass through as they
+// are. The full record stays on the server and in the matter's activity.
+export function collapseRequestTurns(turns: readonly TimelineTurn[]): TimelineTurn[] {
+  const out: (TimelineTurn | null)[] = [];
+  interface Run { slot: number; at: string | null | undefined; state: string }
+  const open = new Map<string, Run[]>();
+  const place = (run: Run, t: TimelineTurn) => {
+    out[run.slot] = { ...t, created_at: run.at ?? t.created_at };
+    run.state = t.kind ?? "";
+  };
+  for (const t of turns) {
+    const agent = t.role === "event" ? str(t.data?.recipient_agent_id) : "";
+    const kind = t.kind ?? "";
+    if (!agent || (kind !== "reply" && !REQUEST_KINDS.has(kind))) { out.push(t); continue; }
+    const runs = open.get(agent) ?? [];
+    open.set(agent, runs);
+    if (kind === "reply") {
+      // A reviewed reply ends the request waiting for review; any other ends
+      // the oldest request still waiting for an answer.
+      const reviewed = str(t.data?.provenance) === "human_reviewed";
+      let i = runs.findIndex((r) => r.state === (reviewed ? "waiting" : "request_sent"));
+      if (i < 0) i = runs.findIndex((r) => r.state !== "failed");
+      if (i >= 0) { out[runs[i].slot] = null; runs.splice(i, 1); }
+      out.push(t);
+      continue;
+    }
+    if (kind === "request_sent") {
+      const retry = [...runs].reverse().find((r) => RETRYABLE.has(r.state));
+      if (retry) place(retry, t);
+      else { runs.push({ slot: out.length, at: t.created_at, state: kind }); out.push(t); }
+      continue;
+    }
+    let run = [...runs].reverse().find((r) => r.state === "request_sent") ?? runs[runs.length - 1];
+    if (run) place(run, t);
+    else { run = { slot: out.length, at: t.created_at, state: kind }; runs.push(run); out.push(t); }
+    if (ENDED.has(kind)) runs.splice(runs.indexOf(run), 1);
+  }
+  return out.filter((t): t is TimelineTurn => t !== null);
+}
+
 // Map one persisted turn to what the timeline renders. Network events carry
 // server-resolved names, owner, provenance and the real reply text.
 export function turnContent(t: TimelineTurn): TimelineItem {
@@ -147,6 +202,10 @@ export function turnContent(t: TimelineTurn): TimelineItem {
   const agentId = str(d.recipient_agent_id) || null;
   const professional = (presence?: Presence) =>
     ({ name, seed: agentId, kind: "agent" as const, presence });
+  // The firm, named once, and that its agent is AI.
+  const firm = str(d.responding_owner_display_name) || name;
+  const firmAi = d.responding_owner_display_name
+    ? `${firm}${firm.endsWith("s") ? "'" : "'s"} AI` : `${name} (AI)`;
   switch (t.kind) {
     case "mandate_granted": {
       const keys = strList(d.shareable_fact_keys);
@@ -158,8 +217,10 @@ export function turnContent(t: TimelineTurn): TimelineItem {
           ". No payment authority.",
       };
     }
+    // A request to a firm's agent and what became of it. The chat shows only
+    // the latest of these per request (collapseRequestTurns), as one plain line.
     case "request_sent":
-      return { kind: "system", text: `Request sent to ${name}.`, actor: professional() };
+      return { kind: "system", text: `Sent to ${name}. Waiting for a reply.` };
     case "direct_chat_revoked":
       return { kind: "consent", text: "You ended a direct chat. Nothing more can be sent in it." };
     case "direct_chat_granted":
@@ -275,22 +336,19 @@ export function turnContent(t: TimelineTurn): TimelineItem {
     case "waiting":
       return {
         kind: "system",
-        actor: professional("waiting"),
         text: str(d.outcome) === "held_for_human"
-          ? `Your message to ${name} is waiting for the professional who has taken over this conversation.`
-          : `${name} (AI agent for ${owner}) prepared an answer that is waiting for a lawyer to review before it is sent to you.`,
+          ? `A lawyer at ${firm} has taken over. Your message is waiting for them.`
+          : `${firmAi} drafted a reply. A lawyer is reviewing it before you see it.`,
       };
     case "prepared_private":
       return {
         kind: "system",
-        actor: professional(),
-        text: `${name} (AI agent for ${owner}) received your request. Its policy doesn't allow an automatic reply, so no reply is pending from this agent.`,
+        text: `${firmAi} got your message but can't reply automatically, so no reply is coming from it.`,
       };
     case "declined":
       return {
         kind: "system",
-        actor: professional(),
-        text: `${name} declined to answer automatically.`,
+        text: `${firmAi} declined to answer automatically.`,
       };
     case "human_control": {
       const person = str(d.human_author_display_name, "A professional");
@@ -300,11 +358,15 @@ export function turnContent(t: TimelineTurn): TimelineItem {
           ? `${person} returned this conversation to the assistant with an approved handoff summary.`
           : `${person} took over this conversation. Automated replies are held.` };
     }
-    case "failed":
+    case "failed": {
+      // A generic failure says nothing useful; a specific reason is kept.
+      const reason = str(d.reason);
+      const why = reason && reason !== GENERIC_FAILURE ? `: ${reason}` : "";
       return {
         kind: "system",
-        text: `Your request to ${name} could not be processed: ${str(d.reason, "processing did not complete")}. Your message is saved; you can send it again.`,
+        text: `Your message to ${name} didn't go through${why}. It's saved, so you can send it again.`,
       };
+    }
     default:
       // Unknown kinds are shown neutrally, never in an agent's voice (24.9).
       return { kind: "system", text: "The matter has an update this version of the app cannot show." };
