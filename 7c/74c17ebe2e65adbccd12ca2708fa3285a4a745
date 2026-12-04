@@ -1,0 +1,154 @@
+frontend/src/components/MatterDocuments.tsx
+  s_1af564794cffa3::t_df7ef047081885 61-69,135-136,244,247-251,253-269,288-292,305-311,537-577
+  s_1af564794cffa3::t_7612a451e254a3 252
+  s_1af564794cffa3::t_468dd4636462f5 10,14-21,52,74-77,421-422,424-430,611,641,657-658,660,702,705-709,716,786-790,822,838-865,868-872,903-906,909-929,931-943,956-958,981-983
+  s_1af564794cffa3::t_bf73508e0c66ce 78-79
+backend/tests/test_hostile_document_rda11.py
+  s_1af564794cffa3::t_437e9caac85eeb 1-40,48-85,88-125
+  s_1af564794cffa3::t_f8bc6c6e6cbb58 41-47,86-87
+frontend/tests/reply-scopes-and-turn-content.test.mjs
+  s_1af564794cffa3::t_4ec286c1db7c85 104-105
+manifest.json
+  s_1af564794cffa3::t_5f5abecf41953a 192-193,202-203
+  s_1af564794cffa3::t_f443e89ed50bd1 162-163,242-243,252-253
+  s_1af564794cffa3::t_6bf391af0ab06e 172-173,312-313
+frontend/tests/p0p1UiHardening.test.mjs
+  s_1af564794cffa3::t_6356422fceb5c7 405-411,460-464
+backend/tests/test_api_reviews.py
+  s_1af564794cffa3::t_3bcd446a86b39e 180-182,184
+backend/tests/test_document_immutability.py
+  s_1af564794cffa3::t_81c4c3a30045db 1-134
+Recourse-Platform-Foundation.md
+  s_1af564794cffa3::t_5f5abecf41953a 18358,18362-18363,18366,18684-18685,18693-18694,18701,19741,19743,19746-19747,19749-19750,19752,19754,19756-19757,19759,19761-19763,19765-19768,19770,19772,19774-19776,19778-19780,19782-19791,19796,19804,19808,19830-19831,19836-19837,19842-19843,19848-19849,19855-19856,19861-19862,19867,19869,19875,19886,19893-19895,19899,19905,19909,19914,19918,19920,19924,19929-19930,19935-19936,19940-19941,19946,19987,20028-20029,20036
+  s_1af564794cffa3::t_f443e89ed50bd1 11979,12295,12304,12307,12315,12317,12334-12336,12340,12343,12346-12347,12364,12373-12374,12379-12380,12385-12386,12392-12393,12398,12480,12484-12485,12489-12490,12494-12495,12499-12500,12504,12509,12513-12514,12518,12524,12528,12533,12539,12543-12544,12548-12549,12554,12559-12560,12567,19794,20020-20021,20027
+  s_1af564794cffa3::t_6bf391af0ab06e 12534,12538
+.kiro/specs/private-documents/design.md
+  s_1af564794cffa3::t_9f8d047b47daa9 475
+  s_1af564794cffa3::t_a4b534579e5353 90,406,415,418,426,428,445-447,451,454,457-458
+backend/app/services/thread_control.py
+  s_1af564794cffa3::t_146c5d440fca6b 104,142
+backend/tests/test_reading_staleness.py
+  s_1af564794cffa3::t_ef4cf93f541da5 1-115
+frontend/src/lib/documentsExtendedApi.ts
+  s_1af564794cffa3::t_2c9424903339fa 5,284
+frontend/src/lib/documentFiles.ts
+  s_1af564794cffa3::t_4a0c2800ef41d6 1-113,125-126,130,134
+  s_1af564794cffa3::t_e6463c53a106e6 114-124,127-129,131-133
+frontend/src/components/SharedDocReader.tsx
+  s_1af564794cffa3::t_0c0ee157a44ec7 7,232
+.kiro/specs/private-documents/tasks.md
+  s_1af564794cffa3::t_14af409fb6e627 166,170
+  s_1af564794cffa3::t_9f8d047b47daa9 5-6,11-12,17-18,24-25,30,112,116-117,121-122,126-127,131-132,136,141,145-146,150,156,160,165,171,175-176,180-181,186,191-192,199
+backend/tests/test_exact_gate_consumption.py
+  s_1af564794cffa3::t_7ed6ff781f1e87 1-276
+  s_1af564794cffa3::t_7efea1c27da34f 277-292,295-306
+  s_1af564794cffa3::t_44fcd1d80814f1 293-294
+  s_1af564794cffa3::t_4ec286c1db7c85 307-330
+frontend/src/preview/fixtures.ts
+  s_1af564794cffa3::t_9c8afcf73a8e4a 210,212,215,414-415
+.kiro/specs/screening-and-consultation/design.md
+  s_1af564794cffa3::t_19c6192ccc8a8b 579,581,584-585,587-588,590,592,594-595,600-601,603-606,608,610,612-613,616
+  s_1af564794cffa3::t_f443e89ed50bd1 632
+  s_1af564794cffa3::t_ee7f35e55c8150 597,599,614,617-618,620-629,634
+  s_1af564794cffa3::t_7e7f9d91ccb387 642,646
+backend/app/services/review_service.py
+  s_1af564794cffa3::t_146c5d440fca6b 107,254
+  s_1af564794cffa3::t_9f7a39b1abf21c 304,323
+frontend/src/preview/wave2MockRouter.ts
+  s_1af564794cffa3::t_9c8afcf73a8e4a 3873
+backend/tests/test_reply_scope_binding.py
+  s_1af564794cffa3::t_9cac91c447de40 109,111
+frontend/src/lib/turnContent.ts
+  s_1af564794cffa3::t_802b92acf47d94 74-75,80-83,86,88-91
+backend/tests/test_p0_runtime_and_notifications.py
+  s_1af564794cffa3::t_d963911c9d7a87 243,248-250
+.kiro/specs/professional-agent-runtime/design.md
+  s_1af564794cffa3::t_fad1be6511fc82 443,447-448,451
+frontend/src/lib/api.ts
+  s_1af564794cffa3::t_2c9424903339fa 5-6,510,521,523-524,527-531
+frontend/src/lib/documentNames.ts
+  s_1af564794cffa3::t_2c9424903339fa 26-27,29-32,39-40
+backend/tests/test_conflict_screening.py
+  s_1af564794cffa3::t_6bdb4214e3cc2d 513-537
+backend/tests/test_document_lock_order.py
+  s_1af564794cffa3::t_7dddbc59751f33 1-122
+backend/app/models/documents.py
+  s_1af564794cffa3::t_ee62c7d8009564 320,322
+  s_1af564794cffa3::t_d86ff385ff099b 12,23,78-82,275-319,321
+backend/tests/test_recipient_read_supersession.py
+  s_1af564794cffa3::t_175aff9202af71 1-66,68-69
+  s_1af564794cffa3::t_4698524f5f5e7f 67
+backend/tests/test_document_properties.py
+  s_1af564794cffa3::t_960315683ceb0a 1-18,20-214,216-311,314-379,381-383,387-530,532-542,545-549,551-563,565,567-579,581-633,636-645,647-697,700-707,710-962,964-1103,1105-1197,1200-1215,1220-1235,1237-1263,1265,1267-1269,1273,1275-1282,1284,1286,1288,1290-1292,1294-1298,1300-1302,1305,1307-1310,1316,1318-1325,1327-1328,1330-1331,1334
+  s_1af564794cffa3::t_4c1b2cbaf702a1 543-544
+  s_1af564794cffa3::t_c98c8923b1209a 19
+  s_1af564794cffa3::t_fdf35f184ada05 384-386
+  s_1af564794cffa3::t_638fe7707154e8 698-699,708-709
+  s_1af564794cffa3::t_9bcb3f1b7138fe 1236,1264,1266,1270-1272,1274,1283,1285,1287,1289,1293,1299,1303-1304,1306,1311-1315,1317,1326,1329
+  s_1af564794cffa3::t_76e98d485b14fc 634-635
+  s_1af564794cffa3::t_f30890523ad8dd 215,312-313,380,531,550,564,566,580,646,963,1104,1198-1199,1216-1219,1332-1333
+.kiro/specs/screening-and-consultation/tasks.md
+  s_1af564794cffa3::t_9f8d047b47daa9 196-197,203
+  s_1af564794cffa3::t_7e7f9d91ccb387 6-7,12-13,18-19,24-25,31-32,37-38,43,45,51,62,69-71,75,81,85,90,94,96,100,105-106,111-112,116-117,122,163,204-205,212
+backend/app/documents/readings.py
+  s_1af564794cffa3::t_23e0bcea9c4534 42,44-47,77,344-345
+  s_1af564794cffa3::t_745483c21152ac 367-377,383
+backend/app/documents/service.py
+  s_1af564794cffa3::t_745483c21152ac 341-353,358
+  s_1af564794cffa3::t_c7b6d21fc7f654 248-257
+.kiro/specs/professional-agent-runtime/tasks.md
+  s_1af564794cffa3::t_ae17b7b68c9bff 237-238,246-247,254
+frontend/tests/documents-client.test.mjs
+  s_1af564794cffa3::t_bf0afb026a5137 1-269,271-281
+  s_1af564794cffa3::t_edfcfbe8ae133a 282-314
+  s_1af564794cffa3::t_7612a451e254a3 270
+backend/app/services/professional_work.py
+  s_1af564794cffa3::t_56b9eeb4af9a71 134-135
+backend/tests/test_documents_logs_and_deletion.py
+  s_1af564794cffa3::t_74fba9656e1016 53-55
+  s_1af564794cffa3::t_ead8365c31895d 26-27,47,49,65,71-72
+  s_1af564794cffa3::t_4f41645601e585 1-25,28-46,48,50-52,56-64,66-69,73-132
+  s_1af564794cffa3::t_535abe80630c70 70
+backend/tests/test_screening_properties.py
+  s_1af564794cffa3::t_4fcb7e765cd329 1-14,16-77,83-85,87-94,96,98,100-103,105-202,206-208,210-212,215,217-218,220-222,224-233,235,237,239-242,245-248,251,253,255-269,271-273,275,277,279,281-295,297-322,324-328,330-331,333-341,343,345-380,382,384-386,388-389,391-392,394
+  s_1af564794cffa3::t_4445ae1346f9c6 395-458
+  s_1af564794cffa3::t_6eb74cad83e7e3 15,78-82
+  s_1af564794cffa3::t_d582469ee79348 86,95,97,99,104,203-205,209,213-214,216,219,223,234,236,238,243-244,249-250,252,254,270,274,276,278,280,296,323,329,332,342,344,381,383,387,390,393
+backend/app/services/screening.py
+  s_1af564794cffa3::t_9a852384a904b9 938,1060-1061
+  s_1af564794cffa3::t_0fc170a8d5afe8 939-943,945,947,949,951
+  s_1af564794cffa3::t_8810cf9144e9f8 22,131-148,163-184,944,1020,1022-1024,1029-1030,1034,1037-1040,1043,1057-1059,1062-1089,1093-1098
+  s_1af564794cffa3::t_b928dfbcdceeef 1099-1100
+backend/app/db/migrations/versions/b4c1e7a9d352_immutable_extractions_and_anchors.py
+  s_1af564794cffa3::t_d86ff385ff099b 1-15,55-88
+  s_1af564794cffa3::t_c21126ba0e60fe 16-54
+backend/app/workers/processor.py
+  s_1af564794cffa3::t_7d60a3956e86fd 393-402
+backend/app/documents/invalidation.py
+  s_1af564794cffa3::t_23e0bcea9c4534 3-4,81-108,135
+backend/app/services/professional_agent.py
+  s_1af564794cffa3::t_42ae47bbcaf8f1 25,48-50
+  s_1af564794cffa3::t_146c5d440fca6b 228-229,231-234,237-238,240-249,253-257,289,366
+  s_1af564794cffa3::t_56b9eeb4af9a71 74,418-421,437,461-462,482
+  s_1af564794cffa3::t_9a852384a904b9 75,230,250-252
+backend/app/services/reply_scope.py
+  s_1af564794cffa3::t_9bf736b7cee98b 120,124-132,134-137,141,144,147-158,160,184-185,189-190,230,238,240-243,257
+  s_1af564794cffa3::t_9a852384a904b9 133
+  s_1af564794cffa3::t_42ae47bbcaf8f1 39
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7c74c17ebe2e65adbccd12ca2708fa3285a4a745",
+  "prompts": {},
+  "sessions": {
+    "s_1af564794cffa3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2aa2603f-66a6-42ed-bdf2-7f62e8a4d9d9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ijidai Lassa <ijidai@cued.app>"
+    }
+  }
+}
