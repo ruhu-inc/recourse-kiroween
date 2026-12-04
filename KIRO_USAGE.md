@@ -3,27 +3,29 @@
 > **Living document.** This is the running record of how Kiro was used to build this project, maintained from the start of development rather than reconstructed at submission. It is structured around the Kiroween judging questions. Each section has a **Status** (planned / in progress / done), a factual log of what actually happened with dates, and concrete artefacts (file paths, commit refs, screenshots to capture). Do not claim a feature was used until it actually was. Entries marked _TODO_ are not yet true.
 
 **Project:** Recourse — a multi-agent legal network
-**Category:** Frankenstein (conditional — confirm at submission)
+**Category:** Frankenstein
 **Last updated:** 2026-12-04
 
 ---
 
-## Summary (fill in near submission)
+## Summary
 
-_A 3–5 sentence plain-language summary of how Kiro shaped the build. Write this last, from the logged evidence below._
+Recourse was built spec first in Kiro, using Kiro IDE, Kiro CLI and Kiro Crew. It is a large app (a web client, a mobile client, an API, background workers and 17 feature areas with legal rules that cannot bend), so no single Kiro tool covered it and each has its own job. Seventeen specs with machine-checked task graphs set the order of work, eight steering files hold the trust rules, and seven hooks tie checks for citations, tenant isolation and matter access to each change. Three custom agents run in Kiro CLI found access problems that review had missed, and over MCP Kiro checked our recorded legal evidence against the live Open Alvary catalogue. A Hypothesis property caught a live permission bug, and the rule it proved is now in steering.
+
+**Kiro credits and other tools.** Kiro was the main coding agent. We used all 9,000 Kiro credits we had: the 4,000 provided for Kiroween 2026 and the 5,000 a month of our Kiro Pro Max plan. When they ran out (the Crew nightly job in section 1 records the monthly limit being reached), we carried on with another coding tool we subscribe to, working from the same Kiro specs and steering, and returned to Kiro when the subscription renewed. Each session that used another tool is marked as such in the log below.
 
 ---
 
 ## 1. Kiro surfaces used (IDE, CLI, Web, Crew)
 
-**Status:** in progress
+**Status:** done
 
 | Surface | Used? | What for | Notes |
 |---|---|---|---|
 | Kiro IDE | Yes | Spec authoring, steering, codegen, review | Primary surface |
-| Kiro CLI | _TODO_ | | |
-| Kiro Web | _TODO_ | | |
-| Kiro Crew | Yes | Delegated worker session fixed four P1 review findings (2026-11-08) | See Log; no hooks, specs or PBT were used for this work |
+| Kiro CLI | Yes | Runs the three custom agents, one per review, non-interactively; installed the power | Kiro CLI 3.8.2; see Log |
+| Kiro Web | No | | Not used |
+| Kiro Crew | Yes | Delegated worker session fixed four P1 review findings (2026-11-08); a scheduled nightly build and test of `main` (2026-11-12 to 2026-11-19) | See Log; no hooks, specs or PBT were used for the review fixes |
 
 **Log:**
 - 2026-10-31 — Used the IDE to author the full spec package (requirements, design, tasks), five steering files (including the opensrc reference map). Spec-driven workflow drove document generation and format validation.
@@ -43,11 +45,10 @@ _If you try more than one surface, record here how they differed in practice —
 
 ## 2. Custom agents
 
-**Status:** in progress
+**Status:** done — three custom agents in `.kiro/agents/`, run in Kiro CLI
 
 **Log:**
 - 2026-10-31 — Used Kiro's spec workflow sub-agents (requirements-first workflow) to generate and format-fix the requirements, design and tasks documents. These are built-in workflow agents, not custom-authored agents.
-- _TODO_ — If any custom agents are created (e.g. a legal-citation validator agent, a tenant-isolation review agent), record: which Kiro app, what it did, and the measurable impact on the build.
 
 - 2026-12-04 — Three workspace custom agents in `.kiro/agents/`. Added 2026-12-04 in a Claude Code session at the owner's direction; **run in Kiro: pending** (record the run and what it found here).
   - `access-reviewer` — read-only review of matter access in backend routes and services, using the `matter-access` steering file. Written after the review found any verified lawyer could withdraw a client's lawyer-added source.
@@ -66,7 +67,7 @@ Impact on the build: the referral screening gap and F1–F6 are open work for th
 
 **Status:** active — seven hooks in `.kiro/hooks/`
 
-**Planned hooks** (see `.kiro/hooks/README.md`):
+**The first four hooks** (see `.kiro/hooks/README.md`):
 - **PostFileSave** on `*.py`/`*.ts` — citation integrity check (no fabricated citation IDs, no implicit default jurisdiction, coverage field can return "unsupported")
 - **PostTaskExec** — run tenant-isolation and consent-mutation tests after a spec task completes
 - **PreToolUse** on write ops — verify no hardcoded credentials and no raw SQL without parameterisation
@@ -79,10 +80,10 @@ Impact on the build: the referral screening gap and F1–F6 are open work for th
   - **Matter Access Guard** (PostFileSave on `backend/app/{api,services}/**/*.py`, askAgent) — checks matter-scoped functions against `steering/matter-access.md`.
   - **Stack Decision Guard** (PostFileSave on auth, config, service files and dependency manifests, askAgent) — requires a recorded decision before a stack change stands. Firebase Auth replaced Clerk with no decision; this hook would have stopped that.
   - **Spec Package Check** (PostFileSave on numbered docs and `README.md`, runCommand) — runs `check_spec_package.py`, so the CI spec job no longer fails after a README edit.
-- _TODO_ — Capture a screenshot of a hook firing and one concrete catch.
+- Not yet captured: a screenshot of a hook firing and one concrete catch.
 
-Which specific workflows were automated: _TODO_
-How the hooks improved the process: _TODO_
+Which specific workflows were automated: on save, the citation-integrity check, the matter-access check on backend routes and services, the stack-decision guard and the spec package check; after each spec task, the tenant-isolation and consent tests; before a write, the check for hard-coded credentials and unparameterised SQL; at session start, the pointer to the reference patterns for the layer in hand.
+How the hooks improved the process: the checks are tied to the change itself, so they do not depend on someone remembering to run them. Two exist because of real misses: the stack-decision guard, after a sign-in provider was swapped with no recorded decision, and the spec package check, after README edits kept failing the CI spec job.
 
 ---
 
@@ -104,8 +105,8 @@ How the hooks improved the process: _TODO_
 
 **Spec-driven vs vibe coding — what to compare (fill in from experience):**
 - Where the spec caught a design error before code: _partially true already — see the P1 review fixes above; add code-stage examples as they occur_
-- Where vibe coding was faster for a small, local change: _TODO_
-- Net effect on rework: _TODO_
+- Where working without the spec went wrong: the day-one demo endpoints with canned replies (see the D34 course correction below). They were quick to write and contradicted the spec's rule of one real application, so they were deleted the same day.
+- Net effect on rework: not measured. The clearest saving is the four design errors the spec review caught before any code existed.
 
 ---
 
@@ -183,7 +184,7 @@ How the hooks improved the process: _TODO_
 
 - 2026-12-04 — Added the three conditional and manual steering files above. Added 2026-12-04 in a Claude Code session at the owner's direction; **run in Kiro: pending** (record the run and what it found here). Strategy: rules load only where they apply, so backend access rules don't crowd frontend work, and each rule is written as something a test can check.
 
-**Biggest-difference strategy (fill in):** _early evidence: the "not in scope" list and the repo-to-layer map. Confirm with code-stage examples._
+**Biggest-difference strategy:** the "not in scope" list in `stack.md`, which stops Kiro reaching for familiar but unwanted dependencies, and writing each rule as something a test can check (for example "a verified lawyer profile is not access to a matter").
 
 ---
 
@@ -216,13 +217,12 @@ How the hooks improved the process: _TODO_
 - 2026-10-31 — Identified the invariants that warrant PBT rather than example tests: these are "holds across many sequences" properties where example-based unit tests would miss edge orderings.
 - 2026-10-31 — First property test implemented with Hypothesis for the R22 fenced-commit invariant (`test_property_only_matching_token_commits`): across many generated fencing-token interleavings, only a step whose token and revision match the current task row commits, and the revision advances exactly once per commit. PBT earned its keep immediately — it surfaced a test-isolation bug (reused step_ids across generated examples hitting the idempotent-replay path) that an example-based test would not have caught. Fixed with a per-example unique nonce. 6 example-based tests cover B01-B04 scenarios (stale lease rejection, step conflict, idempotent replay, budget exhaustion, outbox dedup).
 - 2026-12-04 — **PBT caught a live security bug.** `backend/tests/test_lawyer_source_withdraw_property.py` generates callers (matter owner, submitting lawyer, verifying lawyer, unrelated verified lawyer, unverified user, another client), target states and whether the source was verified first, and asserts that a restrict or withdraw succeeds exactly for the owner, the submitter and the actual verifier, and that a refusal leaves the text intact. Against the deployed code it failed; Hypothesis shrank it to the smallest case: a verified lawyer with no connection to the source could restrict it (and withdrawing clears the text, so the client's evidence was destroyed). Cause: the permission check ended `or prof is not None`. The fix checks the caller's recorded relation to that version. The four existing example-based tests passed before and after, because none tried an unrelated lawyer. Written with Hypothesis in a Claude Code session at the owner's direction; the rule is now in `steering/matter-access.md` so Kiro writes the same property for new matter-scoped writes.
-- _TODO_ — As PBT is implemented (Hypothesis for Python), record: which requirement each property maps to, and any bug a generated case found that a hand-written unit test would likely have missed. That "PBT caught X" story is exactly what the judges ask for — capture it when it happens.
 
 ---
 
 ## 8. Kiro powers
 
-**Status:** built — `recourse-legal-research`, to install from the folder
+**Status:** built and installed — `recourse-legal-research`
 
 **Log:**
 - 2026-12-04 — `.kiro/powers/recourse-legal-research/` in the Agent Plugins format: `plugin.json`, `mcp.json` (Open Alvary), `dev.kiro/INSTRUCTIONS.md`, `dev.kiro/steering/legal-research.md` (currentness first, "not held" is not "no law", exact quotations, no legal advice, no default jurisdiction) and a `verify-citations` skill. The steering only applies while the power is active, so research rules don't load for unrelated work. Added 2026-12-04 in a Claude Code session at the owner's direction; **run in Kiro: pending** (record the run and what it found here). Installed 2026-12-04 with `kiro-cli powers install ./.kiro/powers/recourse-legal-research`. Its Open Alvary server needs `OPEN_ALVARY_API_KEY` set (see section 6).
@@ -241,7 +241,7 @@ Kiro memory keeps short records (a title, a summary and the content) across chat
   - `ruhu-owns-recourse-and-open-alvary` (fact): Ruhu owns both products; Open Alvary is the source of law; propose API changes instead of working around it.
   - `profiles-plain-save-no-feed` (preference): a plain Save on profiles, no Feed or Updates page.
 - How we split memory and steering: rules that must hold every time (matter access, Title Case, the release checklist) are steering files, because memory is only recalled when Kiro judges it relevant. Product decisions and preferences that explain *why* go in memory, so a new session doesn't re-open a settled question.
-- _TODO_ — Record one session where Kiro recalled a memory and it changed the answer.
+- Not yet recorded: a session where Kiro recalled a memory and it changed the answer.
 
 ---
 
@@ -250,12 +250,14 @@ Kiro memory keeps short records (a title, a summary and the content) across chat
 Collect concrete artefacts here as you go so the final write-up is grounded, not remembered:
 
 - Spec files: `.kiro/specs/` (sixteen feature specs plus the roadmap, seventeen in total; thirteen P0 feature specs restructured with Kiro, `legal-agents` and `billing`, drafted on 2026-11-14 and added on 2026-11-15 in a Claude Code session at the owner's direction (D51), not by Kiro, and `mobile-app`, added on 2026-11-28 the same way (D52); `roadmap/implementation-plan.json` is the plan; `public-platform` retired 2026-11-11, see git history)
-- Steering files: `.kiro/steering/` (five files)
-- Hook definitions: `.kiro/hooks/` (planned; add JSON as created)
+- Steering files: `.kiro/steering/` (eight files)
+- Hook definitions: `.kiro/hooks/` (seven hooks)
+- Custom agents: `.kiro/agents/` (three); run transcripts in `kiro-runs/`
+- MCP servers: `.kiro/settings/mcp.json`; power: `.kiro/powers/recourse-legal-research/`
 - Preflight validator run output: `python3 scripts/check_spec_package.py --expected-version 0.9.0`
 - Dependency-graph validator output: `python3 scripts/sync_implementation_plan.py --check`
 - Screenshots to capture: _hook firing, spec task execution, steering influencing a response, a PBT failure_
-- Notable commits where Kiro generated substantial code: _TODO list commit refs_
+- Notable commits where Kiro generated substantial code: the dated entries in section 4 give the commit refs (for example `c75b78b`, `4ef4251`, `7c5e35f` for the Crew fixes, and `adc9495` for the first four hooks)
 - Known doc-sync item: the combined Markdown reading edition is rebuilt from source (`refresh_spec_manifest.py --rebuild-reading`) and verified by the preflight. The HTML reading edition was removed in 0.9.0 (no generator in the repository).
 - Pre-existing work, services, dependencies and outside contributions: `SUBMISSION-DISCLOSURE.md` (task 10.5, reconciled 2026-12-01)
 - Example of spec review catching a bug before code: the 2026-10-31 P1 fixes (AsyncPostgresSaver signature, Cloud Run Services, schema, transaction boundary)

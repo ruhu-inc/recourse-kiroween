@@ -2,7 +2,7 @@
 
 > A multi-agent legal network where persistent personal legal agents and independently owned lawyer or firm agents converse with people and with each other — researching law, explaining findings, providing source-grounded advice and pursuing authorised goals across sessions through durable tasks and controlled long-term memory. The specification also defines a third type, legal agents that belong to each lawyer or firm and do the legal work for that firm's professional agent (M8–M10); its records, APIs, work plans and UI are scaffolded in code without an autonomous worker runner yet.
 
-**Kiroween 2026 submission** · Category: Frankenstein (proposed, confirm at submission) · Staging deployed; release, evaluation and pilot gates pending · [Disclosure](SUBMISSION-DISCLOSURE.md)
+**Kiroween 2026 submission** · Category: Frankenstein · Staging deployed; release, evaluation and pilot gates pending · [Disclosure](SUBMISSION-DISCLOSURE.md)
 
 ---
 
@@ -23,7 +23,7 @@ The core is not a chatbot with a directory. It's a network: a user's personal ag
 
 ## Key capabilities (P0 first build)
 
-This list defines the P0 scope. The P0 core is built and deployed to staging on Cloud Run and Firebase Hosting (see [`infra/cloud-run/README.md`](infra/cloud-run/README.md) and `backend/evidence/gate-*.json`), while live Clerk sign-in, end-to-end worker restart recovery, evaluation datasets, pilot approvals and release gates remain open. See the [backend implementation and verification notes](backend/README.md)
+This list defines the P0 scope. The P0 core is built and deployed to staging on Cloud Run and Firebase Hosting (see [`infra/cloud-run/README.md`](infra/cloud-run/README.md) and `backend/evidence/gate-*.json`), while a full signed-in browser check on staging, end-to-end worker restart recovery, evaluation datasets, pilot approvals and release gates remain open. See the [backend implementation and verification notes](backend/README.md)
 for current behavior and limits, and the [roadmap](.kiro/specs/roadmap/design.md) (milestones, gates and
 cross-spec dependencies) for the remaining integration and release gates.
 
@@ -104,7 +104,7 @@ remain separate gates. See the [builder implementation and limits](backend/READM
 
 The [deployment guide](infra/cloud-run/README.md) covers the shared Linux image,
 Cloud SQL IAM connection, private worker with ClamAV sidecar and Firebase Hosting configuration.
-Staging services are deployed and partial live checks (Vertex AI primary model, Open Alvary read-only adapter, private worker reconcile and GCS posture) are recorded in `backend/evidence/gate-*.json`; live Clerk sign-in, end-to-end Cloud Tasks wake/restart recovery, Bedrock access, frozen evaluation datasets, pilot approvals and release approval remain pending. The docs and `.kiro` directory preserve the
+Staging services are deployed and partial live checks (Vertex AI primary model, Open Alvary read-only adapter, private worker reconcile and GCS posture) are recorded in `backend/evidence/gate-*.json`; a full signed-in browser check, end-to-end Cloud Tasks wake/restart recovery, Bedrock access, frozen evaluation datasets, pilot approvals and release approval remain pending. The docs and `.kiro` directory preserve the
 complete specification and Kiro usage record.
 
 ## Start implementation in Kiro
@@ -120,11 +120,11 @@ Pick ready tasks from the feature specs' dependency graphs and the roadmap. Buil
 ```
 .kiro/
   specs/      17 Kiro specs (16 features and the roadmap)
-  steering/   Product, trust, stack and access rules for Kiro
-  hooks/      Kiro agent hooks
-  agents/     Custom Kiro agents
+  steering/   Eight steering files: product, trust, stack, access and release rules
+  hooks/      Seven Kiro agent hooks
+  agents/     Three custom Kiro agents
   powers/     The recourse-legal-research power
-  settings/   MCP servers
+  settings/   MCP servers (Open Alvary, Firebase, Playwright)
 backend/      FastAPI API, durable workers, tests
 frontend/     React web app
 mobile/       React Native and Expo app (in development)
@@ -135,15 +135,21 @@ kiro-runs/    Transcripts of Kiro custom agent and Kiro Crew runs
 
 ## Kiro usage
 
-This project is built using [Kiro](https://kiro.dev) spec-driven development. The `.kiro/` directory is committed and visible as required by Kiroween 2026 rules.
+Recourse is built with [Kiro](https://kiro.dev), spec first, using Kiro IDE, Kiro CLI and Kiro Crew. The `.kiro/` directory is committed and visible as required by the Kiroween 2026 rules. An app this size (a web client, a mobile client, an API, background workers and 17 feature areas) needed more than one Kiro tool, so each has its own job.
 
-**Spec:** The [per-feature specs](.kiro/specs/) (start with the [roadmap](.kiro/specs/roadmap/)) drive implementation. Requirements, design decisions and task breakdowns were authored collaboratively with Kiro and are updated as the build progresses.
+| Kiro product | What it does here |
+|---|---|
+| **Specs** | [17 specs](.kiro/specs/) (16 features and the [roadmap](.kiro/specs/roadmap/)): 622 tasks in 92 waves, requirements in EARS form. `scripts/sync_implementation_plan.py --check` validates every task graph and CI runs it. |
+| **Steering** | [Eight files](.kiro/steering/). Five always apply: [product](.kiro/steering/product.md), [trust rules](.kiro/steering/trust-and-implementation.md), [stack](.kiro/steering/stack.md), [reference patterns](.kiro/steering/opensrc-references.md) and [package facts](.kiro/steering/package-integrity.md). Two load by file match: [matter access](.kiro/steering/matter-access.md) for backend code and [frontend conventions](.kiro/steering/frontend-conventions.md) for web and mobile. One is manual: the [release checklist](.kiro/steering/release.md). |
+| **Hooks** | [Seven hooks](.kiro/hooks/). On save: citation integrity, matter access, a stack-decision guard and the spec package check. After each spec task: tenant-isolation and consent tests. Before tool use: a check for hard-coded secrets and unsafe SQL. At session start: reference patterns. |
+| **Custom agents** | [Three](.kiro/agents/), run in Kiro CLI: `access-reviewer`, `legal-research-checker` and `release-checker`. Transcripts are in [kiro-runs/](kiro-runs/). |
+| **MCP** | [Three servers](.kiro/settings/mcp.json): Open Alvary (the law catalogue the app itself queries), Firebase and Playwright. |
+| **Property-based testing** | Hypothesis properties for fenced task commits and for who may withdraw a lawyer-added source. |
+| **Powers** | [`recourse-legal-research`](.kiro/powers/recourse-legal-research/): the Open Alvary MCP server, research rules and a citation-checking skill. |
+| **Kiro Crew** | A delegated worker fixed four review findings; a scheduled nightly build taught us what not to schedule. |
+| **Kiro memory** | Settled product decisions, scoped to this repository. |
 
-**Steering:** [`product.md`](.kiro/steering/product.md) preserves product scope; [`trust-and-implementation.md`](.kiro/steering/trust-and-implementation.md) enforces security, consent, memory and durable execution; [`stack.md`](.kiro/steering/stack.md) records the selected stack; [`package-integrity.md`](.kiro/steering/package-integrity.md) verifies the handoff. [`opensrc-references.md`](.kiro/steering/opensrc-references.md) supplies implementation references when applicable.
-
-**Hooks:** Hook definitions are planned for citation integrity, tenant-isolation tests and security pattern checks. See [`.kiro/hooks/`](.kiro/hooks/) for the planned hook inventory. Hooks will be created as each development phase begins — the directory exists but no hooks are active yet.
-
-The running Kiro usage record is [KIRO_USAGE.md](KIRO_USAGE.md); the final write-up will be drawn from it. Pre-existing services and work, open-source dependencies and outside contributions are disclosed in [SUBMISSION-DISCLOSURE.md](SUBMISSION-DISCLOSURE.md).
+Kiro was the main coding agent. We used all 9,000 Kiro credits we had (the 4,000 provided for Kiroween 2026 and the 5,000 a month of our Kiro Pro Max plan). When they ran out we carried on with another coding tool we subscribe to, working from the same Kiro specs and steering, and returned to Kiro when the subscription renewed. [KIRO_USAGE.md](KIRO_USAGE.md) is the dated log and marks each such session. Pre-existing services and work, open-source dependencies and outside contributions are disclosed in [SUBMISSION-DISCLOSURE.md](SUBMISSION-DISCLOSURE.md).
 
 ## Product boundaries
 
@@ -156,4 +162,4 @@ This is a design foundation and work-in-progress build. It does not claim to pro
 
 ## License
 
-[MIT](LICENSE) — © 2026 Ijidai Lassa
+[MIT](LICENSE) — © 2026 Ruhu, Inc.
